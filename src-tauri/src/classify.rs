@@ -438,7 +438,7 @@ fn classify_udp(
     base.session = -1;
     base.payload_off = payload_off as u16;
     base.snap = snap(frame, payload_off);
-    if someip_plausible(payload) {
+    if someip_plausible(payload) && !crate::restbus::is_autosar_udp_port(src, dst) {
         let (h, p): (SomeIpHeader, &[u8]) =
             someip::parse(payload).expect("plausibility bounds header");
         base.svc = h.service_id;

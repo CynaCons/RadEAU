@@ -39,7 +39,27 @@ pub fn decode_hints() -> Option<Arc<DecodeHints>> {
     DECODE_HINTS.read().ok().and_then(|g| g.clone())
 }
 
+/// Set while loaded hints name NM or PDU-container ports, so the per-frame
+/// classifier pays for the lock only when a rest-bus config is in play.
+static HINT_PORTS_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// SP-024: UDP ports a loaded rest-bus config marks as UdpNm or SoAd PDU
+/// containers. Their payloads can pass the SOME/IP plausibility check, so the
+/// trace classifier must not label them SOME/IP.
+pub fn is_autosar_udp_port(src: u16, dst: u16) -> bool {
+    if !HINT_PORTS_ACTIVE.load(Ordering::Relaxed) {
+        return false;
+    }
+    decode_hints().is_some_and(|h| h.is_nm_port(src, dst) || h.is_pdu_port(src, dst))
+}
+
 fn set_decode_hints(hints: Option<DecodeHints>) {
+    HINT_PORTS_ACTIVE.store(
+        hints
+            .as_ref()
+            .is_some_and(|h| !h.nm_ports.is_empty() || !h.pdu_ports.is_empty()),
+        Ordering::Relaxed,
+    );
     if let Ok(mut g) = DECODE_HINTS.write() {
         *g = hints.map(Arc::new);
     }
@@ -226,7 +246,8 @@ struct Loaded {
 pub struct RestbusState {
     loaded: Mutex<Option<Loaded>>,
     runner: Mutex<Option<Runner>>,
-    rate_sample: Mutex<Option<(Instant, u64)>>,
+    /// (when, frames sent then, last computed rate)
+    rate_sample: Mutex<Option<(Instant, u64, f64)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -416,7 +437,7 @@ impl RestbusState {
         });
         drop(runner);
         if let Ok(mut sample) = self.rate_sample.lock() {
-            *sample = Some((Instant::now(), 0));
+            *sample = Some((Instant::now(), 0, 0.0));
         }
         Ok(self.status())
     }
@@ -520,15 +541,22 @@ impl RestbusState {
         if running {
             if let Ok(mut sample) = self.rate_sample.lock() {
                 let now = Instant::now();
-                if let Some((at, count)) = *sample {
-                    let dt = now.duration_since(at).as_secs_f64();
-                    if dt > 0.0 {
-                        #[allow(clippy::cast_precision_loss)]
-                        let rate = sent.saturating_sub(count) as f64 / dt;
-                        frame_rate = rate;
+                // Re-sample at most every 250 ms: polls a few ms apart (or right
+                // after start) would otherwise report wild rates.
+                match *sample {
+                    Some((at, count, last)) => {
+                        let dt = now.duration_since(at).as_secs_f64();
+                        if dt >= 0.25 {
+                            #[allow(clippy::cast_precision_loss)]
+                            let rate = sent.saturating_sub(count) as f64 / dt;
+                            frame_rate = rate;
+                            *sample = Some((now, sent, rate));
+                        } else {
+                            frame_rate = last;
+                        }
                     }
+                    None => *sample = Some((now, sent, 0.0)),
                 }
-                *sample = Some((now, sent));
             }
         }
         RestbusStatus {
@@ -728,6 +756,18 @@ mod tests {
             frames.windows(2).all(|w| w[1].0 >= w[0].0),
             "timestamps monotonic"
         );
+        // SP-024: PDU-container and NM rows are not mislabelled SOME/IP in the trace.
+        assert!(is_autosar_udp_port(50000, 42000) && is_autosar_udp_port(30600, 30600));
+        let mut endpoints = crate::endpoints::EndpointTable::default();
+        let mut containers = 0;
+        for (_, f) in &frames {
+            if f.len() > 37 && u16::from_be_bytes([f[36], f[37]]) == 42000 {
+                let row = crate::classify::classify_frame(f, 0, 0.0, 0, &mut endpoints);
+                assert_eq!(row.proto, crate::codes::PROTO_UDP);
+                containers += 1;
+            }
+        }
+        assert!(containers > 30, "{containers}");
         // Live edit and one-shot send.
         state
             .update(&RestbusUpdate {
@@ -763,6 +803,7 @@ mod tests {
         assert!(!virtual_observed());
         state.unload().unwrap();
         assert!(decode_hints().is_none());
+        assert!(!is_autosar_udp_port(50000, 42000));
     }
 
     #[test]

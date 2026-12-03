@@ -20,12 +20,12 @@ pub use hints::{parse_pdu_container, DecodeHints, SecocScope, SecocSplit};
 pub const EXAMPLE_CONFIG: &str = include_str!("../../../fixtures/restbus/example.json");
 
 #[cfg(test)]
-#[allow(
-    clippy::float_cmp,
-    clippy::items_after_statements,
-    clippy::cast_precision_loss
-)]
 mod tests {
+    #![allow(
+        clippy::float_cmp,
+        clippy::items_after_statements,
+        clippy::cast_precision_loss
+    )]
     use super::*;
     use radeau_proto::ethernet::EthernetFrame;
     use radeau_proto::ipv4::Ipv4Packet;
