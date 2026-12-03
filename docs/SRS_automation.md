@@ -39,7 +39,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | Method | Params | Result | Core function (same as the UI's) |
 |---|---|---|---|
 | `capture_list_sources` | — | `{kinds: [...], interfaces: [{id, name, description, addresses}]}` | `capture_list_interfaces` + available kinds |
-| `capture_start` | `{source: SourceSpec}` (as `capture_start`: `{kind:"sim", addr}`, `{kind:"pcap", path, pace}`, `{kind:"pcapStream", addr}`, `{kind:"live", interfaceId, filter?}`, `{kind:"devgen", profile}` in dev builds) | `{started: true}` | `capture::start_session` |
+| `capture_start` | `{source: SourceSpec}` (as `capture_start`: `{kind:"sim", addr}`, `{kind:"pcap", path, pace}`, `{kind:"pcapStream", addr}`, `{kind:"live", interfaceId, filter?}`, `{kind:"virtual"}` (the rest-bus virtual bus), `{kind:"devgen", profile}` in dev builds) | `{started: true}` | `capture::start_session` |
 | `capture_stop` | — | `{stopped: true}` | `capture::stop_session` |
 | `capture_status` | — | `{running, source, sessionInfo, stats}` | session state + last `capture:stats` |
 | `recording_start` | — | recording state | `recording_arm(true)` |
@@ -58,3 +58,8 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `trace_analyze` | `{from?, sections?}` (SRS_analysis AN-007) | analysis report | `analysis::analyze` |
 | `service_summary` | `{from?, service?}` | SOME/IP section | `analysis::analyze` |
 | `timing_report` | `{from?, service, method}` | one service/method's periods, latency, gaps | `analysis::analyze` |
+| `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
+| `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId}}` | `RestbusStatus` | `restbus::start_with_capture` |
+| `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
+| `restbus_update` | `{name, enabled?, cycleMs?, payload?, pdu?}` | `RestbusStatus` | `RestbusState::update` |
+| `restbus_send` | `{name}` | `RestbusStatus` | `RestbusState::send_once` |

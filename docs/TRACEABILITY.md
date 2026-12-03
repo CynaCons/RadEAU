@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**168 requirements** — Implemented 6 · Planned 50 · Superseded 7 · Verified 105
+**192 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 126
 
 ## SRS_analysis.md
 
@@ -35,7 +35,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-006 | Verified | `trace_frame {idx}` returns the full dissection (layers, fields, hex, decoded signals) identical to the UI'… | `src-tauri/src/automation/methods.rs` | `scripts/e2e-smoke.mjs` |
 | AU-007 | Verified | `trace_stats` returns the session (`running`, source, epoch, timestamp source), the live counters of `captu… | `src-tauri/src/rows.rs` | `scripts/e2e-smoke.mjs` |
 | AU-008 | Verified | `radeau-mcp` speaks MCP over stdio (protocol `2025-06-18`: `initialize`, `tools/list`, `tools/call`, `ping`… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/main.rs` | `scripts/e2e-smoke.mjs` |
-| AU-009 | Verified | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tool… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/mod.rs`<br>`src-tauri/src/automation/server.rs` | `scripts/e2e-smoke.mjs`<br>`src/runtime/desktop.browser.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
+| AU-009 | Verified | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tool… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/mod.rs`<br>`src-tauri/src/automation/server.rs`<br>`src/runtime/automationClientsStore.ts`<br>`src/views/NetworkView.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/automationClientsStore.test.ts`<br>`src/runtime/desktop.browser.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | AU-010 | Verified | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents… | `crates/radeau-mcp/src/main.rs` | `scripts/e2e-release.mjs` |
 
 ## SRS_capture.md
@@ -93,6 +93,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-020 | Planned | Type/method-id inconsistencies (an event type without the method high bit, or a request type with it) are f… | — | — |
 | SP-021 | Verified | Whole-byte payload decode against the catalog: big-endian base types at fixed offsets; physical = raw × fac… | `crates/radeau-catalog/src/lib.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-catalog/src/lib.rs`<br>`src-tauri/src/dissect.rs` |
 | SP-022 | Planned | Per-service byte-order override and MSB0 bit slices in payload decode, core and UI decoders bit-identical | — | — |
+| SP-023 | Verified | AUTOSAR UdpNm on the UDP ports a loaded rest-bus config names: source node id, control bit vector with name… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/dissect_auto.rs` |
+| SP-024 | Verified | SoAd PDU containers (id 4 + length 4 + data, repeated, tiling the datagram exactly) on the ports a loaded r… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` |
+| SP-025 | Verified | SecOC on container PDUs, SOME/IP event payloads and UDP ports a loaded rest-bus config declares: authentic … | `crates/radeau-restbus/src/hints.rs`<br>`crates/radeau-restbus/src/secoc.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` |
+| SP-026 | Verified | Every SOME/IP header field is shown with names: method vs event, protocol and interface version, message ty… | `src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect_auto.rs` |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
 | SD-002 | Planned | TTL bookkeeping: no re-offer within TTL → service down | — | — |
 | SD-003 | Planned | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | — | — |
@@ -100,6 +104,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SD-005 | Planned | RadEAU's SD model is derived passively from observed traffic only | — | — |
 | SD-006 | Verified | Shipped SD server traffic: cyclic OfferService every 1 s with TTL 3; the shared SD codec preserves StopOffe… | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-proto/src/sd.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-proto/src/sd.rs` |
 | SD-007 | Planned | SD server initial-wait and doubling-repetition phases before the cyclic main phase | — | — |
+| SD-008 | Verified | Trace shows the SD flags (reboot, unicast), every entry type (Find, Offer/StopOffer, Subscribe/StopSubscrib… | `src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect.rs`<br>`src-tauri/src/dissect_auto.rs` |
 | PT-001 | Superseded | Two-step gPTP: Sync/Follow_Up 125 ms, Pdelay 1 s, Announce 1 s, EtherType 0x88F7, domain 0, static GM | — | — |
 | PT-002 | Planned | Per-node clock model (offset, drift ppm) converges through the servo | — | — |
 | PT-003 | Planned | Sensor payload timestamps use PTP-corrected node time | — | — |
@@ -108,6 +113,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | PT-006 | Planned | Simulator Pdelay (1 s) and Announce (1 s) cadence on Ethernet with correction fields consumed | — | — |
 | PT-007 | Verified | Simulator monitor records carry a switch-time ns stamp; the accelerated pcap export persists epoch + switch… | `crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs` |
 | PT-008 | Verified | RadEAU recordings persist the network (switch) timestamp and replay preserves it | `crates/radeau-pcap/src/lib.rs` | `crates/radeau-pcap/src/lib.rs` |
+| PT-009 | Verified | Trace shows gPTP message bodies (Announce priorities, clock quality, grandmaster, steps removed; Pdelay tim… | `src-tauri/src/dissect.rs`<br>`src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect_auto.rs` |
+| PT-010 | Verified | AUTOSAR Time Synchronization over Ethernet: the AUTOSAR TLV (organization 0x1A75FB) after the 802.1AS TLV i… | `src-tauri/src/dissect.rs`<br>`src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect_auto.rs` |
 | NS-001 | Verified | Shipped simulator SOME/IP events, SD offers, and background IPv4/UDP traffic are serialized as Ethernet II … | `crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs` |
 | NS-002 | Verified | Determinism: same seed in accelerated pcap/export mode → byte-identical monitor stream | `crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs` |
 | NS-003 | Verified | Monitor-client queues are bounded; overflow emits explicit gap records instead of silently losing frames | `crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs` |
@@ -151,6 +158,28 @@ trace. Implemented-without-test is the open verification gap listed below.
 | FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |
 | FF-004 | Planned | Expand instantly, contract ~3%/s exponential decay | — | — |
 | FF-005 | Planned | Detached panel via root portal, persisted clamped geometry, one compute module | — | — |
+
+## SRS_restbus.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| RB-001 | Verified | A rest-bus config is versioned JSON (§1): nodes and messages, numbers as JSON numbers or `0x` strings, payl… | `crates/radeau-restbus/src/config.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/config.rs` |
+| RB-002 | Verified | Validation is field-level and complete: every problem is reported with its JSON path (unknown or misspelled… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/config.rs`<br>`src-tauri/src/restbus.rs` |
+| RB-003 | Verified | Each message compiles once into a complete Ethernet II (optional 802.1Q) / IPv4 / UDP frame; sends follow a… | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-004 | Verified | Alive counters (4/8/16/32-bit, nibble-addressable, configurable start, step and wrap) are patched into the … | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-005 | Verified | SOME/IP events carry an incrementing session id; SD offers carry entries and IPv4 endpoint options, the SD … | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-006 | Verified | SecOC per §1 with AES-128-CMAC, truncated freshness and MAC; the trace verifies what the engine sends | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/secoc.rs` | `crates/radeau-restbus/src/hints.rs`<br>`crates/radeau-restbus/src/secoc.rs` |
+| RB-007 | Verified | A runner more than one period late sends once and skips the missed slots, counting them, instead of bursting | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-008 | Verified | Per-message status: sent, errors (with the last error), missed slots, mean and max lateness; totals and fra… | `crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-009 | Verified | Live edits while running: enable/disable, cycle (new grid starts now), payload (counter and freshness state… | `crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-010 | Verified | An example rest-bus ships with the app: a zonal network with SOME/IP events (one SecOC), SD offers, two NM … | `crates/radeau-restbus/src/lib.rs` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/dissect_auto.rs` |
+| RB-011 | Verified | The engine is allocation-free per send and cheap: 2,000 messages at 1–10 ms (≈ 586k frames/s) cost a small … | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
+| RB-012 | Verified | NIC transmit through the runtime-loaded Npcap/libpcap (`pcap_sendpacket`) on a dedicated transmit handle th… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-livecap/src/lib.rs` |
+| RB-013 | Verified | Virtual bus: transmitting to `virtual` feeds an in-process bounded queue read by the `virtual` capture sour… | `src-tauri/src/channel.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/captureSource.ts` | `src-tauri/src/restbus.rs` |
+| RB-014 | Verified | Frames the rest-bus transmits on a NIC are tagged TX when a live capture on the same NIC sees them again (b… | `src-tauri/src/channel.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
+| RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
+| RB-016 | Implemented | Automation methods `restbus_load {path \| text \| example}`, `restbus_start {target}`, `restbus_stop`, `restb… | `src-tauri/src/automation/methods.rs` | — |
+| RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 
 ## SRS_streaming.md
 
@@ -219,11 +248,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (4): NS-004, VU-007, VU-012, VU-023.
+Implemented requirements with no test trace yet (5): NS-004, RB-016, VU-007, VU-012, VU-023.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (51). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/avtp.rs`
@@ -267,7 +296,6 @@ Implementation files that reference no requirement (51). Each is either covered 
 - `src/runtime/frameDetail.ts`
 - `src/runtime/perfProbe.tsx`
 - `src/runtime/recorderDisplay.ts`
-- `src/runtime/simulationDisplay.ts`
 - `src/runtime/useStoreSelector.ts`
 - `src/runtime/wireCodes.ts`
 - `src/shell/AboutDialog.tsx`
