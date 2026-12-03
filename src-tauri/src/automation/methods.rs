@@ -55,6 +55,18 @@ struct TraceAnalyzeParams {
     sections: Option<crate::analysis::Sections>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RestbusStartParams {
+    target: crate::restbus::RestbusTarget,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RestbusSendParams {
+    name: String,
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TraceStatsResult {
@@ -280,6 +292,53 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        // RB-016: the rest-bus through automation, same paths as the commands.
+        "restbus_load" => {
+            let params: crate::restbus::RestbusLoadParams = parse(params)?;
+            serde_json::to_value(
+                crate::restbus::load_from(
+                    app.state::<crate::restbus::RestbusState>().inner(),
+                    params,
+                )
+                .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_start" => {
+            let params: RestbusStartParams = parse(params)?;
+            serde_json::to_value(
+                crate::restbus::start_with_capture(app, params.target).map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_stop" => serde_json::to_value(
+            app.state::<crate::restbus::RestbusState>()
+                .stop()
+                .map_err(domain)?,
+        )
+        .map_err(encode),
+        "restbus_status" => {
+            serde_json::to_value(app.state::<crate::restbus::RestbusState>().status())
+                .map_err(encode)
+        }
+        "restbus_update" => {
+            let update: crate::restbus::RestbusUpdate = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::restbus::RestbusState>()
+                    .update(&update)
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_send" => {
+            let params: RestbusSendParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::restbus::RestbusState>()
+                    .send_once(&params.name)
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
         _ => Err((-32601, "unknown method".into())),
     }
 }
@@ -308,7 +367,7 @@ fn invalid_trace_params(error: String) -> (i64, String) {
 }
 
 fn capture_kinds() -> Vec<&'static str> {
-    let mut kinds = vec!["sim", "pcap", "pcapStream", "live"];
+    let mut kinds = vec!["sim", "pcap", "pcapStream", "live", "virtual"];
     #[cfg(debug_assertions)]
     kinds.push("devgen");
     kinds
