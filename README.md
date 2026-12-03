@@ -38,7 +38,10 @@ Each [release](https://github.com/CynaCons/RadEAU/releases) ships:
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml)
 when a `v*` tag is pushed; the release body is that version's
-[CHANGELOG.md](CHANGELOG.md) section.
+[CHANGELOG.md](CHANGELOG.md) section. No local machine is needed: on GitHub,
+**Actions → Release → Run workflow** on `main` tags the `package.json`
+version (after checking it against `tauri.conf.json` and the changelog),
+builds and publishes it. Tick *dry run* to build without tagging.
 
 ## Stack
 

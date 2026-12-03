@@ -6,20 +6,104 @@ name: Release
 #   - Linux:   the Tauri AppImage plus a tarball with ecu-netsim, the fixture
 #              and the catalog extract — RadEAU-<v>-linux-x64.tar.gz
 # The release body is the version's CHANGELOG.md section.
+#
+# Two ways to start a release:
+#   - push a `v*` tag (from a machine, or by creating the tag on the GitHub
+#     Releases page), or
+#   - run this workflow from the Actions tab ("Run workflow", works from a
+#     phone). It reads the version from package.json on the chosen branch,
+#     checks it against tauri.conf.json and CHANGELOG.md, creates and pushes
+#     tag v<version> itself, then builds and publishes in the same run. A tag
+#     pushed with GITHUB_TOKEN does not start another workflow run.
+#     Tick "dry run" to build the artifacts without tagging or publishing.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.1.17). Empty = package.json version."
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run: build only, no tag, no GitHub Release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      ref: ${{ steps.tag.outputs.ref }}
+      publish: ${{ steps.tag.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve and check the version; on a manual run, push the tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            v="${GITHUB_REF_NAME#v}"
+          else
+            v="${INPUT_VERSION#v}"
+            v="${v:-$pkg}"
+          fi
+          tag="v$v"
+          test "$v" = "$conf" -a "$v" = "$pkg" || { echo "::error::version $v != tauri.conf.json $conf / package.json $pkg"; exit 1; }
+          node scripts/release-notes.mjs "$tag" > /dev/null
+          out() { echo "tag=$tag"; echo "ref=$1"; echo "publish=$2"; }
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            out "$tag" true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: building $GITHUB_SHA as $tag, no tag pushed"
+            out "$GITHUB_SHA" false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            existing=$(git rev-list -n 1 "$tag")
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag already exists on $existing, not on $GITHUB_SHA. Bump the version first."
+              exit 1
+            fi
+            echo "$tag already points at $GITHUB_SHA; rebuilding it"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "RadEAU $tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+            echo "Pushed $tag at $GITHUB_SHA"
+          fi
+          out "$tag" true >> "$GITHUB_OUTPUT"
+
   windows:
+    needs: prepare
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,14 +111,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      - name: Check the tag matches the manifests
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          pkg=$(node -p "require('./package.json').version")
-          test "$v" = "$conf" -a "$v" = "$pkg" || { echo "tag $v != tauri.conf.json $conf / package.json $pkg"; exit 1; }
       - name: Portable zip
         run: npm run build:portable
       - uses: actions/upload-artifact@v4
@@ -44,9 +120,12 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: prepare
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -93,11 +172,15 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [windows, linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [prepare, windows, linux]
+    if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -105,16 +188,16 @@ jobs:
         with:
           path: assets
       - name: Release body from CHANGELOG.md
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-body.md
+        run: node scripts/release-notes.mjs "$TAG" > release-body.md
       - name: Create or update the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=$(find assets -type f \( -name '*.zip' -o -name '*.AppImage' -o -name '*.tar.gz' \) | sort)
           echo "$files"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" $files --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file release-body.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $files --clobber
+            gh release edit "$TAG" --notes-file release-body.md
           else
-            gh release create "$GITHUB_REF_NAME" $files --title "RadEAU $GITHUB_REF_NAME" --notes-file release-body.md
+            gh release create "$TAG" $files --title "RadEAU $TAG" --notes-file release-body.md
           fi
