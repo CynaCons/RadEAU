@@ -106,7 +106,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Analysis panel in the UI showing the same reports [agent: claude]
 - [x] E2E: analysis of a netsim recording with known schedules matches the expected periods, latencies and counts [agent: claude]
 
-### v0.1.17 — Rest-bus simulation + full-stack automotive decode (IN PROGRESS)
+### v0.1.17 — Rest-bus simulation + full-stack automotive decode (2026-12-03 — released; workspace tests, clippy and cargo-deny green; app run on the virtual bus at 200 frames/s; Windows E2E and Npcap bench still open) (RELEASED)
 **Goal:** Simulate the rest of the bus: configured PDUs — SOME/IP events, SD offers, UdpNm, SoAd PDU containers, SecOC, UDP, raw Ethernet — sent cyclically, robustly and at high volume on a NIC or a virtual bus, and a trace that decodes the whole stack down to AUTOSAR time sync and SecOC. Requested 2026-12-03 ahead of the graphing iterations. Spec: docs/SRS_restbus.md (RB-001..017), SP-023..026, SD-008, PT-009/010.
 - [x] radeau-restbus crate: versioned JSON config with field-level validation, frame templates compiled once, drift-free heap scheduler with missed-slot accounting, alive counters, SOME/IP + SD sessions, IPv4/UDP checksum refresh — allocation-free per send [agent: claude]
 - [x] SecOC (AES-128-CMAC, truncated freshness/MAC) on SOME/IP payloads, UDP PDUs and container PDUs; decode hints so the trace verifies it [agent: claude]

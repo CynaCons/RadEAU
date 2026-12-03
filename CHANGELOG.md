@@ -5,7 +5,7 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## Unreleased (v0.1.17)
+## v0.1.17 — 2026-12-03
 
 ### Highlights
 
