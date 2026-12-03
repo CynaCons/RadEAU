@@ -17,9 +17,10 @@ radeau-proto = { path = "../crates/radeau-proto" }
 radeau-catalog = { path = "../crates/radeau-catalog" }
 radeau-pcap = { path = "../crates/radeau-pcap" }
 radeau-livecap = { path = "../crates/radeau-livecap" }
+radeau-restbus = { path = "../crates/radeau-restbus" }
 tauri-plugin-dialog = "2"
 open = "5"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_Media"] }

@@ -9,7 +9,7 @@ import type { DependencyStatus } from "./dependencyDisplay";
 import type { SessionEndpoint } from "./frameModel";
 import { PROTO_CLASS_COUNT } from "./wireCodes";
 
-export type SourceKind = "devgen" | "sim" | "pcap" | "pcapStream" | "live";
+export type SourceKind = "devgen" | "sim" | "pcap" | "pcapStream" | "live" | "virtual";
 
 export type PcapPace = "realtime" | "fast";
 
@@ -18,7 +18,9 @@ export type CaptureSource =
   | { kind: "sim"; addr: string }
   | { kind: "pcap"; path: string; pace: PcapPace }
   | { kind: "pcapStream"; addr: string }
-  | { kind: "live"; interfaceId: string; filter: string | null };
+  | { kind: "live"; interfaceId: string; filter: string | null }
+  /** The rest-bus virtual bus (RB-013); started by the Simulation view. */
+  | { kind: "virtual" };
 
 /** Device row from `capture_list_interfaces` (CP-011). */
 export interface InterfaceInfo {
@@ -177,6 +179,9 @@ export function buildCaptureSource(
   if (kind === "pcapStream") {
     return { kind: "pcapStream", addr: (opts.streamAddr ?? "").trim() };
   }
+  if (kind === "virtual") {
+    return { kind: "virtual" };
+  }
   if (kind === "live") {
     const raw =
       opts.filter === null || opts.filter === undefined
@@ -245,6 +250,8 @@ export function sourceKindLabel(kind: SourceKind): string {
       return "Physical interface";
     case "devgen":
       return "Dev generator";
+    case "virtual":
+      return "Virtual bus";
   }
 }
 
@@ -304,6 +311,8 @@ export function captureButtonLabel(capturing: boolean, kind: SourceKind): string
       return "Start capture · physical interface";
     case "devgen":
       return "Start capture · dev generator";
+    case "virtual":
+      return "Start capture · virtual bus";
   }
 }
 

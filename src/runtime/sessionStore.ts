@@ -343,6 +343,8 @@ export class SessionStore {
         this.liveInterfaceId = source.interfaceId;
         this.liveFilter = source.filter ?? "";
         break;
+      case "virtual":
+        break;
     }
   }
 

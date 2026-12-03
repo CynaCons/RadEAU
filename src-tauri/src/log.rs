@@ -481,12 +481,33 @@ mod tests {
         let _guard = test_guard();
         let dir = temp_dir("warnings");
         init(dir.clone());
-        log(Level::Info, "session", "ok", Value::Null);
-        log(Level::Warn, "link", "slow", Value::Null);
-        log(Level::Error, "cmd", "failed", Value::Null);
-        wait_for_lines(&dir.join("radeau.log"), 3);
-        let warnings = recent_warnings(10);
-        assert_eq!(warnings.len(), 2);
+        // log() drops a line when its locks are contended (CP-007) and other
+        // tests share the global logger, so log each line until it lands and
+        // look only at this test's components.
+        let ours = || -> Vec<String> {
+            recent_warnings(50)
+                .into_iter()
+                .filter(|w| w.contains("rwt-"))
+                .collect()
+        };
+        log(Level::Info, "rwt-session", "ok", Value::Null);
+        let mut warnings = Vec::new();
+        for (n, level, area, msg) in [
+            (1, Level::Warn, "rwt-link", "slow"),
+            (2, Level::Error, "rwt-cmd", "failed"),
+        ] {
+            'land: for _ in 0..10 {
+                log(level, area, msg, Value::Null);
+                for _ in 0..20 {
+                    warnings = ours();
+                    if warnings.len() >= n {
+                        break 'land;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+        }
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].contains("slow"));
         assert!(warnings[1].contains("failed"));
     }

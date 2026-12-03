@@ -23,12 +23,14 @@ mod deps;
 mod devgen;
 mod diag;
 mod dissect;
+mod dissect_auto;
 mod endpoints;
 mod export;
 mod frame;
 mod log;
 mod recording;
 mod replay;
+mod restbus;
 mod rows;
 mod simlink;
 
@@ -44,6 +46,7 @@ fn main() {
         .manage(catalog::CatalogState::default())
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
+        .manage(restbus::RestbusState::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 log::init(dir);
@@ -88,6 +91,14 @@ fn main() {
             replay::replay_seek,
             replay::replay_set_speed,
             export::export_jsonl,
+            restbus::restbus_load,
+            restbus::restbus_unload,
+            restbus::restbus_start,
+            restbus::restbus_stop,
+            restbus::restbus_status,
+            restbus::restbus_update,
+            restbus::restbus_send,
+            restbus::restbus_example,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RadEAU");

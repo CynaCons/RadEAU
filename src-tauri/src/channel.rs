@@ -39,6 +39,9 @@ pub enum SourceSpec {
         interface_id: String,
         filter: Option<String>,
     },
+    /// RB-013: the in-process virtual bus the rest-bus transmits into.
+    #[serde(rename = "virtual")]
+    Virtual,
     #[serde(rename = "stub")]
     Stub,
 }
@@ -78,6 +81,7 @@ pub enum Source {
     Pcap(PcapSource),
     PcapStream(PcapStreamSource),
     Live(LiveSource),
+    Virtual(VirtualSource),
 }
 
 impl Source {
@@ -130,6 +134,7 @@ impl Source {
                 interface_id,
                 filter.as_deref(),
             )?)),
+            SourceSpec::Virtual => Ok(Self::Virtual(VirtualSource::open())),
             SourceSpec::Stub => Err("no link available".into()),
         }
     }
@@ -142,6 +147,7 @@ impl Source {
             Self::Pcap(source) => source.read(timeout),
             Self::PcapStream(source) => source.read(timeout),
             Self::Live(source) => source.read(timeout),
+            Self::Virtual(source) => source.read(timeout),
         }
     }
 
@@ -153,6 +159,7 @@ impl Source {
             Self::Pcap(source) => source.status.clone(),
             Self::PcapStream(source) => source.status.clone(),
             Self::Live(source) => source.status.clone(),
+            Self::Virtual(_) => ChannelStatus::Up,
         }
     }
 
@@ -180,6 +187,11 @@ impl Source {
                 timestamp_source: "host",
                 transmit: false,
             },
+            Self::Virtual(_) => Capabilities {
+                direction: true,
+                timestamp_source: "host",
+                transmit: true,
+            },
         }
     }
 
@@ -191,6 +203,7 @@ impl Source {
             Self::Pcap(_) => "pcap",
             Self::PcapStream(_) => "pcapStream",
             Self::Live(_) => "live",
+            Self::Virtual(_) => "virtual",
         }
     }
 
@@ -226,6 +239,7 @@ impl Source {
             Self::Pcap(source) => source.first_ts,
             Self::PcapStream(source) => source.first_ts,
             Self::Live(source) => Some(source.epoch_ns),
+            Self::Virtual(source) => Some(source.epoch_ns),
         }
     }
 
@@ -747,6 +761,32 @@ impl PcapStreamSource {
     }
 }
 
+/// RB-013: reads what the rest-bus runner transmits on the virtual bus.
+pub struct VirtualSource {
+    reader: crate::restbus::VirtualBusReader,
+    epoch_ns: u64,
+}
+
+impl VirtualSource {
+    fn open() -> Self {
+        Self {
+            reader: crate::restbus::attach_virtual_reader(),
+            epoch_ns: now_ns(),
+        }
+    }
+
+    fn read(&mut self, timeout: Duration) -> ChannelRead {
+        match self.reader.rx.recv_timeout(timeout.min(READ_TIMEOUT)) {
+            Ok((ts_ns, wire)) => ChannelRead::Frame {
+                ts_ns,
+                dir: crate::codes::DIR_TX,
+                wire,
+            },
+            Err(_) => ChannelRead::Idle,
+        }
+    }
+}
+
 pub struct LiveSource {
     capture: radeau_livecap::LiveCapture,
     link_type: radeau_livecap::LinkType,
@@ -813,9 +853,15 @@ impl LiveSource {
                         "unsupported live-capture data links are rejected while opening"
                     ),
                 };
+                // RB-014: frames this app transmitted come back tagged TX.
+                let dir = if crate::restbus::take_tx_signature(&wire) {
+                    crate::codes::DIR_TX
+                } else {
+                    crate::codes::DIR_RX
+                };
                 ChannelRead::Frame {
                     ts_ns: packet.ts_ns,
-                    dir: crate::codes::DIR_RX,
+                    dir,
                     wire,
                 }
             }

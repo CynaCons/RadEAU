@@ -134,6 +134,32 @@ does shows up in the UI — the run control, the record switch and the replay
 bar follow it, an **Agent** chip appears in the app bar while a client is
 connected, and every call is written to `radeau.log`.
 
+## Rest-bus simulation
+
+**Simulation → Rest-bus** sends the PDUs of the ECUs that are not on the
+bench. Open a rest-bus config (JSON, format and limits in
+[docs/SRS_restbus.md](docs/SRS_restbus.md)) or **Load example**
+([fixtures/restbus/example.json](fixtures/restbus/example.json)), pick where
+to transmit, and **Start**:
+
+- **Virtual bus** — nothing leaves the PC; a `virtual` capture starts and the
+  frames show in Trace, tagged Tx. Use it to check a config.
+- **A NIC** — frames go out through Npcap (Windows) or libpcap (Linux;
+  transmitting needs the same privilege as capturing). A live capture on the
+  same NIC shows them tagged Tx.
+
+Message types: `someipEvent`, `someipSdOffer`, `udpNm`, `pduContainer`
+(SoAd PDU header), `udp`, `raw`; each with `cycleMs` (0 = on demand),
+`offsetMs`, alive `counters` and optional `secoc` (AES-128-CMAC). While
+running, the table edits enable, cycle and payload live and sends any message
+once. Per message it shows sent, missed slots, lateness and errors. Agents get
+the same through `restbus_load`, `restbus_start`, `restbus_update`,
+`restbus_send`, `restbus_status`, `restbus_stop`.
+
+A loaded config also teaches the Trace its UdpNm ports, PDU-container ports
+and SecOC layouts (with keys, MACs are verified) — load one with every
+message disabled to use it as a decode profile only.
+
 ## Bench test on another machine
 
 Download the release zip, or build one on a development PC (Node + Rust

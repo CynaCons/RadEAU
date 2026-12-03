@@ -106,6 +106,19 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Analysis panel in the UI showing the same reports [agent: claude]
 - [x] E2E: analysis of a netsim recording with known schedules matches the expected periods, latencies and counts [agent: claude]
 
+### v0.1.17 — Rest-bus simulation + full-stack automotive decode (2026-12-03 — released; workspace tests, clippy and cargo-deny green; app run on the virtual bus at 200 frames/s; Windows E2E and Npcap bench still open) (RELEASED)
+**Goal:** Simulate the rest of the bus: configured PDUs — SOME/IP events, SD offers, UdpNm, SoAd PDU containers, SecOC, UDP, raw Ethernet — sent cyclically, robustly and at high volume on a NIC or a virtual bus, and a trace that decodes the whole stack down to AUTOSAR time sync and SecOC. Requested 2026-12-03 ahead of the graphing iterations. Spec: docs/SRS_restbus.md (RB-001..017), SP-023..026, SD-008, PT-009/010.
+- [x] radeau-restbus crate: versioned JSON config with field-level validation, frame templates compiled once, drift-free heap scheduler with missed-slot accounting, alive counters, SOME/IP + SD sessions, IPv4/UDP checksum refresh — allocation-free per send [agent: claude]
+- [x] SecOC (AES-128-CMAC, truncated freshness/MAC) on SOME/IP payloads, UDP PDUs and container PDUs; decode hints so the trace verifies it [agent: claude]
+- [x] Transmit paths: Npcap/libpcap `pcap_sendpacket` on a dedicated handle; in-process virtual bus + `virtual` capture source; TX tagging of our own frames on live capture [agent: claude]
+- [x] Runner thread (sleep then yield-spin, Windows 1 ms timer resolution), Tauri commands, automation methods and six radeau-mcp tools (restbus_*) [agent: claude]
+- [x] Simulation view → Rest-bus page: open/example, target picker, start/stop, live per-message table with enable/cycle/payload edits and send-once [agent: claude]
+- [x] Trace decode: every SOME/IP header field named; SD entries + options; gPTP bodies, 802.1AS Follow_Up TLV and AUTOSAR TimeSync sub-TLVs; UdpNm; SoAd PDU containers; SecOC split + MAC verification [agent: claude]
+- [ ] E2E (Windows): load example → virtual bus → Trace shows UdpNm / PDU / SecOC verified rows; same through radeau-mcp (restbus_* tools)
+- [ ] Bench measurement on Windows + Npcap: lateness and frames/s at the example and at 2,000 messages; Npcap send queues if pcap_sendpacket is the ceiling
+- [ ] Next on request: AUTOSAR E2E profiles (CRC + counter), SOME/IP method servers, SD subscribe handling, ARXML → rest-bus generation
+- [ ] Replace chrono (RUSTSEC-2026-0543, unmaintained; ignored in deny.toml for now) with jiff or time in dissect.rs timestamps and recording.rs file names
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against

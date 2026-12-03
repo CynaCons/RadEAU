@@ -363,6 +363,12 @@ fn source_spec_schema() -> Value {
         "oneOf": [
             {
                 "type": "object",
+                "required": ["kind"],
+                "properties": { "kind": { "const": "virtual" } },
+                "additionalProperties": false
+            },
+            {
+                "type": "object",
                 "required": ["kind", "addr"],
                 "properties": {
                     "kind": { "const": "sim" },
@@ -513,6 +519,71 @@ fn analysis_from_schema() -> Value {
                 "additionalProperties": false
             }
         ]
+    })
+}
+
+fn restbus_load_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "A rest-bus JSON config file on the app's machine" },
+            "text": { "type": "string", "description": "The rest-bus JSON config itself" },
+            "example": { "type": "boolean", "description": "true loads the bundled example rest-bus" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_start_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["target"],
+        "properties": {
+            "target": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": ["kind"],
+                        "properties": { "kind": { "const": "virtual" } },
+                        "additionalProperties": false
+                    },
+                    {
+                        "type": "object",
+                        "required": ["kind", "interfaceId"],
+                        "properties": {
+                            "kind": { "const": "interface" },
+                            "interfaceId": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                    }
+                ]
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_update_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": { "type": "string" },
+            "enabled": { "type": "boolean" },
+            "cycleMs": { "type": "number", "minimum": 0 },
+            "payload": { "type": "string", "description": "Hex bytes, e.g. \"01 02 0A\"" },
+            "pdu": { "type": "integer", "minimum": 0, "description": "PDU index inside a pduContainer message" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_send_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string" } },
+        "additionalProperties": false
     })
 }
 
@@ -689,6 +760,36 @@ const METHODS: &[MethodSpec] = &[
         description: "Return timing details for one SOME/IP service and method, including sender periods, latency, and all detected gaps from the selected trace source.",
         schema: timing_report_schema,
     },
+    MethodSpec {
+        name: "restbus_load",
+        description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
+        schema: restbus_load_schema,
+    },
+    MethodSpec {
+        name: "restbus_start",
+        description: "Start sending the loaded rest-bus cyclically. target {\"kind\":\"interface\",\"interfaceId\":...} transmits on a NIC through Npcap/libpcap (ids from capture_list_sources); {\"kind\":\"virtual\"} sends on an in-process virtual bus and starts a `virtual` capture session if none runs, so the frames show in the trace. Returns the rest-bus status.",
+        schema: restbus_start_schema,
+    },
+    MethodSpec {
+        name: "restbus_stop",
+        description: "Stop the rest-bus transmission. The loaded config, live edits and every per-message counter stay readable through restbus_status; restbus_start resumes with fresh schedules.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "restbus_status",
+        description: "Rest-bus state: loaded config, running, target, elapsed time, totals (sent, errors, missed slots, frames/s) and per message: type, node, enabled, cycleMs, frame length, payload hex, sent, errors, missed, late max/mean in microseconds, last error.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "restbus_update",
+        description: "Edit one message by name while running or stopped: enabled, cycleMs (0 = on demand only), payload hex (for a pduContainer give `pdu`, the PDU index). Alive counters and SecOC freshness carry over a payload change.",
+        schema: restbus_update_schema,
+    },
+    MethodSpec {
+        name: "restbus_send",
+        description: "Send one message by name once, now, on the running rest-bus (works for on-demand messages with cycleMs 0).",
+        schema: restbus_send_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -722,6 +823,12 @@ mod tests {
         "trace_analyze",
         "service_summary",
         "timing_report",
+        "restbus_load",
+        "restbus_start",
+        "restbus_stop",
+        "restbus_status",
+        "restbus_update",
+        "restbus_send",
     ];
 
     fn env_lock() -> &'static Mutex<()> {

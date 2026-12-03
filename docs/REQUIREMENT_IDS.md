@@ -18,15 +18,16 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | MG- | Multi-pane graphing | SRS_graphing.md | 001–004 | 005 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
-| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–022 | 023 |
-| SD- | Service discovery | SRS_ecu_netsim.md | 001–007 | 008 |
-| PT- | PTP / time sync | SRS_ecu_netsim.md | 001–008 | 009 |
+| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–026 | 027 |
+| SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
+| PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–004 | 005 |
 | TR- | Trace view | SRS_trace_view.md | 001–017 | 018 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–024 | 025 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–010 | 011 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
+| RB- | Rest-bus simulation | SRS_restbus.md | 001–017 | 018 |
 
 ## E2E test numbers
 

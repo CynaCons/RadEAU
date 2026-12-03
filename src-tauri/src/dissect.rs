@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use radeau_proto::{
     arp, avtp, dhcp, dns, doip, eapol, ethernet, gptp, http, icmp, icmpv6, igmp, ipv4, ipv6, lldp,
-    macsec, ntp, sctp, sd, snmp, someip, ssdp, ssh, tcp, tftp, tls, udp, ParseError,
+    macsec, ntp, sctp, snmp, someip, ssdp, ssh, tcp, tftp, tls, udp, ParseError,
 };
 use serde::Serialize;
 use tauri::State;
@@ -209,6 +209,18 @@ pub fn dissect_with_catalog(
     wire: &[u8],
     catalog: Option<&radeau_catalog::Catalog>,
 ) -> FrameDetail {
+    let hints = crate::restbus::decode_hints();
+    dissect_with_hints(idx, t_s, wire, catalog, hints.as_deref())
+}
+
+/// Dissection with explicit rest-bus decode hints (UdpNm, PDU containers, SecOC).
+pub fn dissect_with_hints(
+    idx: u64,
+    t_s: f64,
+    wire: &[u8],
+    catalog: Option<&radeau_catalog::Catalog>,
+    hints: Option<&radeau_restbus::DecodeHints>,
+) -> FrameDetail {
     let mut layers = Vec::new();
     let mut payload_offset = wire.len();
     let eth = match ethernet::EthernetFrame::parse(wire) {
@@ -325,6 +337,7 @@ pub fn dissect_with_catalog(
                             payload_offset = l4;
                         } else {
                             payload_offset = dissect_ip_transport(
+                                hints,
                                 &mut layers,
                                 walk.final_next_header,
                                 walk.payload,
@@ -533,6 +546,16 @@ pub fn dissect_with_catalog(
         }
         return detail(idx, t_s, wire, payload_offset, layers);
     }
+    if crate::dissect_auto::udp_autosar(
+        &mut layers,
+        hints,
+        datagram.src_port,
+        datagram.dst_port,
+        datagram.payload,
+        someip_offset,
+    ) {
+        return detail(idx, t_s, wire, someip_offset, layers);
+    }
     if !crate::classify::someip_plausible(datagram.payload) {
         if add_udp_application(
             &mut layers,
@@ -554,41 +577,9 @@ pub fn dissect_with_catalog(
     payload_offset = someip_offset + someip::HEADER_LEN;
     add_someip_layer(&mut layers, &header, someip_offset, 1);
     if header.service_id == someip::SD_SERVICE_ID && header.method_id == someip::SD_METHOD_ID {
-        match sd::parse(payload) {
-            Ok(message) => {
-                let fields = message
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(n, entry)| {
-                        let kind = if entry.entry_type == sd::ENTRY_OFFER_SERVICE {
-                            "OfferService"
-                        } else {
-                            "FindService"
-                        };
-                        field(
-                            &format!("Entry {}", n + 1),
-                            format!(
-                                "{kind} 0x{:04X}:{:X} v{}.{} TTL {}",
-                                entry.service_id,
-                                entry.instance_id,
-                                entry.major_version,
-                                entry.minor_version,
-                                entry.ttl
-                            ),
-                            payload_offset + 8 + n * 16,
-                            16,
-                        )
-                    })
-                    .collect();
-                layers.push(FrameLayer {
-                    protocol: "SOME/IP-SD".into(),
-                    summary: format!("{} service entries", message.entries.len()),
-                    fields,
-                });
-            }
-            Err(error) => layers.push(malformed("SOME/IP-SD", error)),
-        }
+        layers.push(crate::dissect_auto::sd_layer(payload, payload_offset));
+    } else {
+        crate::dissect_auto::someip_secoc(&mut layers, hints, &header, payload, payload_offset);
     }
     let decoded = catalog
         .and_then(|c| c.event(header.service_id, header.method_id))
@@ -1026,24 +1017,7 @@ fn add_someip_layer(
             "0x{:04X}:0x{:04X} · session 0x{:04X}",
             h.service_id, h.method_id, h.session_id
         ),
-        fields: vec![
-            field("Service ID", format!("0x{:04X}", h.service_id), offset, 2),
-            field("Method ID", format!("0x{:04X}", h.method_id), offset + 2, 2),
-            field("Length", h.length.to_string(), offset + 4, 4),
-            field("Client ID", format!("0x{:04X}", h.client_id), offset + 8, 2),
-            field(
-                "Session ID",
-                format!("0x{:04X}", h.session_id),
-                offset + 10,
-                2,
-            ),
-            field(
-                "Message type",
-                format!("0x{:02X}", h.message_type),
-                offset + 14,
-                1,
-            ),
-        ],
+        fields: crate::dissect_auto::someip_fields(h, offset),
     });
 }
 fn add_icmp(layers: &mut Vec<FrameLayer>, bytes: &[u8], offset: usize, name: &str) {
@@ -1115,6 +1089,7 @@ fn add_ipv6_ext(layers: &mut Vec<FrameLayer>, ext: &ipv6::Ipv6Ext, bytes: &[u8],
 }
 
 fn dissect_ip_transport(
+    hints: Option<&radeau_restbus::DecodeHints>,
     layers: &mut Vec<FrameLayer>,
     protocol: u8,
     bytes: &[u8],
@@ -1181,20 +1156,22 @@ fn dissect_ip_transport(
                         return app + doip::HEADER_LEN;
                     }
                 }
+                if crate::dissect_auto::udp_autosar(
+                    layers, hints, u.src_port, u.dst_port, u.payload, app,
+                ) {
+                    return app;
+                }
                 if crate::classify::someip_plausible(u.payload) {
                     let (h, p) = someip::parse(u.payload).expect("plausible");
                     add_someip_layer(layers, &h, app, 1);
+                    let body = app + someip::HEADER_LEN;
                     if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID
                     {
-                        if let Ok(m) = sd::parse(p) {
-                            layers.push(FrameLayer {
-                                protocol: "SOME/IP-SD".into(),
-                                summary: format!("{} service entries", m.entries.len()),
-                                fields: vec![],
-                            });
-                        }
+                        layers.push(crate::dissect_auto::sd_layer(p, body));
+                    } else {
+                        crate::dissect_auto::someip_secoc(layers, hints, &h, p, body);
                     }
-                    return app + someip::HEADER_LEN;
+                    return body;
                 }
                 if !add_udp_application(layers, u.src_port, u.dst_port, u.payload, app) {
                     data_layer(layers, u.payload.len());
@@ -2236,6 +2213,15 @@ fn dissect_gptp(
                     0
                 };
             layers.push(gptp_layer("gPTP", message, payload, l2_len));
+            // PT-009/PT-010: body fields and TLVs (802.1AS, AUTOSAR TimeSync).
+            if let Some(layer) = layers.last_mut() {
+                layer.fields.extend(crate::dissect_auto::gptp_body_fields(
+                    message.msg_type,
+                    payload,
+                    l2_len,
+                ));
+            }
+            crate::dissect_auto::gptp_tlv_layers(&mut layers, message.msg_type, payload, l2_len);
             detail(idx, t_s, wire, payload_offset.min(wire.len()), layers)
         }
         Err(error) => {
@@ -2748,11 +2734,11 @@ mod tests {
     #[test]
     fn dissects_sd_offer_entry() {
         let mut payload = Vec::new();
-        sd::build(
+        radeau_proto::sd::build(
             &SdMessage {
                 flags: 0xc0,
                 entries: vec![SdEntry {
-                    entry_type: sd::ENTRY_OFFER_SERVICE,
+                    entry_type: radeau_proto::sd::ENTRY_OFFER_SERVICE,
                     service_id: 0x1101,
                     instance_id: 1,
                     major_version: 1,
@@ -2768,11 +2754,17 @@ mod tests {
             &someip_wire(&payload, someip::SD_SERVICE_ID, someip::SD_METHOD_ID),
         );
         assert_eq!(detail.layers[4].protocol, "SOME/IP-SD");
+        // SD-008: flags first, then each entry with its option runs.
         assert_eq!(
             detail.layers[4].fields[0].value,
-            "OfferService 0x1101:1 v1.0 TTL 3"
+            "0xC0 (reboot 1, unicast 1)"
         );
-        assert_eq!(detail.layers[4].fields[0].offset, 66);
+        assert_eq!(
+            detail.layers[4].fields[1].value,
+            "OfferService 0x1101:0x0001 v1 TTL 3 minor 0 · options #1 [0+0] #2 [0+0]"
+        );
+        assert_eq!(detail.layers[4].fields[1].offset, 66);
+        assert_eq!(detail.layers[4].summary, "OfferService");
     }
 
     #[test]

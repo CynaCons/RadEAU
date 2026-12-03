@@ -12,6 +12,7 @@ ignore = [
   { id = "RUSTSEC-2025-0080", reason = "Tauri urlpattern transitive dependency; no safe upgrade is available." },
   { id = "RUSTSEC-2025-0100", reason = "Tauri urlpattern transitive dependency; no safe upgrade is available." },
   { id = "RUSTSEC-2025-0098", reason = "Tauri urlpattern transitive dependency; no safe upgrade is available." },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (no vulnerability); used only for timestamp formatting. Migrate to jiff or time (PLAN v0.1.17)." },
 ]
 
 [licenses]

@@ -1,0 +1,344 @@
+/**
+ * Simulation → Rest-bus page (SRS_restbus.md RB-017): load a rest-bus config,
+ * pick where it transmits, start/stop, and edit messages live. The core owns
+ * timing and transmission; this page polls `restbus_status` at 2 Hz while visible.
+ */
+
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  MenuItem,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import FolderOpenIcon from "@mui/icons-material/FolderOpen";
+import HubIcon from "@mui/icons-material/Hub";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import SendIcon from "@mui/icons-material/Send";
+import StopIcon from "@mui/icons-material/Stop";
+import { useCallback, useEffect, useState } from "react";
+import { EmptyState } from "../components/EmptyState";
+import { RaisedPanel } from "../components/RaisedPanel";
+import {
+  isDesktop,
+  listInterfaces,
+  pickRestbusFile,
+  restbusLoad,
+  restbusSend,
+  restbusStart,
+  restbusStatus,
+  restbusStop,
+  restbusUpdate,
+  type InterfaceInfo,
+} from "../runtime/desktop";
+import {
+  EMPTY_RESTBUS_STATUS,
+  formatCycle,
+  formatLate,
+  isHexPayload,
+  messageTypeLabel,
+  parseCycle,
+  payloadEditable,
+  restbusSummary,
+  targetFromKey,
+  targetKey,
+  virtualBusWarning,
+  type RestbusMessageStatus,
+  type RestbusStatus,
+} from "../runtime/restbusDisplay";
+import { useViewActive } from "../shell/viewLifecycle";
+
+const MONO = { fontFamily: "var(--font-mono)", fontSize: 13 } as const;
+const POLL_MS = 500;
+
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return typeof err === "string" ? err : String(err);
+}
+
+function MessageRow(props: {
+  m: RestbusMessageStatus;
+  running: boolean;
+  onStatus: (s: RestbusStatus) => void;
+  onError: (e: string) => void;
+}) {
+  const { m, running, onStatus, onError } = props;
+  const [cycle, setCycle] = useState(String(m.cycleMs));
+  const [payload, setPayload] = useState(m.payload);
+  useEffect(() => setCycle(String(m.cycleMs)), [m.cycleMs]);
+  useEffect(() => setPayload(m.payload), [m.payload]);
+  const apply = (update: Parameters<typeof restbusUpdate>[0]) =>
+    restbusUpdate(update).then(onStatus, (e: unknown) => onError(errorText(e)));
+  const cycleValue = parseCycle(cycle);
+  const payloadOk = isHexPayload(payload);
+  const testId = `restbus-row-${m.name}`;
+  return (
+    <TableRow data-testid={testId} hover>
+      <TableCell padding="checkbox">
+        <Switch
+          size="small"
+          checked={m.enabled}
+          onChange={(e) => void apply({ name: m.name, enabled: e.target.checked })}
+          inputProps={{ "aria-label": `Enable ${m.name}` }}
+          data-testid={`${testId}-enabled`}
+        />
+      </TableCell>
+      <TableCell>
+        <Typography sx={{ fontSize: 14 }}>{m.name}</Typography>
+        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+          {m.node} · {messageTypeLabel(m.type)} · {m.frameLen} B
+        </Typography>
+      </TableCell>
+      <TableCell sx={{ width: 120 }}>
+        <TextField
+          size="small"
+          value={cycle}
+          error={cycleValue === null}
+          onChange={(e) => setCycle(e.target.value)}
+          onBlur={() => {
+            if (cycleValue !== null && cycleValue !== m.cycleMs) {
+              void apply({ name: m.name, cycleMs: cycleValue });
+            }
+          }}
+          inputProps={{ "aria-label": `Cycle of ${m.name} in ms`, sx: MONO }}
+          helperText={formatCycle(m.cycleMs)}
+          data-testid={`${testId}-cycle`}
+        />
+      </TableCell>
+      <TableCell sx={{ minWidth: 220 }}>
+        {payloadEditable(m.type) ? (
+          <TextField
+            size="small"
+            fullWidth
+            value={payload}
+            error={!payloadOk}
+            onChange={(e) => setPayload(e.target.value)}
+            onBlur={() => {
+              if (payloadOk && payload.trim() !== m.payload) {
+                void apply({ name: m.name, payload });
+              }
+            }}
+            inputProps={{ "aria-label": `Payload of ${m.name}`, sx: MONO }}
+            data-testid={`${testId}-payload`}
+          />
+        ) : (
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+            {m.type === "pduContainer" ? "PDUs from config" : "from config"}
+          </Typography>
+        )}
+      </TableCell>
+      <TableCell align="right" sx={MONO} data-testid={`${testId}-sent`}>
+        {m.sent.toLocaleString("en-US")}
+      </TableCell>
+      <TableCell align="right" sx={MONO}>
+        {m.missed > 0 ? m.missed.toLocaleString("en-US") : "—"}
+      </TableCell>
+      <TableCell align="right" sx={MONO}>
+        {m.sent > 0 ? `${formatLate(m.lateMeanUs)} / ${formatLate(m.lateMaxUs)}` : "—"}
+      </TableCell>
+      <TableCell align="right" sx={{ ...MONO, color: m.errors > 0 ? "var(--error)" : undefined }}>
+        <Tooltip title={m.lastError ?? ""}>
+          <span>{m.errors > 0 ? m.errors.toLocaleString("en-US") : "—"}</span>
+        </Tooltip>
+      </TableCell>
+      <TableCell padding="checkbox">
+        <Tooltip title={running ? "Send once now" : "Start the rest-bus to send"}>
+          <span>
+            <IconButton
+              size="small"
+              disabled={!running}
+              onClick={() => void restbusSend(m.name).then(onStatus, (e: unknown) => onError(errorText(e)))}
+              aria-label={`Send ${m.name} once`}
+              data-testid={`${testId}-send`}
+            >
+              <SendIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+export function RestbusPage() {
+  if (!isDesktop()) {
+    return (
+      <EmptyState
+        text="rest-bus simulation runs in the desktop app"
+        testId="simulation-restbus-desktop-only"
+      />
+    );
+  }
+  return <RestbusPanel />;
+}
+
+function RestbusPanel() {
+  const active = useViewActive("simulation");
+  const [status, setStatus] = useState<RestbusStatus>(EMPTY_RESTBUS_STATUS);
+  const [error, setError] = useState<string | null>(null);
+  const [interfaces, setInterfaces] = useState<InterfaceInfo[]>([]);
+  const [target, setTarget] = useState("virtual");
+
+  const refresh = useCallback(() => {
+    restbusStatus().then(setStatus, () => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    refresh();
+    const timer = window.setInterval(refresh, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [active, refresh]);
+
+  useEffect(() => {
+    listInterfaces().then(setInterfaces, () => setInterfaces([]));
+  }, []);
+
+  useEffect(() => {
+    if (status.target) setTarget(targetKey(status.target));
+  }, [status.target]);
+
+  const run = (p: Promise<RestbusStatus>) => {
+    setError(null);
+    p.then(setStatus, (e: unknown) => setError(errorText(e)));
+  };
+
+  const warning = virtualBusWarning(status);
+  return (
+    <Stack spacing={2} data-testid="simulation-restbus">
+      <RaisedPanel
+        icon={<HubIcon sx={{ color: "var(--accent-primary)" }} />}
+        title="Rest-bus"
+        subtitle={
+          status.loaded
+            ? `${status.name ?? "Unnamed rest-bus"} · ${status.source ?? ""}`
+            : "Send configured PDUs cyclically: SOME/IP events and SD offers, UdpNm, PDU containers with SecOC, UDP and raw Ethernet."
+        }
+        testId="restbus-panel"
+      >
+        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Button
+            variant="outlined"
+            startIcon={<FolderOpenIcon />}
+            disabled={status.running}
+            onClick={() =>
+              void pickRestbusFile().then((path) => {
+                if (path) run(restbusLoad({ path }));
+              })
+            }
+            data-testid="restbus-open"
+          >
+            Open config…
+          </Button>
+          <Button
+            variant="text"
+            disabled={status.running}
+            onClick={() => run(restbusLoad({ example: true }))}
+            data-testid="restbus-load-example"
+          >
+            Load example
+          </Button>
+          <TextField
+            select
+            size="small"
+            label="Transmit on"
+            value={target}
+            disabled={status.running}
+            onChange={(e) => setTarget(e.target.value)}
+            sx={{ minWidth: 260 }}
+            data-testid="restbus-target"
+          >
+            <MenuItem value="virtual">Virtual bus (shown in Trace)</MenuItem>
+            {interfaces
+              .filter((i) => !i.loopback)
+              .map((i) => (
+                <MenuItem key={i.id} value={`if:${i.id}`}>
+                  {i.description?.trim() || i.name}
+                </MenuItem>
+              ))}
+          </TextField>
+          {status.running ? (
+            <Button
+              variant="contained"
+              color="error"
+              startIcon={<StopIcon />}
+              onClick={() => run(restbusStop())}
+              data-testid="restbus-stop"
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              startIcon={<PlayArrowIcon />}
+              disabled={!status.loaded}
+              onClick={() => run(restbusStart(targetFromKey(target)))}
+              data-testid="restbus-start"
+            >
+              Start
+            </Button>
+          )}
+          {status.running ? (
+            <Chip size="small" color="success" label="Sending" data-testid="restbus-running" />
+          ) : null}
+        </Stack>
+        <Typography sx={{ ...MONO, mt: 1.5, color: "text.secondary" }} data-testid="restbus-summary">
+          {restbusSummary(status)}
+        </Typography>
+        {error ? (
+          <Alert severity="error" sx={{ mt: 1.5, whiteSpace: "pre-wrap" }} data-testid="restbus-error">
+            {error}
+          </Alert>
+        ) : null}
+        {warning ? (
+          <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="restbus-warning">
+            {warning}
+          </Alert>
+        ) : null}
+      </RaisedPanel>
+      {status.loaded ? (
+        <Box sx={{ border: "1px solid var(--border)", borderRadius: 1, bgcolor: "background.paper", overflowX: "auto" }}>
+          <Table size="small" data-testid="restbus-table">
+            <TableHead>
+              <TableRow>
+                <TableCell padding="checkbox">On</TableCell>
+                <TableCell>Message</TableCell>
+                <TableCell>Cycle (ms)</TableCell>
+                <TableCell>Payload (hex)</TableCell>
+                <TableCell align="right">Sent</TableCell>
+                <TableCell align="right">Missed</TableCell>
+                <TableCell align="right">Late mean / max</TableCell>
+                <TableCell align="right">Errors</TableCell>
+                <TableCell padding="checkbox" />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {status.messages.map((m) => (
+                <MessageRow
+                  key={m.name}
+                  m={m}
+                  running={status.running}
+                  onStatus={setStatus}
+                  onError={setError}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
+      ) : (
+        <EmptyState text="open a rest-bus config or load the example" testId="simulation-restbus-empty" />
+      )}
+    </Stack>
+  );
+}

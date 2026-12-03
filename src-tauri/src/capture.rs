@@ -894,6 +894,7 @@ fn recording_source_detail(source: &SourceSpec) -> String {
             "interfaceId={interface_id}; filter={}",
             filter.as_deref().unwrap_or("")
         ),
+        SourceSpec::Virtual => "virtual bus".into(),
         SourceSpec::Stub => "stub".into(),
     }
 }
