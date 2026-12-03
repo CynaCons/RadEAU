@@ -11,12 +11,13 @@ import BookmarksIcon from "@mui/icons-material/Bookmarks";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DnsIcon from "@mui/icons-material/Dns";
-import DynamicFeedIcon from "@mui/icons-material/DynamicFeed";
+import HubIcon from "@mui/icons-material/Hub";
 import TuneIcon from "@mui/icons-material/Tune";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { SIM_EMPTY, type SimPageId } from "../runtime/simulationDisplay";
 import { useViewLifecycle } from "../shell/viewLifecycle";
+import { RestbusPage } from "./RestbusPage";
 
 // Secondary rail geometry mirrors the primary rail (SRS_visual_ui.md §5.4/§4.4).
 const RAIL_COLLAPSED = 65;
@@ -31,16 +32,16 @@ interface SimPage {
 }
 
 const SIM_PAGES: SimPage[] = [
+  { id: "restbus", label: "Rest-bus", icon: HubIcon },
   { id: "node", label: "Node simulation", icon: DnsIcon },
   { id: "signal", label: "Signal simulation", icon: TuneIcon },
-  { id: "frame-gen", label: "Frame generation", icon: DynamicFeedIcon },
   { id: "presets", label: "Presets", icon: BookmarksIcon },
 ];
 
 export function SimulationView() {
   useViewLifecycle("simulation", {});
   const [railExpanded, setRailExpanded] = useState(true);
-  const [activePage, setActivePage] = useState<SimPageId>("signal");
+  const [activePage, setActivePage] = useState<SimPageId>("restbus");
 
   const railToggleLabel = railExpanded ? "Collapse simulation rail" : "Expand simulation rail";
 
@@ -150,10 +151,14 @@ export function SimulationView() {
 
       <Box sx={{ flex: 1, minWidth: 0, overflow: "auto", p: "24px" }}>
         <Box sx={{ height: "100%" }}>
-          <EmptyState
-            text={SIM_EMPTY[activePage]}
-            testId={`simulation-${activePage}-empty`}
-          />
+          {activePage === "restbus" ? (
+            <RestbusPage />
+          ) : (
+            <EmptyState
+              text={SIM_EMPTY[activePage]}
+              testId={`simulation-${activePage}-empty`}
+            />
+          )}
         </Box>
       </Box>
     </Box>

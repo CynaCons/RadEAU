@@ -23,6 +23,7 @@ import {
 } from "./dependencyDisplay";
 import { FrameBatchRaw, setSessionEndpoints } from "./frameModel";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
+import type { RestbusStatus, RestbusTarget } from "./restbusDisplay";
 import { PROTO_CLASS_COUNT } from "./wireCodes";
 
 export type {
@@ -304,6 +305,9 @@ export function startCapture(source: CaptureSource): Promise<boolean> {
     }
     if (source.kind === "live") {
       return Promise.reject(new Error("physical interface is desktop-app only"));
+    }
+    if (source.kind === "virtual") {
+      return Promise.reject(new Error("virtual bus is desktop-app only"));
     }
     mirror.start(source.profile);
     return Promise.resolve(true);
@@ -1158,5 +1162,66 @@ export async function pickDirectory(): Promise<string | null> {
     const msg =
       err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
     return Promise.reject(new Error(msg || "directory dialog unavailable"));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rest-bus simulation (SRS_restbus.md). Desktop only; browser mode rejects
+// honestly rather than pretending to transmit.
+
+function desktopOnly<T>(): Promise<T> {
+  return Promise.reject(new Error("rest-bus simulation is desktop-app only"));
+}
+
+export function restbusLoad(
+  from: { path: string } | { text: string } | { example: true },
+): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_load", from);
+}
+
+export function restbusStart(target: RestbusTarget): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_start", { target });
+}
+
+export function restbusStop(): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_stop");
+}
+
+export function restbusStatus(): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_status");
+}
+
+export function restbusUpdate(update: {
+  name: string;
+  enabled?: boolean;
+  cycleMs?: number;
+  payload?: string;
+  pdu?: number;
+}): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_update", { update });
+}
+
+export function restbusSend(name: string): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_send", { name });
+}
+
+/** Native open dialog for a rest-bus `.json` config; null on cancel. */
+export async function pickRestbusFile(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: "Rest-bus config", extensions: ["json"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
   }
 }

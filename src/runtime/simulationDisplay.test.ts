@@ -9,7 +9,6 @@ describe("simulationDisplay honesty", () => {
   it("names v0.7 for every secondary-rail entry", () => {
     expect(SIM_EMPTY.node).toBe("node simulation arrives v0.7");
     expect(SIM_EMPTY.signal).toBe("signal simulation arrives v0.7");
-    expect(SIM_EMPTY["frame-gen"]).toBe("frame generation arrives v0.7");
     expect(SIM_EMPTY.presets).toBe("presets arrive v0.7");
   });
 

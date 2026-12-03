@@ -7,15 +7,16 @@ import { AutomationView } from "./AutomationView";
 import { SimulationView } from "./SimulationView";
 
 describe("SimulationView honesty (v0.1.6)", () => {
-  it("keeps the secondary rail and shows the signal empty state by default", () => {
+  it("opens on the rest-bus page and says honestly it needs the desktop app (RB-017)", () => {
     const html = renderToStaticMarkup(<SimulationView />);
     expect(html).toContain('data-testid="simulation-rail"');
+    expect(html).toContain('data-testid="simulation-nav-restbus"');
     expect(html).toContain('data-testid="simulation-nav-node"');
     expect(html).toContain('data-testid="simulation-nav-signal"');
-    expect(html).toContain('data-testid="simulation-nav-frame-gen"');
     expect(html).toContain('data-testid="simulation-nav-presets"');
-    expect(html).toContain('data-testid="simulation-signal-empty"');
-    expect(html).toContain(SIM_EMPTY.signal);
+    expect(html).toContain('data-testid="simulation-restbus-desktop-only"');
+    expect(html).not.toContain("restbus-start");
+    expect(Object.keys(SIM_EMPTY)).not.toContain("restbus");
     expect(html).not.toContain("VehicleSpeed");
     expect(html).not.toContain("simulation-signal-vehicle-speed-slider");
   });

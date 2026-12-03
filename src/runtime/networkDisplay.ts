@@ -98,6 +98,7 @@ function sourceAddress(input: {
       return id || null;
     }
     case "devgen":
+    case "virtual":
       return null;
   }
 }

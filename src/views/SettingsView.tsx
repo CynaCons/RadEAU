@@ -374,6 +374,14 @@ export function SettingsView() {
               >
                 Physical interface
               </MenuItem>
+              <MenuItem
+                value="virtual"
+                disabled={!simOk}
+                title={simOk ? undefined : "desktop app only"}
+                data-testid="settings-source-option-virtual"
+              >
+                Virtual bus (rest-bus)
+              </MenuItem>
             </TextField>
           </DisabledReason>
           {session.lastError ? (
