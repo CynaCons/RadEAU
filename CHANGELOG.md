@@ -12,6 +12,10 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Rest-bus simulation.** Load a rest-bus config (JSON; an example ships with the app) and RadEAU sends its PDUs cyclically: SOME/IP events, SOME/IP-SD offers, AUTOSAR UdpNm, SoAd PDU containers, plain UDP and raw Ethernet, from named nodes with their own MAC, IP and VLAN. Alive counters, SOME/IP sessions and SecOC (AES-128-CMAC) are updated on every send; frames are built once and patched in place, so thousands of messages cost little CPU. Transmit on a NIC through Npcap/libpcap, or on a virtual bus that shows straight in the Trace. Enable, retime, edit payloads and send once while running, from the Simulation view's **Rest-bus** page or through six new MCP tools (`restbus_*`).
 - **Deeper automotive decode.** Every SOME/IP header field named; SOME/IP-SD entries and options in full; gPTP message bodies with the 802.1AS Follow_Up TLV and the AUTOSAR Time Synchronization sub-TLVs (time/status/user-data CRCs, offset time domains); UdpNm, PDU containers and SecOC (with MAC verification) on the ports and PDUs a loaded rest-bus config declares.
 
+### Fixes
+
+- **The window can be moved again.** Only a few pixels of padding in the title bar started a window drag, so on Ubuntu (and elsewhere) grabbing the title bar did nothing. The whole bar, including the RadEAU title, logo and the empty space around the session title, now moves the window and double-click maximizes; buttons, the session title field and the record switch still act as controls.
+
 ## v0.1.16 — 2026-10-13
 
 RadEAU becomes AI-first: an agent can drive everything the operator can and see every frame.

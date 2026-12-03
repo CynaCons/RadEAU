@@ -114,6 +114,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Runner thread (sleep then yield-spin, Windows 1 ms timer resolution), Tauri commands, automation methods and six radeau-mcp tools (restbus_*) [agent: claude]
 - [x] Simulation view → Rest-bus page: open/example, target picker, start/stop, live per-message table with enable/cycle/payload edits and send-once [agent: claude]
 - [x] Trace decode: every SOME/IP header field named; SD entries + options; gPTP bodies, 802.1AS Follow_Up TLV and AUTOSAR TimeSync sub-TLVs; UdpNm; SoAd PDU containers; SecOC split + MAC verification [agent: claude]
+- [x] Fix: title bar drag region covered only the bar's padding (Tauri's bare `data-tauri-drag-region` ignores clicks on children) — bar is now `deep`, controls opt out with `"false"`; window moves on Ubuntu (VU-008) [agent: claude]
 - [ ] E2E (Windows): load example → virtual bus → Trace shows UdpNm / PDU / SecOC verified rows; same through radeau-mcp (restbus_* tools)
 - [ ] Bench measurement on Windows + Npcap: lateness and frames/s at the example and at 2,000 messages; Npcap send queues if pcap_sendpacket is the ceiling
 - [ ] Next on request: AUTOSAR E2E profiles (CRC + counter), SOME/IP method servers, SD subscribe handling, ARXML → rest-bus generation
