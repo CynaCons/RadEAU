@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "name": "Example zonal rest-bus",
+  "nodes": [
+    { "name": "Gateway", "mac": "02:52:42:00:00:01", "ip": "10.10.0.1" },
+    { "name": "ZoneFrontLeft", "mac": "02:52:42:00:00:21", "ip": "10.10.0.21", "vlan": { "id": 10, "pcp": 3 } },
+    { "name": "AdasController", "mac": "02:52:42:00:00:30", "ip": "10.10.0.30" }
+  ],
+  "messages": [
+    {
+      "name": "ZoneFL_DoorStatus",
+      "node": "ZoneFrontLeft",
+      "cycleMs": 20,
+      "dst": { "ip": "239.10.0.1", "port": 30501 },
+      "srcPort": 30501,
+      "type": "someipEvent",
+      "serviceId": "0x1301",
+      "eventId": "0x8001",
+      "payload": "00 01 00 00 00 00",
+      "counters": [{ "offset": 0, "bits": 8 }],
+      "secoc": { "dataId": "0x1301", "freshnessBits": 8, "macBits": 24, "key": "2b7e151628aed2a6abf7158809cf4f3c" }
+    },
+    {
+      "name": "ZoneFL_LightStatus",
+      "node": "ZoneFrontLeft",
+      "cycleMs": 100,
+      "offsetMs": 5,
+      "dst": { "ip": "239.10.0.1", "port": 30501 },
+      "srcPort": 30501,
+      "type": "someipEvent",
+      "serviceId": "0x1302",
+      "eventId": "0x8002",
+      "payload": "00 00 FF 7F"
+    },
+    {
+      "name": "ZoneFL_SD_Offer",
+      "node": "ZoneFrontLeft",
+      "cycleMs": 1000,
+      "dst": { "ip": "224.244.224.245", "port": 30490 },
+      "srcPort": 30490,
+      "type": "someipSdOffer",
+      "services": [
+        { "serviceId": "0x1301", "instanceId": 1, "majorVersion": 1, "ttl": 3, "port": 30501 },
+        { "serviceId": "0x1302", "instanceId": 1, "majorVersion": 1, "ttl": 3, "port": 30501 }
+      ]
+    },
+    {
+      "name": "NM_Gateway",
+      "node": "Gateway",
+      "cycleMs": 100,
+      "dst": { "ip": "239.10.0.255", "port": 30600 },
+      "type": "udpNm",
+      "nodeId": "0x01",
+      "controlBitVector": "0x00",
+      "userData": "00 00 00 00 00 00"
+    },
+    {
+      "name": "NM_ZoneFrontLeft",
+      "node": "ZoneFrontLeft",
+      "cycleMs": 100,
+      "offsetMs": 50,
+      "dst": { "ip": "239.10.0.255", "port": 30600 },
+      "type": "udpNm",
+      "nodeId": "0x21",
+      "controlBitVector": "0x10",
+      "userData": "01 00 00 00 00 00"
+    },
+    {
+      "name": "Gateway_VehicleState",
+      "node": "Gateway",
+      "cycleMs": 10,
+      "dst": { "ip": "239.10.0.42", "port": 42000 },
+      "srcPort": 42000,
+      "type": "pduContainer",
+      "pdus": [
+        {
+          "id": "0x00001001",
+          "name": "VehicleSpeed",
+          "payload": "00 00 0B B8",
+          "counters": [{ "offset": 0, "bits": 4 }],
+          "secoc": { "dataId": "0x1001", "freshnessBits": 16, "macBits": 32, "key": "000102030405060708090a0b0c0d0e0f" }
+        },
+        { "id": "0x00001002", "name": "GearState", "payload": "03 00" }
+      ]
+    },
+    {
+      "name": "Adas_ObjectList",
+      "node": "AdasController",
+      "cycleMs": 50,
+      "dst": { "ip": "239.10.0.30", "port": 40030 },
+      "srcPort": 40030,
+      "type": "udp",
+      "payload": "00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "counters": [{ "offset": 0, "bits": 16 }]
+    },
+    {
+      "name": "Adas_Heartbeat",
+      "node": "AdasController",
+      "cycleMs": 0,
+      "dst": { "mac": "ff:ff:ff:ff:ff:ff" },
+      "type": "raw",
+      "etherType": "0x88B5",
+      "payload": "52 41 44 45 41 55"
+    }
+  ]
+}

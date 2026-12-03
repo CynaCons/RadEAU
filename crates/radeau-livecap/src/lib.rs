@@ -176,6 +176,24 @@ impl LiveCapture {
     }
 }
 
+/// Transmit handle on one interface (RB-012). Frames are complete Ethernet II
+/// frames without FCS; the driver pads short frames.
+pub struct Injector {
+    raw: ffi::RawInjector,
+}
+
+impl Injector {
+    pub fn open(id: &str) -> Result<Self, OpenError> {
+        let raw = ffi::RawInjector::open(id)
+            .map_err(|(message, status)| OpenError::new(message, status))?;
+        Ok(Self { raw })
+    }
+
+    pub fn send(&mut self, frame: &[u8]) -> Result<(), String> {
+        self.raw.send(frame)
+    }
+}
+
 /// Converts a DLT_NULL record to the Ethernet II shape consumed downstream.
 /// Records too short to contain the loopback family header remain malformed.
 pub fn null_loopback_to_ethernet(data: Vec<u8>) -> Vec<u8> {
@@ -272,6 +290,46 @@ mod tests {
             Err(error) => error,
         };
         assert_eq!(error.remedy(), NOT_FOUND, "raw error: {}", error.message());
+    }
+
+    #[test]
+    fn injector_frames_reach_a_live_capture_rb_012() {
+        // RB-012: a frame sent through the injector is seen by a capture on the
+        // same interface. Skips where libpcap or capture privileges are missing.
+        use std::time::{Duration, Instant};
+        let Ok(devices) = list_devices() else {
+            eprintln!("capture library absent; injector test skipped");
+            return;
+        };
+        let Some(lo) = devices.iter().find(|d| d.loopback) else {
+            eprintln!("loopback device absent; injector test skipped");
+            return;
+        };
+        let mut capture = match LiveCapture::open(&lo.id, Some("ether proto 0x88b5")) {
+            Ok(capture) if capture.link_type == LinkType::Ethernet => capture,
+            Ok(_) => {
+                eprintln!("loopback is not Ethernet-framed here; injector test skipped");
+                return;
+            }
+            Err(error) => {
+                eprintln!("no capture privilege; injector test skipped: {error}");
+                return;
+            }
+        };
+        let mut injector = Injector::open(&lo.id).expect("open injector on loopback");
+        let mut frame = vec![0xFF; 6];
+        frame.extend_from_slice(&[0x02, 0x52, 0x42, 0, 0, 0x30, 0x88, 0xB5]);
+        frame.extend_from_slice(b"RadEAU rest-bus injector");
+        injector.send(&frame).expect("send");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if let Ok(Some(packet)) = capture.next_packet() {
+                if packet.data == frame {
+                    return;
+                }
+            }
+        }
+        panic!("injected frame was not captured");
     }
 
     #[test]

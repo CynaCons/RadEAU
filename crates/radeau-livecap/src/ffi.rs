@@ -99,6 +99,7 @@ type FreeCode = unsafe extern "C" fn(*mut BpfProgram);
 type GetErr = unsafe extern "C" fn(*mut Pcap) -> *mut c_char;
 type StatusToStr = unsafe extern "C" fn(c_int) -> *const c_char;
 type Close = unsafe extern "C" fn(*mut Pcap);
+type SendPacket = unsafe extern "C" fn(*mut Pcap, *const c_uchar, c_int) -> c_int;
 
 struct Api {
     _library: Library,
@@ -121,6 +122,7 @@ struct Api {
     geterr: GetErr,
     statustostr: StatusToStr,
     close: Close,
+    sendpacket: SendPacket,
 }
 
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
@@ -172,6 +174,7 @@ fn load_api() -> Result<Api, String> {
                 geterr: symbol!("pcap_geterr", GetErr),
                 statustostr: symbol!("pcap_statustostr", StatusToStr),
                 close: symbol!("pcap_close", Close),
+                sendpacket: symbol!("pcap_sendpacket", SendPacket),
                 _library: library,
             };
             return Ok(api);
@@ -508,6 +511,64 @@ impl RawCapture {
             (false, _) => status_text,
             (_, false) => detail,
             _ => format!("pcap status {status}"),
+        }
+    }
+}
+
+/// A transmit-only pcap handle (RB-012): not promiscuous, a filter that accepts
+/// nothing so the kernel buffers no receive traffic for it, one owner thread.
+pub struct RawInjector {
+    api: &'static Api,
+    handle: *mut Pcap,
+}
+
+// Like `RawCapture`: exclusively owned by the rest-bus runner thread.
+unsafe impl Send for RawInjector {}
+
+impl RawInjector {
+    pub fn open(id: &str) -> Result<Self, (String, Option<i32>)> {
+        let api = api().map_err(|error| (error, None))?;
+        let id = CString::new(id).map_err(|_| ("interface id contains NUL".into(), None))?;
+        let mut error = [0 as c_char; PCAP_ERRBUF_SIZE];
+        // SAFETY: the id and error buffer are valid C pointers for the call.
+        let handle = unsafe { (api.create)(id.as_ptr(), error.as_mut_ptr()) };
+        if handle.is_null() {
+            return Err((errbuf_text(&error), None));
+        }
+        // Reuse RawCapture's configuration helpers; ownership moves back below.
+        let mut capture = RawCapture { api, handle };
+        capture.configure(api.set_snaplen, 64, "set snaplen")?;
+        capture.configure(api.set_timeout, 100, "set read timeout")?;
+        // SAFETY: activation is called exactly once after all pre-activation settings.
+        let activation = unsafe { (api.activate)(capture.handle) };
+        if activation < 0 {
+            return Err((capture.status_error(activation), Some(activation)));
+        }
+        // Receive nothing on this handle; a failure here only costs buffer space.
+        let _ = capture.apply_filter("less 1");
+        let handle = std::mem::replace(&mut capture.handle, ptr::null_mut());
+        Ok(Self { api, handle })
+    }
+
+    pub fn send(&mut self, frame: &[u8]) -> Result<(), String> {
+        let len = c_int::try_from(frame.len()).map_err(|_| "frame too large".to_string())?;
+        // SAFETY: handle is live and activated; the buffer is valid for `len` bytes.
+        let status = unsafe { (self.api.sendpacket)(self.handle, frame.as_ptr(), len) };
+        if status == 0 {
+            Ok(())
+        } else {
+            // SAFETY: handle is live and pcap_geterr returns an owned-handle string.
+            Err(text(unsafe { (self.api.geterr)(self.handle) }))
+        }
+    }
+}
+
+impl Drop for RawInjector {
+    fn drop(&mut self) {
+        if !self.handle.is_null() {
+            // SAFETY: this object exclusively owns the handle and closes it once.
+            unsafe { (self.api.close)(self.handle) };
+            self.handle = ptr::null_mut();
         }
     }
 }
