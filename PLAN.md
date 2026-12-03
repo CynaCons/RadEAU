@@ -117,6 +117,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] E2E (Windows): load example → virtual bus → Trace shows UdpNm / PDU / SecOC verified rows; same through radeau-mcp (restbus_* tools)
 - [ ] Bench measurement on Windows + Npcap: lateness and frames/s at the example and at 2,000 messages; Npcap send queues if pcap_sendpacket is the ceiling
 - [ ] Next on request: AUTOSAR E2E profiles (CRC + counter), SOME/IP method servers, SD subscribe handling, ARXML → rest-bus generation
+- [ ] Replace chrono (RUSTSEC-2026-0543, unmaintained; ignored in deny.toml for now) with jiff or time in dissect.rs timestamps and recording.rs file names
 
 ## v0.2 — Graphing
 
