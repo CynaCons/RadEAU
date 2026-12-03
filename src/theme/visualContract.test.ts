@@ -36,7 +36,8 @@ describe("shell visual contract", () => {
   it("runs undecorated with an app-drawn drag region whose controls opt out (VU-008)", () => {
     expect(mainWindow().decorations).toBe(false);
     const appBar = read("src/shell/AppTopBar.tsx");
-    expect(appBar).toContain("data-tauri-drag-region");
+    expect(appBar).toContain('data-tauri-drag-region="deep"');
+    expect(appBar).toContain('"data-tauri-drag-region": "false"');
     expect(appBar).toMatch(/onPointerDown: \(e: ReactPointerEvent\) => e\.stopPropagation\(\)/);
   });
 

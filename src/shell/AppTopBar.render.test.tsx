@@ -27,7 +27,7 @@ describe("AppTopBar", () => {
   });
 
   it("renders the nine-control inventory with a drag region (VU-008)", () => {
-    expect(q("app-bar")?.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(q("app-bar")?.getAttribute("data-tauri-drag-region")).toBe("deep");
     for (const id of [
       "appbar-rail-toggle",
       "appbar-autosave-toggle",
@@ -40,6 +40,27 @@ describe("AppTopBar", () => {
       "appbar-close-btn",
     ]) {
       expect(q(id), id).not.toBeNull();
+    }
+  });
+
+  it("makes the whole bar draggable except its controls (VU-008)", () => {
+    // Every interactive control sits inside a drag-region="false" opt-out, so
+    // Tauri's composed-path walk stops before reaching the deep bar region.
+    for (const id of [
+      "appbar-rail-toggle",
+      "appbar-autosave-toggle",
+      "appbar-session-title",
+      "appbar-record-switch",
+      "appbar-run-btn",
+      "appbar-minimize-btn",
+      "appbar-maximize-btn",
+      "appbar-close-btn",
+    ]) {
+      // A switch's track sits beside its thumb, so check from the switch root.
+      const control = id === "appbar-record-switch" ? q(id)?.closest(".MuiSwitch-root") : q(id);
+      const optOut = control?.closest('[data-tauri-drag-region="false"]');
+      expect(optOut, id).not.toBeNull();
+      expect(q("app-bar")?.contains(optOut ?? null), id).toBe(true);
     }
   });
 

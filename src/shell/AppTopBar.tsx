@@ -27,8 +27,12 @@ import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import radeauMark from "../assets/radeau-mark.png";
 
 /** Interactive app-bar children opt out of the window drag region (VU-008).
+ * Tauri's drag script stops at the nearest `data-tauri-drag-region="false"`,
+ * so a press anywhere inside a control (a switch track, a text-field border)
+ * never starts a window move.
  * VU-009: controls remain usable at the configured minimum window size. */
 const noDrag = {
+  "data-tauri-drag-region": "false",
   onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(),
 };
 
@@ -82,7 +86,9 @@ function RecordingControls(props: { disabled: boolean }) {
         />
       </Tooltip>
       <Tooltip title={switchTooltip}>
-        <span>
+        {/* The opt-out sits on the wrapper: MUI forwards Switch props to the
+            thumb, which would leave the track draggable. */}
+        <span data-tauri-drag-region="false">
           <Switch
             {...noDrag}
             size="small"
@@ -124,7 +130,11 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
 
   return (
     <Box
-      data-tauri-drag-region
+      // "deep": a press on any non-interactive descendant (title, logo, the
+      // flexible spacer around the session title) moves the window. A bare
+      // attribute only fires when the bar element itself is the click target,
+      // which left only a few pixels of padding draggable.
+      data-tauri-drag-region="deep"
       data-testid="app-bar"
       sx={{
         height: 48,
