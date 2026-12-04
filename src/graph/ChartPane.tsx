@@ -170,7 +170,9 @@ export function ChartPane(props: Props) {
       engine.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };
-  }, [kind, failure]);
+    // resetToken remounts the canvas (its key), so the engine must follow it:
+    // an engine left on the detached canvas would draw into nothing.
+  }, [kind, failure, resetToken]);
 
   // ── Size: CSS px; hidden keep-alive panes report zero and are skipped.
   useEffect(() => {
@@ -259,6 +261,9 @@ export function ChartPane(props: Props) {
   // ── The render loop. Depends on the engine identity only, never on the
   // viewport (LM-004): every input is read from a ref or a store each frame.
   useEffect(() => {
+    // No frame callbacks while the pane is hidden (keep-alive view, other tab):
+    // an idle loop would still wake the WebView 60 times a second.
+    if (!active) return undefined;
     let raf = 0;
     let lastFrame = 0;
     let lastVersion = -1;
@@ -364,7 +369,7 @@ export function ChartPane(props: Props) {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [kind, failure]);
+  }, [kind, failure, resetToken, active]);
 
   // ── Interaction, in plot-rectangle coordinates (§6).
   useEffect(() => {
