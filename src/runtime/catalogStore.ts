@@ -38,6 +38,8 @@ export interface CatalogSnapshot {
   readonly warnings: number;
   readonly lastError: string | null;
   readonly diagnostics: readonly CatalogDiagnostic[];
+  /** Decodable services while decoding is on; empty otherwise. */
+  readonly services: readonly CatalogService[];
 }
 
 function nameKey(serviceId: number, methodId: number): string {
@@ -82,6 +84,7 @@ export class CatalogStore {
   private lastError: string | null = null;
   private diagnostics: CatalogDiagnostic[] = [];
   private names = new Map<string, CatalogNameEntry>();
+  private services: readonly CatalogService[] = [];
   private listeners = new Set<() => void>();
   private snapshot: CatalogSnapshot;
   /** Monotonic generation so overlapping fetches apply last-write-wins. */
@@ -219,6 +222,7 @@ export class CatalogStore {
     this.source = model.source;
     this.sourceKind = this.sourceKind || "file";
     this.serviceCount = model.services.length;
+    this.services = model.services;
     this.names = buildNameMap(model.services);
     setCatalogNames(this.names);
     this.publish();
@@ -260,6 +264,7 @@ export class CatalogStore {
   /** Unload decode without inventing a "cleared" source — names go, state stays. */
   private clearNamesOnly(): void {
     this.names = new Map();
+    this.services = [];
     setCatalogNames(null);
     this.publish();
   }
@@ -275,6 +280,7 @@ export class CatalogStore {
     this.lastError = null;
     this.diagnostics = [];
     this.names = new Map();
+    this.services = [];
     setCatalogNames(null);
     this.publish();
   }
@@ -301,6 +307,7 @@ export class CatalogStore {
       if (!model.loaded) {
         this.loaded = false;
         this.names = new Map();
+        this.services = [];
         setCatalogNames(null);
         this.publish();
         return;
@@ -308,6 +315,7 @@ export class CatalogStore {
       this.loaded = true;
       this.source = model.source || this.source;
       this.serviceCount = model.services.length;
+      this.services = model.services;
       this.names = buildNameMap(model.services);
       setCatalogNames(this.names);
       this.publish();
@@ -328,6 +336,7 @@ export class CatalogStore {
       warnings: this.warnings,
       lastError: this.lastError,
       diagnostics: this.diagnostics,
+      services: this.services,
     };
   }
 

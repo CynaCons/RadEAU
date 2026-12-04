@@ -176,30 +176,32 @@ and every view — reproduced with static mock data before any protocol work.
 a synthetic in-app signal source, zero network dependencies.
 
 ### v0.2.0 — Chart stack + WebGL2 engine
+> 2026-12-04, on user request ("the Signals view is fake"): built the core flow ahead of the synthetic-source plan. Catalog signals decoded from the capture ring (GR-009) feed the charts directly; the synthetic source is no longer needed for the first plots. As-built notes and departures: docs/SRS_graphing.md §9a.
+- [x] Signals view wired to real data: catalog explorer from the loaded ARXML, drag a signal onto a pane, live plot from decoded SOME/IP events (GR-009)
 - [ ] Synthetic signal source (PRD §3.8: sine/ramp/step/noise at configurable rates) + signal streaming ring (shared Float64Array time axis, zero-order hold, min(user, 200k, 1M) capacity) feeding charts
-- [ ] Renderer-neutral layout/tick pure-function modules (PRD §5.4)
-- [ ] Engine handle contract + chart host with probe, fallback resolution, error boundary (retry / switch / copy logs)
-- [ ] WebGL2 engine: bounds-uniform projection, scissor clip, geometry cache with ±15% guard band, sampled signature + dirty flag
-- [ ] Allocation policy (64-float start, doubling, 50M cap, hysteresis shrink) + bufferSubData upload discipline
-- [ ] Triangle-strip thick lines with miter caps — wired in, not parked
-- [ ] Context-loss machinery: loss/restore handlers, 10 s re-init, 30 s watchdog, 3-cycle budget with 60 s decay
-- [ ] Point markers below 2 samples/px reusing the line buffer
-- [ ] Canvas2D fallback wrapped behind the identical handle (series diffing, redraw guard, reshaping fast path)
+- [x] Renderer-neutral layout/tick pure-function modules (PRD §5.4)
+- [x] Engine handle contract + chart host with probe, fallback resolution, error boundary (retry / switch / copy logs)
+- [x] WebGL2 engine: bounds-uniform projection, scissor clip, geometry cache with ±15% guard band, sampled signature + dirty flag
+- [x] Allocation policy (64-float start, doubling, 50M cap, hysteresis shrink) + bufferSubData upload discipline
+- [ ] Triangle-strip thick lines with miter caps — wired in, not parked *(triangles wired in; miter joins remain)*
+- [ ] Context-loss machinery: loss/restore handlers, 10 s re-init, 30 s watchdog, 3-cycle budget with 60 s decay *(built except: 10 s timeout falls back instead of re-init; no init retries / canvas replacement)*
+- [x] Point markers below 2 samples/px reusing the line buffer
+- [x] Canvas2D fallback wrapped behind the identical handle (series diffing, redraw guard, reshaping fast path) *(hand-written engine over the shared arrays: no copy or remount to diff; redraw guard built)*
 - [ ] Engine conformance suite passing against both engines unmodified
 - [ ] Early plot spike: single-pane line chart on the wrapped fallback engine fed by the synthetic source — tune the Signals view look before the WebGL2 engine lands
 
 ### v0.2.1 — Interaction, autoscale, live loop
-- [ ] Plot-rect interaction math: wheel zoom 0.85/1.15 cursor-anchored, X/Y/XY modes, drag pan, Fit All
-- [ ] Clamp pipeline in fixed order (translate-not-compress); no-op gestures fire nothing
+- [x] Plot-rect interaction math: wheel zoom 0.85/1.15 cursor-anchored, X/Y/XY modes, drag pan, Fit All
+- [x] Clamp pipeline in fixed order (translate-not-compress); no-op gestures fire nothing
 - [ ] Three-stage hover throttling with snapped-index dedup
-- [ ] Window-auto autoscale: binary-search scan, 10% zero-snapped pad, deadband, single-entry memo; manual-locked mode
+- [x] Window-auto autoscale: binary-search scan, 10% zero-snapped pad, deadband, single-entry memo; manual-locked mode
 - [ ] Single rAF loop reading refs; 16→33 ms budget at 200k; push dedup with recorded skip reasons; windowed fetch + empty-window recovery
 - [ ] E2E harness bootstrap: launch built binary, random CDP port, per-run profile, first smoke test *(bootstrap landed early in v0.1.2 — `scripts/e2e-smoke.mjs`; remaining: move from dev-server mode to the built release binary)*
 - [ ] Requirements GR-/ZM-/AS-/LM- wired into E2E tests per the PRD §5.10 table
 
 ### v0.2.2 — Multi-pane + cursor sync
-- [ ] Two stacked panes, draggable divider, drag-and-drop signal assignment, merge-on-collapse
-- [ ] Shared X range + cursor sync via external store (origin tag + applying guard)
+- [ ] Two stacked panes, draggable divider, drag-and-drop signal assignment, merge-on-collapse *(all but the draggable divider)*
+- [x] Shared X range + cursor sync via external store (origin tag + applying guard)
 - [ ] Readout isolation (time chip + value cells only re-render)
 - [ ] Shared ring buffers with incremental pane projections (copyWithin, stable identity)
 - [ ] Layout persistence on 500 ms debounce behind restore-complete gate

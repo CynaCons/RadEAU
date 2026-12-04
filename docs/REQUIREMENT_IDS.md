@@ -11,7 +11,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
 | VU- | Visual and UI | SRS_visual_ui.md | 001–030 | 031 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–008 | 009 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–009 | 010 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–004 | 005 |

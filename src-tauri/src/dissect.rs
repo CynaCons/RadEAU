@@ -67,6 +67,10 @@ pub struct FrameRing {
     frame_cap: usize,
     byte_cap: usize,
     pub(crate) session_epoch_ns: Option<u64>,
+    /// Bumped on every clear: a reader holding frame indexes from an earlier
+    /// session sees the change and starts over instead of skipping frames
+    /// whose indexes restarted below its cursor.
+    generation: u64,
 }
 
 impl Default for FrameRing {
@@ -84,9 +88,11 @@ impl FrameRing {
             frame_cap,
             byte_cap,
             session_epoch_ns: None,
+            generation: 0,
         }
     }
     pub fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
         self.frames.clear();
         self.total_bytes = 0;
         self.greatest_seen = None;
@@ -112,6 +118,46 @@ impl FrameRing {
 
     pub(crate) fn len(&self) -> usize {
         self.frames.len()
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Visits up to `limit` retained frames with an index greater than
+    /// `after` (all retained frames when `None`), oldest first. Returns the
+    /// index of the last frame visited. Starts by position — indexes are
+    /// contiguous — so a cursor near the head costs nothing to find.
+    pub(crate) fn visit_after(
+        &self,
+        after: Option<u64>,
+        limit: usize,
+        mut f: impl FnMut(&BufferedFrame),
+    ) -> Option<u64> {
+        let front = self.frames.front()?.idx;
+        let start = match after {
+            None => 0,
+            Some(a) if a < front => 0,
+            Some(a) => {
+                let pos = (a - front).saturating_add(1) as usize;
+                // Fall back to a search if the contiguity assumption breaks.
+                if self
+                    .frames
+                    .get(pos.wrapping_sub(1))
+                    .is_some_and(|fr| fr.idx == a)
+                {
+                    pos
+                } else {
+                    self.frames.partition_point(|fr| fr.idx <= a)
+                }
+            }
+        };
+        let mut last = None;
+        for frame in self.frames.iter().skip(start).take(limit) {
+            f(frame);
+            last = Some(frame.idx);
+        }
+        last
     }
 
     /// Appends a full frame and evicts oldest frames for either hard bound.
