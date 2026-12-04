@@ -292,6 +292,27 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        // AU-012: the network description (ARXML catalog) through automation.
+        "catalog_import" => {
+            let params: crate::catalog::ImportParams = parse(params)?;
+            let state = app.state::<crate::catalog::CatalogState>();
+            let result = state.import_blocking(params);
+            crate::catalog::emit_state(state.inner(), app);
+            serde_json::to_value(result.map_err(domain)?).map_err(encode)
+        }
+        "catalog_status" => {
+            serde_json::to_value(app.state::<crate::catalog::CatalogState>().status())
+                .map_err(encode)
+        }
+        "catalog_signals" => {
+            let query: crate::catalog::SignalQuery = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::catalog::CatalogState>()
+                    .signals(&query)
+                    .map_err(invalid_trace_params)?,
+            )
+            .map_err(encode)
+        }
         // RB-016: the rest-bus through automation, same paths as the commands.
         "restbus_load" => {
             let params: crate::restbus::RestbusLoadParams = parse(params)?;

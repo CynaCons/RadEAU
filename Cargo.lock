@@ -2521,6 +2521,7 @@ version = "0.1.17"
 dependencies = [
  "quick-xml 0.42.0",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
