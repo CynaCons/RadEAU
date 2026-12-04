@@ -156,6 +156,16 @@ once. Per message it shows sent, missed slots, lateness and errors. Agents get
 the same through `restbus_load`, `restbus_start`, `restbus_update`,
 `restbus_send`, `restbus_status`, `restbus_stop`.
 
+Payloads can be built from named signals instead of hex: **Add from
+catalog** binds a SOME/IP event of the loaded network description, with its
+layout, byte order, value tables, interface version and E2E Profile 6
+header (stamped every send). Expand a message to set each signal with a
+slider and field or a value-table choice; the next frame carries it. UdpNm
+messages take a node-id/CBV layout (for example CBV at byte 0, no node id)
+and expose NodeId, ControlBitVector and PNC bits as signals. Agents use
+`restbus_catalog_add`, `restbus_signals`, `restbus_set_signal` and
+`restbus_export`.
+
 A loaded config also teaches the Trace its UdpNm ports, PDU-container ports
 and SecOC layouts (with keys, MACs are verified) — load one with every
 message disabled to use it as a decode profile only.

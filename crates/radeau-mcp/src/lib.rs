@@ -587,6 +587,59 @@ fn restbus_send_schema() -> Value {
     })
 }
 
+fn restbus_catalog_add_schema() -> Value {
+    let id_or_name =
+        json!({ "oneOf": [ { "type": "integer", "minimum": 0 }, { "type": "string" } ] });
+    json!({
+        "type": "object",
+        "required": ["service", "event"],
+        "properties": {
+            "service": id_or_name.clone(),
+            "event": id_or_name,
+            "name": { "type": "string", "description": "Message name; default <Service>.<Event>" },
+            "node": { "type": "string", "description": "Sender node of the loaded config; default its first node with an IP" },
+            "cycleMs": { "type": "number", "minimum": 0, "description": "Default 100; 0 = on demand" },
+            "dst": {
+                "type": "object",
+                "properties": {
+                    "ip": { "type": "string", "description": "Default 239.192.0.1" },
+                    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Default 30501" },
+                    "mac": { "type": "string", "description": "Required for a unicast IP (no ARP)" }
+                },
+                "additionalProperties": false
+            },
+            "srcPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "enabled": { "type": "boolean" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_signals_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "name": { "type": "string", "description": "One message; omit for every message with signals" } },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_set_signal_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name", "signal", "value"],
+        "properties": {
+            "name": { "type": "string", "description": "Message name" },
+            "signal": { "type": "string" },
+            "value": {
+                "oneOf": [ { "type": "number" }, { "type": "string" } ],
+                "description": "Physical value, or a value-table label such as \"Drive\""
+            },
+            "pdu": { "type": "integer", "minimum": 0, "description": "PDU index inside a pduContainer message" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn trace_analyze_schema() -> Value {
     json!({
         "type": "object",
@@ -790,6 +843,26 @@ const METHODS: &[MethodSpec] = &[
         description: "Send one message by name once, now, on the running rest-bus (works for on-demand messages with cycleMs 0).",
         schema: restbus_send_schema,
     },
+    MethodSpec {
+        name: "restbus_catalog_add",
+        description: "Add a SOME/IP event from the loaded catalog (NCD) to the rest-bus, by service and event id or name. Its payload is encoded from named signal values with the catalog layout and byte order; the interface version comes from the catalog and a Profile 6 E2E header is stamped per send when the event has one. Starts a new rest-bus with one simulated node when none is loaded; added while running, it starts sending at once. Returns the message name, notes on anything not carried over, and the status.",
+        schema: restbus_catalog_add_schema,
+    },
+    MethodSpec {
+        name: "restbus_signals",
+        description: "List the signals of one rest-bus message (or of every message with signals): layout, byte order, factor/offset, unit, physical min/max/step, current value, raw hex, value-table label and labels, and source (signal = editable, e2e = stamped per send, wire = UdpNm NodeId/ControlBitVector/PNC bits).",
+        schema: restbus_signals_schema,
+    },
+    MethodSpec {
+        name: "restbus_set_signal",
+        description: "Set one signal of a rest-bus message by physical value or value-table label. Applies on the next send; alive counters, SOME/IP session, E2E counter and SecOC freshness carry over. Out-of-range values are refused with the allowed range. Returns the message's signals.",
+        schema: restbus_set_signal_schema,
+    },
+    MethodSpec {
+        name: "restbus_export",
+        description: "Return the rest-bus config as currently edited (live edits and catalog-added messages) as JSON text in `text`, loadable again with restbus_load.",
+        schema: empty_object_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -829,6 +902,10 @@ mod tests {
         "restbus_status",
         "restbus_update",
         "restbus_send",
+        "restbus_catalog_add",
+        "restbus_signals",
+        "restbus_set_signal",
+        "restbus_export",
     ];
 
     fn env_lock() -> &'static Mutex<()> {

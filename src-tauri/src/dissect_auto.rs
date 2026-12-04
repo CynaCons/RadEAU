@@ -380,51 +380,74 @@ pub fn udp_autosar(
     offset: usize,
 ) -> bool {
     let Some(hints) = hints else { return false };
-    if hints.is_nm_port(src, dst) && payload.len() >= 2 {
-        let cbv = payload[1];
-        let bits = [
-            (0x01, "Repeat Message Request"),
-            (0x08, "NM Coordinator Sleep"),
-            (0x10, "Active Wakeup"),
-            (0x20, "Partial Network Learning"),
-            (0x40, "Partial Network Information"),
-        ]
-        .iter()
-        .filter(|(b, _)| cbv & b != 0)
-        .map(|(_, n)| *n)
-        .collect::<Vec<_>>();
-        layers.push(FrameLayer {
-            protocol: "UdpNm".into(),
-            summary: format!(
-                "node 0x{:02X} · CBV 0x{cbv:02X}{}",
-                payload[0],
-                if bits.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({})", bits.join(", "))
+    if hints.is_nm_port(src, dst) {
+        // SP-023, RB-021: the configured layout says where node id and CBV sit.
+        let layout = hints.nm_layout(src, dst);
+        let header = layout.header_len();
+        if payload.len() >= header {
+            let cbv = layout.cbv.map(|i| payload[i]);
+            let bits = cbv.map_or_else(Vec::new, |cbv| {
+                [
+                    (0x01, "Repeat Message Request"),
+                    (0x08, "NM Coordinator Sleep"),
+                    (0x10, "Active Wakeup"),
+                    (0x20, "Partial Network Learning"),
+                    (0x40, "Partial Network Information"),
+                ]
+                .iter()
+                .filter(|(b, _)| cbv & b != 0)
+                .map(|(_, n)| *n)
+                .collect::<Vec<_>>()
+            });
+            let flags = if bits.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", bits.join(", "))
+            };
+            let mut summary = Vec::new();
+            let mut fields = Vec::new();
+            for (i, &byte) in payload.iter().enumerate().take(header) {
+                if layout.nid == Some(i) {
+                    summary.push(format!("node 0x{byte:02X}"));
+                    fields.push(field(
+                        "Source node ID",
+                        format!("0x{byte:02X}"),
+                        offset + i,
+                        1,
+                    ));
+                } else if layout.cbv == Some(i) {
+                    summary.push(format!("CBV 0x{byte:02X}{flags}"));
+                    fields.push(field(
+                        "Control bit vector",
+                        format!(
+                            "0x{byte:02X}{}",
+                            if bits.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" {}", bits.join(", "))
+                            }
+                        ),
+                        offset + i,
+                        1,
+                    ));
                 }
-            ),
-            fields: vec![
-                field("Source node ID", format!("0x{:02X}", payload[0]), offset, 1),
-                field(
-                    "Control bit vector",
-                    if bits.is_empty() {
-                        format!("0x{cbv:02X}")
-                    } else {
-                        format!("0x{cbv:02X} {}", bits.join(", "))
-                    },
-                    offset + 1,
-                    1,
-                ),
-                field(
-                    "User data",
-                    hex(&payload[2..]),
-                    offset + 2,
-                    payload.len() - 2,
-                ),
-            ],
-        });
-        return true;
+            }
+            if layout.nid.is_none() {
+                summary.push("no node id".into());
+            }
+            fields.push(field(
+                "User data",
+                hex(&payload[header..]),
+                offset + header,
+                payload.len() - header,
+            ));
+            layers.push(FrameLayer {
+                protocol: "UdpNm".into(),
+                summary: summary.join(" · "),
+                fields,
+            });
+            return true;
+        }
     }
     if hints.is_pdu_port(src, dst) {
         if let Some(pdus) = radeau_restbus::parse_pdu_container(payload) {
@@ -1013,5 +1036,33 @@ mod tests {
             f.iter().find(|f| f.name == "Priority 1").unwrap().value,
             "246"
         );
+    }
+
+    #[test]
+    fn udp_nm_decodes_configured_layout_sp_023_rb_021() {
+        // SP-023, RB-021: CBV at byte 0 and no node id decode as configured.
+        let config = radeau_restbus::parse(
+            r#"{"version":1,"nodes":[{"name":"A","mac":"02:00:00:00:00:01","ip":"10.0.0.1"}],
+               "messages":[{"name":"nm","node":"A","cycleMs":100,"dst":{"ip":"239.0.0.255","port":30600},
+                 "type":"udpNm","nidPosition":"off","cbvPosition":"byte0","controlBitVector":"0x10","userData":"AB CD"}]}"#,
+        )
+        .unwrap();
+        let hints = radeau_restbus::DecodeHints::from_config(&config);
+        let mut engine = radeau_restbus::Engine::new(&config).unwrap();
+        engine.start(0);
+        let mut wire = Vec::new();
+        engine.poll(0, |f| {
+            wire = f.to_vec();
+            Ok(())
+        });
+        let d = crate::dissect::dissect_with_hints(0, 0.0, &wire, None, Some(&hints));
+        let nm = d.layers.iter().find(|l| l.protocol == "UdpNm").unwrap();
+        assert_eq!(nm.summary, "CBV 0x10 (Active Wakeup) · no node id");
+        assert!(
+            nm.fields.iter().all(|f| f.name != "Source node ID"),
+            "{nm:?}"
+        );
+        let user = nm.fields.iter().find(|f| f.name == "User data").unwrap();
+        assert_eq!(user.value, "AB CD");
     }
 }

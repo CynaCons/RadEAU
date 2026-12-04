@@ -63,3 +63,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
 | `restbus_update` | `{name, enabled?, cycleMs?, payload?, pdu?}` | `RestbusStatus` | `RestbusState::update` |
 | `restbus_send` | `{name}` | `RestbusStatus` | `RestbusState::send_once` |
+| `restbus_catalog_add` | `{service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` (SRS_restbus RB-022) | `{message, notes, status}` | `RestbusState::catalog_add` |
+| `restbus_signals` | `{name?}` (RB-020) | `MessageSignals[]` | `RestbusState::signals` |
+| `restbus_set_signal` | `{name, signal, value: number \| label, pdu?}` (RB-020) | `MessageSignals[]` | `RestbusState::set_signal` |
+| `restbus_export` | — (RB-022) | `{text}` | `RestbusState::export` |

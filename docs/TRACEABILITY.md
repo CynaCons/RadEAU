@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**192 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 126
+**198 requirements** — Implemented 11 · Planned 50 · Superseded 7 · Verified 130
 
 ## SRS_analysis.md
 
@@ -93,7 +93,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-020 | Planned | Type/method-id inconsistencies (an event type without the method high bit, or a request type with it) are f… | — | — |
 | SP-021 | Verified | Whole-byte payload decode against the catalog: big-endian base types at fixed offsets; physical = raw × fac… | `crates/radeau-catalog/src/lib.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-catalog/src/lib.rs`<br>`src-tauri/src/dissect.rs` |
 | SP-022 | Planned | Per-service byte-order override and MSB0 bit slices in payload decode, core and UI decoders bit-identical | — | — |
-| SP-023 | Verified | AUTOSAR UdpNm on the UDP ports a loaded rest-bus config names: source node id, control bit vector with name… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/dissect_auto.rs` |
+| SP-023 | Verified | AUTOSAR UdpNm on the UDP ports a loaded rest-bus config names: source node id, control bit vector with name… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/dissect_auto.rs` |
 | SP-024 | Verified | SoAd PDU containers (id 4 + length 4 + data, repeated, tiling the datagram exactly) on the ports a loaded r… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` |
 | SP-025 | Verified | SecOC on container PDUs, SOME/IP event payloads and UDP ports a loaded rest-bus config declares: authentic … | `crates/radeau-restbus/src/hints.rs`<br>`crates/radeau-restbus/src/secoc.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` |
 | SP-026 | Verified | Every SOME/IP header field is shown with names: method vs event, protocol and interface version, message ty… | `src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect_auto.rs` |
@@ -164,7 +164,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
 | RB-001 | Verified | A rest-bus config is versioned JSON (§1): nodes and messages, numbers as JSON numbers or `0x` strings, payl… | `crates/radeau-restbus/src/config.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/config.rs` |
-| RB-002 | Verified | Validation is field-level and complete: every problem is reported with its JSON path (unknown or misspelled… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/config.rs`<br>`src-tauri/src/restbus.rs` |
+| RB-002 | Verified | Validation is field-level and complete: every problem is reported with its JSON path (unknown or misspelled… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/restbus.rs` |
 | RB-003 | Verified | Each message compiles once into a complete Ethernet II (optional 802.1Q) / IPv4 / UDP frame; sends follow a… | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
 | RB-004 | Verified | Alive counters (4/8/16/32-bit, nibble-addressable, configurable start, step and wrap) are patched into the … | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
 | RB-005 | Verified | SOME/IP events carry an incrementing session id; SD offers carry entries and IPv4 endpoint options, the SD … | `crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/lib.rs` |
@@ -179,6 +179,12 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-014 | Verified | Frames the rest-bus transmits on a NIC are tagged TX when a live capture on the same NIC sees them again (b… | `src-tauri/src/channel.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
 | RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
 | RB-016 | Implemented | Automation methods `restbus_load {path \| text \| example}`, `restbus_start {target}`, `restbus_stop`, `restb… | `src-tauri/src/automation/methods.rs` | — |
+| RB-018 | Verified | Messages built from signals: a `udp`, `someipEvent` or container-PDU payload is encoded from named physical… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/signals.rs` | `crates/radeau-restbus/src/lib.rs`<br>`crates/radeau-restbus/src/signals.rs` |
+| RB-019 | Implemented | E2E Profile 6 stamping (§1): CRC-16/CCITT-FALSE, Length and Counter per send over request ID .. return code… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/e2e.rs`<br>`crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/e2e.rs`<br>`crates/radeau-restbus/src/lib.rs` |
+| RB-020 | Verified | Live signal editing: `restbus_signals {name?}` lists layout, range, step, value, raw, label and value table… | `crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/signals.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/restbusDisplay.ts` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/restbus.rs` |
+| RB-021 | Verified | UdpNm layout (§1): node id and CBV at byte 0, byte 1 or off; named signals `NodeId`, `ControlBitVector` and… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/dissect_auto.rs` |
+| RB-022 | Verified | `restbus_catalog_add {service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` binds a catalog (N… | `crates/radeau-restbus/src/catalog_bind.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/restbus.rs` |
+| RB-023 | Implemented | Rest-bus page signal editor: a message with signals expands into one row per signal — slider plus numeric f… | `crates/radeau-restbus/src/signals.rs`<br>`src/runtime/restbusDisplay.ts`<br>`src/views/RestbusCatalogAdd.tsx`<br>`src/views/RestbusSignals.tsx` | `src/runtime/restbusDisplay.test.ts` |
 | RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 
 ## SRS_streaming.md

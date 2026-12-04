@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::config::{
-    parse_hex, MessageKind, RestbusConfig, SecocConfig, SECOC_DEFAULT_FRESHNESS_BITS,
+    parse_hex, MessageKind, NmLayout, RestbusConfig, SecocConfig, SECOC_DEFAULT_FRESHNESS_BITS,
     SECOC_DEFAULT_MAC_BITS,
 };
 use crate::secoc::{
@@ -119,6 +119,8 @@ impl SecocHint {
 pub struct DecodeHints {
     pub name: Option<String>,
     pub nm_ports: Vec<u16>,
+    /// UdpNm byte layout per port (RB-021, SP-023); the first config wins.
+    pub nm_layouts: Vec<(u16, NmLayout)>,
     pub pdu_ports: Vec<u16>,
     pub secoc: Vec<SecocHint>,
 }
@@ -132,7 +134,20 @@ impl DecodeHints {
         for m in &config.messages {
             let port = m.dst.port;
             match &m.kind {
-                MessageKind::UdpNm { .. } => push_unique(&mut hints.nm_ports, port),
+                MessageKind::UdpNm {
+                    nid_position,
+                    cbv_position,
+                    ..
+                } => {
+                    push_unique(&mut hints.nm_ports, port);
+                    if let Some(p) = port {
+                        if !hints.nm_layouts.iter().any(|(q, _)| *q == p) {
+                            hints
+                                .nm_layouts
+                                .push((p, NmLayout::new(*nid_position, *cbv_position)));
+                        }
+                    }
+                }
                 MessageKind::PduContainer { pdus } => {
                     push_unique(&mut hints.pdu_ports, port);
                     for pdu in pdus {
@@ -173,6 +188,15 @@ impl DecodeHints {
 
     pub fn is_nm_port(&self, src: u16, dst: u16) -> bool {
         self.nm_ports.contains(&dst) || self.nm_ports.contains(&src)
+    }
+
+    /// The UdpNm layout configured for a port pair (default: node id byte 0, CBV byte 1).
+    pub fn nm_layout(&self, src: u16, dst: u16) -> NmLayout {
+        self.nm_layouts
+            .iter()
+            .find(|(p, _)| *p == dst)
+            .or_else(|| self.nm_layouts.iter().find(|(p, _)| *p == src))
+            .map_or(NmLayout::new(None, None), |(_, l)| *l)
     }
 
     pub fn is_pdu_port(&self, src: u16, dst: u16) -> bool {

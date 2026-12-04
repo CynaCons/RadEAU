@@ -99,6 +99,10 @@ fn main() {
             restbus::restbus_update,
             restbus::restbus_send,
             restbus::restbus_example,
+            restbus::restbus_signals,
+            restbus::restbus_set_signal,
+            restbus::restbus_catalog_add,
+            restbus::restbus_export,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RadEAU");

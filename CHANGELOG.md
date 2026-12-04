@@ -5,6 +5,12 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- Rest-bus messages built from the catalog: **Add from catalog** binds a SOME/IP event of the loaded network description; its payload is encoded from named signal values with the catalog layout and byte order, the interface version comes from the catalog, and an E2E Profile 6 header (CRC-16/CCITT-FALSE, length, counter) is stamped on every send. Messages without signals keep their raw hex (RB-018, RB-019, RB-022).
+- Live signal editing on the Rest-bus page (slider and field, value-table choice, bitfield flags) and through automation and MCP: `restbus_catalog_add`, `restbus_signals`, `restbus_set_signal`, `restbus_export`. Edits apply on the next send; alive counters, session, E2E counter and SecOC freshness carry over (RB-020, RB-023).
+- UdpNm layout options: node id and CBV at byte 0, byte 1 or off, with NodeId, ControlBitVector and PNC bits as named signals; the trace decodes NM with the same layout instead of assuming the node id at byte 0 (RB-021, SP-023).
+
 ## v0.1.17 — 2026-12-03
 
 ### Highlights

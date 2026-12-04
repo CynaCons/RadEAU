@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use radeau_restbus::{config::RestbusConfig, DecodeHints, Engine, MessageStatus, Problem};
+use radeau_restbus::{
+    config::RestbusConfig, DecodeHints, Engine, MessageSignals, MessageStatus, Problem, SignalInput,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -499,6 +501,151 @@ impl RestbusState {
         Ok(self.status())
     }
 
+    /// RB-020: the signals of one message (or of every message with signals).
+    pub fn signals(&self, name: Option<&str>) -> Result<Vec<MessageSignals>, String> {
+        let engine = self.engine()?;
+        let e = engine.lock().map_err(|_| "rest-bus engine poisoned")?;
+        match name {
+            Some(n) => {
+                let idx = e
+                    .index_of(n)
+                    .ok_or_else(|| format!("no message named '{n}'"))?;
+                Ok(e.signals(idx))
+            }
+            None => Ok((0..e.len())
+                .flat_map(|i| e.signals(i))
+                .filter(|m| !m.signals.is_empty())
+                .collect()),
+        }
+    }
+
+    /// RB-020: set one signal by physical value or value-table label; applies
+    /// on the next send, counters, session, E2E and freshness carry over.
+    pub fn set_signal(&self, p: &SetSignalParams) -> Result<Vec<MessageSignals>, String> {
+        let engine = self.engine()?;
+        let config = self
+            .loaded
+            .lock()
+            .map_err(|_| "rest-bus state poisoned")?
+            .as_ref()
+            .map(|l| l.config.clone())
+            .ok_or("no rest-bus config loaded")?;
+        let mut e = engine.lock().map_err(|_| "rest-bus engine poisoned")?;
+        let idx = e
+            .index_of(&p.name)
+            .ok_or_else(|| format!("no message named '{}'", p.name))?;
+        e.set_signal(&config, idx, p.pdu, &p.signal, &p.value)?;
+        Ok(e.signals(idx))
+    }
+
+    /// RB-022: bind a catalog event to a new SOME/IP event message. Without a
+    /// loaded config this starts one with a single simulated node.
+    pub fn catalog_add(
+        &self,
+        catalog: Option<&radeau_catalog::Catalog>,
+        p: &CatalogAddParams,
+    ) -> Result<CatalogAddResult, String> {
+        let catalog = catalog.ok_or("no catalog is loaded")?;
+        let (service, event) = find_catalog_event(catalog, p)?;
+        let service_json = serde_json::to_value(service).map_err(|e| e.to_string())?;
+        let event_json = serde_json::to_value(event).map_err(|e| e.to_string())?;
+        let mut guard = self.loaded.lock().map_err(|_| "rest-bus state poisoned")?;
+        let mut config = guard.as_ref().map_or_else(
+            || RestbusConfig {
+                version: radeau_restbus::config::CONFIG_VERSION,
+                name: Some("Catalog rest-bus".into()),
+                nodes: vec![radeau_restbus::config::NodeConfig {
+                    name: DEFAULT_NODE.into(),
+                    mac: "02:52:41:44:00:01".into(),
+                    ip: Some("10.0.0.100".into()),
+                    vlan: None,
+                }],
+                messages: Vec::new(),
+            },
+            |l| l.config.clone(),
+        );
+        let node = match &p.node {
+            Some(n) => n.clone(),
+            None => config
+                .nodes
+                .iter()
+                .find(|n| n.ip.is_some())
+                .map(|n| n.name.clone())
+                .ok_or("the loaded config has no node with an ip; name one with `node`")?,
+        };
+        let port = p
+            .dst
+            .as_ref()
+            .and_then(|d| d.port)
+            .unwrap_or(DEFAULT_EVENT_PORT);
+        let opts = radeau_restbus::catalog_bind::BindOptions {
+            name: p.name.clone(),
+            node,
+            cycle_ms: p.cycle_ms.unwrap_or(100.0),
+            dst: radeau_restbus::config::Destination {
+                mac: p.dst.as_ref().and_then(|d| d.mac.clone()),
+                ip: Some(
+                    p.dst
+                        .as_ref()
+                        .and_then(|d| d.ip.clone())
+                        .unwrap_or_else(|| DEFAULT_EVENT_GROUP.into()),
+                ),
+                port: Some(port),
+            },
+            src_port: p.src_port,
+        };
+        let (mut message, notes) = radeau_restbus::catalog_bind::someip_event_from_catalog(
+            &service_json,
+            &event_json,
+            &opts,
+        )?;
+        message.enabled = p.enabled.unwrap_or(true);
+        let name = message.name.clone();
+        config.messages.push(message);
+        let now = self.now_ns();
+        match guard.as_mut() {
+            Some(l) => {
+                let mut e = l.engine.lock().map_err(|_| "rest-bus engine poisoned")?;
+                e.add(&config, now).map_err(|p| problems_text(&p))?;
+                drop(e);
+                l.config = config;
+                set_decode_hints(Some(DecodeHints::from_config(&l.config)));
+            }
+            None => {
+                let engine = Engine::new(&config).map_err(|p| problems_text(&p))?;
+                set_decode_hints(Some(DecodeHints::from_config(&config)));
+                *guard = Some(Loaded {
+                    config,
+                    source: "catalog".into(),
+                    engine: Arc::new(Mutex::new(engine)),
+                });
+            }
+        }
+        drop(guard);
+        rb_log(
+            crate::log::Level::Info,
+            "restbus",
+            "catalog event added to the rest-bus",
+            serde_json::json!({ "message": name, "notes": notes }),
+        );
+        Ok(CatalogAddResult {
+            message: name,
+            notes,
+            status: self.status(),
+        })
+    }
+
+    /// The config as currently edited (live edits, added messages), as JSON text.
+    pub fn export(&self) -> Result<String, String> {
+        let guard = self.loaded.lock().map_err(|_| "rest-bus state poisoned")?;
+        let l = guard.as_ref().ok_or("no rest-bus config loaded")?;
+        let mut config = l.config.clone();
+        if let Ok(e) = l.engine.lock() {
+            config.messages = e.messages().cloned().collect();
+        }
+        serde_json::to_string_pretty(&config).map_err(|e| e.to_string())
+    }
+
     /// RB-009: one immediate send of a message (works for on-demand messages).
     pub fn send_once(&self, name: &str) -> Result<RestbusStatus, String> {
         if !self.is_running() {
@@ -590,6 +737,94 @@ pub struct RestbusUpdate {
     pub payload: Option<String>,
     #[serde(default)]
     pub pdu: Option<usize>,
+}
+
+/// Node created when a catalog event is added with no config loaded.
+const DEFAULT_NODE: &str = "Sim";
+/// Default destination of a catalog-bound event: a site-local multicast group.
+const DEFAULT_EVENT_GROUP: &str = "239.192.0.1";
+const DEFAULT_EVENT_PORT: u16 = 30501;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetSignalParams {
+    /// Message name.
+    pub name: String,
+    pub signal: String,
+    /// Physical value (number) or value-table label (string).
+    pub value: SignalInput,
+    #[serde(default)]
+    pub pdu: Option<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignalsParams {
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CatalogAddParams {
+    /// Service id (number or "0x…") or service name.
+    pub service: serde_json::Value,
+    /// Event id (number or "0x…") or event name.
+    pub event: serde_json::Value,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub node: Option<String>,
+    #[serde(default)]
+    pub cycle_ms: Option<f64>,
+    #[serde(default)]
+    pub dst: Option<radeau_restbus::config::Destination>,
+    #[serde(default)]
+    pub src_port: Option<u16>,
+    #[serde(default)]
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogAddResult {
+    pub message: String,
+    pub notes: Vec<String>,
+    pub status: RestbusStatus,
+}
+
+fn id_or_name(v: &serde_json::Value) -> (Option<u64>, Option<String>) {
+    match v {
+        serde_json::Value::Number(n) => (n.as_u64(), None),
+        serde_json::Value::String(s) => {
+            let t = s.trim();
+            let id = t
+                .strip_prefix("0x")
+                .or_else(|| t.strip_prefix("0X"))
+                .map_or_else(|| t.parse().ok(), |h| u64::from_str_radix(h, 16).ok());
+            (id, Some(t.to_string()))
+        }
+        _ => (None, None),
+    }
+}
+
+fn find_catalog_event<'a>(
+    catalog: &'a radeau_catalog::Catalog,
+    p: &CatalogAddParams,
+) -> Result<(&'a radeau_catalog::Service, &'a radeau_catalog::Event), String> {
+    let (sid, sname) = id_or_name(&p.service);
+    let service = catalog
+        .services
+        .iter()
+        .find(|s| sid == Some(u64::from(s.service_id)) || sname.as_deref() == Some(s.name.as_str()))
+        .ok_or_else(|| format!("no catalog service {}", p.service))?;
+    let (eid, ename) = id_or_name(&p.event);
+    let event = service
+        .events
+        .iter()
+        .find(|e| eid == Some(u64::from(e.event_id)) || ename.as_deref() == Some(e.name.as_str()))
+        .ok_or_else(|| format!("service {} has no event {}", service.name, p.event))?;
+    Ok((service, event))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -701,6 +936,36 @@ pub fn restbus_send(
 }
 
 #[tauri::command]
+pub fn restbus_signals(
+    state: tauri::State<'_, RestbusState>,
+    name: Option<String>,
+) -> Result<Vec<MessageSignals>, String> {
+    state.signals(name.as_deref())
+}
+
+#[tauri::command]
+pub fn restbus_set_signal(
+    state: tauri::State<'_, RestbusState>,
+    params: SetSignalParams,
+) -> Result<Vec<MessageSignals>, String> {
+    state.set_signal(&params)
+}
+
+#[tauri::command]
+pub fn restbus_catalog_add(
+    state: tauri::State<'_, RestbusState>,
+    catalog: tauri::State<'_, crate::catalog::CatalogState>,
+    params: CatalogAddParams,
+) -> Result<CatalogAddResult, String> {
+    catalog.with_active(|c| state.catalog_add(c, &params))
+}
+
+#[tauri::command]
+pub fn restbus_export(state: tauri::State<'_, RestbusState>) -> Result<String, String> {
+    state.export()
+}
+
+#[tauri::command]
 pub fn restbus_example() -> String {
     radeau_restbus::EXAMPLE_CONFIG.to_string()
 }
@@ -709,8 +974,19 @@ pub fn restbus_example() -> String {
 mod tests {
     use super::*;
 
+    /// The virtual bus and the decode hints are process-wide: tests that load
+    /// configs or attach a reader run one at a time.
+    static GLOBAL_BUS: Mutex<()> = Mutex::new(());
+
+    fn bus_lock() -> std::sync::MutexGuard<'static, ()> {
+        GLOBAL_BUS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn virtual_bus_delivers_with_timing_rb_013() {
+        let _bus = bus_lock();
         // RB-013, RB-015: the runner sends on its grid into the virtual bus.
         let state = RestbusState::default();
         let status = load_from(
@@ -808,6 +1084,7 @@ mod tests {
 
     #[test]
     fn load_errors_carry_paths_rb_002() {
+        let _bus = bus_lock();
         // RB-002
         let state = RestbusState::default();
         let err = load_from(
@@ -845,5 +1122,91 @@ mod tests {
             "one transmission tags one capture"
         );
         TX_SIGNATURES.active.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn catalog_add_set_signal_and_export_rb_020_rb_022() {
+        let _bus = bus_lock();
+        // RB-020, RB-022: no config loaded → a catalog event starts one; values
+        // edit live; the export reloads.
+        let (catalog, _) =
+            radeau_catalog::from_arxml_bytes(include_bytes!("../../catalog/sensor-fusion.arxml"))
+                .unwrap();
+        let service = &catalog.services[0];
+        let event = service
+            .events
+            .iter()
+            .find(|e| !e.signals.is_empty())
+            .unwrap();
+        let state = RestbusState::default();
+        let params = CatalogAddParams {
+            service: serde_json::json!(format!("0x{:04X}", service.service_id)),
+            event: serde_json::json!(event.name),
+            name: None,
+            node: None,
+            cycle_ms: Some(10.0),
+            dst: None,
+            src_port: None,
+            enabled: None,
+        };
+        assert!(state.catalog_add(None, &params).is_err(), "needs a catalog");
+        let added = state.catalog_add(Some(&catalog), &params).unwrap();
+        assert_eq!(added.message, format!("{}.{}", service.name, event.name));
+        assert!(added.status.loaded);
+        assert!(
+            state.catalog_add(Some(&catalog), &params).is_err(),
+            "duplicate name"
+        );
+        let signals = state.signals(Some(&added.message)).unwrap();
+        let first = signals[0]
+            .signals
+            .iter()
+            .find(|s| s.source == "signal")
+            .unwrap();
+        let name = first.name.clone();
+        let target = first.max;
+        let after = state
+            .set_signal(&SetSignalParams {
+                name: added.message.clone(),
+                signal: name.clone(),
+                value: SignalInput::Number(target),
+                pdu: None,
+            })
+            .unwrap();
+        let s = after[0].signals.iter().find(|s| s.name == name).unwrap();
+        assert_eq!(s.value, target);
+        let err = state
+            .set_signal(&SetSignalParams {
+                name: added.message.clone(),
+                signal: "Nope".into(),
+                value: SignalInput::Number(0.0),
+                pdu: None,
+            })
+            .unwrap_err();
+        assert!(err.contains("no signal named 'Nope'"), "{err}");
+        // Added while running: it sends without a restart.
+        let reader = attach_virtual_reader();
+        state.start(RestbusTarget::Virtual).unwrap();
+        let mut second = params.clone();
+        second.name = Some("Second".into());
+        state.catalog_add(Some(&catalog), &second).unwrap();
+        std::thread::sleep(Duration::from_millis(120));
+        let status = state.stop().unwrap();
+        drop(reader);
+        assert!(
+            status.messages.iter().all(|m| m.sent >= 5),
+            "{:?}",
+            status.messages
+        );
+        let text = state.export().unwrap();
+        let reloaded = RestbusState::default();
+        let st = reloaded.load(&text, "export".into()).unwrap();
+        assert_eq!(st.messages.len(), 2);
+        let v = reloaded.signals(Some(&added.message)).unwrap();
+        assert_eq!(
+            v[0].signals.iter().find(|s| s.name == name).unwrap().value,
+            target
+        );
+        state.unload().unwrap();
     }
 }
