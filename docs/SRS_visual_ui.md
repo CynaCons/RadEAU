@@ -638,10 +638,17 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   counters and drop count. Automation clients (PRD §8.1) list the same way when
   that surface lands. Empty states name what is absent ("no external nodes
   attached").
-- **Topology panel:** ECU nodes with offered services and subscription edges,
-  derived passively from observed SD traffic. Node cards carry name over
-  address with trailing chips — a filled state chip at fixed 92 px width and
-  weight 700 so the card does not reflow as the state string changes.
+- **Topology panel:** a 640 px canvas of every MAC address seen on the wire
+  and who talks to whom, derived live from the session's traffic
+  (SRS_ecu_netsim NV-005..NV-008), with a 300 px details column on the right.
+  Node boxes carry name over address (`font-mono`), a `GM` badge in
+  `series-16` (the PTP panel's colour) for a gPTP master; group addresses are
+  dashed pills; links take `info` while they carried traffic in the last 2 s
+  and `text-tertiary` otherwise; the selected node takes an `accent-primary`
+  outline and dims everything not adjacent to it. A toolbar row above gives
+  the caption (nodes, group addresses, links, frames), a `live` marker, the
+  multicast/broadcast toggle, Relayout and Fit. The analysis snapshot's
+  endpoint and conversation tables follow beneath the canvas.
 - **SD monitor panel:** per-service state machine rows with TTL countdowns;
   selecting a state transition selects its frame in Trace.
 - **PTP panel:** sync tree plus per-node offset/rate charts through the

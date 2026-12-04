@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Network topology from traffic.** The Network view's Topology panel draws the network RadEAU sees as a live diagram: one node per MAC address with its name (scenario, LLDP or well-known group), IPs, VLANs, SOME/IP services offered and consumed and roles (gPTP grandmaster, DoIP, bridge), and a link with direction arrows for every pair that talks. It builds up while a capture or replay runs, from any source. Pan, zoom, drag to pin, select a node for its details. Agents get the same data with the new `topology_snapshot` MCP tool.
+
 ## v0.1.17 — 2026-12-03
 
 ### Highlights

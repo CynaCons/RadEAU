@@ -543,6 +543,7 @@ fn ui_ready(attached: &AtomicBool, start: Instant) -> bool {
 pub struct CaptureState {
     session: Arc<Mutex<Option<Session>>>,
     frame_ring: Arc<Mutex<FrameRing>>,
+    topology: Arc<Mutex<crate::topology::Topology>>,
     current_source: Arc<Mutex<Option<SourceSpec>>>,
     last_stats: Arc<Mutex<Option<CaptureStatsEvent>>>,
     next_session_id: AtomicU64,
@@ -554,6 +555,7 @@ impl Default for CaptureState {
         Self {
             session: Arc::new(Mutex::new(None)),
             frame_ring: Arc::new(Mutex::new(FrameRing::default())),
+            topology: Arc::new(Mutex::new(crate::topology::Topology::default())),
             current_source: Arc::new(Mutex::new(None)),
             last_stats: Arc::new(Mutex::new(None)),
             next_session_id: AtomicU64::new(1),
@@ -603,9 +605,34 @@ impl CaptureState {
             .map(|guard| guard.snapshot_all())
     }
 
+    /// NV-006: the topology of the current (or last) session.
+    pub(crate) fn topology_snapshot(
+        &self,
+        catalog: Option<&radeau_catalog::Catalog>,
+    ) -> Result<crate::topology::TopologySnapshot, String> {
+        self.topology
+            .lock()
+            .map_err(|_| "topology unavailable".to_string())
+            .map(|guard| guard.snapshot(catalog))
+    }
+
     #[cfg(test)]
     pub(crate) fn retain_frame_for_test(&self, frame: GenFrame, wire: Vec<u8>) {
         retain_frame(&self.frame_ring, &frame, wire);
+    }
+}
+
+fn seed_names(
+    endpoints: &mut EndpointTable,
+    topology: &Arc<Mutex<crate::topology::Topology>>,
+    hints: impl IntoIterator<Item = (u32, String)>,
+) {
+    let mut topology = topology.lock().ok();
+    for (address, name) in hints {
+        if let Some(topology) = topology.as_mut() {
+            topology.set_ip_name(address, name.clone());
+        }
+        endpoints.with_hint(address, name);
     }
 }
 
@@ -646,15 +673,14 @@ fn reader_loop_core(
     credits: Arc<AtomicU32>,
     accumulator: Arc<Mutex<FrameAccumulator>>,
     frame_ring: Arc<Mutex<FrameRing>>,
+    topology: Arc<Mutex<crate::topology::Topology>>,
     stats: Arc<CaptureStats>,
     attached: Arc<AtomicBool>,
 ) {
     let start = Instant::now();
     let mut first_ts_ns = None;
     let mut endpoints = EndpointTable::default();
-    for (address, name) in source.endpoint_hints() {
-        endpoints.with_hint(address, name);
-    }
+    seed_names(&mut endpoints, &topology, source.endpoint_hints());
     let mut session_emitted = false;
     let mut endpoint_count = endpoints.len();
     let mut previous_status: Option<ChannelStatus> = None;
@@ -685,9 +711,7 @@ fn reader_loop_core(
         if !session_emitted && source.metadata_ready() {
             // Sim hints arrive with the handshake, i.e. only once metadata is
             // ready — seeding at open time would miss them.
-            for (address, name) in source.endpoint_hints() {
-                endpoints.with_hint(address, name);
-            }
+            seed_names(&mut endpoints, &topology, source.endpoint_hints());
             endpoint_count = endpoints.len();
             let epoch = source.session_epoch_ns().or(first_ts_ns);
             if let Ok(mut ring) = frame_ring.lock() {
@@ -739,6 +763,9 @@ fn reader_loop_core(
                     }
                 } else if recording_handle.is_some() {
                     recording_handle = None;
+                }
+                if let Ok(mut topology) = topology.lock() {
+                    topology.observe(&frame, &wire);
                 }
                 retain_frame(&frame_ring, &frame, wire);
                 push_frame(&accumulator, frame, &stats);
@@ -865,6 +892,7 @@ fn reader_loop(
     credits: Arc<AtomicU32>,
     accumulator: Arc<Mutex<FrameAccumulator>>,
     frame_ring: Arc<Mutex<FrameRing>>,
+    topology: Arc<Mutex<crate::topology::Topology>>,
     stats: Arc<CaptureStats>,
     attached: Arc<AtomicBool>,
 ) {
@@ -876,6 +904,7 @@ fn reader_loop(
         credits,
         accumulator,
         frame_ring,
+        topology,
         stats,
         attached,
     );
@@ -941,6 +970,9 @@ pub(crate) fn start_session(
     if let Ok(mut ring) = state.frame_ring.lock() {
         ring.clear();
     }
+    if let Ok(mut topology) = state.topology.lock() {
+        topology.clear();
+    }
     if let Ok(mut current) = state.current_source.lock() {
         *current = Some(source_spec.clone());
     }
@@ -970,6 +1002,7 @@ pub(crate) fn start_session(
     let thread_credits = Arc::clone(&credits);
     let thread_acc = Arc::clone(&accumulator);
     let thread_ring = Arc::clone(&state.frame_ring);
+    let thread_topology = Arc::clone(&state.topology);
     let thread_stats = Arc::clone(&stats);
     let id = state.next_session_id.fetch_add(1, Ordering::Relaxed);
     let sessions = Arc::clone(&state.session);
@@ -993,6 +1026,7 @@ pub(crate) fn start_session(
                 thread_credits,
                 thread_acc,
                 thread_ring,
+                thread_topology,
                 thread_stats,
                 thread_attached,
             );
@@ -1301,6 +1335,7 @@ mod tests {
             credits,
             accumulator,
             frame_ring,
+            Arc::default(),
             Arc::clone(&stats),
             attached,
         );
@@ -1792,6 +1827,7 @@ mod tests {
                 thread_credits,
                 accumulator,
                 frame_ring,
+                Arc::default(),
                 thread_stats,
                 attached,
             );
@@ -1840,6 +1876,7 @@ mod tests {
                 credits,
                 accumulator,
                 frame_ring,
+                Arc::default(),
                 stats,
                 attached,
             );

@@ -33,6 +33,7 @@ mod replay;
 mod restbus;
 mod rows;
 mod simlink;
+mod topology;
 
 fn main() {
     // Touch the shared protocol crate so the workspace dependency graph is
@@ -99,6 +100,7 @@ fn main() {
             restbus::restbus_update,
             restbus::restbus_send,
             restbus::restbus_example,
+            topology::topology_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running RadEAU");
