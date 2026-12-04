@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Rest-bus on another host's network.** `radeau-relay`, a ~1 MB sidecar shipped with the app, runs a rest-bus on a host on a lab network the PC is not on. Pick **Remote relay** on the Rest-bus page (or `restbus_start {"kind":"remote"}`): RadEAU hands the relay the config and live edits over TCP, the relay sends on its own clock, and its counters show in the table. UDP mode needs no root; raw mode injects the frames exactly as configured (VLAN tag, MACs) with `cap_net_raw`. The relay listens on loopback only (use an SSH tunnel), refuses multicast and broadcast unless allowed, and stops as soon as RadEAU disconnects. See `docs/relay.md`.
+
 ## v0.1.17 — 2026-12-03
 
 ### Highlights

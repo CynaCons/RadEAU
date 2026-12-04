@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**192 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 126
+**201 requirements** — Implemented 10 · Planned 50 · Superseded 7 · Verified 134
 
 ## SRS_analysis.md
 
@@ -177,9 +177,18 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-012 | Verified | NIC transmit through the runtime-loaded Npcap/libpcap (`pcap_sendpacket`) on a dedicated transmit handle th… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-livecap/src/lib.rs` |
 | RB-013 | Verified | Virtual bus: transmitting to `virtual` feeds an in-process bounded queue read by the `virtual` capture sour… | `src-tauri/src/channel.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/captureSource.ts` | `src-tauri/src/restbus.rs` |
 | RB-014 | Verified | Frames the rest-bus transmits on a NIC are tagged TX when a live capture on the same NIC sees them again (b… | `src-tauri/src/channel.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
-| RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
+| RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `crates/radeau-relay/src/server.rs`<br>`src-tauri/src/restbus.rs` | `src-tauri/src/restbus.rs` |
 | RB-016 | Implemented | Automation methods `restbus_load {path \| text \| example}`, `restbus_start {target}`, `restbus_stop`, `restb… | `src-tauri/src/automation/methods.rs` | — |
 | RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
+| RB-030 | Verified | Relay stream: one TCP connection of records (magic, version, kind, seq, length, CRC-32 over header and body… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/session.rs` |
+| RB-031 | Verified | The relay runs the schedule on its own clock: RadEAU sends the config (live edits so far included) once, th… | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/tests/session.rs` |
+| RB-032 | Verified | UDP mode (default) needs no privilege: the UDP payload of each IPv4/UDP message goes out through ordinary s… | `crates/radeau-relay/src/net.rs` | `crates/radeau-relay/src/net.rs` |
+| RB-033 | Implemented | Raw mode (`--raw <interface>`) injects the whole frame as configured (MACs, 802.1Q tag, IPs) through the ru… | `crates/radeau-relay/src/net.rs` | — |
+| RB-034 | Verified | Errors come back: a refused load, start or stop is answered with an `Error` (code and message) that RadEAU … | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/session.rs` |
+| RB-035 | Verified | The relay stops sending when the session ends: connection closed, or no record for 5 s (RadEAU pings every … | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-relay/tests/session.rs` |
+| RB-036 | Verified | Multicast (224.0.0.0/4 or a group MAC) and broadcast (255.255.255.255 or ff:ff:ff:ff:ff:ff) destinations ar… | `crates/radeau-relay/src/net.rs`<br>`crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/net.rs`<br>`crates/radeau-relay/tests/session.rs` |
+| RB-037 | Verified | Rest-bus target `remote {address}` in the app, automation and MCP, and **Remote relay** with an address fie… | `crates/radeau-relay/src/client.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/restbusDisplay.ts` | `crates/radeau-relay/tests/session.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/restbusDisplay.test.ts` |
+| RB-038 | Verified | The relay listens on loopback (`127.0.0.1:47800`) by default and refuses another `--listen` address unless … | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs` | `crates/radeau-relay/src/main.rs` |
 
 ## SRS_streaming.md
 
@@ -248,7 +257,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (5): NS-004, RB-016, VU-007, VU-012, VU-023.
+Implemented requirements with no test trace yet (6): NS-004, RB-016, RB-033, VU-007, VU-012, VU-023.
 
 ## Untraced source files
 

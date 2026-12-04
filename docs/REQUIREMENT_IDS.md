@@ -27,7 +27,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | CP- | Capture sources and backends | SRS_capture.md | 001–024 | 025 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–010 | 011 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
-| RB- | Rest-bus simulation | SRS_restbus.md | 001–017 | 018 |
+| RB- | Rest-bus simulation | SRS_restbus.md | 001–017, 030–038 (relay) | 018 |
 
 ## E2E test numbers
 

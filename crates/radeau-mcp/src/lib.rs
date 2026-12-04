@@ -555,6 +555,15 @@ fn restbus_start_schema() -> Value {
                             "interfaceId": { "type": "string" }
                         },
                         "additionalProperties": false
+                    },
+                    {
+                        "type": "object",
+                        "required": ["kind", "address"],
+                        "properties": {
+                            "kind": { "const": "remote" },
+                            "address": { "type": "string", "description": "host:port of a radeau-relay, usually the local end of an SSH tunnel (127.0.0.1:47800)" }
+                        },
+                        "additionalProperties": false
                     }
                 ]
             }
@@ -767,7 +776,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "restbus_start",
-        description: "Start sending the loaded rest-bus cyclically. target {\"kind\":\"interface\",\"interfaceId\":...} transmits on a NIC through Npcap/libpcap (ids from capture_list_sources); {\"kind\":\"virtual\"} sends on an in-process virtual bus and starts a `virtual` capture session if none runs, so the frames show in the trace. Returns the rest-bus status.",
+        description: "Start sending the loaded rest-bus cyclically. target {\"kind\":\"interface\",\"interfaceId\":...} transmits on a NIC through Npcap/libpcap (ids from capture_list_sources); {\"kind\":\"virtual\"} sends on an in-process virtual bus and starts a `virtual` capture session if none runs, so the frames show in the trace. {\"kind\":\"remote\",\"address\":\"127.0.0.1:47800\"} hands the schedule to a radeau-relay on another host, which sends on its own clock onto its network (UDP or raw mode); status.remote reports the session, and restbus_update / restbus_send are forwarded live. Returns the rest-bus status.",
         schema: restbus_start_schema,
     },
     MethodSpec {

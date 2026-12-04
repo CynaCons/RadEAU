@@ -43,13 +43,16 @@ import {
   type InterfaceInfo,
 } from "../runtime/desktop";
 import {
+  DEFAULT_RELAY_ADDRESS,
   EMPTY_RESTBUS_STATUS,
   formatCycle,
   formatLate,
   isHexPayload,
+  isRelayAddress,
   messageTypeLabel,
   parseCycle,
   payloadEditable,
+  relaySummary,
   restbusSummary,
   targetFromKey,
   targetKey,
@@ -189,6 +192,7 @@ function RestbusPanel() {
   const [error, setError] = useState<string | null>(null);
   const [interfaces, setInterfaces] = useState<InterfaceInfo[]>([]);
   const [target, setTarget] = useState("virtual");
+  const [relayAddress, setRelayAddress] = useState(DEFAULT_RELAY_ADDRESS);
 
   const refresh = useCallback(() => {
     restbusStatus().then(setStatus, () => undefined);
@@ -206,7 +210,9 @@ function RestbusPanel() {
   }, []);
 
   useEffect(() => {
-    if (status.target) setTarget(targetKey(status.target));
+    if (!status.target) return;
+    setTarget(targetKey(status.target));
+    if (status.target.kind === "remote") setRelayAddress(status.target.address);
   }, [status.target]);
 
   const run = (p: Promise<RestbusStatus>) => {
@@ -215,6 +221,8 @@ function RestbusPanel() {
   };
 
   const warning = virtualBusWarning(status);
+  const relay = relaySummary(status);
+  const relayOk = target !== "remote" || isRelayAddress(relayAddress);
   return (
     <Stack spacing={2} data-testid="simulation-restbus">
       <RaisedPanel
@@ -260,6 +268,9 @@ function RestbusPanel() {
             data-testid="restbus-target"
           >
             <MenuItem value="virtual">Virtual bus (shown in Trace)</MenuItem>
+            <MenuItem value="remote" data-testid="restbus-target-remote">
+              Remote relay (another host)
+            </MenuItem>
             {interfaces
               .filter((i) => !i.loopback)
               .map((i) => (
@@ -268,6 +279,21 @@ function RestbusPanel() {
                 </MenuItem>
               ))}
           </TextField>
+          {target === "remote" ? (
+            <Tooltip title="Address of radeau-relay, usually the local end of an SSH tunnel: ssh -N -L 47800:127.0.0.1:47800 user@relay-host">
+              <TextField
+                size="small"
+                label="Relay address"
+                value={relayAddress}
+                error={!relayOk}
+                disabled={status.running}
+                onChange={(e) => setRelayAddress(e.target.value)}
+                inputProps={{ "aria-label": "Relay address", sx: MONO }}
+                sx={{ minWidth: 200 }}
+                data-testid="restbus-relay-address"
+              />
+            </Tooltip>
+          ) : null}
           {status.running ? (
             <Button
               variant="contained"
@@ -282,15 +308,19 @@ function RestbusPanel() {
             <Button
               variant="contained"
               startIcon={<PlayArrowIcon />}
-              disabled={!status.loaded}
-              onClick={() => run(restbusStart(targetFromKey(target)))}
+              disabled={!status.loaded || !relayOk}
+              onClick={() => run(restbusStart(targetFromKey(target, relayAddress)))}
               data-testid="restbus-start"
             >
               Start
             </Button>
           )}
           {status.running ? (
-            <Chip size="small" color="success" label="Sending" data-testid="restbus-running" />
+            status.remote && !status.remote.connected ? (
+              <Chip size="small" color="error" label="Relay lost" data-testid="restbus-running" />
+            ) : (
+              <Chip size="small" color="success" label="Sending" data-testid="restbus-running" />
+            )
           ) : null}
         </Stack>
         <Typography sx={{ ...MONO, mt: 1.5, color: "text.secondary" }} data-testid="restbus-summary">
@@ -299,6 +329,15 @@ function RestbusPanel() {
         {error ? (
           <Alert severity="error" sx={{ mt: 1.5, whiteSpace: "pre-wrap" }} data-testid="restbus-error">
             {error}
+          </Alert>
+        ) : null}
+        {relay ? (
+          <Alert
+            severity={relay.severity}
+            sx={{ mt: 1.5, whiteSpace: "pre-wrap" }}
+            data-testid="restbus-relay"
+          >
+            {relay.text}
           </Alert>
         ) : null}
         {warning ? (
