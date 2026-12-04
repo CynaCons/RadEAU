@@ -691,7 +691,7 @@ pub struct MessageSignals {
 }
 
 /// A new signal value: physical number or value-table label (RB-020).
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(untagged)]
 pub enum SignalInput {
     Number(f64),

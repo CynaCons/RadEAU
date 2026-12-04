@@ -1,0 +1,29 @@
+[package]
+name = "radeau-relay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "RadEAU relay: a small sidecar that puts rest-bus frames streamed over TCP onto another host's network, as UDP (no root) or raw Ethernet via libpcap (docs/SRS_restbus.md RB-030..RB-038)"
+
+[[bin]]
+name = "radeau-relay"
+path = "src/main.rs"
+
+[dependencies]
+crc32fast = "1.5"
+radeau-livecap = { path = "../radeau-livecap" }
+radeau-restbus = { path = "../radeau-restbus" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.6"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+too_many_lines = "allow"
+doc_markdown = "allow"

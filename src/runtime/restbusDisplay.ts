@@ -29,7 +29,25 @@ export interface RestbusMessageStatus {
   lastError: string | null;
 }
 
-export type RestbusTarget = { kind: "virtual" } | { kind: "interface"; interfaceId: string };
+export type RestbusTarget =
+  | { kind: "virtual" }
+  | { kind: "interface"; interfaceId: string }
+  | { kind: "remote"; address: string };
+
+/** RB-037: a radeau-relay session, while the target is remote. */
+export interface RestbusRemoteStatus {
+  address: string;
+  mode: "udp" | "raw";
+  description: string;
+  connected: boolean;
+  disconnect: string | null;
+  warnings: string[];
+  errors: number;
+  lastError: string | null;
+}
+
+/** Default relay address: the local end of an SSH tunnel to the relay host. */
+export const DEFAULT_RELAY_ADDRESS = "127.0.0.1:47800";
 
 export interface RestbusStatus {
   loaded: boolean;
@@ -45,6 +63,7 @@ export interface RestbusStatus {
   virtualUnobserved: number;
   virtualDropped: number;
   virtualObserved: boolean;
+  remote?: RestbusRemoteStatus | null;
   messages: RestbusMessageStatus[];
 }
 
@@ -62,18 +81,48 @@ export const EMPTY_RESTBUS_STATUS: RestbusStatus = {
   virtualUnobserved: 0,
   virtualDropped: 0,
   virtualObserved: false,
+  remote: null,
   messages: [],
 };
 
-/** Value of the target picker: "virtual" or "if:<interface id>". */
+/** Value of the target picker: "virtual", "if:<interface id>" or "remote" (address kept apart). */
 export function targetKey(target: RestbusTarget): string {
-  return target.kind === "virtual" ? "virtual" : `if:${target.interfaceId}`;
+  if (target.kind === "virtual") return "virtual";
+  if (target.kind === "remote") return "remote";
+  return `if:${target.interfaceId}`;
 }
 
-export function targetFromKey(key: string): RestbusTarget {
+export function targetFromKey(key: string, relayAddress = DEFAULT_RELAY_ADDRESS): RestbusTarget {
+  if (key === "remote") return { kind: "remote", address: relayAddress.trim() };
   return key.startsWith("if:")
     ? { kind: "interface", interfaceId: key.slice(3) }
     : { kind: "virtual" };
+}
+
+/** host:port with a port in 1..65535; IPv6 hosts in brackets. */
+export function isRelayAddress(text: string): boolean {
+  const m = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/.exec(text.trim());
+  if (!m) return false;
+  const port = Number(m[2]);
+  return port >= 1 && port <= 65535;
+}
+
+/** RB-037: one line about the relay session, or an error when it dropped. */
+export function relaySummary(s: RestbusStatus): { text: string; severity: "info" | "warning" | "error" } | null {
+  const r = s.remote;
+  if (!r) return null;
+  if (s.running && !r.connected) {
+    return {
+      text: `Relay at ${r.address} disconnected${r.disconnect ? `: ${r.disconnect}` : ""}. The relay stopped sending; stop and start again to reconnect.`,
+      severity: "error",
+    };
+  }
+  const head = `Relay ${r.address} · ${r.description} (${r.mode === "raw" ? "raw frames" : "UDP, no VLAN or source MAC"})`;
+  const notes = [...r.warnings];
+  if (r.errors > 0) notes.push(`${r.errors.toLocaleString("en-US")} relay errors, last: ${r.lastError ?? "?"}`);
+  return notes.length > 0
+    ? { text: `${head}\n${notes.join("\n")}`, severity: "warning" }
+    : { text: head, severity: "info" };
 }
 
 const TYPE_LABELS: Record<RestbusMessageType, string> = {

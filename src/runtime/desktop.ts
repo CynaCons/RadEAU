@@ -92,11 +92,59 @@ export function toggleMaximizeWindow(): void {
     .catch((err: unknown) => console.warn("Failed to toggle maximize window", err));
 }
 
+/** CP-025: the close button logs itself (on disk) before asking the window to close. */
 export function closeWindow(): void {
   if (!isDesktop()) return;
-  void getCurrentWindow()
-    .close()
-    .catch((err: unknown) => console.warn("Failed to close window", err));
+  void (async () => {
+    try {
+      await invoke<void>("ui_close_clicked");
+    } catch {
+      // Logging must never block the close itself.
+    }
+    try {
+      await getCurrentWindow().close();
+    } catch (err: unknown) {
+      console.warn("Failed to close window", err);
+    }
+  })();
+}
+
+/** VU-030: the user confirmed closing while work runs; the core closes the window. */
+export function confirmCloseWindow(): void {
+  if (!isDesktop()) return;
+  void invoke<void>("ui_close_confirmed").catch((err: unknown) =>
+    console.warn("Failed to close window", err),
+  );
+}
+
+/** What would stop if the window closed now (payload of `window:close-confirm`). */
+export interface CloseBusyWork {
+  capture: boolean;
+  restbus: boolean;
+}
+
+/** VU-030: fires when the core holds a window close for confirmation. */
+export function onCloseConfirm(cb: (busy: CloseBusyWork) => void): () => void {
+  if (!isDesktop()) return () => {};
+  return listenEvent<CloseBusyWork>("window:close-confirm", cb);
+}
+
+/** VU-029 / AU-011: renderer frame-rate report, served to agents as `ui_stats`. */
+export interface UiFrameStats {
+  active: boolean;
+  fps: number;
+  longFrames: number;
+  medianMs: number;
+  maxMs: number;
+  batchesPerSec: number;
+  batchAgeMs: number | null;
+}
+
+export function reportUiStats(stats: UiFrameStats): void {
+  if (!isDesktop()) return;
+  void invoke<void>("ui_stats_report", {
+    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)) },
+  }).catch(() => undefined);
 }
 
 /**
@@ -413,6 +461,8 @@ export interface DecodedSignal {
   rawDec: string;
   scaled: number;
   unit: string;
+  /** Value-table (TEXTTABLE) label for the raw value, when the catalog has one. */
+  label?: string | null;
 }
 
 export interface FrameDetail {
@@ -551,6 +601,38 @@ export interface CatalogStateEvent {
   errors: number;
   warnings: number;
   lastError: string | null;
+}
+
+// Signal time series (GR-009). The core decodes catalog signals from the
+// retained frame ring; the chart keeps its own history from incremental reads.
+
+export interface SignalKey {
+  service: number;
+  event: number;
+  signal: string;
+}
+
+export interface SignalQuery {
+  keys: SignalKey[];
+  after: number | null;
+  generation: number | null;
+}
+
+export interface SignalBatch {
+  t: number[];
+  values: (number | null)[][];
+  next: number | null;
+  generation: number;
+  reset: boolean;
+  more: boolean;
+  unknown: number[];
+}
+
+export function fetchSignalSamples(query: SignalQuery): Promise<SignalBatch> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("desktop app only"));
+  }
+  return invoke<SignalBatch>("signal_samples", { query });
 }
 
 export function fetchCatalogModel(): Promise<CatalogModel> {
@@ -1257,4 +1339,63 @@ export async function pickRestbusFile(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** NV-006: a SOME/IP service reference on a topology node or edge. */
+export interface TopologyServiceRef {
+  readonly id: number;
+  readonly instance?: number;
+  readonly name?: string;
+}
+
+export type TopologyNodeKind = "station" | "switch" | "multicast" | "broadcast";
+
+export interface TopologyNode {
+  readonly id: string;
+  readonly kind: TopologyNodeKind;
+  readonly name: string | null;
+  readonly nameSource: "scenario" | "lldp" | "well-known" | null;
+  readonly ips: readonly string[];
+  readonly vlans: readonly number[];
+  readonly framesTx: number;
+  readonly bytesTx: number;
+  readonly framesRx: number;
+  readonly bytesRx: number;
+  readonly firstS: number;
+  readonly lastS: number;
+  readonly protocols: readonly string[];
+  readonly offers: readonly TopologyServiceRef[];
+  readonly consumes: readonly TopologyServiceRef[];
+  readonly roles: readonly string[];
+  readonly lldpPort?: string;
+}
+
+export interface TopologyEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly frames: number;
+  readonly bytes: number;
+  readonly protocols: readonly string[];
+  readonly vlans: readonly number[];
+  readonly services: readonly TopologyServiceRef[];
+  readonly firstS: number;
+  readonly lastS: number;
+}
+
+export interface TopologySnapshot {
+  readonly revision: number;
+  readonly frames: number;
+  readonly lastS: number;
+  readonly nodes: readonly TopologyNode[];
+  readonly edges: readonly TopologyEdge[];
+  readonly droppedNodes: number;
+  readonly droppedEdges: number;
+}
+
+/** NV-006: the core's passive topology of the current (or last) session. */
+export function topologySnapshot(): Promise<TopologySnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("topology is derived by the desktop core"));
+  }
+  return invoke<TopologySnapshot>("topology_snapshot");
 }

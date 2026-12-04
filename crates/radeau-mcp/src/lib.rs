@@ -522,6 +522,30 @@ fn analysis_from_schema() -> Value {
     })
 }
 
+fn catalog_import_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "An ARXML file (adaptive AUTOSAR communication extract) on the app's machine" },
+            "text": { "type": "string", "description": "The ARXML itself (requests are capped at 1 MiB; use path for larger files)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn catalog_signals_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "serviceId": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "eventId": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "name": { "type": "string", "description": "Case-insensitive substring of Service.Event.Signal" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 20000, "description": "Maximum signals returned (default 500)" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn restbus_load_schema() -> Value {
     json!({
         "type": "object",
@@ -553,6 +577,15 @@ fn restbus_start_schema() -> Value {
                         "properties": {
                             "kind": { "const": "interface" },
                             "interfaceId": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                    },
+                    {
+                        "type": "object",
+                        "required": ["kind", "address"],
+                        "properties": {
+                            "kind": { "const": "remote" },
+                            "address": { "type": "string", "description": "host:port of a radeau-relay, usually the local end of an SSH tunnel (127.0.0.1:47800)" }
                         },
                         "additionalProperties": false
                     }
@@ -814,13 +847,33 @@ const METHODS: &[MethodSpec] = &[
         schema: timing_report_schema,
     },
     MethodSpec {
+        name: "catalog_import",
+        description: "Import a network description (adaptive AUTOSAR ARXML) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
+        schema: catalog_import_schema,
+    },
+    MethodSpec {
+        name: "catalog_status",
+        description: "Active catalog: loaded, source, counts, errors/warnings, last import error, the first 200 diagnostics, and per service its id, instance, interface version, methods and events (event id, kind, byte order, payload length, whether the layout is complete, signal count, E2E profile/data id/offset).",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "catalog_signals",
+        description: "Signal layout of the active catalog, filtered by serviceId, eventId and/or a name substring of Service.Event.Signal: per event the byte order, payload length and E2E protection, and per signal its name (element path), byteOffset, byteLen, base type, byteOrder, factor, offset, unit, value table and bitfield. E2E header fields are the leading E2E_* signals.",
+        schema: catalog_signals_schema,
+    },
+    MethodSpec {
+        name: "topology_snapshot",
+        description: "The network topology RadEAU derived passively from the current (or last) session's traffic: nodes keyed by MAC address (kind station/switch/multicast/broadcast, name from the scenario, LLDP or a well-known group, IPv4 addresses, VLANs, frames/bytes sent and received, protocols, SOME/IP services offered and consumed with catalog names, roles such as gPTP master, DoIP or bridge) and directed edges source MAC -> destination MAC (frames, bytes, protocols, VLANs, SOME/IP services, first/last time in seconds). The same data the Network view's topology canvas draws. Switches are only visible when they speak for themselves (LLDP).",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
         name: "restbus_load",
         description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
         schema: restbus_load_schema,
     },
     MethodSpec {
         name: "restbus_start",
-        description: "Start sending the loaded rest-bus cyclically. target {\"kind\":\"interface\",\"interfaceId\":...} transmits on a NIC through Npcap/libpcap (ids from capture_list_sources); {\"kind\":\"virtual\"} sends on an in-process virtual bus and starts a `virtual` capture session if none runs, so the frames show in the trace. Returns the rest-bus status.",
+        description: "Start sending the loaded rest-bus cyclically. target {\"kind\":\"interface\",\"interfaceId\":...} transmits on a NIC through Npcap/libpcap (ids from capture_list_sources); {\"kind\":\"virtual\"} sends on an in-process virtual bus and starts a `virtual` capture session if none runs, so the frames show in the trace. {\"kind\":\"remote\",\"address\":\"127.0.0.1:47800\"} hands the schedule to a radeau-relay on another host, which sends on its own clock onto its network (UDP or raw mode); status.remote reports the session, and restbus_update / restbus_send are forwarded live. Returns the rest-bus status.",
         schema: restbus_start_schema,
     },
     MethodSpec {
@@ -863,6 +916,11 @@ const METHODS: &[MethodSpec] = &[
         description: "Return the rest-bus config as currently edited (live edits and catalog-added messages) as JSON text in `text`, loadable again with restbus_load.",
         schema: empty_object_schema,
     },
+    MethodSpec {
+        name: "ui_stats",
+        description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
+        schema: empty_object_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -896,6 +954,11 @@ mod tests {
         "trace_analyze",
         "service_summary",
         "timing_report",
+        "catalog_import",
+        "catalog_status",
+        "catalog_signals",
+        // NV-008: the topology canvas's snapshot for agents.
+        "topology_snapshot",
         "restbus_load",
         "restbus_start",
         "restbus_stop",
@@ -906,6 +969,7 @@ mod tests {
         "restbus_signals",
         "restbus_set_signal",
         "restbus_export",
+        "ui_stats",
     ];
 
     fn env_lock() -> &'static Mutex<()> {

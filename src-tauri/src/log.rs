@@ -40,6 +40,11 @@ struct WriterState {
     wake: Condvar,
     dropped: AtomicU64,
     stop: AtomicBool,
+    /// CP-025: highest flush ticket handed out by `log_now` (bumped under the queue lock).
+    flush_requested: AtomicU64,
+    /// Highest ticket whose lines are written and flushed to disk.
+    flushed: Mutex<u64>,
+    flushed_cv: Condvar,
 }
 
 struct OpenLog {
@@ -61,6 +66,9 @@ pub fn init(app_log_dir: PathBuf) {
         wake: Condvar::new(),
         dropped: AtomicU64::new(0),
         stop: AtomicBool::new(false),
+        flush_requested: AtomicU64::new(0),
+        flushed: Mutex::new(0),
+        flushed_cv: Condvar::new(),
     });
 
     if let Ok(mut slot) = logger_slot().lock() {
@@ -71,7 +79,7 @@ pub fn init(app_log_dir: PathBuf) {
     }
 
     let _ = std::thread::Builder::new()
-        .name("radeau-log-writer".into())
+        .name(WRITER_THREAD.into())
         .spawn(move || writer_loop(state));
 }
 
@@ -103,6 +111,75 @@ pub fn log(level: Level, area: &str, msg: &str, fields: Value) {
     queue.push_back(line);
     drop(queue);
     state.wake.notify_one();
+}
+
+/// Longest `log_now` waits for the writer before giving up (a wedged disk
+/// must not hang window close or a panicking thread).
+const LOG_NOW_TIMEOUT: Duration = Duration::from_millis(1_000);
+const WRITER_THREAD: &str = "radeau-log-writer";
+
+/// CP-025: writes one line and returns only once it is on disk (or after
+/// `LOG_NOW_TIMEOUT`). For lifecycle lines whose process may be gone before
+/// the next 2 s flush: window close, destroy, exit and panics. Unlike `log`
+/// it waits for the queue lock and never drops the line; it keeps file order
+/// because the writer thread still does the write.
+pub fn log_now(level: Level, area: &str, msg: &str, fields: Value) -> bool {
+    let Some(state) = logger_slot()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().cloned())
+    else {
+        return false;
+    };
+    let line = make_line(level, area, msg, fields);
+    let ticket = {
+        let mut queue = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+        if queue.len() == QUEUE_CAPACITY {
+            queue.pop_front();
+            state.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+        queue.push_back(line);
+        state.flush_requested.fetch_add(1, Ordering::AcqRel) + 1
+    };
+    state.wake.notify_one();
+    // A panic on the writer thread itself cannot wait for its own flush.
+    if std::thread::current().name() == Some(WRITER_THREAD) {
+        return false;
+    }
+    let flushed = state.flushed.lock().unwrap_or_else(|e| e.into_inner());
+    let (flushed, _) = state
+        .flushed_cv
+        .wait_timeout_while(flushed, LOG_NOW_TIMEOUT, |done| *done < ticket)
+        .unwrap_or_else(|e| e.into_inner());
+    *flushed >= ticket
+}
+
+/// CP-025: installs a panic hook that writes the panic (message, location,
+/// thread) to the log at once, then runs the previous hook.
+pub fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "non-string panic payload".into());
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
+        log_now(
+            Level::Error,
+            "session",
+            "panic",
+            serde_json::json!({
+                "message": message,
+                "location": location,
+                "thread": std::thread::current().name().unwrap_or("unnamed"),
+            }),
+        );
+        previous(info);
+    }));
 }
 
 pub fn log_startup(version: &str, os: &str) {
@@ -187,7 +264,7 @@ fn writer_loop(state: Arc<WriterState>) {
     // CP-007: dedicated buffered writer thread flushes periodically and rotates logs.
     let mut writer: Option<OpenLog> = None;
     loop {
-        let (batch, stopping) = {
+        let (batch, ticket, stopping) = {
             let Ok(queue) = state.queue.lock() else {
                 return;
             };
@@ -198,7 +275,9 @@ fn writer_loop(state: Arc<WriterState>) {
                 })
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             let batch = queue.drain(..).collect::<Vec<_>>();
-            (batch, state.stop.load(Ordering::Acquire))
+            // Every log_now ticket handed out so far has its line in `batch`.
+            let ticket = state.flush_requested.load(Ordering::Acquire);
+            (batch, ticket, state.stop.load(Ordering::Acquire))
         };
 
         if !batch.is_empty() {
@@ -212,6 +291,12 @@ fn writer_loop(state: Arc<WriterState>) {
         }
         if let Some(open) = writer.as_mut() {
             let _ = open.writer.flush();
+        }
+        if let Ok(mut flushed) = state.flushed.lock() {
+            if ticket > *flushed {
+                *flushed = ticket;
+                state.flushed_cv.notify_all();
+            }
         }
         if stopping {
             return;
@@ -510,6 +595,36 @@ mod tests {
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].contains("slow"));
         assert!(warnings[1].contains("failed"));
+    }
+
+    #[test]
+    fn cp_025_log_now_is_on_disk_before_it_returns() {
+        let _guard = test_guard();
+        let dir = temp_dir("now");
+        init(dir.clone());
+        // Several lines queued normally, then one written at once: when
+        // log_now returns, both it and everything queued before it are on
+        // disk, well before the 2 s periodic flush.
+        let started = std::time::Instant::now();
+        for _ in 0..5 {
+            log(Level::Info, "now-test", "queued", Value::Null);
+        }
+        assert!(log_now(
+            Level::Info,
+            "now-test",
+            "window close requested",
+            serde_json::json!({"window": "main"}),
+        ));
+        assert!(started.elapsed() < FLUSH_INTERVAL);
+        let text = fs::read_to_string(dir.join("radeau.log")).unwrap();
+        let ours: Vec<Value> = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|value| value["area"] == "now-test")
+            .collect();
+        let last = ours.last().expect("log_now line on disk");
+        assert_eq!(last["msg"], "window close requested");
+        assert_eq!(last["window"], "main");
     }
 
     #[test]

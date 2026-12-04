@@ -4,7 +4,9 @@ import {
   formatCycle,
   formatLate,
   isHexPayload,
+  isRelayAddress,
   parseCycle,
+  relaySummary,
   restbusSummary,
   targetFromKey,
   targetKey,
@@ -143,5 +145,55 @@ describe("restbus signal editor model RB-023", () => {
     expect(payloadFromSignals({ ...msg, type: "udpNm", signals: 2 })).toBe(false);
     expect(isOnOff({ ...sig, encoding: "bool", bitLength: 1 })).toBe(true);
     expect(isOnOff(sig)).toBe(false);
+  });
+});
+
+describe("restbus remote relay RB-037", () => {
+  const remote = {
+    address: "127.0.0.1:47800",
+    mode: "udp" as const,
+    description: "udp from 0.0.0.0",
+    connected: true,
+    disconnect: null,
+    warnings: [],
+    errors: 0,
+    lastError: null,
+  };
+  const running: RestbusStatus = {
+    ...EMPTY_RESTBUS_STATUS,
+    loaded: true,
+    running: true,
+    target: { kind: "remote", address: "127.0.0.1:47800" },
+    messages: [msg],
+    remote,
+  };
+
+  it("keeps the relay address beside the picker key", () => {
+    expect(targetKey({ kind: "remote", address: "10.0.0.5:9" })).toBe("remote");
+    expect(targetFromKey("remote", " relay.lab:47800 ")).toEqual({ kind: "remote", address: "relay.lab:47800" });
+    expect(targetFromKey("remote")).toEqual({ kind: "remote", address: "127.0.0.1:47800" });
+  });
+
+  it("validates relay addresses", () => {
+    expect(isRelayAddress("127.0.0.1:47800")).toBe(true);
+    expect(isRelayAddress("relay-host.lab:1")).toBe(true);
+    expect(isRelayAddress("[::1]:47800")).toBe(true);
+    expect(isRelayAddress("127.0.0.1")).toBe(false);
+    expect(isRelayAddress("host:0")).toBe(false);
+    expect(isRelayAddress("host:70000")).toBe(false);
+  });
+
+  it("summarises the session, its warnings and a dropped link", () => {
+    expect(relaySummary(EMPTY_RESTBUS_STATUS)).toBeNull();
+    expect(relaySummary(running)).toEqual({
+      text: "Relay 127.0.0.1:47800 · udp from 0.0.0.0 (UDP, no VLAN or source MAC)",
+      severity: "info",
+    });
+    const warned = relaySummary({ ...running, remote: { ...remote, warnings: ["Raw: not IPv4/UDP"], errors: 2, lastError: "bad" } });
+    expect(warned?.severity).toBe("warning");
+    expect(warned?.text).toMatch(/Raw: not IPv4\/UDP\n2 relay errors, last: bad/);
+    const dropped = relaySummary({ ...running, remote: { ...remote, connected: false, disconnect: "relay closed the connection" } });
+    expect(dropped?.severity).toBe("error");
+    expect(dropped?.text).toMatch(/disconnected: relay closed the connection/);
   });
 });

@@ -20,8 +20,10 @@ import { PROTO_LABELS } from "./wireCodes";
 /** Honest empty / deferred copy for panels that have no live feed yet. */
 export const NETWORK_EMPTY = {
   externalNodes: "no external nodes attached",
-  // NV-004: topology is present only as honest deferred copy until passive SD graphing ships.
-  topology: "derived from observed SD traffic — live decode arrives v0.5",
+  // NV-007: the canvas's empty states name what fills it.
+  topologyStopped: "no traffic in this session — press Start to derive the topology",
+  topologyWaiting: "waiting for the first frame…",
+  topologyBrowser: "the topology is derived by the desktop core — run the app to see it",
   // NV-004: SD state-machine panel is an honest deferred state, not fabricated service data.
   sdMonitor: "derived from observed SD traffic — live decode arrives v0.5",
   // NV-004: PTP status panel is an honest deferred state until offset charts are wired.

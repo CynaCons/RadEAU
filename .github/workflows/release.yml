@@ -62,11 +62,11 @@ jobs:
         run: npx tauri build --bundles appimage
       - name: Simulator + fixture tarball
         run: |
-          cargo build --release -p ecu-netsim -p radeau-mcp
+          cargo build --release -p ecu-netsim -p radeau-mcp -p radeau-relay
           v=$(node -p "require('./src-tauri/tauri.conf.json').version")
           stage="RadEAU-$v-linux-x64"
           mkdir -p "$stage"
-          cp target/release/ecu-netsim target/release/radeau-mcp "$stage/"
+          cp target/release/ecu-netsim target/release/radeau-mcp target/release/radeau-relay "$stage/"
           cp fixtures/pcap/sensor-fusion-5s.pcap catalog/sensor-fusion.arxml "$stage/"
           cp target/release/bundle/appimage/*.AppImage "$stage/"
           cat > "$stage/README-linux.md" <<'EOF'
@@ -80,7 +80,8 @@ jobs:
           --udp-target 127.0.0.1`), `sensor-fusion-5s.pcap` a replay fixture and
           `sensor-fusion.arxml` the matching catalog extract. `radeau-mcp` is the
           MCP server that lets an AI agent drive the running app (see the project
-          README, "Agent access").
+          README, "Agent access"). `radeau-relay` runs a rest-bus on another
+          host's lab network (docs/relay.md in the project repository).
           EOF
           tar -czf "$stage.tar.gz" "$stage"
           ls -l "$stage.tar.gz" target/release/bundle/appimage/

@@ -168,6 +168,77 @@ FIELDS with their deployments (notifier → event, getter/setter → methods),
 BOM / UTF-16 detection, CDATA, a file-size threshold with a clear diagnostic,
 and import off the startup path with a progress event.
 
+**Adaptive extracts (SP-027..SP-031).** Real adaptive-platform extracts
+describe payloads with C++ implementation data types, not flat element
+lists. The importer lays each event's data type out at its SOME/IP
+serialized offsets:
+
+- *Data types.* `IMPLEMENTATION-DATA-TYPE` and `STD-CPP-IMPLEMENTATION-DATA-TYPE`
+  of category `VALUE` (base type via `SW-DATA-DEF-PROPS`), `TYPE_REFERENCE`
+  (followed through `IMPLEMENTATION-DATA-TYPE-REF` / `TYPE-REFERENCE-REF`,
+  any depth up to 32, cycles diagnosed), `STRUCTURE` (`SUB-ELEMENTS`, both
+  `IMPLEMENTATION-DATA-TYPE-ELEMENT` and `CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT`)
+  and fixed `ARRAY` (`ARRAY-SIZE` with `TEMPLATE-TYPE-REF`, or the classic
+  single sub-element form). Every leaf becomes one signal named by its element
+  path: `Header.Status`, `Objects[1].PosX`; a primitive event type takes the
+  event's name. Arrays over 64 elements keep their bytes but are not expanded
+  (info diagnostic). A `VECTOR`, `STRING`, `MAP`, `VARIANT` or variable-size
+  array ends the fixed layout: the signals before it stay, the event reports
+  `layoutComplete: false` and a warning names the member and byte. Base types
+  are only diagnosed when an event uses them. An application data type
+  reached without a data type mapping is diagnosed, not guessed.
+- *Compu methods (SP-028).* The outermost compu method in a reference chain
+  wins. `IDENTICAL`, `LINEAR` / `SCALE_LINEAR` / `RAT_FUNC` (degree ≤ 1;
+  several scales: the first is used and a warning says so), `TEXTTABLE`,
+  `SCALE_LINEAR_AND_TEXTTABLE` (scale plus value table) and
+  `BITFIELD_TEXTTABLE` (entries `{mask, value, label}`; a label applies when
+  `raw & mask == value`, labels are joined with `|`). Other categories keep
+  raw values with a warning instead of dropping the signal.
+- *Serialization (SP-029).* `SOMEIP-TRANSFORMATION-PROPS` reached through a
+  `SOMEIP-TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING` (or a
+  `TRANSFORMATION-PROPS-REF` on the deployment) set the event's byte order
+  (`MOST-SIGNIFICANT-BYTE-LAST` = little endian, default big) and
+  `SIZE-OF-STRUCT-LENGTH-FIELD` (1, 2 or 4 bytes before every structure,
+  the event's own included, as a `_StructLength` signal). Fixed arrays carry
+  no length field.
+- *Ids and versions.* Event ids come from `SOMEIP-EVENT-DEPLOYMENT/EVENT-ID`
+  and, for fields, from `SOMEIP-FIELD-DEPLOYMENT/NOTIFIER/EVENT-ID`; the
+  notification bit `0x8000` is set whether or not the extract writes it.
+  Field `GET` / `SET` method ids become methods `<Field>.Get` / `<Field>.Set`.
+  The service's interface version comes from `SERVICE-INTERFACE-VERSION`
+  (falling back to the interface's own `MAJOR-VERSION` / `MINOR-VERSION`,
+  default 1.0).
+- *E2E (SP-030).* Protection records (`END-2-END-EVENT-PROTECTION-PROPS`,
+  `END-TO-END-PROTECTION` and similar) are matched to events through any
+  reference they hold to the event or field prototype or its deployment.
+  The profile comes from `PROFILE-NAME` (record, referenced profile
+  configuration, or the `END-TO-END-TRANSFORMATION-DESCRIPTION` of that
+  profile) or `END-TO-END-PROFILE/CATEGORY`; the data id from `DATA-ID`; the
+  transformer `OFFSET` (bits) and `UPPER-HEADER-BITS-TO-SHIFT` from the same
+  places. The header starts at payload byte `(OFFSET − upper header bits) /
+  8`, where the upper header (request id to return code, 64 bits) is assumed
+  when `UPPER-HEADER-BITS-TO-SHIFT` is absent and `OFFSET ≥ 64`. Profiles 4
+  to 7 insert their header there as leading `E2E_*` signals and shift the
+  data signals behind it: P04 `E2E_Length` u16, `E2E_Counter` u16,
+  `E2E_DataID` u32, `E2E_CRC` u32 (12 bytes); P05 `E2E_CRC` u16 little
+  endian, `E2E_Counter` u8 (3); P06 `E2E_CRC` u16, `E2E_Length` u16,
+  `E2E_Counter` u8 (5); P07 `E2E_CRC` u64, `E2E_Length` u32, `E2E_Counter`
+  u32, `E2E_DataID` u32 (20). Other profiles are diagnosed and ignored. Each
+  event keeps `e2e: {profile, dataId, offsetBits, headerOffset, headerLen,
+  dataLengthBits?}` and `payloadLength`, the bytes its signals span (header
+  included), so the rest-bus can build a protected PDU from the extract
+  alone; a declared `DATA-LENGTH` that disagrees with the layout is warned.
+- Classic System Description markers are fatal errors only when no adaptive
+  service was found; next to adaptive deployments they are info.
+
+**Catalog data model (for consumers).** `Service {serviceId, name,
+instanceId, majorVersion, minorVersion, events, methods}`; `Event {eventId,
+name, kind, signals, byteOrder, payloadLength, layoutComplete, e2e?}`;
+`Signal {name, byteOffset, byteLen, base, byteOrder, factor, offset, unit,
+valueTable?, bitfield?}`. Offsets count from the first byte after the
+16-byte SOME/IP header. `Signal::is_e2e_header()` marks the `E2E_*` fields an
+E2E stamper writes.
+
 ## 5. Payload decode and the dual-decoder contract
 
 Payload decode is specified exactly because **two independent decoders must

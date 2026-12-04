@@ -6,10 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const desktopState = vi.hoisted(() => ({
   automationCb: null as ((s: unknown) => void) | null,
   captureStateCb: null as ((s: unknown) => void) | null,
+  closeConfirmCb: null as ((s: unknown) => void) | null,
 }));
 
 vi.mock("../runtime/desktop", () => ({
   closeWindow: vi.fn(),
+  confirmCloseWindow: vi.fn(),
+  onCloseConfirm: vi.fn((cb: (busy: unknown) => void) => {
+    desktopState.closeConfirmCb = cb;
+    return () => {
+      desktopState.closeConfirmCb = null;
+    };
+  }),
+  onFrameBatch: vi.fn(() => () => {}),
+  reportUiStats: vi.fn(),
   minimizeWindow: vi.fn(),
   toggleMaximizeWindow: vi.fn(),
   onMaximizedChange: vi.fn((cb: (maximized: boolean) => void) => {
@@ -67,7 +77,7 @@ vi.mock("../runtime/desktop", () => ({
   })),
 }));
 
-import { AppTopBar } from "./AppTopBar";
+import { AppTopBar, closeConfirmText } from "./AppTopBar";
 
 describe("AppTopBar automation mirroring", () => {
   let host: HTMLDivElement;
@@ -117,5 +127,37 @@ describe("AppTopBar automation mirroring", () => {
     });
 
     expect(q("appbar-agent-chip")).toBeNull();
+  });
+
+  it("VU-029 shows the fps readout only while a session runs", async () => {
+    await act(async () => {
+      desktopState.captureStateCb?.({ running: false, source: null });
+    });
+    expect(q("appbar-fps")).toBeNull();
+    await act(async () => {
+      desktopState.captureStateCb?.({ running: true, source: { kind: "sim", addr: "127.0.0.1:5560" } });
+    });
+    expect(q("appbar-fps")?.textContent).toMatch(/^\d+ fps$/);
+    await act(async () => {
+      desktopState.captureStateCb?.({ running: false, source: null });
+    });
+    expect(q("appbar-fps")).toBeNull();
+  });
+
+  it("VU-030 asks before closing while a capture or the rest-bus runs", async () => {
+    expect(closeConfirmText({ capture: true, restbus: false })).toBe("Closing RadEAU stops the capture.");
+    expect(closeConfirmText({ capture: true, restbus: true })).toBe(
+      "Closing RadEAU stops the capture and the rest-bus.",
+    );
+    await act(async () => {
+      desktopState.closeConfirmCb?.({ capture: false, restbus: true });
+    });
+    const dialog = document.querySelector('[data-testid="close-confirm-dialog"]');
+    expect(dialog?.textContent).toContain("Closing RadEAU stops the rest-bus.");
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="close-confirm-cancel"]')?.click();
+    });
+    const { confirmCloseWindow } = await import("../runtime/desktop");
+    expect(confirmCloseWindow).not.toHaveBeenCalled();
   });
 });
