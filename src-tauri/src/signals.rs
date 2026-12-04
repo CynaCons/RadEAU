@@ -179,12 +179,16 @@ mod tests {
             offset: 0.0,
             unit: String::new(),
             value_table: BTreeMap::new(),
+            byte_order: radeau_catalog::ByteOrder::Big,
+            bitfield: Vec::new(),
         };
         Catalog {
             services: vec![Service {
                 service_id: 0x1104,
                 name: "VehicleDynamics".into(),
                 instance_id: 1,
+                major_version: 1,
+                minor_version: 0,
                 events: vec![
                     Event {
                         event_id: 0x8001,
@@ -194,12 +198,20 @@ mod tests {
                             sig("speed", 0, BaseType::U16, 0.1),
                             sig("yaw", 2, BaseType::S16, 0.01),
                         ],
+                        byte_order: radeau_catalog::ByteOrder::Big,
+                        payload_length: 4,
+                        layout_complete: true,
+                        e2e: None,
                     },
                     Event {
                         event_id: 0x8002,
                         name: "Steering".into(),
                         kind: EventKind::Event,
                         signals: vec![sig("angle", 0, BaseType::S16, 1.0)],
+                        byte_order: radeau_catalog::ByteOrder::Big,
+                        payload_length: 2,
+                        layout_complete: true,
+                        e2e: None,
                     },
                 ],
                 methods: vec![],

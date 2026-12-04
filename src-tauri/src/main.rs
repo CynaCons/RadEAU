@@ -34,6 +34,7 @@ mod restbus;
 mod rows;
 mod signals;
 mod simlink;
+mod topology;
 mod ui;
 
 fn main() {
@@ -109,6 +110,7 @@ fn main() {
             ui::ui_stats_report,
             ui::ui_close_clicked,
             ui::ui_close_confirmed,
+            topology::topology_snapshot,
         ])
         .build(tauri::generate_context!())
         .expect("error while building RadEAU");

@@ -31,6 +31,8 @@ dissection is [SRS_protocols.md](SRS_protocols.md).
 | AU-009 | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tooltip: client count and last method); every automation call is written to the core log (area `automation`, method, client, ok/error, ms) | Must | Verified | E2E: the chip appears while a client is connected and disappears after it closes; the log has one line per call |
 | AU-010 | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents the Claude Code / Codex MCP configuration | Must | Verified | The release-bundle E2E finds `radeau-mcp.exe` in the zip and it answers `initialize` |
 | AU-011 | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, `batchesPerSec`, `batchAgeMs` (ms since the last frame batch reached the UI) and `reportAgeMs` (age of the report itself — a large value means the UI stopped reporting); the WebView reports twice a second while a session runs | Must | Implemented | Unit: the last report and its age serialize with these names; cloud run: `ui_stats` during a simulator capture returns non-zero fps and batches/s |
+| AU-012 | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catalog_status` (counts, diagnostics, per-service events with E2E and payload length) and `catalog_signals` (layout filtered by service, event and name, capped by `limit`) over JSON-RPC and MCP | Must | Verified | Unit: an inline adaptive import, its status and filtered signal queries; the running app answers the same through radeau-mcp |
+| AU-013 | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog; `catalog_status.lastError` records it | Must | Verified | Unit: a zero-service and a missing file leave the previous catalog active |
 
 ## 2. Method catalog (AU-004)
 
@@ -59,6 +61,10 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `trace_analyze` | `{from?, sections?}` (SRS_analysis AN-007) | analysis report | `analysis::analyze` |
 | `service_summary` | `{from?, service?}` | SOME/IP section | `analysis::analyze` |
 | `timing_report` | `{from?, service, method}` | one service/method's periods, latency, gaps | `analysis::analyze` |
+| `catalog_import` | `{path} \| {text}` (AU-012) | `{source, services, signals, diagnostics}` | `CatalogState::import_blocking` (same install path as the UI's `catalog_import`) |
+| `catalog_status` | — | `{loaded, source, sourceKind, serviceCount, signalCount, errors, warnings, lastError, diagnostics, services: [{serviceId, name, instanceId, majorVersion, minorVersion, methods, events: [{eventId, name, kind, byteOrder, payloadLength, layoutComplete, signalCount, e2e?}]}]}` | `CatalogState::status` |
+| `catalog_signals` | `{serviceId?, eventId?, name?, limit?}` (limit 1..20000, default 500) | `{loaded, source, signalCount, truncated, events: [{serviceId, service, eventId, event, byteOrder, payloadLength, layoutComplete, e2e?, signals}]}` | `CatalogState::signals` |
+| `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |

@@ -1307,3 +1307,62 @@ export async function pickRestbusFile(): Promise<string | null> {
     return null;
   }
 }
+
+/** NV-006: a SOME/IP service reference on a topology node or edge. */
+export interface TopologyServiceRef {
+  readonly id: number;
+  readonly instance?: number;
+  readonly name?: string;
+}
+
+export type TopologyNodeKind = "station" | "switch" | "multicast" | "broadcast";
+
+export interface TopologyNode {
+  readonly id: string;
+  readonly kind: TopologyNodeKind;
+  readonly name: string | null;
+  readonly nameSource: "scenario" | "lldp" | "well-known" | null;
+  readonly ips: readonly string[];
+  readonly vlans: readonly number[];
+  readonly framesTx: number;
+  readonly bytesTx: number;
+  readonly framesRx: number;
+  readonly bytesRx: number;
+  readonly firstS: number;
+  readonly lastS: number;
+  readonly protocols: readonly string[];
+  readonly offers: readonly TopologyServiceRef[];
+  readonly consumes: readonly TopologyServiceRef[];
+  readonly roles: readonly string[];
+  readonly lldpPort?: string;
+}
+
+export interface TopologyEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly frames: number;
+  readonly bytes: number;
+  readonly protocols: readonly string[];
+  readonly vlans: readonly number[];
+  readonly services: readonly TopologyServiceRef[];
+  readonly firstS: number;
+  readonly lastS: number;
+}
+
+export interface TopologySnapshot {
+  readonly revision: number;
+  readonly frames: number;
+  readonly lastS: number;
+  readonly nodes: readonly TopologyNode[];
+  readonly edges: readonly TopologyEdge[];
+  readonly droppedNodes: number;
+  readonly droppedEdges: number;
+}
+
+/** NV-006: the core's passive topology of the current (or last) session. */
+export function topologySnapshot(): Promise<TopologySnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("topology is derived by the desktop core"));
+  }
+  return invoke<TopologySnapshot>("topology_snapshot");
+}
