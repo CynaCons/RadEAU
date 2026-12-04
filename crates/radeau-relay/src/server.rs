@@ -180,22 +180,19 @@ pub struct StatusBody {
 }
 
 fn status_body(engine: &Mutex<Engine>, clock: Instant) -> Vec<u8> {
-    let messages = engine
-        .lock()
-        .map(|e| {
-            e.status()
-                .into_iter()
-                .map(|m| Counters {
-                    sent: m.sent,
-                    errors: m.errors,
-                    missed: m.missed,
-                    late_max_us: m.late_max_us,
-                    late_mean_us: m.late_mean_us,
-                    last_error: m.last_error,
-                })
-                .collect()
+    let status = engine.lock().map(|e| e.status()).ok();
+    let messages = status
+        .into_iter()
+        .flatten()
+        .map(|m| Counters {
+            sent: m.sent,
+            errors: m.errors,
+            missed: m.missed,
+            late_max_us: m.late_max_us,
+            late_mean_us: m.late_mean_us,
+            last_error: m.last_error,
         })
-        .unwrap_or_default();
+        .collect();
     serde_json::to_vec(&StatusBody {
         elapsed_s: clock.elapsed().as_secs_f64(),
         messages,

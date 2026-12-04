@@ -259,12 +259,10 @@ impl RelayClient {
         let ack: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
         Ok(ack["warnings"]
             .as_array()
-            .map(|w| {
-                w.iter()
-                    .filter_map(|s| s.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default())
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str().map(str::to_string))
+            .collect())
     }
 
     pub fn start(&self) -> Result<(), String> {
