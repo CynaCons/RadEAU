@@ -289,6 +289,33 @@ export interface TraceTableContext {
   sessionEpochMs: number | null;
 }
 
+/**
+ * TR-020: Virtuoso measures only the item's own `<tr data-index>`, so the
+ * dissection row that follows it was invisible to the virtualizer. With a
+ * detail taller than the viewport the list under-counted its height: the
+ * expanded item was unmounted as soon as its 32 px header row scrolled out,
+ * taking the open detail with it, and the scroll position jumped. Count the
+ * trailing detail row (marked `data-trace-detail`) as part of the item; the
+ * table's padding filler rows also lack `data-index`, so the marker matters.
+ */
+export function traceItemSize(el: HTMLElement, field: "offsetHeight" | "offsetWidth"): number {
+  let size = el[field];
+  if (field !== "offsetHeight") return size;
+  let next = el.nextElementSibling as HTMLElement | null;
+  while (next !== null && next.dataset["traceDetail"] !== undefined) {
+    size += next.offsetHeight;
+    next = next.nextElementSibling as HTMLElement | null;
+  }
+  return size;
+}
+
+/**
+ * Virtuoso sizing for the trace table. Never add `fixedItemHeight`: Virtuoso
+ * keeps fixed sizing after the prop is removed, which is how an open detail
+ * got stuck at 32 px (TR-020).
+ */
+export const TRACE_ITEM_SIZING = { defaultItemHeight: 32, itemSize: traceItemSize } as const;
+
 export function makeTableComponents(columns: ColumnDef[]): TableComponents<TraceFrame, TraceTableContext> {
   const minWidth = columns.reduce((sum, c) => sum + c.width, 0);
   const colCount = columns.length;
@@ -314,7 +341,8 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
         {children}
       </table>
     ),
-    // Second <tr> for the dissection panel; omit fixedItemHeight so Virtuoso measures.
+    // Second <tr> for the dissection panel; traceItemSize adds this row to the
+    // item's height (TR-020).
     TableRow: ({ children, style, context, ...rest }) => {
       const itemIndex = Number(rest["data-item-index"]);
       const item = itemIndex >= 0 && itemIndex < context.rows.length ? context.rows.get(itemIndex) : undefined;
@@ -326,7 +354,7 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
             {children}
           </tr>
           {expanded && context.expansion ? (
-            <tr data-testid={`trace-detail-row-${context.expansion.idx}`}>
+            <tr data-testid={`trace-detail-row-${context.expansion.idx}`} data-trace-detail="">
               <td colSpan={colCount} className="trace-detail-cell">
                 <TraceDetailPanel
                   idx={context.expansion.idx}
@@ -655,10 +683,11 @@ function TraceTableRegion(
                 <TableVirtuoso
                   totalCount={displayRows.length}
                   context={tableContext}
-                  // Constant 32 px rows (VU-012) — no per-row measurement — except
-                  // while a dissection row is open and must grow.
-                  defaultItemHeight={32}
-                  {...(tableBase.expansion === null ? { fixedItemHeight: 32 } : {})}
+                  // Rows are 32 px (VU-012) but stay measured: Virtuoso ignores
+                  // fixedItemHeight being dropped after mount, so toggling it on
+                  // expansion left an open detail at 32 px and the list jumped
+                  // (TR-020). traceItemSize adds the detail row to its item.
+                  {...TRACE_ITEM_SIZING}
                   components={tableComponents}
                   fixedHeaderContent={fixedHeaderContent}
                   itemContent={rowContent}
