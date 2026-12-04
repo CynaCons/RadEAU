@@ -170,11 +170,8 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump (package.json, tauri.conf.json, Cargo.toml) and CHANGELOG section for the release [agent: claude]
 - [x] Synthetic tool-shaped adaptive extract as a fixture (the user cannot share project ARXML): `fixtures/arxml/adaptive-chassis-extract.arxml`, three services, application data types behind a data type mapping, C++ and classic implementation types, AP transformation props, E2E P04 to P07 on the instances; six importer defects found and fixed (SP-027, SP-029, SP-030) [agent: claude]
 - [x] E2E Profile 6 against a self-generated protected frame: rest-bus output equals the reference of `fixtures/e2e/gen_p06_reference.py` byte for byte (RB-019) [agent: claude]
-- [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
-
-### v0.1.24 — Trace fixes after v0.1.23
-**Goal:** Fix feedback on the released Trace view.
 - [x] Expanded row with a detail taller than the viewport scrolls without jumping or losing the open row (TR-020). Done when: unit test on the virtual item size and the running app scrolled through a large PDU [agent: claude]
+- [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
 
 ## v0.2 — Graphing
 
