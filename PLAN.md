@@ -165,9 +165,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.23 — Integration and release
 **Goal:** Close today's feedback: verify main end to end after the v0.1.18–v0.1.22 PRs merge and release one build covering them (precedent: v0.1.16 covered v0.1.13–v0.1.16). Out of scope by user decision: the rest-bus E2E on Windows.
-- [ ] Verify main: workspace tests, clippy, cargo-deny, typecheck, unit suite, trace matrix, E2E smoke all green; record real numbers including failures [agent: claude]
-- [ ] Running-app check on main: netsim capture, catalog import, rest-bus from catalog with E2E P6, trace detail, FPS readout, topology [agent: claude]
-- [ ] Version bump (package.json, tauri.conf.json, Cargo.toml) and CHANGELOG section for the release [agent: claude]
+- [x] Verify main: workspace tests, clippy, cargo-deny, typecheck, unit suite, trace matrix, E2E smoke all green; record real numbers including failures [agent: claude] *(2026-12-04 on Rust 1.100.1: cargo test 398 passed, 0 failed, 3 ignored; clippy -D warnings and fmt clean; vitest 351 tests in 52 files; trace matrix OK, 225 requirements; cargo-deny green in CI. One failure on the way: Rust 1.100 added clippy::assert_is_empty, which failed `core` on PR #11 until one test assert was rewritten. `npm run test:e2e` (WebView2 over CDP) was not run: no Windows host in the cloud; the running-app check below stands in for it)*
+- [x] Running-app check on main: netsim capture, catalog import, rest-bus from catalog with E2E P6, trace detail, FPS readout, topology [agent: claude] *(Linux debug build under Xvfb, driven over the automation port: 18 of 18 checks pass. Netsim capture, `ui_stats` 62 fps with 0 long frames, topology 7 stations / 22 links / 1 gPTP grandmaster, a bad ARXML refused with the active catalog kept, the adaptive fixture imported (1 service, 19 signals, E2E P04/none/P06 per event), catalog event added to the rest-bus, signal edit visible in the trace with E2E length 14, and the same rest-bus run through a local radeau-relay with 0 errors. Signals plot, renderer reset, frame detail and close-confirm were checked by hand on the same build line. Not covered: a real adaptive extract, a real-device P6 frame, a relay on a second host)*
+- [x] Version bump (package.json, tauri.conf.json, Cargo.toml) and CHANGELOG section for the release [agent: claude]
 - [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
 
 ## v0.2 — Graphing
