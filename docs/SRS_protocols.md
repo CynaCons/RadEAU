@@ -185,8 +185,18 @@ serialized offsets:
   (info diagnostic). A `VECTOR`, `STRING`, `MAP`, `VARIANT` or variable-size
   array ends the fixed layout: the signals before it stay, the event reports
   `layoutComplete: false` and a warning names the member and byte. Base types
-  are only diagnosed when an event uses them. An application data type
-  reached without a data type mapping is diagnosed, not guessed.
+  are only diagnosed when an event uses them.
+- *Application data types.* An event typed by an application data type is
+  laid out from the application side: `APPLICATION-RECORD-DATA-TYPE`
+  elements and fixed `APPLICATION-ARRAY-DATA-TYPE` elements
+  (`MAX-NUMBER-OF-ELEMENTS`) by their `TYPE-TREF`, and each primitive takes
+  its size from the implementation type its `DATA-TYPE-MAP` names while
+  keeping its own compu method and unit. A primitive without a map is an
+  error that names it; when the record or array itself maps to an
+  implementation type, the offsets are taken from there with a warning and
+  no scaling. A variable-size application array ends the fixed layout.
+- *Units (SP-028).* A data type's own `UNIT-REF` names the unit when its
+  compu method names none.
 - *Compu methods (SP-028).* The outermost compu method in a reference chain
   wins. `IDENTICAL`, `LINEAR` / `SCALE_LINEAR` / `RAT_FUNC` (degree ≤ 1;
   several scales: the first is used and a warning says so), `TEXTTABLE`,
@@ -194,8 +204,9 @@ serialized offsets:
   `BITFIELD_TEXTTABLE` (entries `{mask, value, label}`; a label applies when
   `raw & mask == value`, labels are joined with `|`). Other categories keep
   raw values with a warning instead of dropping the signal.
-- *Serialization (SP-029).* `SOMEIP-TRANSFORMATION-PROPS` reached through a
-  `SOMEIP-TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING` (or a
+- *Serialization (SP-029).* `AP-SOMEIP-TRANSFORMATION-PROPS` (adaptive
+  schema) or `SOMEIP-TRANSFORMATION-PROPS` reached through a
+  `TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING` (or a
   `TRANSFORMATION-PROPS-REF` on the deployment) set the event's byte order
   (`MOST-SIGNIFICANT-BYTE-LAST` = little endian, default big) and
   `SIZE-OF-STRUCT-LENGTH-FIELD` (1, 2 or 4 bytes before every structure,
@@ -207,13 +218,17 @@ serialized offsets:
   Field `GET` / `SET` method ids become methods `<Field>.Get` / `<Field>.Set`.
   The service's interface version comes from `SERVICE-INTERFACE-VERSION`
   (falling back to the interface's own `MAJOR-VERSION` / `MINOR-VERSION`,
-  default 1.0).
+  default 1.0). The instance id comes from the provided service instance,
+  or from `REQUIRED-SERVICE-INSTANCE-ID` when the extract only requires the
+  service. Methods carry the interface operation's name (`METHOD-REF`).
 - *E2E (SP-030).* Protection records (`END-2-END-EVENT-PROTECTION-PROPS`,
-  `END-TO-END-PROTECTION` and similar) are matched to events through any
+  with or without a `SHORT-NAME`, `END-TO-END-PROTECTION` and similar) are
+  matched to events through any
   reference they hold to the event or field prototype or its deployment.
   The profile comes from `PROFILE-NAME` (record, referenced profile
   configuration, or the `END-TO-END-TRANSFORMATION-DESCRIPTION` of that
-  profile) or `END-TO-END-PROFILE/CATEGORY`; the data id from `DATA-ID`; the
+  profile) or `END-TO-END-PROFILE/CATEGORY`, read by its trailing number
+  (`PROFILE_04`, `P04`, `E2E_PROFILE_04`); the data id from `DATA-ID`; the
   transformer `OFFSET` (bits) and `UPPER-HEADER-BITS-TO-SHIFT` from the same
   places. The header starts at payload byte `(OFFSET − upper header bits) /
   8`, where the upper header (request id to return code, 64 bits) is assumed
@@ -227,7 +242,9 @@ serialized offsets:
   event keeps `e2e: {profile, dataId, offsetBits, headerOffset, headerLen,
   dataLengthBits?}` and `payloadLength`, the bytes its signals span (header
   included), so the rest-bus can build a protected PDU from the extract
-  alone; a declared `DATA-LENGTH` that disagrees with the layout is warned.
+  alone; a declared `DATA-LENGTH` that disagrees with the layout (counted
+  with or without the 8 upper header bytes) is warned, and so is a layout
+  longer than `MAX-DATA-LENGTH`.
 - Classic System Description markers are fatal errors only when no adaptive
   service was found; next to adaptive deployments they are info.
 

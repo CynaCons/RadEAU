@@ -167,6 +167,10 @@ pub struct E2eProtection {
     /// `DATA-LENGTH` or `MAX-DATA-LENGTH` when declared, in bits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_length_bits: Option<u32>,
+    /// True when `data_length_bits` is a `DATA-LENGTH` (the exact length)
+    /// rather than a `MAX-DATA-LENGTH` (an upper bound).
+    #[serde(skip)]
+    pub data_length_exact: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -752,6 +756,8 @@ const MAX_EVENT_SIGNALS: usize = 4096;
 struct Layout<'a, 'b> {
     idx: &'b Index<'a>,
     compus: &'b HashMap<String, Compu>,
+    /// Application data type path to implementation data type reference.
+    maps: &'b HashMap<String, String>,
     bases: &'b mut HashMap<String, Option<BaseType>>,
     ds: &'b mut Vec<Diagnostic>,
     ser: Serialization,
@@ -782,10 +788,26 @@ impl Layout<'_, '_> {
         self.bases.insert(n.path.clone(), b);
         b
     }
+    /// The compu method `n` references, with the unit of `n`'s own
+    /// `UNIT-REF` when the compu method names none (data types usually carry
+    /// the unit themselves).
     fn compu(&mut self, n: &Node) -> Option<Compu> {
-        let r = scoped_text(n, "COMPU-METHOD-REF")?;
-        let c = self.idx.resolve(&r, "COMPU-METHOD", n, self.ds)?;
-        Some(self.compus.get(&c.path).cloned().unwrap_or_default())
+        let mut compu = match scoped_text(n, "COMPU-METHOD-REF") {
+            Some(r) => {
+                let c = self.idx.resolve(&r, "COMPU-METHOD", n, self.ds)?;
+                Some(self.compus.get(&c.path).cloned().unwrap_or_default())
+            }
+            None => None,
+        };
+        if compu.as_ref().is_none_or(|c| c.unit.is_empty()) {
+            if let Some(unit) = scoped_text(n, "UNIT-REF")
+                .and_then(|r| self.idx.resolve(&r, "unit", n, self.ds))
+                .and_then(|u| text(u, "DISPLAY-NAME").or_else(|| own_name(u)))
+            {
+                compu.get_or_insert_with(Compu::default).unit = unit;
+            }
+        }
+        compu
     }
     /// Lays out `n` (a data type or a structure member) at `self.at`. Returns
     /// false when the layout cannot go on: later offsets are unknown.
@@ -816,6 +838,9 @@ impl Layout<'_, '_> {
         }
         // The outermost compu method in a reference chain wins.
         let compu = compu.or_else(|| self.compu(n));
+        if n.name.starts_with("APPLICATION-") && n.name.ends_with("-DATA-TYPE") {
+            return self.application(n, name, &label, compu, depth);
+        }
         let cat = text(n, "CATEGORY").unwrap_or_default().to_ascii_uppercase();
         let semantics = text(n, "ARRAY-SIZE-SEMANTICS")
             .unwrap_or_default()
@@ -879,6 +904,7 @@ impl Layout<'_, '_> {
             "IMPLEMENTATION-DATA-TYPE-REF",
             "TYPE-REFERENCE-REF",
             "TEMPLATE-TYPE-REF",
+            "TYPE-TREF",
         ] {
             if let Some(r) = scoped_text(n, tag) {
                 let Some(t) = self.idx.resolve(&r, "data type", n, self.ds) else {
@@ -938,6 +964,145 @@ impl Layout<'_, '_> {
             );
             return false;
         };
+        self.repeat(n, item, count, label, name, compu, depth)
+    }
+    /// SP-027: an application data type. Records and arrays are laid out from
+    /// their own elements, which carry the compu methods and units; a
+    /// primitive takes its size from the implementation type the data type
+    /// mapping names.
+    fn application(
+        &mut self,
+        n: &Node,
+        name: &str,
+        label: &str,
+        compu: Option<Compu>,
+        depth: usize,
+    ) -> bool {
+        let mapped = self.maps.get(&n.path).cloned();
+        let mark = (self.at, self.signals.len(), self.ds.len());
+        let structural = match n.name.as_str() {
+            "APPLICATION-RECORD-DATA-TYPE" => child(n, "ELEMENTS").map(|els| {
+                if self.ser.struct_len > 0 {
+                    let len = self.ser.struct_len;
+                    self.push(join(name, "_StructLength"), base_len(len), len, None);
+                }
+                for el in children(els, "APPLICATION-RECORD-ELEMENT") {
+                    let Some(en) = own_name(el) else {
+                        diag(
+                            self.ds,
+                            Severity::Error,
+                            el,
+                            "record element without SHORT-NAME",
+                        );
+                        return false;
+                    };
+                    if !self.lay(el, &join(name, &en), None, depth + 1) {
+                        return false;
+                    }
+                }
+                true
+            }),
+            "APPLICATION-ARRAY-DATA-TYPE" => child(n, "ELEMENT").map(|el| {
+                let semantics = text(el, "ARRAY-SIZE-SEMANTICS")
+                    .unwrap_or_default()
+                    .to_ascii_uppercase();
+                let count = text(el, "MAX-NUMBER-OF-ELEMENTS").and_then(|x| parse_num(&x));
+                if semantics.contains("VARIABLE")
+                    || child(n, "DYNAMIC-ARRAY-SIZE-PROFILE").is_some()
+                {
+                    diag(
+                        self.ds,
+                        Severity::Warn,
+                        n,
+                        format!(
+                            "{label}: variable-size array ends the fixed layout at payload byte {}",
+                            self.at
+                        ),
+                    );
+                    return false;
+                }
+                let Some(count) = count else {
+                    diag(
+                        self.ds,
+                        Severity::Error,
+                        n,
+                        format!("{label}: fixed array without MAX-NUMBER-OF-ELEMENTS"),
+                    );
+                    return false;
+                };
+                self.repeat(n, el, count, label, name, compu.clone(), depth)
+            }),
+            _ => None,
+        };
+        match structural {
+            Some(true) => return true,
+            // A variable-size member (a warning) ends the layout whichever
+            // side describes it. An error in the application description is
+            // retried from the mapped implementation type, which still gives
+            // the offsets.
+            Some(false) => {
+                let error = self.ds[mark.2..]
+                    .iter()
+                    .any(|d| d.severity == Severity::Error);
+                if mapped.is_none() || !error {
+                    return false;
+                }
+                self.at = mark.0;
+                self.signals.truncate(mark.1);
+                self.ds.truncate(mark.2);
+                diag(
+                    self.ds,
+                    Severity::Warn,
+                    n,
+                    format!(
+                        "{label}: application data type is incomplete; laid out from its implementation type without scaling"
+                    ),
+                );
+            }
+            None => {}
+        }
+        let cat = text(n, "CATEGORY").unwrap_or_default().to_ascii_uppercase();
+        if cat == "STRING" {
+            diag(
+                self.ds,
+                Severity::Warn,
+                n,
+                format!(
+                    "{label}: variable-size STRING ends the fixed layout at payload byte {}",
+                    self.at
+                ),
+            );
+            return false;
+        }
+        let Some(mapped) = mapped else {
+            diag(
+                self.ds,
+                Severity::Error,
+                n,
+                format!(
+                    "{label}: application data type {} has no DATA-TYPE-MAP to an implementation type",
+                    own_name(n).unwrap_or_default()
+                ),
+            );
+            return false;
+        };
+        let Some(t) = self.idx.resolve(&mapped, "data type", n, self.ds) else {
+            return false;
+        };
+        self.lay(t, name, compu, depth + 1)
+    }
+    /// `count` items of `item` in a row, named `name[i]`.
+    #[allow(clippy::too_many_arguments)]
+    fn repeat(
+        &mut self,
+        n: &Node,
+        item: &Node,
+        count: u64,
+        label: &str,
+        name: &str,
+        compu: Option<Compu>,
+        depth: usize,
+    ) -> bool {
         if count > MAX_EXPANDED_ARRAY {
             let (start, mark) = (self.at, self.signals.len());
             let ok = self.lay(item, &format!("{label}[0]"), compu, depth + 1);
@@ -991,10 +1156,13 @@ impl Layout<'_, '_> {
 impl E2eProfile {
     fn parse(s: &str) -> Result<Self, String> {
         let up = s.trim().to_ascii_uppercase();
-        let digits: String = up.chars().filter(char::is_ascii_digit).collect();
         if up.ends_with('M') {
             return Err(format!("E2E profile {s} is not supported"));
         }
+        // The profile number is the trailing digits: `PROFILE_04`, `P04`,
+        // `E2E_PROFILE_04` (whose `2` is not part of the number).
+        let head = up.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = &up[head.len()..];
         match digits.trim_start_matches('0') {
             "4" => Ok(Self::P04),
             "5" => Ok(Self::P05),
@@ -1044,6 +1212,7 @@ fn is_protection_tag(t: &str) -> bool {
         && !t.ends_with("-SET")
         && !t.ends_with("-REF")
         && !t.ends_with("PROTECTIONS")
+        && !t.ends_with("PROPSS")
         && !t.ends_with("-SETS")
         && !t.contains("METHOD")
         && !t.contains("VARIABLE-PROTOTYPE")
@@ -1067,10 +1236,19 @@ fn e2e_protections(
     let mut records = Vec::new();
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
-        if is_protection_tag(&n.name) && own_name(n).is_some() {
+        // Adaptive event protection props are not identifiable: most tools
+        // write them without a SHORT-NAME. A record is told from its wrapper
+        // list by the data it carries.
+        if is_protection_tag(&n.name)
+            && (own_name(n).is_some()
+                || n.children.iter().any(|c| {
+                    matches!(c.name.as_str(), "DATA-IDS" | "DATA-ID" | "EVENT-REF")
+                        || c.name.ends_with("PROFILE-CONFIGURATION-REF")
+                }))
+        {
             records.push(n);
         }
-        stack.extend(n.children.iter());
+        stack.extend(n.children.iter().rev());
     }
     for rec in records {
         let mut refs = Vec::new();
@@ -1144,9 +1322,9 @@ fn e2e_protections(
         let upper = num("UPPER-HEADER-BITS-TO-SHIFT")
             .map(|x| x as u32)
             .unwrap_or(if offset_bits >= 64 { 64 } else { 0 });
-        let data_length_bits = find("DATA-LENGTH")
-            .or_else(|| find("MAX-DATA-LENGTH"))
-            .and_then(|x| parse_num(&x))
+        let exact_length = find("DATA-LENGTH").and_then(|x| parse_num(&x));
+        let data_length_bits = exact_length
+            .or_else(|| find("MAX-DATA-LENGTH").and_then(|x| parse_num(&x)))
             .map(|x| x as u32);
         if targets.is_empty() {
             diag(
@@ -1163,6 +1341,7 @@ fn e2e_protections(
             header_offset: (offset_bits.saturating_sub(upper) / 8) as usize,
             header_len: profile.header_len(),
             data_length_bits,
+            data_length_exact: exact_length.is_some(),
         };
         for t in targets {
             out.insert(t, p.clone());
@@ -1309,6 +1488,21 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         let c = parse_compu(n, &idx, &mut ds);
         compus.insert(n.path.clone(), c);
     }
+    // SP-027: application data types reach their implementation type through
+    // the data type mapping sets.
+    let mut maps: HashMap<String, String> = HashMap::new();
+    nodes = Vec::new();
+    all(&root, "DATA-TYPE-MAP", &mut nodes);
+    for n in nodes {
+        if let (Some(a), Some(i)) = (
+            text(n, "APPLICATION-DATA-TYPE-REF"),
+            text(n, "IMPLEMENTATION-DATA-TYPE-REF"),
+        ) {
+            if let Some(a) = idx.resolve(&a, "application data type", n, &mut ds) {
+                maps.insert(a.path.clone(), i);
+            }
+        }
+    }
     let mut interfaces: HashMap<String, Vec<Proto>> = HashMap::new();
     nodes = Vec::new();
     all(&root, "SERVICE-INTERFACE", &mut nodes);
@@ -1346,10 +1540,14 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     }
     // SP-029: SOME/IP transformation props mapped onto interface elements.
     let mut sers: HashMap<String, Serialization> = HashMap::new();
-    nodes = Vec::new();
-    all(&root, "SOMEIP-TRANSFORMATION-PROPS", &mut nodes);
-    for n in nodes {
-        sers.insert(n.path.clone(), serialization(n));
+    // The adaptive schema names them AP-SOMEIP-TRANSFORMATION-PROPS, the
+    // classic one SOMEIP-TRANSFORMATION-PROPS.
+    let mut stack = vec![&root];
+    while let Some(n) = stack.pop() {
+        stack.extend(n.children.iter());
+        if n.name.ends_with("SOMEIP-TRANSFORMATION-PROPS") {
+            sers.insert(n.path.clone(), serialization(n));
+        }
     }
     let mut ser_of: HashMap<String, Serialization> = HashMap::new();
     let mut stack = vec![&root];
@@ -1367,11 +1565,19 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         let Some(pr) = first_text(n, "TRANSFORMATION-PROPS-REF") else {
             continue;
         };
-        let Some(ser) = idx
-            .resolve(&pr, "transformation props", n, &mut ds)
-            .and_then(|p| sers.get(&p.path))
-            .copied()
-        else {
+        let Some(props) = idx.resolve(&pr, "transformation props", n, &mut ds) else {
+            continue;
+        };
+        let Some(ser) = sers.get(&props.path).copied() else {
+            diag(
+                &mut ds,
+                Severity::Warn,
+                props,
+                format!(
+                    "{} is not a SOME/IP transformation props element; big endian assumed",
+                    props.name
+                ),
+            );
             continue;
         };
         let mut walk = vec![n];
@@ -1401,6 +1607,22 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 n,
                 "incomplete provided service instance",
             )
+        }
+    }
+    // A consumer-side extract only requires the service: take that instance
+    // id unless a provided instance names one (ANY / 0xFFFF is no id).
+    nodes = Vec::new();
+    all(&root, "REQUIRED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
+    for n in nodes {
+        if let (Some(r), Some(id)) = (
+            text(n, "SERVICE-INTERFACE-DEPLOYMENT-REF"),
+            text(n, "REQUIRED-SERVICE-INSTANCE-ID")
+                .and_then(|x| parse_num(&x))
+                .filter(|x| *x < u16::MAX as u64),
+        ) {
+            if let Some(d) = idx.resolve(&r, "deployment", n, &mut ds) {
+                instances.entry(d.path.clone()).or_insert(id as u16);
+            }
         }
     }
     let mut services = Vec::new();
@@ -1489,6 +1711,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             let mut layout = Layout {
                 idx: &idx,
                 compus: &compus,
+                maps: &maps,
                 bases: &mut bases,
                 ds: &mut ds,
                 ser,
@@ -1514,16 +1737,31 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 .map(|s| s.byte_offset + s.byte_len)
                 .max()
                 .unwrap_or(0);
-            if let Some(bits) = protection.as_ref().and_then(|e| e.data_length_bits) {
-                if complete && bits as usize != payload_length * 8 {
+            if let Some((bits, exact)) = protection
+                .as_ref()
+                .and_then(|e| Some((e.data_length_bits? as usize, e.data_length_exact)))
+            {
+                // Extracts count the protected data with or without the 8
+                // SOME/IP header bytes the transformer shifts in front of it.
+                let spans = [payload_length * 8, (payload_length + 8) * 8];
+                if complete && exact && !spans.contains(&bits) {
                     diag(
                         &mut ds,
                         Severity::Warn,
                         d,
                         format!(
                             "{}: E2E DATA-LENGTH is {bits} bits but the signals span {} bits",
-                            p.name,
-                            payload_length * 8
+                            p.name, spans[0]
+                        ),
+                    );
+                } else if complete && !exact && bits < spans[0] {
+                    diag(
+                        &mut ds,
+                        Severity::Warn,
+                        d,
+                        format!(
+                            "{}: the signals span {} bits, more than the E2E MAX-DATA-LENGTH of {bits} bits",
+                            p.name, spans[0]
                         ),
                     );
                 }
@@ -1550,9 +1788,11 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         for d in mdeps {
             if let (Some(mid), Some(name)) = (
                 text(d, "METHOD-ID").and_then(|x| parse_num(&x)),
-                own_name(d).or_else(|| {
-                    text(d, "METHOD-REF").map(|x| x.rsplit('/').next().unwrap_or(&x).to_string())
-                }),
+                // The interface operation's name; the deployment's own short
+                // name is often decorated (`Calibrate_Method`).
+                text(d, "METHOD-REF")
+                    .map(|x| x.rsplit('/').next().unwrap_or(&x).to_string())
+                    .or_else(|| own_name(d)),
             ) {
                 methods.push(Method {
                     method_id: mid as u16,
@@ -2085,6 +2325,7 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
                 header_offset: 0,
                 header_len: 12,
                 data_length_bits: Some(2288),
+                data_length_exact: true,
             })
         );
         assert_eq!(s.events[1].e2e, None);
@@ -2126,6 +2367,7 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             header_offset: 4,
             header_len: 3,
             data_length_bits: None,
+            data_length_exact: false,
         };
         apply_e2e(&mut signals, &e2e);
         let names: Vec<_> = signals
@@ -2195,5 +2437,292 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
         let list = &c.services[0].events[0];
         assert!(!list.layout_complete);
         assert_eq!(list.signals.last().unwrap().name, "Header.Status");
+    }
+
+    // A second, larger synthetic extract in the shape of a tool export; see
+    // the comment at the top of the fixture.
+    const CHASSIS: &str = include_str!("../../../fixtures/arxml/adaptive-chassis-extract.arxml");
+
+    fn event(c: &Catalog, service: u16, event: u16) -> &Event {
+        c.services
+            .iter()
+            .find(|s| s.service_id == service)
+            .and_then(|s| s.events.iter().find(|e| e.event_id == event))
+            .unwrap()
+    }
+    fn signal<'a>(e: &'a Event, name: &str) -> &'a Signal {
+        e.signals.iter().find(|s| s.name == name).unwrap()
+    }
+
+    #[test]
+    fn tool_shaped_extract_imports_without_errors_sp_027() {
+        // SP-027, SP-029, SP-030: three services, nothing dropped, and only
+        // the diagnostics the extract really calls for.
+        let (c, d) = from_arxml(CHASSIS).unwrap();
+        let got: Vec<_> = d
+            .iter()
+            .map(|x| format!("{:?} {}", x.severity, x.message))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "Warn E2E profile PROFILE_11 is not supported (P04 to P07 are)",
+                "Warn ActiveDtcs: variable-size array ends the fixed layout at payload byte 0",
+                "Info Spectrum[128] occupies 128 bytes and is not expanded into signals",
+                "Warn Detections: variable-size VECTOR ends the fixed layout at payload byte 0",
+            ],
+            "{d:#?}"
+        );
+        let services: Vec<_> = c
+            .services
+            .iter()
+            .map(|s| {
+                (
+                    s.service_id,
+                    s.name.as_str(),
+                    s.instance_id,
+                    s.major_version,
+                    s.minor_version,
+                    s.events.len(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            services,
+            [
+                (0x4D01, "BrakeControl", 1, 2, 0, 2),
+                (0x4D10, "RadarFront", 2, 1, 4, 4),
+                // Only required on this machine: the required instance id.
+                (0x4D20, "PowertrainStatus", 5, 1, 0, 2),
+            ]
+        );
+        // Methods carry the interface operation's name, not the deployment's.
+        let methods: Vec<_> = c.services[1]
+            .methods
+            .iter()
+            .map(|m| (m.method_id, m.name.as_str()))
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                (16, "Mode.Get"),
+                (17, "Mode.Set"),
+                (18, "SensorName.Get"),
+                (1, "TriggerCalibration")
+            ]
+        );
+        let signals: usize = c
+            .services
+            .iter()
+            .flat_map(|s| &s.events)
+            .map(|e| e.signals.len())
+            .sum();
+        assert_eq!(signals, 19 + 29 + 10 + 4 + 10 + 7);
+    }
+
+    #[test]
+    fn application_data_types_lay_out_through_the_type_mapping_sp_027() {
+        // SP-027, SP-028: the event is typed by an application record; sizes
+        // come from the mapped C++ types, scaling and units from the
+        // application primitives. E2E P07 sits in front (SP-030).
+        let (c, _) = from_arxml(CHASSIS).unwrap();
+        let e = event(&c, 0x4D01, 0x8001);
+        assert!(e.layout_complete);
+        assert_eq!(e.payload_length, 49);
+        assert_eq!(
+            layout(e),
+            "E2E_CRC@0:U64,E2E_Length@8:U32,E2E_Counter@12:U32,E2E_DataID@16:U32,\
+             Timestamp@20:U64,\
+             Wheels[0].Position@28:U8,Wheels[0].Speed@29:U16,Wheels[0].Pressure@31:U16,\
+             Wheels[1].Position@33:U8,Wheels[1].Speed@34:U16,Wheels[1].Pressure@36:U16,\
+             Wheels[2].Position@38:U8,Wheels[2].Speed@39:U16,Wheels[2].Pressure@41:U16,\
+             Wheels[3].Position@43:U8,Wheels[3].Speed@44:U16,Wheels[3].Pressure@46:U16,\
+             Flags@48:U8"
+        );
+        let p = e.e2e.as_ref().unwrap();
+        assert_eq!(
+            (p.profile, p.data_id, p.header_offset, p.header_len),
+            (E2eProfile::P07, 10_597_059, 0, 20)
+        );
+        // The unit is on the data type, not on the compu method.
+        let speed = signal(e, "Wheels[2].Speed");
+        assert_eq!(
+            (speed.factor, speed.offset, speed.unit.as_str()),
+            (0.01, 0.0, "km/h")
+        );
+        let pressure = signal(e, "Wheels[0].Pressure");
+        assert_eq!(
+            (pressure.factor, pressure.offset, pressure.unit.as_str()),
+            (0.25, -5.0, "bar")
+        );
+        assert_eq!(signal(e, "Timestamp").unit, "ns");
+        // The application type's table wins over the implementation type's
+        // IDENTICAL compu method.
+        assert_eq!(signal(e, "Wheels[3].Position").value_table[&3], "RearRight");
+        assert_eq!(signal(e, "Flags").bitfield.len(), 4);
+        assert_eq!(signal(e, "Flags").bitfield[3].mask, 0xC0);
+
+        let mut payload = vec![0u8; 49];
+        payload[39..41].copy_from_slice(&12_345u16.to_be_bytes());
+        payload[31..33].copy_from_slice(&100u16.to_be_bytes());
+        payload[43] = 3;
+        let decoded = decode(&e.signals, &payload);
+        let get = |n: &str| decoded.iter().find(|x| x.name == n).unwrap();
+        assert!((get("Wheels[2].Speed").scaled - 123.45).abs() < 1e-9);
+        assert!((get("Wheels[0].Pressure").scaled - 20.0).abs() < 1e-9);
+        assert_eq!(
+            get("Wheels[3].Position").label.as_deref(),
+            Some("RearRight")
+        );
+
+        // A variable-size application array ends the layout, and says so.
+        let dtcs = event(&c, 0x4D01, 0x8002);
+        assert!(!dtcs.layout_complete && dtcs.signals.is_empty());
+    }
+
+    #[test]
+    fn ap_transformation_props_set_byte_order_and_struct_length_sp_029() {
+        // SP-029: the adaptive schema names the element
+        // AP-SOMEIP-TRANSFORMATION-PROPS. Missing it left every event big
+        // endian without a word.
+        let (c, _) = from_arxml(CHASSIS).unwrap();
+        let list = event(&c, 0x4D10, 0x8001);
+        assert_eq!(list.byte_order, ByteOrder::Little);
+        assert_eq!(list.payload_length, 71);
+        assert!(layout(list).starts_with(
+            "E2E_Length@0:U16,E2E_Counter@2:U16,E2E_DataID@4:U32,E2E_CRC@8:U32,\
+             Header.SequenceCounter@12:U32:le,Header.MeasurementTime@16:U64:le,\
+             Header.State@24:U8:le,NumObjects@25:U8:le,\
+             Objects[0].Id@26:U16:le,Objects[0].DistX@28:F32:le,Objects[0].DistY@32:F32:le,\
+             Objects[0].VelX@36:S16:le,Objects[0].Rcs@38:I8:le,Objects[0].Class@39:U8:le,\
+             Objects[0].Exists@40:Bool:le,Objects[1].Id@41:U16:le,"
+        ));
+        assert_eq!(
+            list.e2e.as_ref().map(|p| (p.profile, p.data_id)),
+            Some((E2eProfile::P04, 0x0A0B_0C0D))
+        );
+        // The E2E header stays big endian in a little-endian event.
+        assert_eq!(signal(list, "E2E_DataID").byte_order, ByteOrder::Big);
+        let mut payload = vec![0u8; 71];
+        payload[28..32].copy_from_slice(&42.5f32.to_le_bytes());
+        payload[36..38].copy_from_slice(&(-250i16).to_le_bytes());
+        payload[38] = (-7i8) as u8;
+        payload[39] = 3;
+        let decoded = decode(&list.signals, &payload);
+        let get = |n: &str| decoded.iter().find(|x| x.name == n).unwrap();
+        assert!((get("Objects[0].DistX").scaled - 42.5).abs() < 1e-6);
+        assert!((get("Objects[0].VelX").scaled + 2.5).abs() < 1e-9);
+        assert!((get("Objects[0].Rcs").scaled + 3.5).abs() < 1e-9);
+        assert_eq!(
+            get("Objects[0].Class").label.as_deref(),
+            Some("kPedestrian")
+        );
+
+        // A 128-byte array keeps its bytes; the member behind it is in place.
+        let cal = event(&c, 0x4D10, 0x8002);
+        assert_eq!(
+            layout(cal),
+            "MountingYaw@0:F64:le,OffsetX@8:I32:le,UptimeNs@12:I64:le,\
+             Serial[0]@20:U8:le,Serial[1]@21:U8:le,Serial[2]@22:U8:le,\
+             Serial[3]@23:U8:le,Serial[4]@24:U8:le,Serial[5]@25:U8:le,\
+             Checksum@154:U16:le"
+        );
+
+        // Big endian with a 16-bit length field in front of the structure,
+        // classic-style implementation types, behind a P05 header.
+        let torque = event(&c, 0x4D20, 0x8001);
+        assert_eq!(
+            layout(torque),
+            "E2E_CRC@0:U16:le,E2E_Counter@2:U8,_StructLength@3:U16,\
+             Actual@5:S16,Requested@7:S16,Gear@9:I8,\
+             CylinderTemps[0]@10:U8,CylinderTemps[1]@11:U8,\
+             CylinderTemps[2]@12:U8,CylinderTemps[3]@13:U8"
+        );
+        assert_eq!(signal(torque, "Gear").value_table[&-1], "Reverse");
+        assert_eq!(signal(torque, "Actual").unit, "Nm");
+    }
+
+    #[test]
+    fn event_protection_props_without_short_name_are_read_sp_030() {
+        // SP-030: adaptive event protection props are not identifiable, so
+        // most tools write no SHORT-NAME. Profiles 4, 5 and 7 here have none;
+        // the profile 6 record on the field notifier has one.
+        let (c, d) = from_arxml(CHASSIS).unwrap();
+        let profile = |s, e| event(&c, s, e).e2e.as_ref().map(|p| (p.profile, p.data_id));
+        assert_eq!(profile(0x4D01, 0x8001), Some((E2eProfile::P07, 10_597_059)));
+        assert_eq!(
+            profile(0x4D10, 0x8001),
+            Some((E2eProfile::P04, 0x0A0B_0C0D))
+        );
+        assert_eq!(profile(0x4D10, 0x8010), Some((E2eProfile::P06, 0x1D2E)));
+        assert_eq!(profile(0x4D20, 0x8001), Some((E2eProfile::P05, 17_493)));
+        // An unsupported profile is named and the event still decodes.
+        let legacy = event(&c, 0x4D20, 0x8002);
+        assert!(legacy.e2e.is_none() && legacy.layout_complete);
+        assert_eq!(legacy.signals[0].name, "_StructLength");
+        assert!(d.iter().any(|x| x.message.contains("PROFILE_11")));
+        // MAX-DATA-LENGTH is an upper bound and DATA-LENGTH matches: no
+        // length complaint anywhere.
+        assert!(
+            !d.iter().any(|x| x.message.contains("DATA-LENGTH")),
+            "{d:#?}"
+        );
+        let mode = event(&c, 0x4D10, 0x8010);
+        assert_eq!(mode.kind, EventKind::FieldNotifier);
+        assert_eq!(
+            layout(mode),
+            "E2E_CRC@0:U16,E2E_Length@2:U16,E2E_Counter@4:U8,Mode@5:U8:le"
+        );
+    }
+
+    #[test]
+    fn e2e_profile_names_parse_by_their_trailing_number_sp_030() {
+        // SP-030
+        for (name, profile) in [
+            ("PROFILE_04", E2eProfile::P04),
+            ("P05", E2eProfile::P05),
+            ("E2E_PROFILE_06", E2eProfile::P06),
+            ("Profile7", E2eProfile::P07),
+        ] {
+            assert_eq!(E2eProfile::parse(name), Ok(profile), "{name}");
+        }
+        for name in ["PROFILE_04M", "PROFILE_11", "PROFILE_22", "E2E", ""] {
+            assert!(E2eProfile::parse(name).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn incomplete_application_types_are_diagnosed_sp_027() {
+        // SP-027: an application primitive without a data type map is an
+        // error that names it; a record that maps to an implementation
+        // structure still gets its offsets from there.
+        let broken = CHASSIS.replace(
+            "<APPLICATION-DATA-TYPE-REF DEST=\"APPLICATION-PRIMITIVE-DATA-TYPE\">/Vehicle/DataTypes/Application/WheelSpeed</APPLICATION-DATA-TYPE-REF>",
+            "<APPLICATION-DATA-TYPE-REF DEST=\"APPLICATION-PRIMITIVE-DATA-TYPE\">/Vehicle/DataTypes/Application/DtcNumber</APPLICATION-DATA-TYPE-REF>",
+        );
+        assert_ne!(broken, CHASSIS);
+        let (c, d) = from_arxml(&broken).unwrap();
+        let e = event(&c, 0x4D01, 0x8001);
+        assert!(e.layout_complete);
+        assert_eq!(e.payload_length, 49);
+        assert_eq!(signal(e, "Wheels[1].Speed").byte_offset, 34);
+        assert_eq!(signal(e, "Wheels[1].Speed").factor, 1.0);
+        assert!(
+            d.iter().any(|x| x.severity == Severity::Warn
+                && x.message.contains("laid out from its implementation type")),
+            "{d:#?}"
+        );
+
+        let unmapped = CHASSIS
+            .replace("<DATA-TYPE-MAP>", "<DATA-TYPE-MAPX>")
+            .replace("</DATA-TYPE-MAP>", "</DATA-TYPE-MAPX>");
+        let (c, d) = from_arxml(&unmapped).unwrap();
+        assert!(!event(&c, 0x4D01, 0x8001).layout_complete);
+        assert!(
+            d.iter().any(
+                |x| x.severity == Severity::Error && x.message.contains("has no DATA-TYPE-MAP")
+            ),
+            "{d:#?}"
+        );
     }
 }

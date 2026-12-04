@@ -1,0 +1,2273 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  Synthetic adaptive-platform system extract for the RadEAU importer tests.
+  Authored from the public AUTOSAR AP schema (R20-11); every name, identifier
+  and value is invented and no project data went into it. It is shaped like a
+  tool export: UUIDs, admin data, descriptions, application data types reached
+  through a data type mapping set, C++ implementation types, classic-style
+  implementation types, AP SOME/IP transformation props, machine and service
+  discovery elements the importer has to step over, a provided and a required
+  service instance, and E2E event protection on the instances (profiles 4, 5,
+  6 and 7, and one profile RadEAU does not support).
+  The expected layout is asserted in crates/radeau-catalog/src/lib.rs.
+-->
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00049.xsd">
+  <ADMIN-DATA>
+    <LANGUAGE>EN</LANGUAGE>
+    <USED-LANGUAGES>
+      <L-10 L="EN" xml:space="preserve">EN</L-10>
+    </USED-LANGUAGES>
+    <SDGS>
+      <SDG GID="ToolInfo">
+        <SD GID="Tool">Synthetic Extract Writer</SD>
+        <SD GID="Version">1.0 &amp; later</SD>
+      </SDG>
+    </SDGS>
+  </ADMIN-DATA>
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>ara</SHORT-NAME>
+      <AR-PACKAGES>
+        <AR-PACKAGE>
+          <SHORT-NAME>BaseTypes</SHORT-NAME>
+          <ELEMENTS>
+            <SW-BASE-TYPE UUID="1b5d9640-b233-504e-ab3d-2540a0e05738">
+              <SHORT-NAME>uint8_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>8</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::uint8_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="f20c7e90-a58b-570c-9c4f-c4872433cff9">
+              <SHORT-NAME>uint16_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>16</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::uint16_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="54366192-1de3-564e-bd81-34a9e39ee38f">
+              <SHORT-NAME>uint32_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>32</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::uint32_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="4c27f3ae-9e28-5d6b-9dc8-6cb8f067bc5e">
+              <SHORT-NAME>uint64_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>64</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::uint64_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="885a0a74-3199-5d9e-b123-530a06be34ac">
+              <SHORT-NAME>int8_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>8</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::int8_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="1572956c-9259-52f8-b672-7c6d32eca88c">
+              <SHORT-NAME>int16_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>16</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::int16_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="a846514c-4c66-5a04-a233-e0b0f98b59a2">
+              <SHORT-NAME>int32_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>32</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::int32_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="47c16653-0c85-51cb-8050-8b72e1244e5f">
+              <SHORT-NAME>int64_t</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>64</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>std::int64_t</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="1720e5bc-8094-5a9d-8f09-479f6905f5f9">
+              <SHORT-NAME>float</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>32</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>float</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="1fb847d0-5f4b-5837-9742-fb94f9d787c2">
+              <SHORT-NAME>double</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>64</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>IEEE754</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>double</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="239142f5-1733-5899-a5fd-caf58bb96988">
+              <SHORT-NAME>bool</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>8</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>BOOLEAN</BASE-TYPE-ENCODING>
+              <NATIVE-DECLARATION>bool</NATIVE-DECLARATION>
+            </SW-BASE-TYPE>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>StdTypes</SHORT-NAME>
+          <ELEMENTS>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="70d3cc46-742c-5572-b983-eb2acf0ebf16">
+              <SHORT-NAME>UInt8</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="43a58af6-5145-5b39-96c0-132bb410230c">
+              <SHORT-NAME>UInt16</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint16_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="2ab4c363-dead-59a0-a192-9bfdb8f5dacf">
+              <SHORT-NAME>UInt32</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint32_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="ddc8b674-0197-587f-a556-aa6b1f80c07f">
+              <SHORT-NAME>UInt64</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint64_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="d09f0759-fa28-5b42-bec2-30662150c18f">
+              <SHORT-NAME>Int8</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int8_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="7d490df6-3243-5bf4-81fc-5a8d73fa0350">
+              <SHORT-NAME>Int16</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int16_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="c9858dcf-3174-56f9-9e60-db9edbfffb41">
+              <SHORT-NAME>Int32</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int32_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="784e1d2b-31ef-52b8-b5c7-fb106e2cf346">
+              <SHORT-NAME>Int64</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int64_t</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="c6162d5b-04ea-550e-9234-4262a3c220ee">
+              <SHORT-NAME>Float</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/float</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="ba54e7de-9f71-5c99-9e6a-5d736d3bca0a">
+              <SHORT-NAME>Double</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/double</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="bcfe4f35-791d-5a4c-a162-e2005ef88377">
+              <SHORT-NAME>Bool</SHORT-NAME>
+              <CATEGORY>VALUE</CATEGORY>
+              <SW-DATA-DEF-PROPS>
+                <SW-DATA-DEF-PROPS-VARIANTS>
+                  <SW-DATA-DEF-PROPS-CONDITIONAL>
+                    <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/bool</BASE-TYPE-REF>
+                  </SW-DATA-DEF-PROPS-CONDITIONAL>
+                </SW-DATA-DEF-PROPS-VARIANTS>
+              </SW-DATA-DEF-PROPS>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+            <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="0cc407f0-6442-51b9-ade1-6c0959f2446e">
+              <SHORT-NAME>String</SHORT-NAME>
+              <CATEGORY>STRING</CATEGORY>
+              <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+            </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+          </ELEMENTS>
+        </AR-PACKAGE>
+      </AR-PACKAGES>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Vehicle</SHORT-NAME>
+      <LONG-NAME>
+        <L-4 L="EN">Chassis domain, synthetic</L-4>
+      </LONG-NAME>
+      <AR-PACKAGES>
+        <AR-PACKAGE>
+          <SHORT-NAME>Units</SHORT-NAME>
+          <ELEMENTS>
+            <PHYSICAL-DIMENSION UUID="48989f05-7110-59bd-a89e-1d590ab20992">
+              <SHORT-NAME>Velocity</SHORT-NAME>
+              <LENGTH-EXP>1</LENGTH-EXP>
+              <TIME-EXP>-1</TIME-EXP>
+            </PHYSICAL-DIMENSION>
+            <UNIT UUID="0072d966-d380-5988-a18e-ec5ce3834c2a">
+              <SHORT-NAME>KilometrePerHour</SHORT-NAME>
+              <DISPLAY-NAME>km/h</DISPLAY-NAME>
+              <FACTOR-SI-TO-UNIT>3.6</FACTOR-SI-TO-UNIT>
+              <PHYSICAL-DIMENSION-REF DEST="PHYSICAL-DIMENSION">/Vehicle/Units/Velocity</PHYSICAL-DIMENSION-REF>
+            </UNIT>
+            <UNIT UUID="dd19d947-2326-51a5-ba71-8c61eb56a3d1">
+              <SHORT-NAME>MetrePerSecond</SHORT-NAME>
+              <DISPLAY-NAME>m/s</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="fe7ac9c2-7042-5a13-8a6b-1d082642d7ba">
+              <SHORT-NAME>Bar</SHORT-NAME>
+              <DISPLAY-NAME>bar</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="681fa901-fb0a-5672-a711-84765895e802">
+              <SHORT-NAME>NewtonMetre</SHORT-NAME>
+              <DISPLAY-NAME>Nm</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="246e3ce8-2157-5c7f-9598-6570498cb310">
+              <SHORT-NAME>Metre</SHORT-NAME>
+              <DISPLAY-NAME>m</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="0a8bf303-c0de-5546-b841-8a85c178b71a">
+              <SHORT-NAME>DegreeCelsius</SHORT-NAME>
+              <DISPLAY-NAME>°C</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="064066ba-26ad-5ba6-82ac-743a016bdd8b">
+              <SHORT-NAME>DecibelSquareMetre</SHORT-NAME>
+              <DISPLAY-NAME>dBsm</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="9f40e64e-b4c0-5c9e-a98c-b37123121f2c">
+              <SHORT-NAME>Nanosecond</SHORT-NAME>
+              <DISPLAY-NAME>ns</DISPLAY-NAME>
+            </UNIT>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>CompuMethods</SHORT-NAME>
+          <ELEMENTS>
+            <COMPU-METHOD UUID="5791ef16-a4f3-5036-b9f6-bd15e28c316a">
+              <SHORT-NAME>CM_WheelSpeed</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>1</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>100</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="81361037-95d7-52fc-9151-25ffd10fd89f">
+              <SHORT-NAME>CM_BrakePressure</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/Vehicle/Units/Bar</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>-10</V>
+                        <V>0.5</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>2</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="9143d946-2af0-54dd-8b79-1ab0eb39f561">
+              <SHORT-NAME>CM_Velocity_cms</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/Vehicle/Units/MetrePerSecond</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>0.01</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="e9e294ae-bf4b-54c0-9d5b-93da9e33a71b">
+              <SHORT-NAME>CM_Rcs</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/Vehicle/Units/DecibelSquareMetre</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>0.5</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="7b0ed6ce-7dbd-59bf-9238-b5c0c8b88558">
+              <SHORT-NAME>CM_Torque</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/Vehicle/Units/NewtonMetre</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>0.1</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="6ae08598-56e9-5a7f-9137-868cb2e7db6f">
+              <SHORT-NAME>CM_Identical</SHORT-NAME>
+              <CATEGORY>IDENTICAL</CATEGORY>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="6ed299bd-3c45-51e4-a4ef-f45cefec4645">
+              <SHORT-NAME>CM_WheelPosition</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>FrontLeft</SHORT-LABEL>
+                    <SYMBOL>FrontLeft</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">0</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>FrontLeft</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>FrontRight</SHORT-LABEL>
+                    <SYMBOL>FrontRight</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>FrontRight</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>RearLeft</SHORT-LABEL>
+                    <SYMBOL>RearLeft</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>RearLeft</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>RearRight</SHORT-LABEL>
+                    <SYMBOL>RearRight</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">3</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">3</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>RearRight</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="55411e15-e6c0-5e8f-beb8-2172ae4c873c">
+              <SHORT-NAME>CM_CycleState</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kInit</SHORT-LABEL>
+                    <SYMBOL>kInit</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">0</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kInit</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kMeasuring</SHORT-LABEL>
+                    <SYMBOL>kMeasuring</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kMeasuring</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kBlocked</SHORT-LABEL>
+                    <SYMBOL>kBlocked</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kBlocked</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kInvalid</SHORT-LABEL>
+                    <SYMBOL>kInvalid</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">255</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">255</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kInvalid</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="10da291f-609b-527d-ae43-d4b488b4e1a2">
+              <SHORT-NAME>CM_ObjectClass</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kUnknown</SHORT-LABEL>
+                    <SYMBOL>kUnknown</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">0</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kUnknown</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kCar</SHORT-LABEL>
+                    <SYMBOL>kCar</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kCar</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kTruck</SHORT-LABEL>
+                    <SYMBOL>kTruck</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kTruck</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kPedestrian</SHORT-LABEL>
+                    <SYMBOL>kPedestrian</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">3</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">3</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kPedestrian</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kCyclist</SHORT-LABEL>
+                    <SYMBOL>kCyclist</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">4</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">4</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kCyclist</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="2aa1e66e-d5e2-5dae-85ae-ac5547ee2004">
+              <SHORT-NAME>CM_RadarMode</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kStandby</SHORT-LABEL>
+                    <SYMBOL>kStandby</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">0</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kStandby</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kNearRange</SHORT-LABEL>
+                    <SYMBOL>kNearRange</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kNearRange</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>kFarRange</SHORT-LABEL>
+                    <SYMBOL>kFarRange</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>kFarRange</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="695e3d62-16b8-5f16-bf36-b216e6d7be33">
+              <SHORT-NAME>CM_Gear</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>Reverse</SHORT-LABEL>
+                    <SYMBOL>Reverse</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">-1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">-1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Reverse</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>Neutral</SHORT-LABEL>
+                    <SYMBOL>Neutral</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">0</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Neutral</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>First</SHORT-LABEL>
+                    <SYMBOL>First</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>First</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>Second</SHORT-LABEL>
+                    <SYMBOL>Second</SYMBOL>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Second</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="c9db952d-c76f-5285-81ed-ac84bc5e4bd3">
+              <SHORT-NAME>CM_QualityFlags</SHORT-NAME>
+              <CATEGORY>BITFIELD_TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>SpeedValid</SHORT-LABEL>
+                    <MASK>1</MASK>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">1</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>SpeedValid</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>PressureValid</SHORT-LABEL>
+                    <MASK>2</MASK>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">2</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>PressureValid</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>AbsActive</SHORT-LABEL>
+                    <MASK>4</MASK>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">4</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">4</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>AbsActive</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <SHORT-LABEL>Degraded</SHORT-LABEL>
+                    <MASK>0xC0</MASK>
+                    <LOWER-LIMIT INTERVAL-TYPE="CLOSED">64</LOWER-LIMIT>
+                    <UPPER-LIMIT INTERVAL-TYPE="CLOSED">64</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Degraded</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>DataTypes</SHORT-NAME>
+          <AR-PACKAGES>
+            <AR-PACKAGE>
+              <SHORT-NAME>Application</SHORT-NAME>
+              <ELEMENTS>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="93220eec-7750-5bea-90c9-751cec6dd9f0">
+                  <SHORT-NAME>WheelSpeed</SHORT-NAME>
+                  <DESC>
+                    <L-2 L="EN">Wheel speed, 0.01 km/h per bit <![CDATA[(range 0 .. 655.35)]]></L-2>
+                  </DESC>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_WheelSpeed</COMPU-METHOD-REF>
+                        <UNIT-REF DEST="UNIT">/Vehicle/Units/KilometrePerHour</UNIT-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="869a8f99-4830-5ff2-84e2-fad3ae21d9aa">
+                  <SHORT-NAME>BrakePressure</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_BrakePressure</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="1dc34528-ebcf-55d8-96b3-ebf367e4f855">
+                  <SHORT-NAME>WheelPosition</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_WheelPosition</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="8e6d474a-0cc1-5120-b62f-6cf41471ec75">
+                  <SHORT-NAME>Timestamp</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                        <UNIT-REF DEST="UNIT">/Vehicle/Units/Nanosecond</UNIT-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="fffe92e6-f019-53ed-b36d-5c5cc933ba8f">
+                  <SHORT-NAME>QualityFlags</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_QualityFlags</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-PRIMITIVE-DATA-TYPE UUID="43597567-1d50-59ed-b4ae-c579bee0b26a">
+                  <SHORT-NAME>DtcNumber</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <SW-CALIBRATION-ACCESS>READ-ONLY</SW-CALIBRATION-ACCESS>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </APPLICATION-PRIMITIVE-DATA-TYPE>
+                <APPLICATION-RECORD-DATA-TYPE UUID="fa499cd0-c882-5173-a27b-26b207521923">
+                  <SHORT-NAME>WheelState</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <ELEMENTS>
+                    <APPLICATION-RECORD-ELEMENT UUID="e25fa9e5-ce6e-55b3-a035-83cd86542ece">
+                      <SHORT-NAME>Position</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/WheelPosition</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                    <APPLICATION-RECORD-ELEMENT UUID="f2968db3-586e-52cd-b78b-499d0f72b7eb">
+                      <SHORT-NAME>Speed</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/WheelSpeed</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                    <APPLICATION-RECORD-ELEMENT UUID="42c56734-3063-52ad-b6a8-0125be65f83c">
+                      <SHORT-NAME>Pressure</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/BrakePressure</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                  </ELEMENTS>
+                </APPLICATION-RECORD-DATA-TYPE>
+                <APPLICATION-ARRAY-DATA-TYPE UUID="787c851c-ca8f-5fc4-9bda-8ec492d75d96">
+                  <SHORT-NAME>WheelStates</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ELEMENT>
+                    <SHORT-NAME>Wheel</SHORT-NAME>
+                    <TYPE-TREF DEST="APPLICATION-RECORD-DATA-TYPE">/Vehicle/DataTypes/Application/WheelState</TYPE-TREF>
+                    <ARRAY-SIZE-SEMANTICS>FIXED-SIZE</ARRAY-SIZE-SEMANTICS>
+                    <MAX-NUMBER-OF-ELEMENTS>4</MAX-NUMBER-OF-ELEMENTS>
+                  </ELEMENT>
+                </APPLICATION-ARRAY-DATA-TYPE>
+                <APPLICATION-RECORD-DATA-TYPE UUID="894191ff-fa65-5438-9b7a-716d2caa3fce">
+                  <SHORT-NAME>BrakeStatus</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <ELEMENTS>
+                    <APPLICATION-RECORD-ELEMENT UUID="e34546d2-ae51-5c80-a854-daa854e2afee">
+                      <SHORT-NAME>Timestamp</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/Timestamp</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                    <APPLICATION-RECORD-ELEMENT UUID="d0d437aa-e7ed-5cbd-b5f2-fc9ef0c3a7d2">
+                      <SHORT-NAME>Wheels</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-ARRAY-DATA-TYPE">/Vehicle/DataTypes/Application/WheelStates</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                    <APPLICATION-RECORD-ELEMENT UUID="00ac7606-321d-5131-9889-696585d6b615">
+                      <SHORT-NAME>Flags</SHORT-NAME>
+                      <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/QualityFlags</TYPE-TREF>
+                    </APPLICATION-RECORD-ELEMENT>
+                  </ELEMENTS>
+                </APPLICATION-RECORD-DATA-TYPE>
+                <APPLICATION-ARRAY-DATA-TYPE UUID="341853d3-a1cd-5abc-9dba-75d0d856dc4e">
+                  <SHORT-NAME>DtcList</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ELEMENT>
+                    <SHORT-NAME>Dtc</SHORT-NAME>
+                    <TYPE-TREF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/DtcNumber</TYPE-TREF>
+                    <ARRAY-SIZE-SEMANTICS>VARIABLE-SIZE</ARRAY-SIZE-SEMANTICS>
+                    <MAX-NUMBER-OF-ELEMENTS>32</MAX-NUMBER-OF-ELEMENTS>
+                  </ELEMENT>
+                </APPLICATION-ARRAY-DATA-TYPE>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Cpp</SHORT-NAME>
+              <ELEMENTS>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="aa1c6b0d-224e-544e-9e66-98ce7307901a">
+                  <SHORT-NAME>WheelSpeedImpl</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt16</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="4a8751d0-460e-58e7-93c8-275401359a1f">
+                  <SHORT-NAME>BrakePressureImpl</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt16</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="aad46c77-5607-565a-8e99-712af1b96d92">
+                  <SHORT-NAME>TimestampImpl</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt64</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="62f4c5ac-42ef-588c-854b-2ede817d27b5">
+                  <SHORT-NAME>QualityFlagsImpl</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt8</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="8ceccd13-1bdf-5d38-8dc6-54380b566ae1">
+                  <SHORT-NAME>DtcNumberImpl</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt32</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="b515cf36-4e7d-59cf-a944-1f1e29f481ac">
+                  <SHORT-NAME>WheelPositionImpl</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_Identical</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="c57100b8-80da-57c4-9eeb-71d270567cef">
+                  <SHORT-NAME>WheelStateImpl</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="a716e8c0-4589-582a-b985-26893b0399d0">
+                      <SHORT-NAME>Position</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelPositionImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="d1736536-ab50-5314-bfe1-9eddf3eebeee">
+                      <SHORT-NAME>Speed</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelSpeedImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="33196f74-7b99-5dcc-9569-91bb5da98688">
+                      <SHORT-NAME>Pressure</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/BrakePressureImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="f394a4ca-e87f-5eea-b69f-70987c18db4d">
+                  <SHORT-NAME>WheelStatesImpl</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ARRAY-SIZE>4</ARRAY-SIZE>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelStateImpl</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="bc4d542b-ff4a-531d-a93c-e0ad1fc3948d">
+                  <SHORT-NAME>BrakeStatusImpl</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="6f02091a-1b64-570c-bef7-39c7a4b4ed49">
+                      <SHORT-NAME>Timestamp</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/TimestampImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="a9e1ac81-b8b0-5f0d-9684-474b85b2b5ad">
+                      <SHORT-NAME>Wheels</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelStatesImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="d7d54b90-c065-5680-848a-10707624d960">
+                      <SHORT-NAME>Flags</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/QualityFlagsImpl</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="ef4a3ae9-4979-5198-81e2-108ce379f022">
+                  <SHORT-NAME>DtcListImpl</SHORT-NAME>
+                  <CATEGORY>VECTOR</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/DtcNumberImpl</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="a52bba0e-9f66-55b3-ba9e-8c7aab991d32">
+                  <SHORT-NAME>Velocity</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_Velocity_cms</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Int16</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="6cc7b24f-acb8-5298-bd86-bcb8b1674cc3">
+                  <SHORT-NAME>RelativeVelocity</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/Velocity</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="5aea0403-050c-5b68-ab8e-4b72ee11a9f5">
+                  <SHORT-NAME>Rcs</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_Rcs</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Int8</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="47e6579d-8978-5613-85ac-fad6b69b5dd0">
+                  <SHORT-NAME>ObjectId</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TYPE-REFERENCE>
+                    <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt16</TYPE-REFERENCE-REF>
+                  </TYPE-REFERENCE>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="52a8faed-1a13-5b2f-9a55-2e121d27c540">
+                  <SHORT-NAME>CycleState</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_CycleState</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="f0a719cc-71ff-532c-85e4-cc8266dbfc23">
+                  <SHORT-NAME>ObjectClass</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_ObjectClass</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="8ecfa1ba-4a1e-5667-b12e-a17f8e8b5537">
+                  <SHORT-NAME>RadarMode</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_RadarMode</COMPU-METHOD-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="fae69a71-f0e2-573c-a315-18c8dbf237a0">
+                  <SHORT-NAME>MeasurementHeader</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="cbc80ec5-dbcf-56a3-aea8-c9638eb25116">
+                      <SHORT-NAME>SequenceCounter</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt32</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="85b94723-620e-550b-810d-7bbb244d4451">
+                      <SHORT-NAME>MeasurementTime</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt64</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="901d6c15-04e5-5428-9f4a-63a3fec6ce8a">
+                      <SHORT-NAME>State</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/CycleState</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="bdb6b3f0-4fdb-552c-894a-8fb1d32fc0e0">
+                  <SHORT-NAME>RadarObject</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="51ae8af0-f83a-5ca4-963d-e3fb29e81276">
+                      <SHORT-NAME>Id</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/ObjectId</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="af976c2e-75d6-5397-bdc9-44ddf70896d9">
+                      <SHORT-NAME>DistX</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Float</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="881ab5b5-9050-5019-8ed5-34e799a6bd17">
+                      <SHORT-NAME>DistY</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Float</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="68db4b14-b700-5dc1-8566-b0d4864adfd8">
+                      <SHORT-NAME>VelX</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RelativeVelocity</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="18f4136c-4711-570b-92a2-70ac23faef40">
+                      <SHORT-NAME>Rcs</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/Rcs</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="552cc173-cc51-55a9-84d8-df0727084444">
+                      <SHORT-NAME>Class</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/ObjectClass</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="2fab5fa0-5288-545e-be3f-6ff264966e53">
+                      <SHORT-NAME>Exists</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Bool</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="d361839a-13e1-566f-91d5-7a9ef9c377a8">
+                  <SHORT-NAME>RadarObjects</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ARRAY-SIZE>3</ARRAY-SIZE>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarObject</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="571ba57f-3902-596c-956e-f5cd9e989d11">
+                  <SHORT-NAME>RadarObjectList</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="55ac7ccb-9986-5c25-b444-f16a539a2be0">
+                      <SHORT-NAME>Header</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/MeasurementHeader</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="536a1d9a-e49e-5958-bfa2-de53c47eb410">
+                      <SHORT-NAME>NumObjects</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt8</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="84af7b3a-c9ee-5098-a7b7-54e06004f1af">
+                      <SHORT-NAME>Objects</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarObjects</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="fe432773-f75d-54bb-b82b-67e2ca2c151b">
+                  <SHORT-NAME>SerialNumber</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ARRAY-SIZE>6</ARRAY-SIZE>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt8</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="3d6c613b-59b0-5a0f-ba0d-7e607bf7a17a">
+                  <SHORT-NAME>RawSpectrum</SHORT-NAME>
+                  <CATEGORY>ARRAY</CATEGORY>
+                  <ARRAY-SIZE>128</ARRAY-SIZE>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt8</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="9cda4883-c7ea-5165-85fb-f2e6378c0486">
+                  <SHORT-NAME>Calibration</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <SUB-ELEMENTS>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="f0501d00-ea5d-5608-9b2b-07716074dccb">
+                      <SHORT-NAME>MountingYaw</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Double</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="1251d6fe-4f54-528a-95ee-8b01a62b05da">
+                      <SHORT-NAME>OffsetX</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Int32</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="b0312666-079e-5fcb-b1bf-002fc6e4c5ef">
+                      <SHORT-NAME>UptimeNs</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Int64</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="afc0bc62-ccac-583b-86b2-542e9bf483e4">
+                      <SHORT-NAME>Serial</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/SerialNumber</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="4cd262aa-c1a9-5bb4-8458-2586a8ecd667">
+                      <SHORT-NAME>Spectrum</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RawSpectrum</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="75617b63-b03d-5875-ba04-0d8e8f76eda2">
+                      <SHORT-NAME>Checksum</SHORT-NAME>
+                      <IS-OPTIONAL>false</IS-OPTIONAL>
+                      <TYPE-REFERENCE>
+                        <TYPE-REFERENCE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/UInt16</TYPE-REFERENCE-REF>
+                      </TYPE-REFERENCE>
+                    </CPP-IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+                <STD-CPP-IMPLEMENTATION-DATA-TYPE UUID="a5f65450-916d-5d90-9121-78a84cb554ab">
+                  <SHORT-NAME>RadarDetections</SHORT-NAME>
+                  <CATEGORY>VECTOR</CATEGORY>
+                  <NAMESPACES>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>vehicle</SHORT-NAME>
+                      <SYMBOL>vehicle</SYMBOL>
+                    </SYMBOL-PROPS>
+                    <SYMBOL-PROPS>
+                      <SHORT-NAME>chassis</SHORT-NAME>
+                      <SYMBOL>chassis</SYMBOL>
+                    </SYMBOL-PROPS>
+                  </NAMESPACES>
+                  <TEMPLATE-ARGUMENTS>
+                    <CPP-TEMPLATE-ARGUMENT>
+                      <CATEGORY>TEMPLATE_ARGUMENT</CATEGORY>
+                      <TEMPLATE-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarObject</TEMPLATE-TYPE-REF>
+                    </CPP-TEMPLATE-ARGUMENT>
+                  </TEMPLATE-ARGUMENTS>
+                  <TYPE-EMITTER>TYPE_EMITTER_ARA</TYPE-EMITTER>
+                </STD-CPP-IMPLEMENTATION-DATA-TYPE>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Legacy</SHORT-NAME>
+              <ELEMENTS>
+                <IMPLEMENTATION-DATA-TYPE UUID="c4c684d6-0bd5-5fb3-8ae2-7f745e23d588">
+                  <SHORT-NAME>sint16</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int16_t</BASE-TYPE-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </IMPLEMENTATION-DATA-TYPE>
+                <IMPLEMENTATION-DATA-TYPE UUID="7dc97b66-4701-58b8-8439-1cf689f6e3ae">
+                  <SHORT-NAME>sint8</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/int8_t</BASE-TYPE-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </IMPLEMENTATION-DATA-TYPE>
+                <IMPLEMENTATION-DATA-TYPE UUID="17fe0284-cd47-5d07-ba59-641ef6df5032">
+                  <SHORT-NAME>uint8</SHORT-NAME>
+                  <CATEGORY>VALUE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <BASE-TYPE-REF DEST="SW-BASE-TYPE">/ara/BaseTypes/uint8_t</BASE-TYPE-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </IMPLEMENTATION-DATA-TYPE>
+                <IMPLEMENTATION-DATA-TYPE UUID="1f947e46-43c7-52e1-9a23-cc3cc06648c3">
+                  <SHORT-NAME>Torque_t</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_Torque</COMPU-METHOD-REF>
+                        <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/sint16</IMPLEMENTATION-DATA-TYPE-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </IMPLEMENTATION-DATA-TYPE>
+                <IMPLEMENTATION-DATA-TYPE UUID="444b1b15-48a2-56f2-861d-8c5b86b3da9a">
+                  <SHORT-NAME>Gear_t</SHORT-NAME>
+                  <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                  <SW-DATA-DEF-PROPS>
+                    <SW-DATA-DEF-PROPS-VARIANTS>
+                      <SW-DATA-DEF-PROPS-CONDITIONAL>
+                        <COMPU-METHOD-REF DEST="COMPU-METHOD">/Vehicle/CompuMethods/CM_Gear</COMPU-METHOD-REF>
+                        <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/sint8</IMPLEMENTATION-DATA-TYPE-REF>
+                      </SW-DATA-DEF-PROPS-CONDITIONAL>
+                    </SW-DATA-DEF-PROPS-VARIANTS>
+                  </SW-DATA-DEF-PROPS>
+                </IMPLEMENTATION-DATA-TYPE>
+                <IMPLEMENTATION-DATA-TYPE UUID="ac02f345-914d-5c47-9845-e063ebbe55d9">
+                  <SHORT-NAME>TorqueStatus_t</SHORT-NAME>
+                  <CATEGORY>STRUCTURE</CATEGORY>
+                  <SUB-ELEMENTS>
+                    <IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="6d58217c-2c3b-567b-a534-b55dc9dd512d">
+                      <SHORT-NAME>Actual</SHORT-NAME>
+                      <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/Torque_t</IMPLEMENTATION-DATA-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="225da00d-aca2-5940-9081-0c5402f5d56e">
+                      <SHORT-NAME>Requested</SHORT-NAME>
+                      <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/Torque_t</IMPLEMENTATION-DATA-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="4a5e1f1b-2b22-59b5-811f-49e44f62a455">
+                      <SHORT-NAME>Gear</SHORT-NAME>
+                      <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/Gear_t</IMPLEMENTATION-DATA-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                    <IMPLEMENTATION-DATA-TYPE-ELEMENT UUID="bc73698c-809d-555a-bfec-5d55a6e06d7a">
+                      <SHORT-NAME>CylinderTemps</SHORT-NAME>
+                      <CATEGORY>ARRAY</CATEGORY>
+                      <SUB-ELEMENTS>
+                        <IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                          <SHORT-NAME>CylinderTempsElement</SHORT-NAME>
+                          <CATEGORY>TYPE_REFERENCE</CATEGORY>
+                          <ARRAY-SIZE>4</ARRAY-SIZE>
+                          <ARRAY-SIZE-SEMANTICS>FIXED-SIZE</ARRAY-SIZE-SEMANTICS>
+                          <SW-DATA-DEF-PROPS>
+                            <SW-DATA-DEF-PROPS-VARIANTS>
+                              <SW-DATA-DEF-PROPS-CONDITIONAL>
+                                <IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/uint8</IMPLEMENTATION-DATA-TYPE-REF>
+                              </SW-DATA-DEF-PROPS-CONDITIONAL>
+                            </SW-DATA-DEF-PROPS-VARIANTS>
+                          </SW-DATA-DEF-PROPS>
+                        </IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                      </SUB-ELEMENTS>
+                    </IMPLEMENTATION-DATA-TYPE-ELEMENT>
+                  </SUB-ELEMENTS>
+                </IMPLEMENTATION-DATA-TYPE>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Mappings</SHORT-NAME>
+              <ELEMENTS>
+                <DATA-TYPE-MAPPING-SET UUID="ec76ad65-7cbd-5573-88fd-b872cb0dd56a">
+                  <SHORT-NAME>ChassisTypeMappings</SHORT-NAME>
+                  <DATA-TYPE-MAPS>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/WheelSpeed</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelSpeedImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/BrakePressure</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/BrakePressureImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/WheelPosition</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelPositionImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/Timestamp</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/TimestampImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/QualityFlags</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/QualityFlagsImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-PRIMITIVE-DATA-TYPE">/Vehicle/DataTypes/Application/DtcNumber</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/DtcNumberImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-RECORD-DATA-TYPE">/Vehicle/DataTypes/Application/WheelState</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelStateImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-ARRAY-DATA-TYPE">/Vehicle/DataTypes/Application/WheelStates</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/WheelStatesImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-RECORD-DATA-TYPE">/Vehicle/DataTypes/Application/BrakeStatus</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/BrakeStatusImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                    <DATA-TYPE-MAP>
+                      <APPLICATION-DATA-TYPE-REF DEST="APPLICATION-ARRAY-DATA-TYPE">/Vehicle/DataTypes/Application/DtcList</APPLICATION-DATA-TYPE-REF>
+                      <IMPLEMENTATION-DATA-TYPE-REF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/DtcListImpl</IMPLEMENTATION-DATA-TYPE-REF>
+                    </DATA-TYPE-MAP>
+                  </DATA-TYPE-MAPS>
+                </DATA-TYPE-MAPPING-SET>
+              </ELEMENTS>
+            </AR-PACKAGE>
+          </AR-PACKAGES>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>ServiceInterfaces</SHORT-NAME>
+          <ELEMENTS>
+            <SERVICE-INTERFACE UUID="26f551e3-357c-5daf-9893-995bca87f650">
+              <SHORT-NAME>BrakeControl</SHORT-NAME>
+              <NAMESPACES>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>vehicle</SHORT-NAME>
+                  <SYMBOL>vehicle</SYMBOL>
+                </SYMBOL-PROPS>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>chassis</SHORT-NAME>
+                  <SYMBOL>chassis</SYMBOL>
+                </SYMBOL-PROPS>
+              </NAMESPACES>
+              <EVENTS>
+                <VARIABLE-DATA-PROTOTYPE UUID="f10ca425-ab5c-50e6-9d7f-7e5bc962df1e">
+                  <SHORT-NAME>BrakeStatus</SHORT-NAME>
+                  <TYPE-TREF DEST="APPLICATION-RECORD-DATA-TYPE">/Vehicle/DataTypes/Application/BrakeStatus</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+                <VARIABLE-DATA-PROTOTYPE UUID="40221c47-bddd-5bf3-b48e-212a3fdb4b52">
+                  <SHORT-NAME>ActiveDtcs</SHORT-NAME>
+                  <TYPE-TREF DEST="APPLICATION-ARRAY-DATA-TYPE">/Vehicle/DataTypes/Application/DtcList</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+              </EVENTS>
+              <MAJOR-VERSION>2</MAJOR-VERSION>
+              <METHODS>
+                <CLIENT-SERVER-OPERATION UUID="83ecc62c-8709-5bbf-aacf-5e856ee15e31">
+                  <SHORT-NAME>ReleaseParkBrake</SHORT-NAME>
+                  <ARGUMENTS>
+                    <ARGUMENT-DATA-PROTOTYPE>
+                      <SHORT-NAME>result</SHORT-NAME>
+                      <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Bool</TYPE-TREF>
+                      <DIRECTION>OUT</DIRECTION>
+                    </ARGUMENT-DATA-PROTOTYPE>
+                  </ARGUMENTS>
+                </CLIENT-SERVER-OPERATION>
+              </METHODS>
+              <MINOR-VERSION>0</MINOR-VERSION>
+            </SERVICE-INTERFACE>
+            <SERVICE-INTERFACE UUID="147f98ff-da6c-51e9-9bdf-c1a5e49d55fb">
+              <SHORT-NAME>RadarFront</SHORT-NAME>
+              <NAMESPACES>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>vehicle</SHORT-NAME>
+                  <SYMBOL>vehicle</SYMBOL>
+                </SYMBOL-PROPS>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>chassis</SHORT-NAME>
+                  <SYMBOL>chassis</SYMBOL>
+                </SYMBOL-PROPS>
+              </NAMESPACES>
+              <EVENTS>
+                <VARIABLE-DATA-PROTOTYPE UUID="2e340174-43f9-55ff-af45-fc31f91c2f24">
+                  <SHORT-NAME>ObjectList</SHORT-NAME>
+                  <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarObjectList</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+                <VARIABLE-DATA-PROTOTYPE UUID="26f75419-457d-5494-8abf-aade711e148a">
+                  <SHORT-NAME>Calibration</SHORT-NAME>
+                  <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/Calibration</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+                <VARIABLE-DATA-PROTOTYPE UUID="0c2951bc-3d20-5c8a-8dd3-dc863606fd05">
+                  <SHORT-NAME>Detections</SHORT-NAME>
+                  <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarDetections</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+              </EVENTS>
+              <FIELDS>
+                <FIELD UUID="cc78f913-49d4-5d45-9080-591dc96c0cbf">
+                  <SHORT-NAME>Mode</SHORT-NAME>
+                  <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Cpp/RadarMode</TYPE-TREF>
+                  <HAS-GETTER>true</HAS-GETTER>
+                  <HAS-NOTIFIER>true</HAS-NOTIFIER>
+                  <HAS-SETTER>true</HAS-SETTER>
+                </FIELD>
+                <FIELD UUID="39743290-bee0-510c-a612-1d181157f8e4">
+                  <SHORT-NAME>SensorName</SHORT-NAME>
+                  <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/String</TYPE-TREF>
+                  <HAS-GETTER>true</HAS-GETTER>
+                  <HAS-NOTIFIER>false</HAS-NOTIFIER>
+                  <HAS-SETTER>false</HAS-SETTER>
+                </FIELD>
+              </FIELDS>
+              <MAJOR-VERSION>1</MAJOR-VERSION>
+              <METHODS>
+                <CLIENT-SERVER-OPERATION UUID="3632655d-25eb-5196-93d1-f325b8d3f886">
+                  <SHORT-NAME>TriggerCalibration</SHORT-NAME>
+                  <ARGUMENTS>
+                    <ARGUMENT-DATA-PROTOTYPE>
+                      <SHORT-NAME>result</SHORT-NAME>
+                      <TYPE-TREF DEST="STD-CPP-IMPLEMENTATION-DATA-TYPE">/ara/StdTypes/Bool</TYPE-TREF>
+                      <DIRECTION>OUT</DIRECTION>
+                    </ARGUMENT-DATA-PROTOTYPE>
+                  </ARGUMENTS>
+                </CLIENT-SERVER-OPERATION>
+              </METHODS>
+              <MINOR-VERSION>4</MINOR-VERSION>
+            </SERVICE-INTERFACE>
+            <SERVICE-INTERFACE UUID="89a1f9cd-fbb8-5c66-9797-37a332f61ff9">
+              <SHORT-NAME>PowertrainStatus</SHORT-NAME>
+              <NAMESPACES>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>vehicle</SHORT-NAME>
+                  <SYMBOL>vehicle</SYMBOL>
+                </SYMBOL-PROPS>
+                <SYMBOL-PROPS>
+                  <SHORT-NAME>chassis</SHORT-NAME>
+                  <SYMBOL>chassis</SYMBOL>
+                </SYMBOL-PROPS>
+              </NAMESPACES>
+              <EVENTS>
+                <VARIABLE-DATA-PROTOTYPE UUID="d7d50dc9-6ef7-56aa-b068-e086fc1c4711">
+                  <SHORT-NAME>Torque</SHORT-NAME>
+                  <TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/TorqueStatus_t</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+                <VARIABLE-DATA-PROTOTYPE UUID="77c792ef-3c01-59cd-bd7f-3778fafffe64">
+                  <SHORT-NAME>LegacyTorque</SHORT-NAME>
+                  <TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/Vehicle/DataTypes/Legacy/TorqueStatus_t</TYPE-TREF>
+                </VARIABLE-DATA-PROTOTYPE>
+              </EVENTS>
+              <MAJOR-VERSION>1</MAJOR-VERSION>
+              <MINOR-VERSION>0</MINOR-VERSION>
+            </SERVICE-INTERFACE>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>Deployment</SHORT-NAME>
+          <AR-PACKAGES>
+            <AR-PACKAGE>
+              <SHORT-NAME>SomeIp</SHORT-NAME>
+              <ELEMENTS>
+                <SOMEIP-SERVICE-INTERFACE-DEPLOYMENT UUID="aee2b2aa-9d5e-54fa-9e63-7ca78c09985f">
+                  <SHORT-NAME>BrakeControl_SomeIp</SHORT-NAME>
+                  <EVENT-DEPLOYMENTS>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="b92aebdc-08f6-5689-a6a0-cca74122a57f">
+                      <SHORT-NAME>BrakeStatus_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/BrakeControl/BrakeStatus</EVENT-REF>
+                      <EVENT-ID>1</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>UDP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="f0493019-39d0-57d6-a1af-13d53b2ea0e2">
+                      <SHORT-NAME>ActiveDtcs_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/BrakeControl/ActiveDtcs</EVENT-REF>
+                      <EVENT-ID>2</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                  </EVENT-DEPLOYMENTS>
+                  <METHOD-DEPLOYMENTS>
+                    <SOMEIP-METHOD-DEPLOYMENT UUID="aef90e73-e0db-5d2d-b4e7-12a6c0c48eca">
+                      <SHORT-NAME>ReleaseParkBrake_Method</SHORT-NAME>
+                      <METHOD-REF DEST="CLIENT-SERVER-OPERATION">/Vehicle/ServiceInterfaces/BrakeControl/ReleaseParkBrake</METHOD-REF>
+                      <METHOD-ID>1</METHOD-ID>
+                      <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-METHOD-DEPLOYMENT>
+                  </METHOD-DEPLOYMENTS>
+                  <SERVICE-INTERFACE-REF DEST="SERVICE-INTERFACE">/Vehicle/ServiceInterfaces/BrakeControl</SERVICE-INTERFACE-REF>
+                  <EVENT-GROUPS>
+                    <SOMEIP-EVENT-GROUP UUID="2cf383ed-1df4-5a94-864e-2a7bb7c47958">
+                      <SHORT-NAME>AllEvents</SHORT-NAME>
+                      <EVENT-GROUP-ID>1</EVENT-GROUP-ID>
+                      <EVENT-REFS>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/BrakeControl_SomeIp/BrakeStatus_Event</EVENT-REF>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/BrakeControl_SomeIp/ActiveDtcs_Event</EVENT-REF>
+                      </EVENT-REFS>
+                    </SOMEIP-EVENT-GROUP>
+                  </EVENT-GROUPS>
+                  <SERVICE-INTERFACE-ID>19713</SERVICE-INTERFACE-ID>
+                  <SERVICE-INTERFACE-VERSION>
+                    <MAJOR-VERSION>2</MAJOR-VERSION>
+                    <MINOR-VERSION>0</MINOR-VERSION>
+                  </SERVICE-INTERFACE-VERSION>
+                </SOMEIP-SERVICE-INTERFACE-DEPLOYMENT>
+                <SOMEIP-SERVICE-INTERFACE-DEPLOYMENT UUID="b3ca48bd-c794-5649-8da4-93bb599d0942">
+                  <SHORT-NAME>RadarFront_SomeIp</SHORT-NAME>
+                  <EVENT-DEPLOYMENTS>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="493740a3-943a-5118-be5a-765507d30044">
+                      <SHORT-NAME>ObjectList_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/ObjectList</EVENT-REF>
+                      <EVENT-ID>32769</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>UDP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="952d3c81-1aa2-5c11-b78c-49328cb1ab99">
+                      <SHORT-NAME>Calibration_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/Calibration</EVENT-REF>
+                      <EVENT-ID>32770</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="7cdb5d42-d138-572f-a431-166b20adf6cf">
+                      <SHORT-NAME>Detections_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/Detections</EVENT-REF>
+                      <EVENT-ID>32771</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                  </EVENT-DEPLOYMENTS>
+                  <FIELD-DEPLOYMENTS>
+                    <SOMEIP-FIELD-DEPLOYMENT UUID="abcae0c9-8ae4-5f7e-9fee-591609d0a1e4">
+                      <SHORT-NAME>Mode_Field</SHORT-NAME>
+                      <FIELD-REF DEST="FIELD">/Vehicle/ServiceInterfaces/RadarFront/Mode</FIELD-REF>
+                      <GET>
+                        <SHORT-NAME>Mode_Get</SHORT-NAME>
+                        <METHOD-ID>16</METHOD-ID>
+                        <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                      </GET>
+                      <NOTIFIER>
+                        <SHORT-NAME>Mode_Notifier</SHORT-NAME>
+                        <EVENT-ID>32784</EVENT-ID>
+                        <TRANSPORT-PROTOCOL>UDP</TRANSPORT-PROTOCOL>
+                      </NOTIFIER>
+                      <SET>
+                        <SHORT-NAME>Mode_Set</SHORT-NAME>
+                        <METHOD-ID>17</METHOD-ID>
+                        <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                      </SET>
+                    </SOMEIP-FIELD-DEPLOYMENT>
+                    <SOMEIP-FIELD-DEPLOYMENT UUID="e13cf5fa-b6f4-508f-9cbf-630e763ccedc">
+                      <SHORT-NAME>SensorName_Field</SHORT-NAME>
+                      <FIELD-REF DEST="FIELD">/Vehicle/ServiceInterfaces/RadarFront/SensorName</FIELD-REF>
+                      <GET>
+                        <SHORT-NAME>SensorName_Get</SHORT-NAME>
+                        <METHOD-ID>18</METHOD-ID>
+                        <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                      </GET>
+                    </SOMEIP-FIELD-DEPLOYMENT>
+                  </FIELD-DEPLOYMENTS>
+                  <METHOD-DEPLOYMENTS>
+                    <SOMEIP-METHOD-DEPLOYMENT UUID="72755175-2ab3-5fa0-ace5-07904c0d1a1c">
+                      <SHORT-NAME>TriggerCalibration_Method</SHORT-NAME>
+                      <METHOD-REF DEST="CLIENT-SERVER-OPERATION">/Vehicle/ServiceInterfaces/RadarFront/TriggerCalibration</METHOD-REF>
+                      <METHOD-ID>1</METHOD-ID>
+                      <TRANSPORT-PROTOCOL>TCP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-METHOD-DEPLOYMENT>
+                  </METHOD-DEPLOYMENTS>
+                  <SERVICE-INTERFACE-REF DEST="SERVICE-INTERFACE">/Vehicle/ServiceInterfaces/RadarFront</SERVICE-INTERFACE-REF>
+                  <EVENT-GROUPS>
+                    <SOMEIP-EVENT-GROUP UUID="6d45057a-ba54-5490-a0fe-644e7ee19756">
+                      <SHORT-NAME>AllEvents</SHORT-NAME>
+                      <EVENT-GROUP-ID>1</EVENT-GROUP-ID>
+                      <EVENT-REFS>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/ObjectList_Event</EVENT-REF>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/Calibration_Event</EVENT-REF>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/Detections_Event</EVENT-REF>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/Mode_Field/Mode_Notifier</EVENT-REF>
+                      </EVENT-REFS>
+                    </SOMEIP-EVENT-GROUP>
+                  </EVENT-GROUPS>
+                  <SERVICE-INTERFACE-ID>0x4D10</SERVICE-INTERFACE-ID>
+                  <SERVICE-INTERFACE-VERSION>
+                    <MAJOR-VERSION>1</MAJOR-VERSION>
+                    <MINOR-VERSION>4</MINOR-VERSION>
+                  </SERVICE-INTERFACE-VERSION>
+                </SOMEIP-SERVICE-INTERFACE-DEPLOYMENT>
+                <SOMEIP-SERVICE-INTERFACE-DEPLOYMENT UUID="679a6998-541c-5453-8588-33d5f37800f3">
+                  <SHORT-NAME>PowertrainStatus_SomeIp</SHORT-NAME>
+                  <EVENT-DEPLOYMENTS>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="b6eb8144-76ff-540b-8272-bb803f6ddae1">
+                      <SHORT-NAME>Torque_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/PowertrainStatus/Torque</EVENT-REF>
+                      <EVENT-ID>1</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>UDP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                    <SOMEIP-EVENT-DEPLOYMENT UUID="a39afb22-7fae-5a20-9686-9728431076d8">
+                      <SHORT-NAME>LegacyTorque_Event</SHORT-NAME>
+                      <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/PowertrainStatus/LegacyTorque</EVENT-REF>
+                      <EVENT-ID>2</EVENT-ID>
+                      <TRANSPORT-PROTOCOL>UDP</TRANSPORT-PROTOCOL>
+                    </SOMEIP-EVENT-DEPLOYMENT>
+                  </EVENT-DEPLOYMENTS>
+                  <SERVICE-INTERFACE-REF DEST="SERVICE-INTERFACE">/Vehicle/ServiceInterfaces/PowertrainStatus</SERVICE-INTERFACE-REF>
+                  <EVENT-GROUPS>
+                    <SOMEIP-EVENT-GROUP UUID="5cc8b501-9439-5d1e-9a7a-360dbba9eeaf">
+                      <SHORT-NAME>AllEvents</SHORT-NAME>
+                      <EVENT-GROUP-ID>1</EVENT-GROUP-ID>
+                      <EVENT-REFS>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/PowertrainStatus_SomeIp/Torque_Event</EVENT-REF>
+                        <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/PowertrainStatus_SomeIp/LegacyTorque_Event</EVENT-REF>
+                      </EVENT-REFS>
+                    </SOMEIP-EVENT-GROUP>
+                  </EVENT-GROUPS>
+                  <SERVICE-INTERFACE-ID>19744</SERVICE-INTERFACE-ID>
+                  <SERVICE-INTERFACE-VERSION>
+                    <MAJOR-VERSION>1</MAJOR-VERSION>
+                    <MINOR-VERSION>0</MINOR-VERSION>
+                  </SERVICE-INTERFACE-VERSION>
+                </SOMEIP-SERVICE-INTERFACE-DEPLOYMENT>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Transformation</SHORT-NAME>
+              <ELEMENTS>
+                <TRANSFORMATION-PROPS-SET UUID="012209f0-475c-5c73-a472-d41af3ffca4f">
+                  <SHORT-NAME>SomeIpProps</SHORT-NAME>
+                  <TRANSFORMATION-PROPSS>
+                    <AP-SOMEIP-TRANSFORMATION-PROPS UUID="ab035c87-2f6b-539b-9f4a-05e09219e904">
+                      <SHORT-NAME>LittleEndian</SHORT-NAME>
+                      <ALIGNMENT>8</ALIGNMENT>
+                      <BYTE-ORDER>MOST-SIGNIFICANT-BYTE-LAST</BYTE-ORDER>
+                      <SIZE-OF-ARRAY-LENGTH-FIELD>4</SIZE-OF-ARRAY-LENGTH-FIELD>
+                      <SIZE-OF-STRING-LENGTH-FIELD>4</SIZE-OF-STRING-LENGTH-FIELD>
+                      <SIZE-OF-STRUCT-LENGTH-FIELD>0</SIZE-OF-STRUCT-LENGTH-FIELD>
+                      <SIZE-OF-UNION-LENGTH-FIELD>4</SIZE-OF-UNION-LENGTH-FIELD>
+                      <IS-DYNAMIC-LENGTH-FIELD-SIZE>false</IS-DYNAMIC-LENGTH-FIELD-SIZE>
+                      <STRING-ENCODING>UTF-8</STRING-ENCODING>
+                    </AP-SOMEIP-TRANSFORMATION-PROPS>
+                    <AP-SOMEIP-TRANSFORMATION-PROPS UUID="b8dbd9e0-8d91-5e89-89a7-e19fcea69572">
+                      <SHORT-NAME>BigEndianStructLength16</SHORT-NAME>
+                      <ALIGNMENT>8</ALIGNMENT>
+                      <BYTE-ORDER>MOST-SIGNIFICANT-BYTE-FIRST</BYTE-ORDER>
+                      <SIZE-OF-ARRAY-LENGTH-FIELD>4</SIZE-OF-ARRAY-LENGTH-FIELD>
+                      <SIZE-OF-STRING-LENGTH-FIELD>4</SIZE-OF-STRING-LENGTH-FIELD>
+                      <SIZE-OF-STRUCT-LENGTH-FIELD>2</SIZE-OF-STRUCT-LENGTH-FIELD>
+                      <SIZE-OF-UNION-LENGTH-FIELD>4</SIZE-OF-UNION-LENGTH-FIELD>
+                      <IS-DYNAMIC-LENGTH-FIELD-SIZE>false</IS-DYNAMIC-LENGTH-FIELD-SIZE>
+                      <STRING-ENCODING>UTF-8</STRING-ENCODING>
+                    </AP-SOMEIP-TRANSFORMATION-PROPS>
+                  </TRANSFORMATION-PROPSS>
+                </TRANSFORMATION-PROPS-SET>
+                <TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING-SET UUID="bd4226e6-2866-5c98-ac29-ed27e6e8be69">
+                  <SHORT-NAME>PropsMappings</SHORT-NAME>
+                  <MAPPINGS>
+                    <TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING UUID="2e9b674e-bcbe-50b8-af89-c4a8098ed77d">
+                      <SHORT-NAME>RadarLittleEndian</SHORT-NAME>
+                      <EVENT-REFS>
+                        <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/ObjectList</EVENT-REF>
+                        <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/Calibration</EVENT-REF>
+                        <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/RadarFront/Detections</EVENT-REF>
+                      </EVENT-REFS>
+                      <FIELD-REFS>
+                        <FIELD-REF DEST="FIELD">/Vehicle/ServiceInterfaces/RadarFront/Mode</FIELD-REF>
+                        <FIELD-REF DEST="FIELD">/Vehicle/ServiceInterfaces/RadarFront/SensorName</FIELD-REF>
+                      </FIELD-REFS>
+                      <TRANSFORMATION-PROPS-REF DEST="AP-SOMEIP-TRANSFORMATION-PROPS">/Vehicle/Deployment/Transformation/SomeIpProps/LittleEndian</TRANSFORMATION-PROPS-REF>
+                    </TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING>
+                    <TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING UUID="cec30094-fbed-51cc-ab7d-446c3e1f25b1">
+                      <SHORT-NAME>PowertrainStructLength</SHORT-NAME>
+                      <EVENT-REFS>
+                        <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/PowertrainStatus/Torque</EVENT-REF>
+                        <EVENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Vehicle/ServiceInterfaces/PowertrainStatus/LegacyTorque</EVENT-REF>
+                      </EVENT-REFS>
+                      <TRANSFORMATION-PROPS-REF DEST="AP-SOMEIP-TRANSFORMATION-PROPS">/Vehicle/Deployment/Transformation/SomeIpProps/BigEndianStructLength16</TRANSFORMATION-PROPS-REF>
+                    </TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING>
+                  </MAPPINGS>
+                </TRANSFORMATION-PROPS-TO-SERVICE-INTERFACE-ELEMENT-MAPPING-SET>
+              </ELEMENTS>
+            </AR-PACKAGE>
+          </AR-PACKAGES>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>Safety</SHORT-NAME>
+          <ELEMENTS>
+            <E-2-E-PROFILE-CONFIGURATION-SET UUID="d3461936-581e-54f3-8f4d-e8d7174cc592">
+              <SHORT-NAME>E2EProfiles</SHORT-NAME>
+              <E-2-E-PROFILE-CONFIGURATIONS>
+                <E-2-E-PROFILE-CONFIGURATION UUID="7abed5ef-fb9f-5832-85d3-4ab6784da900">
+                  <SHORT-NAME>Profile4</SHORT-NAME>
+                  <DATA-ID-MODE>ALL-16-BIT</DATA-ID-MODE>
+                  <MAX-DELTA-COUNTER>2</MAX-DELTA-COUNTER>
+                  <MAX-ERROR-STATE-INIT>1</MAX-ERROR-STATE-INIT>
+                  <MAX-ERROR-STATE-INVALID>1</MAX-ERROR-STATE-INVALID>
+                  <MAX-ERROR-STATE-VALID>2</MAX-ERROR-STATE-VALID>
+                  <MIN-OK-STATE-INIT>1</MIN-OK-STATE-INIT>
+                  <MIN-OK-STATE-INVALID>2</MIN-OK-STATE-INVALID>
+                  <MIN-OK-STATE-VALID>1</MIN-OK-STATE-VALID>
+                  <PROFILE-NAME>PROFILE_04</PROFILE-NAME>
+                  <WINDOW-SIZE-VALID>5</WINDOW-SIZE-VALID>
+                </E-2-E-PROFILE-CONFIGURATION>
+                <E-2-E-PROFILE-CONFIGURATION UUID="0756010d-5382-5272-96fd-c7a62db63cb2">
+                  <SHORT-NAME>Profile5</SHORT-NAME>
+                  <DATA-ID-MODE>ALL-16-BIT</DATA-ID-MODE>
+                  <MAX-DELTA-COUNTER>2</MAX-DELTA-COUNTER>
+                  <MAX-ERROR-STATE-INIT>1</MAX-ERROR-STATE-INIT>
+                  <MAX-ERROR-STATE-INVALID>1</MAX-ERROR-STATE-INVALID>
+                  <MAX-ERROR-STATE-VALID>2</MAX-ERROR-STATE-VALID>
+                  <MIN-OK-STATE-INIT>1</MIN-OK-STATE-INIT>
+                  <MIN-OK-STATE-INVALID>2</MIN-OK-STATE-INVALID>
+                  <MIN-OK-STATE-VALID>1</MIN-OK-STATE-VALID>
+                  <PROFILE-NAME>PROFILE_05</PROFILE-NAME>
+                  <WINDOW-SIZE-VALID>5</WINDOW-SIZE-VALID>
+                </E-2-E-PROFILE-CONFIGURATION>
+                <E-2-E-PROFILE-CONFIGURATION UUID="14151691-fd94-5120-86ce-6766b0b59fc0">
+                  <SHORT-NAME>Profile6</SHORT-NAME>
+                  <DATA-ID-MODE>ALL-16-BIT</DATA-ID-MODE>
+                  <MAX-DELTA-COUNTER>2</MAX-DELTA-COUNTER>
+                  <MAX-ERROR-STATE-INIT>1</MAX-ERROR-STATE-INIT>
+                  <MAX-ERROR-STATE-INVALID>1</MAX-ERROR-STATE-INVALID>
+                  <MAX-ERROR-STATE-VALID>2</MAX-ERROR-STATE-VALID>
+                  <MIN-OK-STATE-INIT>1</MIN-OK-STATE-INIT>
+                  <MIN-OK-STATE-INVALID>2</MIN-OK-STATE-INVALID>
+                  <MIN-OK-STATE-VALID>1</MIN-OK-STATE-VALID>
+                  <PROFILE-NAME>PROFILE_06</PROFILE-NAME>
+                  <WINDOW-SIZE-VALID>5</WINDOW-SIZE-VALID>
+                </E-2-E-PROFILE-CONFIGURATION>
+                <E-2-E-PROFILE-CONFIGURATION UUID="66c8ed10-8924-52a2-880f-dba2568f2b57">
+                  <SHORT-NAME>Profile7</SHORT-NAME>
+                  <DATA-ID-MODE>ALL-16-BIT</DATA-ID-MODE>
+                  <MAX-DELTA-COUNTER>2</MAX-DELTA-COUNTER>
+                  <MAX-ERROR-STATE-INIT>1</MAX-ERROR-STATE-INIT>
+                  <MAX-ERROR-STATE-INVALID>1</MAX-ERROR-STATE-INVALID>
+                  <MAX-ERROR-STATE-VALID>2</MAX-ERROR-STATE-VALID>
+                  <MIN-OK-STATE-INIT>1</MIN-OK-STATE-INIT>
+                  <MIN-OK-STATE-INVALID>2</MIN-OK-STATE-INVALID>
+                  <MIN-OK-STATE-VALID>1</MIN-OK-STATE-VALID>
+                  <PROFILE-NAME>PROFILE_07</PROFILE-NAME>
+                  <WINDOW-SIZE-VALID>5</WINDOW-SIZE-VALID>
+                </E-2-E-PROFILE-CONFIGURATION>
+                <E-2-E-PROFILE-CONFIGURATION UUID="1bc3ca35-1f53-5571-a31b-b9d9fc34ff2a">
+                  <SHORT-NAME>Profile11</SHORT-NAME>
+                  <DATA-ID-MODE>ALL-16-BIT</DATA-ID-MODE>
+                  <MAX-DELTA-COUNTER>2</MAX-DELTA-COUNTER>
+                  <MAX-ERROR-STATE-INIT>1</MAX-ERROR-STATE-INIT>
+                  <MAX-ERROR-STATE-INVALID>1</MAX-ERROR-STATE-INVALID>
+                  <MAX-ERROR-STATE-VALID>2</MAX-ERROR-STATE-VALID>
+                  <MIN-OK-STATE-INIT>1</MIN-OK-STATE-INIT>
+                  <MIN-OK-STATE-INVALID>2</MIN-OK-STATE-INVALID>
+                  <MIN-OK-STATE-VALID>1</MIN-OK-STATE-VALID>
+                  <PROFILE-NAME>PROFILE_11</PROFILE-NAME>
+                  <WINDOW-SIZE-VALID>5</WINDOW-SIZE-VALID>
+                </E-2-E-PROFILE-CONFIGURATION>
+              </E-2-E-PROFILE-CONFIGURATIONS>
+            </E-2-E-PROFILE-CONFIGURATION-SET>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE>
+          <SHORT-NAME>Machines</SHORT-NAME>
+          <AR-PACKAGES>
+            <AR-PACKAGE>
+              <SHORT-NAME>ChassisHpc</SHORT-NAME>
+              <ELEMENTS>
+                <MACHINE-DESIGN UUID="ea5e5d70-312a-5916-8701-e5484252bfbc">
+                  <SHORT-NAME>ChassisHpcDesign</SHORT-NAME>
+                  <COMMUNICATION-CONNECTORS>
+                    <ETHERNET-COMMUNICATION-CONNECTOR>
+                      <SHORT-NAME>Eth0</SHORT-NAME>
+                      <UNICAST-NETWORK-ENDPOINT-REFS>
+                        <UNICAST-NETWORK-ENDPOINT-REF DEST="NETWORK-ENDPOINT">/Vehicle/Machines/Network/Backbone/Vlan10/ChassisHpcEndpoint</UNICAST-NETWORK-ENDPOINT-REF>
+                      </UNICAST-NETWORK-ENDPOINT-REFS>
+                    </ETHERNET-COMMUNICATION-CONNECTOR>
+                  </COMMUNICATION-CONNECTORS>
+                  <SERVICE-DISCOVER-CONFIGS>
+                    <SOMEIP-SERVICE-DISCOVERY>
+                      <MULTICAST-SD-IP-ADDRESS-REF DEST="NETWORK-ENDPOINT">/Vehicle/Machines/Network/Backbone/Vlan10/SdMulticast</MULTICAST-SD-IP-ADDRESS-REF>
+                      <SOMEIP-SERVICE-DISCOVERY-PORT>30490</SOMEIP-SERVICE-DISCOVERY-PORT>
+                    </SOMEIP-SERVICE-DISCOVERY>
+                  </SERVICE-DISCOVER-CONFIGS>
+                </MACHINE-DESIGN>
+                <SOMEIP-SD-SERVER-SERVICE-INSTANCE-CONFIG UUID="d4d7e18c-3a48-5422-9d0c-339c2748afca">
+                  <SHORT-NAME>SdServerDefault</SHORT-NAME>
+                  <INITIAL-OFFER-BEHAVIOR>
+                    <INITIAL-DELAY-MAX-VALUE>0.1</INITIAL-DELAY-MAX-VALUE>
+                    <INITIAL-DELAY-MIN-VALUE>0.01</INITIAL-DELAY-MIN-VALUE>
+                    <INITIAL-REPETITIONS-BASE-DELAY>0.2</INITIAL-REPETITIONS-BASE-DELAY>
+                    <INITIAL-REPETITIONS-MAX>3</INITIAL-REPETITIONS-MAX>
+                  </INITIAL-OFFER-BEHAVIOR>
+                  <OFFER-CYCLIC-DELAY>1.0</OFFER-CYCLIC-DELAY>
+                  <SERVICE-OFFER-TIME-TO-LIVE>3</SERVICE-OFFER-TIME-TO-LIVE>
+                </SOMEIP-SD-SERVER-SERVICE-INSTANCE-CONFIG>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Network</SHORT-NAME>
+              <ELEMENTS>
+                <ETHERNET-CLUSTER UUID="db2fcf25-18ef-5b56-a056-f486511ae56c">
+                  <SHORT-NAME>Backbone</SHORT-NAME>
+                  <ETHERNET-CLUSTER-VARIANTS>
+                    <ETHERNET-CLUSTER-CONDITIONAL>
+                      <PHYSICAL-CHANNELS>
+                        <ETHERNET-PHYSICAL-CHANNEL>
+                          <SHORT-NAME>Vlan10</SHORT-NAME>
+                          <NETWORK-ENDPOINTS>
+                            <NETWORK-ENDPOINT>
+                              <SHORT-NAME>ChassisHpcEndpoint</SHORT-NAME>
+                              <NETWORK-ENDPOINT-ADDRESSES>
+                                <IPV-4-CONFIGURATION>
+                                  <IPV-4-ADDRESS>10.10.0.20</IPV-4-ADDRESS>
+                                  <NETWORK-MASK>255.255.0.0</NETWORK-MASK>
+                                </IPV-4-CONFIGURATION>
+                              </NETWORK-ENDPOINT-ADDRESSES>
+                            </NETWORK-ENDPOINT>
+                            <NETWORK-ENDPOINT>
+                              <SHORT-NAME>SdMulticast</SHORT-NAME>
+                              <NETWORK-ENDPOINT-ADDRESSES>
+                                <IPV-4-CONFIGURATION>
+                                  <IPV-4-ADDRESS>239.192.255.251</IPV-4-ADDRESS>
+                                  <NETWORK-MASK>255.255.0.0</NETWORK-MASK>
+                                </IPV-4-CONFIGURATION>
+                              </NETWORK-ENDPOINT-ADDRESSES>
+                            </NETWORK-ENDPOINT>
+                          </NETWORK-ENDPOINTS>
+                          <VLAN>
+                            <SHORT-NAME>Vlan10</SHORT-NAME>
+                            <VLAN-IDENTIFIER>10</VLAN-IDENTIFIER>
+                          </VLAN>
+                        </ETHERNET-PHYSICAL-CHANNEL>
+                      </PHYSICAL-CHANNELS>
+                    </ETHERNET-CLUSTER-CONDITIONAL>
+                  </ETHERNET-CLUSTER-VARIANTS>
+                </ETHERNET-CLUSTER>
+              </ELEMENTS>
+            </AR-PACKAGE>
+            <AR-PACKAGE>
+              <SHORT-NAME>Instances</SHORT-NAME>
+              <ELEMENTS>
+                <PROVIDED-SOMEIP-SERVICE-INSTANCE UUID="6f6144b8-1385-54ac-8a2b-dae476d3a1a8">
+                  <SHORT-NAME>BrakeControl_Provided</SHORT-NAME>
+                  <SERVICE-INTERFACE-DEPLOYMENT-REF DEST="SOMEIP-SERVICE-INTERFACE-DEPLOYMENT">/Vehicle/Deployment/SomeIp/BrakeControl_SomeIp</SERVICE-INTERFACE-DEPLOYMENT-REF>
+                  <E-2-E-EVENT-PROTECTION-PROPSS>
+                    <END-2-END-EVENT-PROTECTION-PROPS>
+                      <DATA-IDS>
+                        <DATA-ID>10597059</DATA-ID>
+                      </DATA-IDS>
+                      <DATA-UPDATE-PERIOD>0.02</DATA-UPDATE-PERIOD>
+                      <E-2-E-PROFILE-CONFIGURATION-REF DEST="E-2-E-PROFILE-CONFIGURATION">/Vehicle/Safety/E2EProfiles/Profile7</E-2-E-PROFILE-CONFIGURATION-REF>
+                      <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/BrakeControl_SomeIp/BrakeStatus_Event</EVENT-REF>
+                      <MAX-DATA-LENGTH>32768</MAX-DATA-LENGTH>
+                      <MIN-DATA-LENGTH>0</MIN-DATA-LENGTH>
+                    </END-2-END-EVENT-PROTECTION-PROPS>
+                  </E-2-E-EVENT-PROTECTION-PROPSS>
+                  <PROVIDED-EVENT-GROUPS>
+                    <SOMEIP-PROVIDED-EVENT-GROUP>
+                      <SHORT-NAME>AllEvents</SHORT-NAME>
+                      <EVENT-GROUP-REF DEST="SOMEIP-EVENT-GROUP">/Vehicle/Deployment/SomeIp/BrakeControl_SomeIp/AllEvents</EVENT-GROUP-REF>
+                      <MULTICAST-THRESHOLD>2</MULTICAST-THRESHOLD>
+                    </SOMEIP-PROVIDED-EVENT-GROUP>
+                  </PROVIDED-EVENT-GROUPS>
+                  <SD-SERVER-CONFIG-REF DEST="SOMEIP-SD-SERVER-SERVICE-INSTANCE-CONFIG">/Vehicle/Machines/ChassisHpc/SdServerDefault</SD-SERVER-CONFIG-REF>
+                  <SERVICE-INSTANCE-ID>1</SERVICE-INSTANCE-ID>
+                </PROVIDED-SOMEIP-SERVICE-INSTANCE>
+                <PROVIDED-SOMEIP-SERVICE-INSTANCE UUID="ea0d7ee5-1f12-5e8f-8460-e2c2774d3725">
+                  <SHORT-NAME>RadarFront_Provided</SHORT-NAME>
+                  <SERVICE-INTERFACE-DEPLOYMENT-REF DEST="SOMEIP-SERVICE-INTERFACE-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp</SERVICE-INTERFACE-DEPLOYMENT-REF>
+                  <E-2-E-EVENT-PROTECTION-PROPSS>
+                    <END-2-END-EVENT-PROTECTION-PROPS>
+                      <DATA-IDS>
+                        <DATA-ID>0x0A0B0C0D</DATA-ID>
+                      </DATA-IDS>
+                      <DATA-LENGTH>568</DATA-LENGTH>
+                      <DATA-UPDATE-PERIOD>0.02</DATA-UPDATE-PERIOD>
+                      <E-2-E-PROFILE-CONFIGURATION-REF DEST="E-2-E-PROFILE-CONFIGURATION">/Vehicle/Safety/E2EProfiles/Profile4</E-2-E-PROFILE-CONFIGURATION-REF>
+                      <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/ObjectList_Event</EVENT-REF>
+                    </END-2-END-EVENT-PROTECTION-PROPS>
+                    <END-2-END-EVENT-PROTECTION-PROPS>
+                      <SHORT-NAME>ModeNotifierProtection</SHORT-NAME>
+                      <DATA-IDS>
+                        <DATA-ID>0x1D2E</DATA-ID>
+                      </DATA-IDS>
+                      <DATA-LENGTH>48</DATA-LENGTH>
+                      <DATA-UPDATE-PERIOD>0.02</DATA-UPDATE-PERIOD>
+                      <E-2-E-PROFILE-CONFIGURATION-REF DEST="E-2-E-PROFILE-CONFIGURATION">/Vehicle/Safety/E2EProfiles/Profile6</E-2-E-PROFILE-CONFIGURATION-REF>
+                      <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/Mode_Field/Mode_Notifier</EVENT-REF>
+                    </END-2-END-EVENT-PROTECTION-PROPS>
+                  </E-2-E-EVENT-PROTECTION-PROPSS>
+                  <PROVIDED-EVENT-GROUPS>
+                    <SOMEIP-PROVIDED-EVENT-GROUP>
+                      <SHORT-NAME>AllEvents</SHORT-NAME>
+                      <EVENT-GROUP-REF DEST="SOMEIP-EVENT-GROUP">/Vehicle/Deployment/SomeIp/RadarFront_SomeIp/AllEvents</EVENT-GROUP-REF>
+                      <MULTICAST-THRESHOLD>2</MULTICAST-THRESHOLD>
+                    </SOMEIP-PROVIDED-EVENT-GROUP>
+                  </PROVIDED-EVENT-GROUPS>
+                  <SD-SERVER-CONFIG-REF DEST="SOMEIP-SD-SERVER-SERVICE-INSTANCE-CONFIG">/Vehicle/Machines/ChassisHpc/SdServerDefault</SD-SERVER-CONFIG-REF>
+                  <SERVICE-INSTANCE-ID>0x0002</SERVICE-INSTANCE-ID>
+                </PROVIDED-SOMEIP-SERVICE-INSTANCE>
+                <REQUIRED-SOMEIP-SERVICE-INSTANCE UUID="9ec6e301-1e20-5c57-ac30-6526095c406a">
+                  <SHORT-NAME>PowertrainStatus_Required</SHORT-NAME>
+                  <SERVICE-INTERFACE-DEPLOYMENT-REF DEST="SOMEIP-SERVICE-INTERFACE-DEPLOYMENT">/Vehicle/Deployment/SomeIp/PowertrainStatus_SomeIp</SERVICE-INTERFACE-DEPLOYMENT-REF>
+                  <E-2-E-EVENT-PROTECTION-PROPSS>
+                    <END-2-END-EVENT-PROTECTION-PROPS>
+                      <DATA-IDS>
+                        <DATA-ID>17493</DATA-ID>
+                      </DATA-IDS>
+                      <DATA-LENGTH>112</DATA-LENGTH>
+                      <DATA-UPDATE-PERIOD>0.02</DATA-UPDATE-PERIOD>
+                      <E-2-E-PROFILE-CONFIGURATION-REF DEST="E-2-E-PROFILE-CONFIGURATION">/Vehicle/Safety/E2EProfiles/Profile5</E-2-E-PROFILE-CONFIGURATION-REF>
+                      <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/PowertrainStatus_SomeIp/Torque_Event</EVENT-REF>
+                    </END-2-END-EVENT-PROTECTION-PROPS>
+                    <END-2-END-EVENT-PROTECTION-PROPS>
+                      <DATA-IDS>
+                        <DATA-ID>291</DATA-ID>
+                      </DATA-IDS>
+                      <DATA-UPDATE-PERIOD>0.02</DATA-UPDATE-PERIOD>
+                      <E-2-E-PROFILE-CONFIGURATION-REF DEST="E-2-E-PROFILE-CONFIGURATION">/Vehicle/Safety/E2EProfiles/Profile11</E-2-E-PROFILE-CONFIGURATION-REF>
+                      <EVENT-REF DEST="SOMEIP-EVENT-DEPLOYMENT">/Vehicle/Deployment/SomeIp/PowertrainStatus_SomeIp/LegacyTorque_Event</EVENT-REF>
+                    </END-2-END-EVENT-PROTECTION-PROPS>
+                  </E-2-E-EVENT-PROTECTION-PROPSS>
+                  <REQUIRED-MINOR-VERSION>ANY</REQUIRED-MINOR-VERSION>
+                  <REQUIRED-SERVICE-INSTANCE-ID>5</REQUIRED-SERVICE-INSTANCE-ID>
+                </REQUIRED-SOMEIP-SERVICE-INSTANCE>
+                <SOMEIP-SERVICE-INSTANCE-TO-MACHINE-MAPPING UUID="1ddd2ea3-bf65-58b9-9802-6a3d2b3f48a1">
+                  <SHORT-NAME>ChassisHpcSomeIpMapping</SHORT-NAME>
+                  <COMMUNICATION-CONNECTOR-REF DEST="ETHERNET-COMMUNICATION-CONNECTOR">/Vehicle/Machines/ChassisHpc/ChassisHpcDesign/Eth0</COMMUNICATION-CONNECTOR-REF>
+                  <SERVICE-INSTANCE-REFS>
+                    <SERVICE-INSTANCE-REF DEST="PROVIDED-SOMEIP-SERVICE-INSTANCE">/Vehicle/Machines/Instances/BrakeControl_Provided</SERVICE-INSTANCE-REF>
+                    <SERVICE-INSTANCE-REF DEST="PROVIDED-SOMEIP-SERVICE-INSTANCE">/Vehicle/Machines/Instances/RadarFront_Provided</SERVICE-INSTANCE-REF>
+                    <SERVICE-INSTANCE-REF DEST="REQUIRED-SOMEIP-SERVICE-INSTANCE">/Vehicle/Machines/Instances/PowertrainStatus_Required</SERVICE-INSTANCE-REF>
+                  </SERVICE-INSTANCE-REFS>
+                  <EVENT-MULTICAST-UDP-PORT>30502</EVENT-MULTICAST-UDP-PORT>
+                  <TCP-PORT>30501</TCP-PORT>
+                  <UDP-PORT>30501</UDP-PORT>
+                </SOMEIP-SERVICE-INSTANCE-TO-MACHINE-MAPPING>
+              </ELEMENTS>
+            </AR-PACKAGE>
+          </AR-PACKAGES>
+        </AR-PACKAGE>
+      </AR-PACKAGES>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

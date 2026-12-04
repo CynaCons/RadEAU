@@ -710,4 +710,89 @@ mod tests {
             back.scaled
         );
     }
+
+    #[test]
+    fn profile6_frames_match_the_independent_reference_rb_019() {
+        // RB-019, SP-030: the RadarFront.Mode field notifier of the synthetic
+        // chassis extract is E2E P06 protected. The frames the rest-bus sends
+        // for it must equal, byte for byte, the SOME/IP messages that
+        // fixtures/e2e/gen_p06_reference.py built from the profile's
+        // specification with Python's own CRC-CCITT.
+        let xml = include_str!("../../../fixtures/arxml/adaptive-chassis-extract.arxml");
+        let (catalog, _) = radeau_catalog::from_arxml(xml).unwrap();
+        let json = serde_json::to_value(&catalog).unwrap();
+        let service = json["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["serviceId"] == 0x4D10)
+            .unwrap();
+        let event = service["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["eventId"] == 0x8010)
+            .unwrap();
+        let opts = catalog_bind::BindOptions {
+            name: None,
+            node: "A".into(),
+            cycle_ms: 10.0,
+            dst: config::Destination {
+                mac: None,
+                ip: Some("239.9.9.9".into()),
+                port: Some(30501),
+            },
+            src_port: None,
+        };
+        let (message, notes) =
+            catalog_bind::someip_event_from_catalog(service, event, &opts).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let mut config = cfg("");
+        config.messages.push(message);
+        let mut engine = Engine::new(&config).unwrap();
+        engine
+            .set_signal(&config, 0, None, "Mode", &SignalInput::Number(2.0))
+            .unwrap();
+        engine.start(0);
+        let mut sent = Vec::new();
+        let mut t = 0;
+        while t <= 25 * MS {
+            engine.poll(t, |f| {
+                sent.push(app_of(f).to_vec());
+                Ok(())
+            });
+            t += MS;
+        }
+        let reference: Vec<Vec<u8>> = include_str!("../../../fixtures/e2e/p06-mode-notifier.hex")
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .map(|l| {
+                l.split_whitespace()
+                    .map(|b| u8::from_str_radix(b, 16).unwrap())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(reference.len(), 3);
+        let hex = |b: &[u8]| {
+            b.iter()
+                .map(|x| format!("{x:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for (i, want) in reference.iter().enumerate() {
+            assert_eq!(hex(&sent[i]), hex(want), "message {i}");
+            // And the receiving side agrees: RadEAU's own check and the
+            // catalog decode of the same bytes.
+            let (h, body) = someip::parse(&sent[i]).unwrap();
+            assert_eq!((h.service_id, h.method_id), (0x4D10, 0x8010));
+            let check = e2e::p06_check(&sent[i][8..], 8, 0x1D2E).unwrap();
+            assert!(check.crc_ok && check.length_ok, "message {i}");
+            let signals = &catalog.services[1].events[3].signals;
+            let decoded = radeau_catalog::decode(signals, body);
+            let get = |n: &str| decoded.iter().find(|d| d.name == n).unwrap();
+            assert_eq!(get("E2E_Length").scaled, 14.0);
+            assert_eq!(get("E2E_Counter").scaled, i as f64);
+            assert_eq!(get("Mode").label.as_deref(), Some("kFarRange"));
+        }
+    }
 }
