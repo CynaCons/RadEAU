@@ -1,7 +1,7 @@
 /**
  * Wireshark-style frame dissection panel for an expanded Trace row
  * (SRS_visual_ui.md §5.2). Fetches on mount; collapse unmounts and discards.
- * TR-018: each protocol layer opens as one collapsed line (protocol + summary);
+ * TR-019: each protocol layer opens as one collapsed line (protocol + summary);
  * the decoded signal table stays open, value-table labels beside the value.
  */
 

@@ -21,6 +21,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ### Fixes
 
+- **The Trace fills large screens.** On wide windows (e.g. 2560×1440) the trace table stopped at about 1,600 px and left the rest of the window empty. It now spans the full width at any size: columns keep their widths, Payload takes the extra room, and Δ global / Δ per key / Ch / Pin sit at the right edge. Narrow windows still scroll horizontally.
 - **The window can be moved again.** Only a few pixels of padding in the title bar started a window drag, so on Ubuntu (and elsewhere) grabbing the title bar did nothing. The whole bar, including the RadEAU title, logo and the empty space around the session title, now moves the window and double-click maximizes; buttons, the session title field and the record switch still act as controls.
 
 ## v0.1.16 — 2026-10-13

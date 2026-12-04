@@ -76,8 +76,8 @@ const LABELLED_DETAIL: FrameDetail = {
 };
 
 describe("TraceDetailBody", () => {
-  // TR-018: an opened row shows each protocol layer as one collapsed line.
-  it("TR-018 opens every protocol layer collapsed to one line by default", () => {
+  // TR-019: an opened row shows each protocol layer as one collapsed line.
+  it("TR-019 opens every protocol layer collapsed to one line by default", () => {
     const html = renderToStaticMarkup(
       <TraceDetailBody idx={42} state={{ status: "ready", detail: SOMEIP_DETAIL }} />,
     );
@@ -92,7 +92,7 @@ describe("TraceDetailBody", () => {
     expect(html).toContain("Src Port: 30509, Dst Port: 30490");
   });
 
-  it("TR-018 opens only the layer the user expanded", () => {
+  it("TR-019 opens only the layer the user expanded", () => {
     const html = renderToStaticMarkup(
       <TraceDetailBody
         idx={42}
@@ -104,7 +104,7 @@ describe("TraceDetailBody", () => {
     expect(html).not.toContain('data-testid="trace-detail-field-0-0"');
   });
 
-  it("TR-018 keeps decoded signals open with the value-table label beside the value", () => {
+  it("TR-019 keeps decoded signals open with the value-table label beside the value", () => {
     const html = renderToStaticMarkup(
       <TraceDetailBody idx={42} state={{ status: "ready", detail: LABELLED_DETAIL }} />,
     );

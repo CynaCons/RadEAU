@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**197 requirements** — Implemented 14 · Planned 50 · Superseded 7 · Verified 126
+**198 requirements** — Implemented 14 · Planned 50 · Superseded 7 · Verified 127
 
 ## SRS_analysis.md
 
@@ -214,7 +214,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-015 | Verified | A flush re-renders only the table subtree; toolbar, chips and popovers re-render only when the values they … | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs`<br>`src/views/TraceView.render.test.tsx` |
 | TR-016 | Verified | While the Trace view is hidden it performs zero React commits; the ring keeps ingesting and the view shows … | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs`<br>`src/views/TraceView.render.test.tsx` |
 | TR-017 | Verified | Appending rows repaints only the table body: the table region is layout- and paint-contained and data-drive… | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
-| TR-018 | Implemented | An expanded row shows each protocol layer as one collapsed line (protocol + summary, malformed summaries in… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceDetailPanel.test.tsx` |
+| TR-018 | Verified | The trace table fills the full width and height of its region at any window size; columns keep their nomina… | `src/views/TraceView.tsx` | `src/views/TraceView.layout.test.tsx` |
+| TR-019 | Implemented | An expanded row shows each protocol layer as one collapsed line (protocol + summary, malformed summaries in… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceDetailPanel.test.tsx` |
 
 ## SRS_visual_ui.md
 
