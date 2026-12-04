@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**193 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 127
+**198 requirements** — Implemented 14 · Planned 50 · Superseded 7 · Verified 127
 
 ## SRS_analysis.md
 
@@ -37,6 +37,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-008 | Verified | `radeau-mcp` speaks MCP over stdio (protocol `2025-06-18`: `initialize`, `tools/list`, `tools/call`, `ping`… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/main.rs` | `scripts/e2e-smoke.mjs` |
 | AU-009 | Verified | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tool… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/mod.rs`<br>`src-tauri/src/automation/server.rs`<br>`src/runtime/automationClientsStore.ts`<br>`src/views/NetworkView.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/automationClientsStore.test.ts`<br>`src/runtime/desktop.browser.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | AU-010 | Verified | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents… | `crates/radeau-mcp/src/main.rs` | `scripts/e2e-release.mjs` |
+| AU-011 | Implemented | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, … | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameRate.test.ts` |
 
 ## SRS_capture.md
 
@@ -66,6 +67,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-022 | Verified | Seek binary-searches the index to the checkpoint at or before the target, skips forward to the target witho… | `src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src-tauri/src/replay.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-pcap/src/lib.rs`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
 | CP-023 | Verified | `replay:position {state: playing \| paused \| ended, tNs, frame, frames, durationNs, speed}` is emitted at ≈1… | `src-tauri/src/capture.rs` | `scripts/e2e-smoke.mjs` |
 | CP-024 | Verified | `export_jsonl(path, from)` writes one JSON object per frame — `{idx, tNs, dir, len, protocol, name, type, k… | `src-tauri/src/export.rs`<br>`src/runtime/desktop.ts` | `scripts/e2e-smoke.mjs`<br>`src-tauri/src/export.rs` |
+| CP-025 | Implemented | Window close requested, window destroyed, exit requested, exit and panics are written to `radeau.log` befor… | `src-tauri/src/log.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts` | `src/runtime/desktop.window.test.ts` |
 
 ## SRS_ecu_netsim.md
 
@@ -213,6 +215,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-016 | Verified | While the Trace view is hidden it performs zero React commits; the ring keeps ingesting and the view shows … | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs`<br>`src/views/TraceView.render.test.tsx` |
 | TR-017 | Verified | Appending rows repaints only the table body: the table region is layout- and paint-contained and data-drive… | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
 | TR-018 | Verified | The trace table fills the full width and height of its region at any window size; columns keep their nomina… | `src/views/TraceView.tsx` | `src/views/TraceView.layout.test.tsx` |
+| TR-019 | Implemented | An expanded row shows each protocol layer as one collapsed line (protocol + summary, malformed summaries in… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceDetailPanel.test.tsx` |
 
 ## SRS_visual_ui.md
 
@@ -244,8 +247,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-024 | Planned | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | — | — |
 | VU-025 | Verified | Paint a startup overlay before framework mount and fade it over 220 ms after mount | `src/main.tsx` | `src/theme/visualContract.test.ts` |
 | VU-026 | Verified | Meet 4.5:1 contrast for text and 3:1 for series colors against their surfaces | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
-| VU-027 | Verified | A hidden keep-alive view performs zero React commits; a visible view and the app bar re-render only when a … | `src/shell/viewLifecycle.ts` | `src/shell/viewLifecycle.test.tsx`<br>`src/views/TraceView.render.test.tsx` |
+| VU-027 | Verified | A hidden keep-alive view performs zero React commits; a visible view and the app bar re-render only when a … | `src/shell/AppTopBar.tsx`<br>`src/shell/viewLifecycle.ts` | `src/shell/viewLifecycle.test.tsx`<br>`src/views/TraceView.render.test.tsx` |
 | VU-028 | Verified | While the session source is a replay file, a replay time bar (§5.9) shows position / duration, play/pause, … | `src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/shell/ReplayTimeBar.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
+| VU-029 | Implemented | While a capture or replay session runs, the app bar shows the renderer frame rate (`NN fps`, mono, `text-se… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts`<br>`src/shell/AppTopBar.tsx` | `src/runtime/frameRate.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
+| VU-030 | Implemented | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep r… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
 
 ## Verification gap
 
@@ -253,7 +258,7 @@ Implemented requirements with no test trace yet (5): NS-004, RB-016, VU-007, VU-
 
 ## Untraced source files
 
-Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/avtp.rs`
@@ -282,7 +287,6 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `src-tauri/src/devgen.rs`
 - `src-tauri/src/endpoints.rs`
 - `src-tauri/src/frame.rs`
-- `src-tauri/src/main.rs`
 - `src-tauri/src/simlink.rs`
 - `src/App.tsx`
 - `src/components/EmptyState.tsx`

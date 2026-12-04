@@ -913,6 +913,9 @@ async function main() {
         const panel = document.querySelector('[data-testid^="trace-detail-"]');
         if (!panel) return null;
         if (panel.querySelector('[data-testid="trace-detail-loading"]')) return null;
+        // TR-019: layers open collapsed; open them all before reading fields.
+        const closedLayers = panel.querySelectorAll('[data-testid^="trace-detail-layer-toggle-"][aria-expanded="false"]');
+        if (closedLayers.length) { closedLayers.forEach((b) => b.click()); return null; }
         const layers = [...panel.querySelectorAll('[data-testid^="trace-detail-layer-"]')]
           .map((el) => {
             const title = el.querySelector('[data-testid^="trace-detail-layer-title-"]');
@@ -1040,6 +1043,9 @@ async function main() {
       if (!panel) return null;
       // Prefer the ready panel body over a loading/empty flash.
       if (panel.querySelector('[data-testid="trace-detail-loading"]')) return null;
+        // TR-019: layers open collapsed; open them all before reading fields.
+        const closedLayers = panel.querySelectorAll('[data-testid^="trace-detail-layer-toggle-"][aria-expanded="false"]');
+        if (closedLayers.length) { closedLayers.forEach((b) => b.click()); return null; }
       if (panel.querySelector('[data-testid="trace-detail-empty"]')) {
         return { text: panel.textContent || "", layerCount: 0, empty: true };
       }
@@ -1348,6 +1354,9 @@ async function main() {
           const panel = document.querySelector('[data-testid^="trace-detail-"]');
           if (!panel) return null;
           if (panel.querySelector('[data-testid="trace-detail-loading"]')) return null;
+        // TR-019: layers open collapsed; open them all before reading fields.
+        const closedLayers = panel.querySelectorAll('[data-testid^="trace-detail-layer-toggle-"][aria-expanded="false"]');
+        if (closedLayers.length) { closedLayers.forEach((b) => b.click()); return null; }
           if (panel.querySelector('[data-testid="trace-detail-empty"]')) {
             return { text: "", layers: [], layerCount: 0, empty: true };
           }
@@ -1448,6 +1457,9 @@ async function main() {
           const panel = document.querySelector('[data-testid^="trace-detail-"]');
           if (!panel) return null;
           if (panel.querySelector('[data-testid="trace-detail-loading"]')) return null;
+        // TR-019: layers open collapsed; open them all before reading fields.
+        const closedLayers = panel.querySelectorAll('[data-testid^="trace-detail-layer-toggle-"][aria-expanded="false"]');
+        if (closedLayers.length) { closedLayers.forEach((b) => b.click()); return null; }
           if (panel.querySelector('[data-testid="trace-detail-empty"]')) {
             return { text: "", layers: [], layerCount: 0, empty: true };
           }

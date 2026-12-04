@@ -790,6 +790,11 @@ const METHODS: &[MethodSpec] = &[
         description: "Send one message by name once, now, on the running rest-bus (works for on-demand messages with cycleMs 0).",
         schema: restbus_send_schema,
     },
+    MethodSpec {
+        name: "ui_stats",
+        description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
+        schema: empty_object_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -829,6 +834,7 @@ mod tests {
         "restbus_status",
         "restbus_update",
         "restbus_send",
+        "ui_stats",
     ];
 
     fn env_lock() -> &'static Mutex<()> {
