@@ -5,6 +5,11 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Real adaptive AUTOSAR extracts import with signals.** C++ implementation data types (structures, fixed arrays, type-reference chains) become signals at their SOME/IP serialized offsets, named by element path (`Objects[1].PosX`); linear, text-table and bitfield compu methods; per-event byte order from the SOME/IP transformation props; event ids from deployments and field notifiers; E2E profile 4–7 headers become leading `E2E_*` signals. Each event keeps its E2E profile, data id, transformer offset and payload length, so the rest-bus can build a protected PDU from the extract alone.
+- **Catalog over MCP.** `catalog_import`, `catalog_status` and `catalog_signals` let an agent load a network description and look up signal layout without the UI. A failed import names its first errors and keeps the active catalog.
+
 ## v0.1.17 — 2026-12-03
 
 ### Highlights

@@ -24,7 +24,7 @@ pub struct CatalogModel {
     source: String,
     services: Vec<radeau_catalog::Service>,
 }
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogImport {
     source: String,
@@ -45,6 +45,94 @@ struct CatalogEvent {
     last_error: Option<String>,
 }
 
+const MAX_STATUS_DIAGNOSTICS: usize = 200;
+const DEFAULT_SIGNAL_LIMIT: usize = 500;
+const MAX_SIGNAL_LIMIT: usize = 20_000;
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportParams {
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+}
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignalQuery {
+    #[serde(default)]
+    pub service_id: Option<u16>,
+    #[serde(default)]
+    pub event_id: Option<u16>,
+    /// Case-insensitive substring of `Service.Event.Signal`.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSummary {
+    event_id: u16,
+    name: String,
+    kind: radeau_catalog::EventKind,
+    byte_order: radeau_catalog::ByteOrder,
+    payload_length: usize,
+    layout_complete: bool,
+    signal_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    e2e: Option<radeau_catalog::E2eProtection>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceSummary {
+    service_id: u16,
+    name: String,
+    instance_id: u16,
+    major_version: u8,
+    minor_version: u32,
+    events: Vec<EventSummary>,
+    methods: Vec<radeau_catalog::Method>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogStatus {
+    loaded: bool,
+    source: String,
+    source_kind: String,
+    service_count: usize,
+    signal_count: usize,
+    errors: usize,
+    warnings: usize,
+    last_error: Option<String>,
+    /// The first 200 import diagnostics.
+    diagnostics: Vec<Diagnostic>,
+    services: Vec<ServiceSummary>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventSignals {
+    service_id: u16,
+    service: String,
+    event_id: u16,
+    event: String,
+    byte_order: radeau_catalog::ByteOrder,
+    payload_length: usize,
+    layout_complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    e2e: Option<radeau_catalog::E2eProtection>,
+    signals: Vec<radeau_catalog::Signal>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalsResult {
+    loaded: bool,
+    source: String,
+    signal_count: usize,
+    truncated: bool,
+    events: Vec<EventSignals>,
+}
+
 fn counts(c: &Catalog) -> (usize, usize) {
     (
         c.services.len(),
@@ -54,6 +142,24 @@ fn counts(c: &Catalog) -> (usize, usize) {
             .map(|e| e.signals.len())
             .sum(),
     )
+}
+/// Parses ARXML bytes; an error names the first few error diagnostics so an
+/// agent sees why an import failed, not only that it did.
+pub fn parse_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), String> {
+    radeau_catalog::from_arxml_bytes(bytes).map_err(|e| {
+        let errors: Vec<String> = e
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .take(5)
+            .map(|d| format!("{}: {}", d.path, d.message))
+            .collect();
+        if errors.is_empty() {
+            e.message
+        } else {
+            format!("{} ({})", e.message, errors.join("; "))
+        }
+    })
 }
 fn embedded() -> Inner {
     match radeau_catalog::from_arxml_bytes(EMBEDDED) {
@@ -81,7 +187,7 @@ impl Default for CatalogState {
         if let Ok(path) = std::env::var("RADEAU_CATALOG") {
             match std::fs::read(&path)
                 .map_err(|e| e.to_string())
-                .and_then(|b| radeau_catalog::from_arxml_bytes(&b).map_err(|e| e.to_string()))
+                .and_then(|b| parse_bytes(&b))
             {
                 Ok((c, d)) => {
                     i.catalog = c;
@@ -138,9 +244,173 @@ impl CatalogState {
             last_error: i.last_error.clone(),
         }
     }
+    /// Makes a parsed catalog active. A failed import (AU-012) records the
+    /// error and keeps the active catalog untouched.
+    pub fn install(
+        &self,
+        source: String,
+        kind: &str,
+        result: Result<(Catalog, Vec<Diagnostic>), String>,
+    ) -> Result<CatalogImport, String> {
+        match result {
+            Ok((catalog, diagnostics)) => {
+                let (services, signals) = counts(&catalog);
+                let out = CatalogImport {
+                    source: source.clone(),
+                    services,
+                    signals,
+                    diagnostics: diagnostics.clone(),
+                };
+                if let Ok(mut i) = self.inner.write() {
+                    i.catalog = catalog;
+                    i.loaded = true;
+                    i.source = source;
+                    i.kind = kind.into();
+                    i.diagnostics = diagnostics;
+                    i.last_error = None
+                }
+                Ok(out)
+            }
+            Err(e) => {
+                if let Ok(mut i) = self.inner.write() {
+                    i.last_error = Some(e.clone())
+                }
+                Err(e)
+            }
+        }
+    }
+    /// AU-011: the automation `catalog_import`, from a file or inline text.
+    pub fn import_blocking(&self, params: ImportParams) -> Result<CatalogImport, String> {
+        let (source, kind, result) = match (params.path, params.text) {
+            (Some(path), None) => {
+                let result = std::fs::read(&path)
+                    .map_err(|e| format!("{path}: {e}"))
+                    .and_then(|b| parse_bytes(&b));
+                (path, "file", result)
+            }
+            (None, Some(text)) => ("inline".to_string(), "inline", parse_bytes(text.as_bytes())),
+            _ => return Err("give exactly one of `path` or `text`".into()),
+        };
+        self.install(source, kind, result)
+    }
+    /// AU-011: `catalog_status`.
+    pub fn status(&self) -> CatalogStatus {
+        let event = self.event();
+        let i = self.inner.read().expect("catalog state poisoned");
+        CatalogStatus {
+            loaded: event.loaded,
+            source: event.source,
+            source_kind: event.source_kind,
+            service_count: event.service_count,
+            signal_count: event.signal_count,
+            errors: event.errors,
+            warnings: event.warnings,
+            last_error: event.last_error,
+            diagnostics: i
+                .diagnostics
+                .iter()
+                .take(MAX_STATUS_DIAGNOSTICS)
+                .cloned()
+                .collect(),
+            services: i
+                .catalog
+                .services
+                .iter()
+                .map(|s| ServiceSummary {
+                    service_id: s.service_id,
+                    name: s.name.clone(),
+                    instance_id: s.instance_id,
+                    major_version: s.major_version,
+                    minor_version: s.minor_version,
+                    methods: s.methods.clone(),
+                    events: s
+                        .events
+                        .iter()
+                        .map(|e| EventSummary {
+                            event_id: e.event_id,
+                            name: e.name.clone(),
+                            kind: e.kind,
+                            byte_order: e.byte_order,
+                            payload_length: e.payload_length,
+                            layout_complete: e.layout_complete,
+                            signal_count: e.signals.len(),
+                            e2e: e.e2e.clone(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+    /// AU-011: `catalog_signals`, the full layout of the matching events.
+    pub fn signals(&self, q: &SignalQuery) -> Result<SignalsResult, String> {
+        let limit = q.limit.unwrap_or(DEFAULT_SIGNAL_LIMIT);
+        if limit == 0 || limit > MAX_SIGNAL_LIMIT {
+            return Err(format!("limit must be 1..={MAX_SIGNAL_LIMIT}"));
+        }
+        let needle = q.name.as_deref().map(str::to_lowercase);
+        let i = self.inner.read().map_err(|e| e.to_string())?;
+        let mut events = Vec::new();
+        let mut total = 0usize;
+        let mut truncated = false;
+        for s in &i.catalog.services {
+            if q.service_id.is_some_and(|id| id != s.service_id) {
+                continue;
+            }
+            for e in &s.events {
+                if q.event_id.is_some_and(|id| id != e.event_id) {
+                    continue;
+                }
+                let signals: Vec<radeau_catalog::Signal> = e
+                    .signals
+                    .iter()
+                    .filter(|sig| {
+                        needle.as_ref().is_none_or(|n| {
+                            format!("{}.{}.{}", s.name, e.name, sig.name)
+                                .to_lowercase()
+                                .contains(n.as_str())
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                if signals.is_empty() && needle.is_some() {
+                    continue;
+                }
+                if total + signals.len() > limit {
+                    truncated = true;
+                    break;
+                }
+                total += signals.len();
+                events.push(EventSignals {
+                    service_id: s.service_id,
+                    service: s.name.clone(),
+                    event_id: e.event_id,
+                    event: e.name.clone(),
+                    byte_order: e.byte_order,
+                    payload_length: e.payload_length,
+                    layout_complete: e.layout_complete,
+                    e2e: e.e2e.clone(),
+                    signals,
+                });
+            }
+            if truncated {
+                break;
+            }
+        }
+        Ok(SignalsResult {
+            loaded: i.loaded,
+            source: i.source.clone(),
+            signal_count: total,
+            truncated,
+            events,
+        })
+    }
     fn emit(&self, app: &AppHandle) {
         let _ = app.emit("catalog:state", self.event());
     }
+}
+/// Emits `catalog:state` so the UI follows an automation import.
+pub fn emit_state(state: &CatalogState, app: &AppHandle) {
+    state.emit(app)
 }
 pub fn emit_initial(state: &CatalogState, app: &AppHandle) {
     state.emit(app)
@@ -165,8 +435,8 @@ pub fn catalog_unload(state: State<CatalogState>, app: AppHandle) {
 }
 async fn import_path(path: PathBuf) -> Result<(Catalog, Vec<Diagnostic>), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-        radeau_catalog::from_arxml_bytes(&bytes).map_err(|e| e.to_string())
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        parse_bytes(&bytes)
     })
     .await
     .map_err(|e| format!("catalog import worker failed: {e}"))?
@@ -177,34 +447,10 @@ pub async fn catalog_import(
     state: State<'_, CatalogState>,
     app: AppHandle,
 ) -> Result<CatalogImport, String> {
-    match import_path(PathBuf::from(&path)).await {
-        Ok((catalog, diagnostics)) => {
-            let (services, signals) = counts(&catalog);
-            let result = CatalogImport {
-                source: path.clone(),
-                services,
-                signals,
-                diagnostics: diagnostics.clone(),
-            };
-            if let Ok(mut i) = state.inner.write() {
-                i.catalog = catalog;
-                i.loaded = true;
-                i.source = path;
-                i.kind = "file".into();
-                i.diagnostics = diagnostics;
-                i.last_error = None
-            }
-            state.emit(&app);
-            Ok(result)
-        }
-        Err(e) => {
-            if let Ok(mut i) = state.inner.write() {
-                i.last_error = Some(e.clone())
-            }
-            state.emit(&app);
-            Err(e)
-        }
-    }
+    let result = import_path(PathBuf::from(&path)).await;
+    let out = state.install(path, "file", result);
+    state.emit(&app);
+    out
 }
 #[tauri::command]
 pub async fn catalog_reload(
@@ -252,4 +498,109 @@ pub fn catalog_diagnostics(state: State<CatalogState>) -> Vec<Diagnostic> {
         .read()
         .map(|i| i.diagnostics.clone())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADAPTIVE: &str = include_str!("../../fixtures/arxml/adaptive-r19.arxml");
+
+    fn state() -> CatalogState {
+        CatalogState {
+            inner: RwLock::new(embedded()),
+        }
+    }
+
+    #[test]
+    fn failed_import_keeps_the_active_catalog_au_012() {
+        // AU-012
+        let s = state();
+        let before = s.status();
+        let err = s
+            .import_blocking(ImportParams {
+                path: None,
+                text: Some("<AUTOSAR/>".into()),
+            })
+            .unwrap_err();
+        assert!(err.contains("zero services"), "{err}");
+        let after = s.status();
+        assert_eq!(after.source, before.source);
+        assert_eq!(after.service_count, before.service_count);
+        assert!(after.loaded);
+        assert_eq!(after.last_error.as_deref(), Some(err.as_str()));
+        let missing = s
+            .import_blocking(ImportParams {
+                path: Some("/nonexistent/x.arxml".into()),
+                text: None,
+            })
+            .unwrap_err();
+        assert!(missing.starts_with("/nonexistent/x.arxml"), "{missing}");
+        assert_eq!(s.status().service_count, before.service_count);
+    }
+
+    #[test]
+    fn import_status_and_signals_over_automation_au_011() {
+        // AU-011
+        let s = state();
+        assert!(s.import_blocking(ImportParams::default()).is_err());
+        let r = s
+            .import_blocking(ImportParams {
+                path: None,
+                text: Some(ADAPTIVE.into()),
+            })
+            .unwrap();
+        assert_eq!(
+            (r.source.as_str(), r.services, r.signals),
+            ("inline", 1, 19)
+        );
+        let status = serde_json::to_value(s.status()).unwrap();
+        assert_eq!(status["sourceKind"], "inline");
+        assert_eq!(status["lastError"], serde_json::Value::Null);
+        let ev = &status["services"][0]["events"][0];
+        assert_eq!(ev["payloadLength"], 286);
+        assert_eq!(ev["e2e"]["profile"], "P04");
+        assert_eq!(status["services"][0]["majorVersion"], 3);
+
+        let all = s.signals(&SignalQuery::default()).unwrap();
+        assert_eq!(
+            (all.signal_count, all.truncated, all.events.len()),
+            (19, false, 3)
+        );
+        let pos = s
+            .signals(&SignalQuery {
+                name: Some("objects[1]".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        let names: Vec<_> = pos.events[0]
+            .signals
+            .iter()
+            .map(|x| x.name.as_str())
+            .collect();
+        assert_eq!(names, ["Objects[1].PosX", "Objects[1].Class"]);
+        let one = s
+            .signals(&SignalQuery {
+                service_id: Some(0x1234),
+                event_id: Some(0x8002),
+                ..Default::default()
+            })
+            .unwrap();
+        let json = serde_json::to_value(&one).unwrap();
+        assert_eq!(json["events"][0]["byteOrder"], "little");
+        assert_eq!(json["events"][0]["layoutComplete"], false);
+        let capped = s
+            .signals(&SignalQuery {
+                limit: Some(5),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(capped.truncated && capped.signal_count <= 5);
+        assert!(s
+            .signals(&SignalQuery {
+                limit: Some(0),
+                ..Default::default()
+            })
+            .is_err());
+    }
 }

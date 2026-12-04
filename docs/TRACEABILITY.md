@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**192 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 126
+**199 requirements** — Implemented 9 · Planned 50 · Superseded 7 · Verified 133
 
 ## SRS_analysis.md
 
@@ -37,6 +37,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-008 | Verified | `radeau-mcp` speaks MCP over stdio (protocol `2025-06-18`: `initialize`, `tools/list`, `tools/call`, `ping`… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/main.rs` | `scripts/e2e-smoke.mjs` |
 | AU-009 | Verified | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tool… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/mod.rs`<br>`src-tauri/src/automation/server.rs`<br>`src/runtime/automationClientsStore.ts`<br>`src/views/NetworkView.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/automationClientsStore.test.ts`<br>`src/runtime/desktop.browser.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | AU-010 | Verified | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents… | `crates/radeau-mcp/src/main.rs` | `scripts/e2e-release.mjs` |
+| AU-011 | Verified | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catal… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
+| AU-012 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 
 ## SRS_capture.md
 
@@ -97,6 +99,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-024 | Verified | SoAd PDU containers (id 4 + length 4 + data, repeated, tiling the datagram exactly) on the ports a loaded r… | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs`<br>`src-tauri/src/restbus.rs` |
 | SP-025 | Verified | SecOC on container PDUs, SOME/IP event payloads and UDP ports a loaded rest-bus config declares: authentic … | `crates/radeau-restbus/src/hints.rs`<br>`crates/radeau-restbus/src/secoc.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` |
 | SP-026 | Verified | Every SOME/IP header field is shown with names: method vs event, protocol and interface version, message ty… | `src-tauri/src/dissect_auto.rs` | `src-tauri/src/dissect_auto.rs` |
+| SP-027 | Verified | Adaptive extracts: C++ implementation data types (structures, fixed arrays, type-reference chains) become s… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-028 | Verified | Compu methods: identical, linear (single or first scale), rational of degree ≤ 1, text table, scale-linear-… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-029 | Verified | Per-event SOME/IP serialization from the mapped SOME/IP transformation props: byte order and struct length … | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-031 | Verified | Catalog decode honours each signal's byte order and labels bitfield values | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
 | SD-002 | Planned | TTL bookkeeping: no re-offer within TTL → service down | — | — |
 | SD-003 | Planned | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | — | — |
@@ -252,7 +259,7 @@ Implemented requirements with no test trace yet (5): NS-004, RB-016, VU-007, VU-
 
 ## Untraced source files
 
-Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/avtp.rs`
@@ -277,7 +284,6 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
 - `crates/radeau-proto/src/udp.rs`
-- `src-tauri/src/catalog.rs`
 - `src-tauri/src/devgen.rs`
 - `src-tauri/src/endpoints.rs`
 - `src-tauri/src/frame.rs`
