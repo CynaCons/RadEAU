@@ -9,6 +9,7 @@ import {
   Box,
   Button,
   Chip,
+  Collapse,
   IconButton,
   MenuItem,
   Stack,
@@ -23,11 +24,14 @@ import {
   Typography,
 } from "@mui/material";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
+import LibraryAddIcon from "@mui/icons-material/LibraryAdd";
 import HubIcon from "@mui/icons-material/Hub";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SendIcon from "@mui/icons-material/Send";
 import StopIcon from "@mui/icons-material/Stop";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
 import {
@@ -52,6 +56,7 @@ import {
   messageTypeLabel,
   parseCycle,
   payloadEditable,
+  payloadFromSignals,
   relaySummary,
   restbusSummary,
   targetFromKey,
@@ -61,6 +66,8 @@ import {
   type RestbusStatus,
 } from "../runtime/restbusDisplay";
 import { useViewActive } from "../shell/viewLifecycle";
+import { CatalogAddDialog } from "./RestbusCatalogAdd";
+import { SignalEditor } from "./RestbusSignals";
 
 const MONO = { fontFamily: "var(--font-mono)", fontSize: 13 } as const;
 const POLL_MS = 500;
@@ -77,6 +84,7 @@ function MessageRow(props: {
   onError: (e: string) => void;
 }) {
   const { m, running, onStatus, onError } = props;
+  const [open, setOpen] = useState(false);
   const [cycle, setCycle] = useState(String(m.cycleMs));
   const [payload, setPayload] = useState(m.payload);
   useEffect(() => setCycle(String(m.cycleMs)), [m.cycleMs]);
@@ -87,7 +95,21 @@ function MessageRow(props: {
   const payloadOk = isHexPayload(payload);
   const testId = `restbus-row-${m.name}`;
   return (
-    <TableRow data-testid={testId} hover>
+    <Fragment>
+    <TableRow data-testid={testId} hover sx={open ? { "& > td": { borderBottom: "none" } } : undefined}>
+      <TableCell padding="checkbox">
+        {m.signals > 0 ? (
+          <IconButton
+            size="small"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={`${open ? "Hide" : "Show"} signals of ${m.name}`}
+            aria-expanded={open}
+            data-testid={`${testId}-expand`}
+          >
+            {open ? <KeyboardArrowDownIcon fontSize="small" /> : <KeyboardArrowRightIcon fontSize="small" />}
+          </IconButton>
+        ) : null}
+      </TableCell>
       <TableCell padding="checkbox">
         <Switch
           size="small"
@@ -101,6 +123,7 @@ function MessageRow(props: {
         <Typography sx={{ fontSize: 14 }}>{m.name}</Typography>
         <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
           {m.node} · {messageTypeLabel(m.type)} · {m.frameLen} B
+          {m.signals > 0 ? ` · ${m.signals} signals` : ""}
         </Typography>
       </TableCell>
       <TableCell sx={{ width: 120 }}>
@@ -120,7 +143,15 @@ function MessageRow(props: {
         />
       </TableCell>
       <TableCell sx={{ minWidth: 220 }}>
-        {payloadEditable(m.type) ? (
+        {payloadFromSignals(m) ? (
+          <Typography
+            sx={{ ...MONO, fontSize: 12, color: "text.secondary", wordBreak: "break-all" }}
+            title="Encoded from the signals; edit them below"
+            data-testid={`${testId}-payload-signals`}
+          >
+            {m.payload}
+          </Typography>
+        ) : payloadEditable(m.type) ? (
           <TextField
             size="small"
             fullWidth
@@ -171,6 +202,16 @@ function MessageRow(props: {
         </Tooltip>
       </TableCell>
     </TableRow>
+    {m.signals > 0 ? (
+      <TableRow>
+        <TableCell colSpan={10} sx={{ py: 0, ...(open ? {} : { borderBottom: "none" }) }}>
+          <Collapse in={open} timeout={0} unmountOnExit>
+            <SignalEditor message={m.name} />
+          </Collapse>
+        </TableCell>
+      </TableRow>
+    ) : null}
+    </Fragment>
   );
 }
 
@@ -192,6 +233,8 @@ function RestbusPanel() {
   const [error, setError] = useState<string | null>(null);
   const [interfaces, setInterfaces] = useState<InterfaceInfo[]>([]);
   const [target, setTarget] = useState("virtual");
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
   const [relayAddress, setRelayAddress] = useState(DEFAULT_RELAY_ADDRESS);
 
   const refresh = useCallback(() => {
@@ -256,6 +299,14 @@ function RestbusPanel() {
             data-testid="restbus-load-example"
           >
             Load example
+          </Button>
+          <Button
+            variant="text"
+            startIcon={<LibraryAddIcon />}
+            onClick={() => setCatalogOpen(true)}
+            data-testid="restbus-add-catalog"
+          >
+            Add from catalog
           </Button>
           <TextField
             select
@@ -331,6 +382,11 @@ function RestbusPanel() {
             {error}
           </Alert>
         ) : null}
+        {notes.length > 0 ? (
+          <Alert severity="info" sx={{ mt: 1.5 }} onClose={() => setNotes([])} data-testid="restbus-notes">
+            {notes.join(" ")}
+          </Alert>
+        ) : null}
         {relay ? (
           <Alert
             severity={relay.severity}
@@ -351,13 +407,14 @@ function RestbusPanel() {
           <Table size="small" data-testid="restbus-table">
             <TableHead>
               <TableRow>
+                <TableCell padding="checkbox" />
                 <TableCell padding="checkbox">On</TableCell>
                 <TableCell>Message</TableCell>
                 <TableCell>Cycle (ms)</TableCell>
                 <TableCell>Payload (hex)</TableCell>
                 <TableCell align="right">Sent</TableCell>
                 <TableCell align="right">Missed</TableCell>
-                <TableCell align="right">Late mean / max</TableCell>
+                <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>Late mean / max</TableCell>
                 <TableCell align="right">Errors</TableCell>
                 <TableCell padding="checkbox" />
               </TableRow>
@@ -376,8 +433,19 @@ function RestbusPanel() {
           </Table>
         </Box>
       ) : (
-        <EmptyState text="open a rest-bus config or load the example" testId="simulation-restbus-empty" />
+        <EmptyState
+          text="open a rest-bus config, load the example, or add an event from the catalog"
+          testId="simulation-restbus-empty"
+        />
       )}
+      <CatalogAddDialog
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        onAdded={(r) => {
+          setStatus(r.status);
+          setNotes(r.notes);
+        }}
+      />
     </Stack>
   );
 }

@@ -18,11 +18,12 @@ use radeau_proto::udp::UdpDatagram;
 use serde::Serialize;
 
 use crate::config::{
-    self, parse_hex, parse_ip, parse_mac, secoc_overhead, CounterConfig, MessageConfig,
-    MessageKind, Problem, RestbusConfig, SecocConfig, SECOC_DEFAULT_FRESHNESS_BITS,
+    self, parse_hex, parse_ip, parse_mac, secoc_overhead, CounterConfig, E2eConfig, MessageConfig,
+    MessageKind, NmLayout, Problem, RestbusConfig, SecocConfig, SECOC_DEFAULT_FRESHNESS_BITS,
     SECOC_DEFAULT_MAC_BITS,
 };
 use crate::secoc::{write_truncated_freshness, write_truncated_mac, SecocKey};
+use crate::signals::{encode_all, is_e2e_signal, Encoding, SignalConfig, SignalValue};
 
 const NS_PER_MS: f64 = 1_000_000.0;
 /// SOME/IP-SD reboot flag (SD flags byte, bit 7).
@@ -48,6 +49,14 @@ enum Dyn {
         flags_at: usize,
         value: u16,
         wrapped: bool,
+    },
+    /// AUTOSAR E2E Profile 6 over `data_start..data_start + data_len` (RB-019).
+    E2eP06 {
+        data_start: usize,
+        data_len: usize,
+        offset: usize,
+        data_id: u16,
+        counter: u8,
     },
     Secoc {
         auth_start: usize,
@@ -79,6 +88,7 @@ impl Dyn {
                 *wrapped = *w;
             }
             (Dyn::Secoc { freshness, .. }, Dyn::Secoc { freshness: f, .. }) => *freshness = *f,
+            (Dyn::E2eP06 { counter, .. }, Dyn::E2eP06 { counter: c, .. }) => *counter = *c,
             _ => {}
         }
     }
@@ -121,6 +131,8 @@ pub struct MessageStatus {
     pub cycle_ms: f64,
     pub frame_len: usize,
     pub payload: String,
+    /// Named signals the page can edit (RB-020); 0 for unbound messages.
+    pub signals: usize,
     pub sent: u64,
     pub errors: u64,
     pub missed: u64,
@@ -183,15 +195,141 @@ fn secoc_dyn(s: &SecocConfig, auth_start: usize, auth_len: usize) -> Result<Dyn,
     })
 }
 
+/// The payload a message sends before dynamic fields: the configured hex,
+/// zero-extended to `payloadLength`, with every signal encoded (RB-018).
+pub(crate) fn effective_payload(
+    hex: &str,
+    payload_length: Option<usize>,
+    signals: &[SignalConfig],
+) -> Result<Vec<u8>, String> {
+    let mut bytes = parse_hex(hex)?;
+    if let Some(n) = payload_length {
+        if n > bytes.len() {
+            bytes.resize(n, 0);
+        }
+    }
+    encode_all(signals, &mut bytes)?;
+    Ok(bytes)
+}
+
+/// E2E dyn for a payload starting at `payload_start`; `data_start` is where
+/// the protected data begins (SOME/IP: the request ID, 8 bytes earlier).
+fn e2e_dyn(e: &E2eConfig, data_start: usize, payload_start: usize, data_end: usize) -> Dyn {
+    Dyn::E2eP06 {
+        data_start,
+        data_len: data_end - data_start,
+        offset: payload_start - data_start + e.header_offset,
+        data_id: e.data_id.0 as u16,
+        counter: e.counter_start.map_or(0, |c| c.0 as u8),
+    }
+}
+
+/// UdpNm PDU bytes for a layout (RB-021).
+pub(crate) fn nm_pdu(
+    layout: NmLayout,
+    node_id: Option<u64>,
+    cbv: Option<u64>,
+    user_data: &str,
+) -> Result<Vec<u8>, String> {
+    let mut pdu = vec![0u8; layout.header_len()];
+    if let Some(i) = layout.nid {
+        pdu[i] = node_id.unwrap_or(0) as u8;
+    }
+    if let Some(i) = layout.cbv {
+        pdu[i] = cbv.unwrap_or(0) as u8;
+    }
+    pdu.extend_from_slice(&parse_hex(user_data)?);
+    Ok(pdu)
+}
+
+/// The named signals of a UdpNm PDU: NodeId, ControlBitVector and one bit per PNC (RB-021).
+pub fn nm_signals(m: &MessageConfig) -> Vec<SignalConfig> {
+    let MessageKind::UdpNm {
+        nid_position,
+        cbv_position,
+        pnc,
+        ..
+    } = &m.kind
+    else {
+        return Vec::new();
+    };
+    let layout = NmLayout::new(*nid_position, *cbv_position);
+    let byte = |name: &str, at: usize| SignalConfig {
+        name: name.into(),
+        byte_offset: at,
+        byte_len: 1,
+        encoding: Encoding::Unsigned,
+        byte_order: crate::signals::ByteOrder::Big,
+        bit_position: None,
+        bit_length: None,
+        factor: 1.0,
+        offset: 0.0,
+        unit: String::new(),
+        min: None,
+        max: None,
+        value_table: std::collections::BTreeMap::new(),
+        bitfield: Vec::new(),
+        value: 0.0,
+    };
+    let mut out = Vec::new();
+    if let Some(i) = layout.nid {
+        out.push(byte("NodeId", i));
+    }
+    if let Some(i) = layout.cbv {
+        let mut s = byte("ControlBitVector", i);
+        s.bitfield = [
+            (0x01, "Repeat Message Request"),
+            (0x08, "NM Coordinator Sleep"),
+            (0x10, "Active Wakeup"),
+            (0x20, "Partial Network Learning"),
+            (0x40, "Partial Network Information"),
+        ]
+        .iter()
+        .map(|(mask, label)| crate::signals::BitfieldFlag {
+            mask: *mask,
+            value: *mask,
+            label: (*label).into(),
+        })
+        .collect();
+        out.push(s);
+    }
+    if let Some(pnc) = pnc {
+        for byte_idx in 0..pnc.length {
+            for bit in 0..8u8 {
+                let n = (byte_idx * 8) as u64 + u64::from(bit);
+                let mut s = byte(
+                    &pnc.names
+                        .get(&n)
+                        .cloned()
+                        .unwrap_or_else(|| format!("PNC_{n}")),
+                    pnc.offset + byte_idx,
+                );
+                s.encoding = Encoding::Bool;
+                s.bit_position = Some(bit);
+                s.bit_length = Some(1);
+                out.push(s);
+            }
+        }
+    }
+    out
+}
+
 /// Application bytes plus dyns with offsets relative to the application start.
 fn build_app(m: &MessageConfig, src_ip: [u8; 4]) -> Result<(Vec<u8>, Vec<Dyn>), String> {
     let mut app = Vec::new();
     let mut dyns = Vec::new();
     let mut secocs = Vec::new();
     match &m.kind {
-        MessageKind::Raw { payload, .. } | MessageKind::Udp { payload } => {
+        MessageKind::Raw { payload, .. } => {
             app = parse_hex(payload)?;
             dyns.extend(m.counters.iter().map(|c| counter_dyn(c, 0)));
+        }
+        MessageKind::Udp { payload } => {
+            app = effective_payload(payload, m.payload_length, &m.signals)?;
+            dyns.extend(m.counters.iter().map(|c| counter_dyn(c, 0)));
+            if let Some(e) = &m.e2e {
+                dyns.push(e2e_dyn(e, 0, 0, app.len()));
+            }
             if let Some(s) = &m.secoc {
                 let len = app.len();
                 app.resize(len + secoc_overhead(s), 0);
@@ -205,7 +343,7 @@ fn build_app(m: &MessageConfig, src_ip: [u8; 4]) -> Result<(Vec<u8>, Vec<Dyn>), 
             interface_version,
             payload,
         } => {
-            let body = parse_hex(payload)?;
+            let body = effective_payload(payload, m.payload_length, &m.signals)?;
             let extra = m.secoc.as_ref().map_or(0, secoc_overhead);
             let length = (8 + body.len() + extra) as u32;
             app.extend_from_slice(&(service_id.0 as u16).to_be_bytes());
@@ -221,6 +359,10 @@ fn build_app(m: &MessageConfig, src_ip: [u8; 4]) -> Result<(Vec<u8>, Vec<Dyn>), 
             let len = body.len();
             app.extend_from_slice(&body);
             dyns.extend(m.counters.iter().map(|c| counter_dyn(c, 16)));
+            if let Some(e) = &m.e2e {
+                // The transformer protects request ID .. return code, then the payload.
+                dyns.push(e2e_dyn(e, 8, 16, 16 + len));
+            }
             if let Some(s) = &m.secoc {
                 app.resize(16 + len + extra, 0);
                 secocs.push(secoc_dyn(s, 16, len)?);
@@ -272,21 +414,35 @@ fn build_app(m: &MessageConfig, src_ip: [u8; 4]) -> Result<(Vec<u8>, Vec<Dyn>), 
             node_id,
             control_bit_vector,
             user_data,
+            nid_position,
+            cbv_position,
+            ..
         } => {
-            app.push(node_id.0 as u8);
-            app.push(control_bit_vector.map_or(0, |c| c.0 as u8));
-            app.extend_from_slice(&parse_hex(user_data)?);
-            dyns.extend(m.counters.iter().map(|c| counter_dyn(c, 2)));
+            let layout = NmLayout::new(*nid_position, *cbv_position);
+            app = nm_pdu(
+                layout,
+                node_id.map(|n| n.0),
+                control_bit_vector.map(|c| c.0),
+                user_data,
+            )?;
+            dyns.extend(
+                m.counters
+                    .iter()
+                    .map(|c| counter_dyn(c, layout.header_len())),
+            );
         }
         MessageKind::PduContainer { pdus } => {
             for pdu in pdus {
-                let body = parse_hex(&pdu.payload)?;
+                let body = effective_payload(&pdu.payload, pdu.payload_length, &pdu.signals)?;
                 let extra = pdu.secoc.as_ref().map_or(0, secoc_overhead);
                 app.extend_from_slice(&(pdu.id.0 as u32).to_be_bytes());
                 app.extend_from_slice(&((body.len() + extra) as u32).to_be_bytes());
                 let start = app.len();
                 app.extend_from_slice(&body);
                 dyns.extend(pdu.counters.iter().map(|c| counter_dyn(c, start)));
+                if let Some(e) = &pdu.e2e {
+                    dyns.push(e2e_dyn(e, start, start, start + body.len()));
+                }
                 if let Some(s) = &pdu.secoc {
                     app.resize(start + body.len() + extra, 0);
                     secocs.push(secoc_dyn(s, start, body.len())?);
@@ -303,6 +459,7 @@ fn shift(dyns: &mut [Dyn], by: usize) {
     for d in dyns {
         match d {
             Dyn::Counter { at, .. } | Dyn::SomeipSession { at, .. } => *at += by,
+            Dyn::E2eP06 { data_start, .. } => *data_start += by,
             Dyn::SdSession { at, flags_at, .. } => {
                 *at += by;
                 *flags_at += by;
@@ -431,6 +588,21 @@ impl Msg {
                         *value += 1;
                     }
                 }
+                Dyn::E2eP06 {
+                    data_start,
+                    data_len,
+                    offset,
+                    data_id,
+                    counter,
+                } => {
+                    crate::e2e::p06_protect(
+                        &mut frame[*data_start..*data_start + *data_len],
+                        *offset,
+                        *data_id,
+                        *counter,
+                    );
+                    *counter = counter.wrapping_add(1);
+                }
                 Dyn::Secoc {
                     auth_start,
                     auth_len,
@@ -480,23 +652,251 @@ impl Msg {
     }
 
     fn payload_text(&self) -> String {
-        let text = match &self.config.kind {
-            MessageKind::Raw { payload, .. }
-            | MessageKind::Udp { payload }
-            | MessageKind::SomeipEvent { payload, .. } => payload.as_str(),
-            MessageKind::UdpNm { user_data, .. } => user_data.as_str(),
-            MessageKind::SomeipSdOffer { .. } | MessageKind::PduContainer { .. } => "",
+        let c = &self.config;
+        let bytes = match &c.kind {
+            MessageKind::Raw { payload, .. } => parse_hex(payload),
+            MessageKind::Udp { payload } | MessageKind::SomeipEvent { payload, .. } => {
+                effective_payload(payload, c.payload_length, &c.signals)
+            }
+            MessageKind::UdpNm { user_data, .. } => parse_hex(user_data),
+            MessageKind::SomeipSdOffer { .. } | MessageKind::PduContainer { .. } => Ok(Vec::new()),
         };
-        parse_hex(text).map_or_else(
-            |_| String::new(),
-            |b| {
-                b.iter()
-                    .map(|x| format!("{x:02X}"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            },
-        )
+        bytes.map_or_else(|_| String::new(), |b| hex_text(&b))
     }
+}
+
+fn hex_text(b: &[u8]) -> String {
+    b.iter()
+        .map(|x| format!("{x:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Signals of one message (or one container PDU) with their current values (RB-020).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageSignals {
+    pub message: String,
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdu: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdu_name: Option<String>,
+    /// Payload bytes the signals live in, as sent before E2E/SecOC stamping.
+    pub payload: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub e2e: Option<E2eConfig>,
+    pub signals: Vec<SignalValue>,
+}
+
+/// A new signal value: physical number or value-table label (RB-020).
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+pub enum SignalInput {
+    Number(f64),
+    Label(String),
+}
+
+fn view(
+    message: &MessageConfig,
+    pdu: Option<usize>,
+    pdu_name: Option<String>,
+    payload: &[u8],
+    signals: &[SignalConfig],
+    e2e: Option<&E2eConfig>,
+    owned: bool,
+) -> MessageSignals {
+    MessageSignals {
+        message: message.name.clone(),
+        kind: message.kind.type_name(),
+        pdu,
+        pdu_name,
+        payload: hex_text(payload),
+        e2e: e2e.cloned(),
+        signals: signals
+            .iter()
+            .map(|s| {
+                let source = if is_e2e_signal(&s.name) {
+                    "e2e"
+                } else if owned {
+                    "signal"
+                } else {
+                    "wire"
+                };
+                s.value_view(payload, source)
+            })
+            .collect(),
+    }
+}
+
+/// Every signal view of a message config.
+pub fn message_signals(m: &MessageConfig) -> Vec<MessageSignals> {
+    match &m.kind {
+        MessageKind::Udp { payload } | MessageKind::SomeipEvent { payload, .. } => {
+            let bytes =
+                effective_payload(payload, m.payload_length, &m.signals).unwrap_or_default();
+            vec![view(
+                m,
+                None,
+                None,
+                &bytes,
+                &m.signals,
+                m.e2e.as_ref(),
+                true,
+            )]
+        }
+        MessageKind::PduContainer { pdus } => pdus
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.signals.is_empty())
+            .map(|(j, p)| {
+                let bytes =
+                    effective_payload(&p.payload, p.payload_length, &p.signals).unwrap_or_default();
+                view(
+                    m,
+                    Some(j),
+                    p.name.clone(),
+                    &bytes,
+                    &p.signals,
+                    p.e2e.as_ref(),
+                    true,
+                )
+            })
+            .collect(),
+        MessageKind::UdpNm {
+            node_id,
+            control_bit_vector,
+            user_data,
+            nid_position,
+            cbv_position,
+            ..
+        } => {
+            let layout = NmLayout::new(*nid_position, *cbv_position);
+            let bytes = nm_pdu(
+                layout,
+                node_id.map(|n| n.0),
+                control_bit_vector.map(|c| c.0),
+                user_data,
+            )
+            .unwrap_or_default();
+            vec![view(m, None, None, &bytes, &nm_signals(m), None, false)]
+        }
+        MessageKind::Raw { .. } | MessageKind::SomeipSdOffer { .. } => Vec::new(),
+    }
+}
+
+/// Number of named signals without building their views.
+pub fn signal_count(m: &MessageConfig) -> usize {
+    match &m.kind {
+        MessageKind::PduContainer { pdus } => pdus.iter().map(|p| p.signals.len()).sum(),
+        MessageKind::UdpNm {
+            nid_position,
+            cbv_position,
+            pnc,
+            ..
+        } => {
+            let layout = NmLayout::new(*nid_position, *cbv_position);
+            usize::from(layout.nid.is_some())
+                + usize::from(layout.cbv.is_some())
+                + pnc.as_ref().map_or(0, |p| p.length * 8)
+        }
+        _ => m.signals.len(),
+    }
+}
+
+/// Apply one signal value to a message config (RB-020); returns the edited config.
+pub fn with_signal(
+    m: &MessageConfig,
+    pdu: Option<usize>,
+    signal: &str,
+    input: &SignalInput,
+) -> Result<MessageConfig, String> {
+    if is_e2e_signal(signal) {
+        return Err(format!("{signal} is stamped by E2E on every send"));
+    }
+    let mut updated = m.clone();
+    let resolve = |s: &SignalConfig| -> Result<f64, String> {
+        match input {
+            SignalInput::Number(v) => Ok(*v),
+            SignalInput::Label(l) => s
+                .label_value(l)
+                .or_else(|| l.trim().parse().ok())
+                .ok_or_else(|| {
+                    format!(
+                        "'{l}' is not a value of {} ({})",
+                        s.name,
+                        s.value_table
+                            .values()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }),
+        }
+    };
+    let set = |signals: &mut [SignalConfig]| -> Result<(), String> {
+        let s = signals
+            .iter_mut()
+            .find(|s| s.name == signal)
+            .ok_or_else(|| format!("no signal named '{signal}' in '{}'", m.name))?;
+        let v = resolve(s)?;
+        s.to_raw(v)?;
+        s.value = v;
+        Ok(())
+    };
+    match (&mut updated.kind, pdu) {
+        (MessageKind::Udp { .. } | MessageKind::SomeipEvent { .. }, None) => {
+            set(&mut updated.signals)?;
+        }
+        (MessageKind::PduContainer { pdus }, Some(j)) => {
+            let p = pdus
+                .get_mut(j)
+                .ok_or_else(|| format!("no PDU at index {j}"))?;
+            set(&mut p.signals)?;
+        }
+        (MessageKind::PduContainer { pdus }, None) => {
+            let p = pdus
+                .iter_mut()
+                .find(|p| p.signals.iter().any(|s| s.name == signal))
+                .ok_or_else(|| format!("no signal named '{signal}' in '{}'", m.name))?;
+            set(&mut p.signals)?;
+        }
+        (
+            MessageKind::UdpNm {
+                node_id,
+                control_bit_vector,
+                user_data,
+                nid_position,
+                cbv_position,
+                ..
+            },
+            None,
+        ) => {
+            let layout = NmLayout::new(*nid_position, *cbv_position);
+            let mut bytes = nm_pdu(
+                layout,
+                node_id.map(|n| n.0),
+                control_bit_vector.map(|c| c.0),
+                user_data,
+            )?;
+            let s = nm_signals(m)
+                .into_iter()
+                .find(|s| s.name == signal)
+                .ok_or_else(|| format!("no signal named '{signal}' in '{}'", m.name))?;
+            let raw = s.to_raw(resolve(&s)?)?;
+            s.write_raw(&mut bytes, raw);
+            if let Some(i) = layout.nid {
+                *node_id = Some(config::Num(u64::from(bytes[i])));
+            }
+            if let Some(i) = layout.cbv {
+                *control_bit_vector = Some(config::Num(u64::from(bytes[i])));
+            }
+            *user_data = hex_text(&bytes[layout.header_len()..]);
+        }
+        _ => return Err(format!("'{}' has no signals", m.name)),
+    }
+    Ok(updated)
 }
 
 impl Engine {
@@ -681,13 +1081,28 @@ impl Engine {
             }
             (_, Some(_)) => return Err("only pduContainer messages take a PDU index".into()),
         }
+        self.replace(config, idx, &updated)
+    }
+
+    /// Recompile one message from an edited config, carrying counter, session,
+    /// E2E and freshness state, schedule and statistics (RB-009, RB-020).
+    pub fn replace(
+        &mut self,
+        config: &RestbusConfig,
+        idx: usize,
+        updated: &MessageConfig,
+    ) -> Result<(), String> {
         let mut probe = config.clone();
         probe.messages = vec![updated.clone()];
         let problems = config::validate(&probe);
         if let Some(p) = problems.first() {
-            return Err(p.message.clone());
+            return Err(format!(
+                "{}: {}",
+                p.path.replacen("messages[0]", &updated.name, 1),
+                p.message
+            ));
         }
-        let mut fresh = compile(config, &updated)?;
+        let mut fresh = compile(config, updated)?;
         let old = &self.msgs[idx];
         for (new, prev) in fresh.dyns.iter_mut().zip(&old.dyns) {
             new.carry_state_from(prev);
@@ -701,6 +1116,46 @@ impl Engine {
         fresh.stats = old.stats.clone();
         self.msgs[idx] = fresh;
         Ok(())
+    }
+
+    /// Set one signal; applies on the next send (RB-020).
+    pub fn set_signal(
+        &mut self,
+        config: &RestbusConfig,
+        idx: usize,
+        pdu: Option<usize>,
+        signal: &str,
+        input: &SignalInput,
+    ) -> Result<(), String> {
+        let updated = with_signal(&self.msgs[idx].config, pdu, signal, input)?;
+        self.replace(config, idx, &updated)
+    }
+
+    pub fn signals(&self, idx: usize) -> Vec<MessageSignals> {
+        message_signals(&self.msgs[idx].config)
+    }
+
+    /// Add a message at runtime (RB-022); `config` must already contain it.
+    /// Validates the whole config so names stay unique.
+    pub fn add(&mut self, config: &RestbusConfig, now_ns: u64) -> Result<usize, Vec<Problem>> {
+        let problems = config::validate(config);
+        if !problems.is_empty() {
+            return Err(problems);
+        }
+        let m = config.messages.last().ok_or_else(Vec::new)?;
+        let msg = compile(config, m).map_err(|message| {
+            vec![Problem {
+                path: m.name.clone(),
+                message,
+            }]
+        })?;
+        self.msgs.push(msg);
+        let idx = self.msgs.len() - 1;
+        if self.started {
+            let due = now_ns + self.msgs[idx].offset_ns;
+            self.schedule(idx, due);
+        }
+        Ok(idx)
     }
 
     /// Queue one immediate send, independent of the cycle (RB-009).
@@ -728,6 +1183,7 @@ impl Engine {
                     cycle_ms: m.config.cycle_ms,
                     frame_len: m.frame.len(),
                     payload: m.payload_text(),
+                    signals: signal_count(&m.config),
                     sent: m.stats.sent,
                     errors: m.stats.errors,
                     missed: m.stats.missed,

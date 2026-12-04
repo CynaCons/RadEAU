@@ -10,6 +10,8 @@ use std::net::Ipv4Addr;
 use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
+use crate::signals::{is_e2e_signal, SignalConfig};
+
 /// Current config document version.
 pub const CONFIG_VERSION: u32 = 1;
 /// Lower bound for a cyclic message period.
@@ -158,8 +160,97 @@ pub struct MessageConfig {
     /// SecOC protection of the application payload (udp / someipEvent).
     #[serde(default)]
     pub secoc: Option<SecocConfig>,
+    /// Named signals encoded into the payload (RB-018); empty = raw hex payload.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signals: Vec<SignalConfig>,
+    /// Payload length in bytes when the signals span more than `payload` (zero-filled).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_length: Option<usize>,
+    /// E2E protection stamped per send (RB-019).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e2e: Option<E2eConfig>,
     #[serde(flatten)]
     pub kind: MessageKind,
+}
+
+/// Where a UdpNm header byte sits (RB-021).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NmPosition {
+    Byte0,
+    Byte1,
+    Off,
+}
+
+impl NmPosition {
+    pub fn index(self) -> Option<usize> {
+        match self {
+            Self::Byte0 => Some(0),
+            Self::Byte1 => Some(1),
+            Self::Off => None,
+        }
+    }
+}
+
+/// UdpNm byte layout: node id and CBV positions (AUTOSAR UdpNmPduNidPosition /
+/// UdpNmPduCbvPosition; defaults node id at byte 0, CBV at byte 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NmLayout {
+    pub nid: Option<usize>,
+    pub cbv: Option<usize>,
+}
+
+impl NmLayout {
+    pub fn new(nid: Option<NmPosition>, cbv: Option<NmPosition>) -> Self {
+        Self {
+            nid: nid.unwrap_or(NmPosition::Byte0).index(),
+            cbv: cbv.unwrap_or(NmPosition::Byte1).index(),
+        }
+    }
+
+    /// Bytes before the user data.
+    pub fn header_len(self) -> usize {
+        self.nid
+            .map_or(0, |i| i + 1)
+            .max(self.cbv.map_or(0, |i| i + 1))
+    }
+}
+
+/// Partial-network info in a UdpNm PDU: `length` bytes at `offset` (from the
+/// PDU start), one bit per PNC (RB-021).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PncConfig {
+    pub offset: usize,
+    pub length: usize,
+    /// Optional names by PNC number (byte index × 8 + bit); default `PNC_<n>`.
+    #[serde(
+        default,
+        deserialize_with = "crate::signals::int_key_map",
+        skip_serializing_if = "std::collections::BTreeMap::is_empty"
+    )]
+    pub names: std::collections::BTreeMap<u64, String>,
+}
+
+/// E2E protection of a message or container PDU (RB-019). Profile 6 is stamped;
+/// the header sits `headerOffset` bytes into the payload.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct E2eConfig {
+    pub profile: String,
+    pub data_id: Num,
+    #[serde(default)]
+    pub header_offset: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_start: Option<Num>,
+}
+
+pub fn e2e_profile_supported(profile: &str) -> bool {
+    matches!(
+        profile.to_ascii_uppercase().as_str(),
+        "P06" | "PROFILE_06" | "6"
+    )
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -196,11 +287,18 @@ pub enum MessageKind {
     /// AUTOSAR UdpNm PDU: source node id, control bit vector, user data.
     #[serde(rename_all = "camelCase")]
     UdpNm {
-        node_id: Num,
+        #[serde(default)]
+        node_id: Option<Num>,
         #[serde(default)]
         control_bit_vector: Option<Num>,
         #[serde(default)]
         user_data: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        nid_position: Option<NmPosition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cbv_position: Option<NmPosition>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pnc: Option<PncConfig>,
     },
     /// SoAd PDU container: one or more PDUs each behind a 4-byte id + 4-byte length header.
     #[serde(rename_all = "camelCase")]
@@ -250,6 +348,12 @@ pub struct PduConfig {
     pub counters: Vec<CounterConfig>,
     #[serde(default)]
     pub secoc: Option<SecocConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signals: Vec<SignalConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_length: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e2e: Option<E2eConfig>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -303,7 +407,19 @@ impl fmt::Display for Problem {
 }
 
 const COMMON_MESSAGE_KEYS: &[&str] = &[
-    "name", "node", "enabled", "cycleMs", "offsetMs", "dst", "srcPort", "counters", "secoc", "type",
+    "name",
+    "node",
+    "enabled",
+    "cycleMs",
+    "offsetMs",
+    "dst",
+    "srcPort",
+    "counters",
+    "secoc",
+    "signals",
+    "payloadLength",
+    "e2e",
+    "type",
 ];
 
 fn kind_keys(kind: &str) -> Option<&'static [&'static str]> {
@@ -318,7 +434,14 @@ fn kind_keys(kind: &str) -> Option<&'static [&'static str]> {
             "payload",
         ],
         "someipSdOffer" => &["services"],
-        "udpNm" => &["nodeId", "controlBitVector", "userData"],
+        "udpNm" => &[
+            "nodeId",
+            "controlBitVector",
+            "userData",
+            "nidPosition",
+            "cbvPosition",
+            "pnc",
+        ],
         "pduContainer" => &["pdus"],
         _ => return None,
     })
@@ -532,12 +655,52 @@ pub fn validate(config: &RestbusConfig) -> Vec<Problem> {
                 node_id,
                 control_bit_vector,
                 user_data,
+                nid_position,
+                cbv_position,
+                pnc,
             } => {
-                check_width(&mut push, format!("{p}.nodeId"), *node_id, 8);
+                let layout = NmLayout::new(*nid_position, *cbv_position);
+                if layout.nid.is_some() && layout.nid == layout.cbv {
+                    push(
+                        format!("{p}.cbvPosition"),
+                        "node id and CBV cannot share a byte".into(),
+                    );
+                }
+                match (node_id, layout.nid) {
+                    (Some(n), _) => check_width(&mut push, format!("{p}.nodeId"), *n, 8),
+                    (None, Some(_)) => push(
+                        format!("{p}.nodeId"),
+                        "required unless nidPosition is \"off\"".into(),
+                    ),
+                    (None, None) => {}
+                }
                 if let Some(c) = control_bit_vector {
                     check_width(&mut push, format!("{p}.controlBitVector"), *c, 8);
                 }
-                check_hex(&mut push, format!("{p}.userData"), user_data).map(|n| n + 2)
+                if !m.signals.is_empty() {
+                    push(
+                        format!("{p}.signals"),
+                        "UdpNm signals (NodeId, ControlBitVector, PNC_<n>) come from the layout"
+                            .into(),
+                    );
+                }
+                let len = check_hex(&mut push, format!("{p}.userData"), user_data)
+                    .map(|n| n + layout.header_len());
+                if let (Some(pnc), Some(len)) = (pnc, len) {
+                    if pnc.offset < layout.header_len() || pnc.offset + pnc.length > len {
+                        push(
+                            format!("{p}.pnc"),
+                            format!(
+                                "PNC bytes {}..{} must lie in the user data (bytes {}..{len})",
+                                pnc.offset,
+                                pnc.offset + pnc.length,
+                                layout.header_len()
+                            ),
+                        );
+                    }
+                }
+                // Counters on UdpNm are relative to the user data.
+                len.map(|n| n - layout.header_len())
             }
             MessageKind::SomeipSdOffer { services } => {
                 if services.is_empty() {
@@ -571,6 +734,8 @@ pub fn validate(config: &RestbusConfig) -> Vec<Problem> {
                     let pp = format!("{p}.pdus[{j}]");
                     check_width(&mut push, format!("{pp}.id"), pdu.id, 32);
                     if let Some(n) = check_hex(&mut push, format!("{pp}.payload"), &pdu.payload) {
+                        let n = n.max(pdu.payload_length.unwrap_or(0));
+                        check_signals(&mut push, &pp, &pdu.signals, pdu.e2e.as_ref(), n);
                         check_counters(&mut push, &pp, &pdu.counters, n);
                         if let Some(s) = &pdu.secoc {
                             check_secoc(&mut push, &format!("{pp}.secoc"), s);
@@ -584,6 +749,12 @@ pub fn validate(config: &RestbusConfig) -> Vec<Problem> {
                         "put secoc on each PDU of a container, not on the container".into(),
                     );
                 }
+                if !m.signals.is_empty() || m.e2e.is_some() || m.payload_length.is_some() {
+                    push(
+                        p.clone(),
+                        "put signals, payloadLength and e2e on each PDU of a container".into(),
+                    );
+                }
                 if !m.counters.is_empty() {
                     push(
                         format!("{p}.counters"),
@@ -594,6 +765,31 @@ pub fn validate(config: &RestbusConfig) -> Vec<Problem> {
                 None
             }
         };
+        let bindable = matches!(
+            m.kind,
+            MessageKind::Udp { .. } | MessageKind::SomeipEvent { .. }
+        );
+        if !bindable
+            && !matches!(
+                m.kind,
+                MessageKind::PduContainer { .. } | MessageKind::UdpNm { .. }
+            )
+            && (!m.signals.is_empty() || m.e2e.is_some() || m.payload_length.is_some())
+        {
+            push(
+                p.clone(),
+                "signals, payloadLength and e2e apply to udp, someipEvent and container PDUs"
+                    .into(),
+            );
+        }
+        let payload_len = if bindable {
+            payload_len.map(|n| n.max(m.payload_length.unwrap_or(0)))
+        } else {
+            payload_len
+        };
+        if let (true, Some(n)) = (bindable, payload_len) {
+            check_signals(&mut push, &p, &m.signals, m.e2e.as_ref(), n);
+        }
         if let Some(n) = payload_len {
             check_counters(&mut push, &p, &m.counters, n);
             if let Some(s) = &m.secoc {
@@ -618,6 +814,61 @@ pub fn validate(config: &RestbusConfig) -> Vec<Problem> {
         }
     }
     problems
+}
+
+fn check_signals(
+    push: &mut impl FnMut(String, String),
+    p: &str,
+    signals: &[SignalConfig],
+    e2e: Option<&E2eConfig>,
+    payload_len: usize,
+) {
+    let mut names = HashSet::new();
+    for (k, s) in signals.iter().enumerate() {
+        let sp = format!("{p}.signals[{k}]");
+        if !names.insert(s.name.as_str()) {
+            push(
+                format!("{sp}.name"),
+                format!("duplicate signal '{}'", s.name),
+            );
+        }
+        for (field, message) in s.problems(payload_len) {
+            push(format!("{sp}.{field}"), message);
+        }
+        if let Some(e) = e2e {
+            let hdr = e.header_offset..e.header_offset + crate::e2e::P06_HEADER_LEN;
+            let span = s.byte_offset..s.byte_offset + s.byte_len;
+            if !is_e2e_signal(&s.name) && span.start < hdr.end && hdr.start < span.end {
+                push(
+                    format!("{sp}.byteOffset"),
+                    format!("overlaps the E2E header (bytes {}..{})", hdr.start, hdr.end),
+                );
+            }
+        }
+    }
+    if let Some(e) = e2e {
+        let ep = format!("{p}.e2e");
+        if e2e_profile_supported(&e.profile) {
+            check_width(push, format!("{ep}.dataId"), e.data_id, 16);
+            if e.header_offset + crate::e2e::P06_HEADER_LEN > payload_len {
+                push(
+                    format!("{ep}.headerOffset"),
+                    format!(
+                        "the 5-byte Profile 6 header at byte {} overruns the {payload_len}-byte payload",
+                        e.header_offset
+                    ),
+                );
+            }
+            if let Some(c) = e.counter_start {
+                check_width(push, format!("{ep}.counterStart"), c, 8);
+            }
+        } else {
+            push(
+                format!("{ep}.profile"),
+                format!("E2E profile '{}' is not stamped yet (P06 is)", e.profile),
+            );
+        }
+    }
 }
 
 pub(crate) fn secoc_overhead(s: &SecocConfig) -> usize {

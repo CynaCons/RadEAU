@@ -371,6 +371,41 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        // RB-020, RB-022: catalog-bound messages and live signal editing.
+        "restbus_catalog_add" => {
+            let params: crate::restbus::CatalogAddParams = parse(params)?;
+            let catalog = app.state::<crate::catalog::CatalogState>();
+            let state = app.state::<crate::restbus::RestbusState>();
+            serde_json::to_value(
+                catalog
+                    .with_active(|c| state.catalog_add(c, &params))
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_signals" => {
+            let params: crate::restbus::SignalsParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::restbus::RestbusState>()
+                    .signals(params.name.as_deref())
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_set_signal" => {
+            let params: crate::restbus::SetSignalParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::restbus::RestbusState>()
+                    .set_signal(&params)
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_export" => app
+            .state::<crate::restbus::RestbusState>()
+            .export()
+            .map(|text| json!({ "text": text }))
+            .map_err(domain),
         "ui_stats" => {
             serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
         }

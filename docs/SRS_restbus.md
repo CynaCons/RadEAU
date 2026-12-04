@@ -50,6 +50,51 @@ Common fields: `name` (unique), `node`, `enabled` (default true), `cycleMs`
 RFC 1112 mapping for multicast and broadcast; required for unicast — no ARP),
 `srcPort` (defaults to `dst.port`), `counters`, `secoc`.
 
+Signals, E2E and payload length (RB-018, RB-019) on `udp`, `someipEvent` and
+each container PDU:
+
+```json
+"payloadLength": 12,
+"signals": [
+  { "name": "Speed", "byteOffset": 5, "byteLen": 2, "factor": 0.01, "unit": "m/s", "value": 12.5 },
+  { "name": "Temp", "byteOffset": 7, "byteLen": 2, "encoding": "signed", "byteOrder": "little", "value": -40 },
+  { "name": "Gear", "byteOffset": 9, "byteLen": 1, "valueTable": { "0": "Park", "3": "Drive" } },
+  { "name": "Flags", "byteOffset": 10, "byteLen": 1, "bitPosition": 4, "bitLength": 2, "value": 2 }
+],
+"e2e": { "profile": "P06", "dataId": "0x1234", "headerOffset": 0 }
+```
+
+A signal is a container of `byteLen` (1–8) bytes at `byteOffset` read in
+`byteOrder` (`big` default, `little`), optionally a bit field (`bitPosition`
+= LSB index, `bitLength`), with `encoding` `unsigned` (default), `signed`,
+`float` (4 or 8 bytes) or `bool`; physical = raw × `factor` + `offset`;
+`min`/`max` narrow the range; `valueTable` maps raw values to labels;
+`bitfield: [{mask, value, label}]` names flags. `value` is the physical
+value sent. The payload is `payload` hex, zero-extended to `payloadLength`,
+then every signal encoded over it; a message without signals sends its hex
+unchanged. Signals named `E2E_*` belong to the E2E header and are not
+encoded. `e2e` (Profile 6 only so far) puts the 5-byte header — CRC (2, BE),
+Length (2, BE), Counter (1) — `headerOffset` bytes into the payload and
+stamps it per send after counters and before SecOC. For a SOME/IP event the
+protected data is the SOME/IP header from the request ID (client id, session
+id, protocol and interface version, message type, return code) followed by
+the payload, so Length = 8 + payload length and the CRC (CRC-16/CCITT-FALSE)
+covers request ID .. return code, Length, Counter, the data after the header
+and the Data ID (2, BE). For a `udp` payload or a container PDU the protected
+data is the PDU itself. The counter starts at `counterStart` (default 0) and
+wraps 0xFF → 0x00.
+
+UdpNm layout (RB-021): `nidPosition` and `cbvPosition` are `"byte0"`,
+`"byte1"` or `"off"` (AUTOSAR UdpNmPduNidPosition / UdpNmPduCbvPosition;
+defaults byte 0 and byte 1). `nodeId` is required unless `nidPosition` is
+`"off"`. User data follows the header bytes. `pnc: {offset, length, names?}`
+marks the partial-network bytes (offset from the PDU start); each bit is a
+signal `PNC_<n>` (n = byte index × 8 + bit) unless `names` renames it. The
+named signals of a UdpNm message are `NodeId`, `ControlBitVector` (with its
+flags) and the PNC bits. The adaptive extracts RadEAU imports carry no
+UdpNm cluster, so the layout is this per-message config; the trace decodes
+NM on each port with the layout configured for it (SP-023).
+
 Counters: `{offset, bits: 4|8|16|32, highNibble?, start?, step?, max?}`;
 offsets are relative to the payload the user wrote (for `udpNm` the user
 data, for container PDUs the PDU data). SecOC: Secured PDU = authentic PDU |
@@ -79,6 +124,12 @@ RB-030..RB-038 cover the remote target and `radeau-relay` ([relay.md](relay.md))
 | RB-014 | Frames the rest-bus transmits on a NIC are tagged TX when a live capture on the same NIC sees them again (bounded signature window, padding-proof) | Should | Verified | Unit: a noted frame is tagged once, also when captured padded to 60 bytes |
 | RB-015 | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolution to 1 ms while running; at most 5 ms between schedule checks so edits apply promptly | Must | Implemented | Bench measurement on Windows hardware pending (lateness counters report it) |
 | RB-016 | Automation methods `restbus_load {path \| text \| example}`, `restbus_start {target}`, `restbus_stop`, `restbus_status`, `restbus_update {name, enabled?, cycleMs?, payload?, pdu?}`, `restbus_send {name}`, exposed by radeau-mcp | Must | Implemented | MCP tool list matches; E2E through radeau-mcp pending a Windows run |
+| RB-018 | Messages built from signals: a `udp`, `someipEvent` or container-PDU payload is encoded from named physical values with their layout (byte offset, width, byte order, bit field), encoding and linear compu method (§1); values outside the range are refused with the range; messages without signals keep their raw hex | Must | Verified | Unit: big/little-endian, signed, float, bool and shared-byte bit fields encode and read back; a bound SOME/IP event sends the expected bytes; an unbound message sends its hex; a catalog-bound value decodes back through the catalog decoder |
+| RB-019 | E2E Profile 6 stamping (§1): CRC-16/CCITT-FALSE, Length and Counter per send over request ID .. return code, Length, Counter, data and Data ID for SOME/IP events, over the PDU for `udp` and container PDUs; the counter wraps 0xFF → 0x00 | Must | Implemented | Unit: CRC-16/CCITT-FALSE check value 0x29B1; the two Profile 6 reference vectors of the `autosar-e2e` crate (Data ID 0x1234, offset 0 and 8); 261 sends verify with the right Length and a wrapping counter; a wrong Data ID fails. Pending: a frame captured from a real device |
+| RB-020 | Live signal editing: `restbus_signals {name?}` lists layout, range, step, value, raw, label and value table per signal; `restbus_set_signal {name, signal, value, pdu?}` takes a physical number or a value-table label and applies on the next send; alive counters, SOME/IP session, E2E counter, SecOC freshness, schedule and statistics carry over; E2E header signals are read-only | Must | Verified | Unit: after edits the next frame carries the new values with session and E2E counter continuing; out-of-range values, unknown labels and `E2E_*` are refused |
+| RB-021 | UdpNm layout (§1): node id and CBV at byte 0, byte 1 or off; named signals `NodeId`, `ControlBitVector` and `PNC_<n>`; the trace decodes each NM port with its configured layout | Must | Verified | Unit: CBV-at-0/no-node-id and CBV-at-0/node-id-at-1 PDUs send the expected bytes; editing PNC, CBV and NodeId changes the right bits; the trace names CBV correctly on a CBV-at-0 frame with no node id |
+| RB-022 | `restbus_catalog_add {service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` binds a catalog (NCD) event to a new `someipEvent`: signals with the catalog layout, byte order and compu methods, payload length and Profile 6 E2E (data ID, header offset) from the catalog when present, interface version from the catalog (default 1); with no config loaded it starts one with a simulated node; added while running it sends at once; `restbus_export` returns the edited config as loadable JSON | Must | Verified | Unit: a catalog event added to a running engine sends and the trace decode returns the value set; duplicate names are refused; the export reloads with the edited values |
+| RB-023 | Rest-bus page signal editor: a message with signals expands into one row per signal — slider plus numeric field (field authoritative, slider coarse, no value tooltip, no transitions; SRS_visual_ui §5.4), a Value table / Number choice where the signal has a value table, flag toggles for bitfields, layout and raw hex; E2E header signals read-only; **Add from catalog** picks a service and event of the loaded catalog with cycle and destination | Must | Implemented | Unit: editor model (format, parse, range, slider bounds, value table, flags); desktop run on the virtual bus with screenshots |
 | RB-017 | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/stop, a per-message table (enable, cycle, payload edit, sent, missed, lateness, errors, send once) refreshed at 2 Hz while visible; browser mode says honestly it needs the desktop app | Must | Implemented | Unit: display helpers and the browser-mode honesty render; desktop E2E pending |
 | RB-030 | Relay stream: one TCP connection of records (magic, version, kind, seq, length, CRC-32 over header and body, body ≤ 9,280 bytes or 8 MiB for a config); a corrupt record, an unknown kind or another protocol version is answered with an `Error` naming the cause and the connection is closed | Must | Verified | Unit: records round-trip and every single-bit flip is caught; a version-2 hello gets "protocol version 2 not supported (this side speaks 1)"; a second client is refused |
 | RB-031 | The relay runs the schedule on its own clock: RadEAU sends the config (live edits so far included) once, then edits; frames are never streamed, so link latency and jitter cannot bunch cyclic PDUs | Must | Verified | Integration: a 10 ms message arrives every 10 ms at the receiver with its counter advancing; manual (namespaces, 0–250 ms random delay on the PC–relay link): device-side intervals mean = cycle, σ ≤ 0.33 ms |
@@ -87,12 +138,14 @@ RB-030..RB-038 cover the remote target and `radeau-relay` ([relay.md](relay.md))
 | RB-034 | Errors come back: a refused load, start or stop is answered with an `Error` (code and message) that RadEAU shows; a failed live edit is counted and its message kept; per-message send errors appear in that message's counters | Must | Verified | Unit + integration: error bodies round-trip; a bad edit raises the relay error count with "no message named"; a non-UDP message in UDP mode shows its send error on its row |
 | RB-035 | The relay stops sending when the session ends: connection closed, or no record for 5 s (RadEAU pings every second); one client at a time | Must | Verified | Integration: no datagram after the client drops or falls silent; the next client gets the relay; a concurrent client is refused |
 | RB-036 | Multicast (224.0.0.0/4 or a group MAC) and broadcast (255.255.255.255 or ff:ff:ff:ff:ff:ff) destinations are refused when the config loads, naming the messages, unless the relay runs with `--allow-multicast` / `--allow-broadcast` | Must | Verified | Unit + integration: each refused by default, each permitted only by its own flag; RadEAU's start fails with the refusal |
-| RB-037 | Rest-bus target `remote {address}` in the app, automation and MCP, and **Remote relay** with an address field on the Rest-bus page: start connects, loads the effective config and starts the relay; edits and one-shot sends are forwarded; status shows the relay's counters, mode, warnings, errors and a lost connection; final counters stay readable after stop | Must | Verified | Unit: the effective config re-parses to byte-identical frames; start/edit/send/stop through an in-process relay; a strict relay and a missing relay fail clearly; display helpers. Manual: app → relay → namespaces, screenshots in the PR |
+| RB-037 | Rest-bus target `remote {address}` in the app, automation and MCP, and **Remote relay** with an address field on the Rest-bus page: start connects, loads the effective config and starts the relay; edits (enable, cycle, payload, signal values) and one-shot sends are forwarded; adding a catalog event is refused while a relay run is active (the relay takes the config at start); status shows the relay's counters, mode, warnings, errors and a lost connection; final counters stay readable after stop | Must | Verified | Unit: the effective config re-parses to byte-identical frames; start/edit/send/stop through an in-process relay; a strict relay and a missing relay fail clearly; display helpers. Manual: app → relay → namespaces, screenshots in the PR |
 | RB-038 | The relay listens on loopback (`127.0.0.1:47800`) by default and refuses another `--listen` address unless `--allow-remote-clients` is given | Must | Verified | Unit: argument parsing defaults and refusals |
 
 ## 3. Not yet
 
-E2E profiles (CRC/counter per AUTOSAR E2E P01/P04/P05/P07), SOME/IP
+E2E profiles other than P06 (P01/P04/P05/P07: the catalog imports their
+headers, the stamper does not write them yet), deriving the UdpNm layout from
+a classic system description's UdpNm cluster, SOME/IP
 request/response servers and method calls, SD find/subscribe handling,
 SOME/IP-TP, a gPTP master, ARXML → rest-bus generation, Npcap send queues for
 batch transmission, and hardware timestamped transmit (Vector, v0.1.10).

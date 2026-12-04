@@ -6,13 +6,16 @@
 //! into a complete wire frame once and patches only the dynamic fields per send;
 //! the caller owns the clock and the transmit path.
 
+pub mod catalog_bind;
 pub mod config;
+pub mod e2e;
 pub mod engine;
 pub mod hints;
 pub mod secoc;
+pub mod signals;
 
 pub use config::{parse, validate, Problem, RestbusConfig};
-pub use engine::{Engine, MessageStatus};
+pub use engine::{Engine, MessageSignals, MessageStatus, SignalInput};
 pub use hints::{parse_pdu_container, DecodeHints, SecocScope, SecocSplit};
 
 /// RB-010: the example rest-bus shipped with the app: a zone controller and a gateway
@@ -27,6 +30,7 @@ mod tests {
         clippy::cast_precision_loss
     )]
     use super::*;
+    use crate::engine::SignalInput;
     use radeau_proto::ethernet::EthernetFrame;
     use radeau_proto::ipv4::Ipv4Packet;
     use radeau_proto::udp::UdpDatagram;
@@ -318,6 +322,392 @@ mod tests {
         eprintln!(
             "high_volume: {frames} frames in {elapsed:?} ({:.0} frames/s of engine work)",
             frames as f64 / elapsed.as_secs_f64()
+        );
+    }
+
+    // ------------------------------------------------------------ catalog signals
+
+    fn bound_cfg(extra: &str) -> RestbusConfig {
+        cfg(&format!(
+            r#"{{"name":"ev","node":"A","cycleMs":10,"dst":{{"ip":"239.1.2.3","port":30501}},
+                "type":"someipEvent","serviceId":"0x1234","eventId":"0x8001","interfaceVersion":3,
+                "payloadLength":12,
+                "signals":[
+                  {{"name":"E2E_CRC","byteOffset":0,"byteLen":2}},
+                  {{"name":"E2E_Length","byteOffset":2,"byteLen":2}},
+                  {{"name":"E2E_Counter","byteOffset":4,"byteLen":1}},
+                  {{"name":"Speed","byteOffset":5,"byteLen":2,"factor":0.01,"unit":"m/s","value":12.5}},
+                  {{"name":"Temp","byteOffset":7,"byteLen":2,"encoding":"signed","byteOrder":"little","value":-40}},
+                  {{"name":"Gear","byteOffset":9,"byteLen":1,"valueTable":{{"0":"Park","3":"Drive"}},"value":0}},
+                  {{"name":"Flags","byteOffset":10,"byteLen":1,"bitPosition":4,"bitLength":2,"value":2}}]
+                {extra}}}"#
+        ))
+    }
+
+    fn app_of(frame: &[u8]) -> &[u8] {
+        let eth = EthernetFrame::parse(frame).unwrap();
+        let ip = Ipv4Packet::parse(eth.payload).unwrap();
+        UdpDatagram::parse(ip.payload).unwrap().payload
+    }
+
+    #[test]
+    fn someip_payload_encoded_from_signals_rb_018() {
+        // RB-018: named values → payload with layout and byte order; header from config.
+        let config = bound_cfg("");
+        assert!(validate(&config).is_empty(), "{:?}", validate(&config));
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let frames = collect(&mut engine, 0, MS);
+        let (h, body) = someip::parse(app_of(&frames[0].1)).unwrap();
+        assert_eq!(
+            (h.service_id, h.method_id, h.interface_version),
+            (0x1234, 0x8001, 3)
+        );
+        assert_eq!(
+            body,
+            &[0, 0, 0, 0, 0, 0x04, 0xE2, 0xD8, 0xFF, 0x00, 0x20, 0x00],
+            "1250 BE | -40 LE | Park | 2 << 4 | zero pad to payloadLength"
+        );
+        assert_eq!(
+            engine.status()[0].payload,
+            "00 00 00 00 00 04 E2 D8 FF 00 20 00"
+        );
+    }
+
+    #[test]
+    fn unbound_messages_keep_raw_hex_rb_018() {
+        // RB-018
+        let config = cfg(
+            r#"{"name":"u","node":"A","cycleMs":10,"dst":{"ip":"239.1.2.3","port":1},"type":"udp","payload":"DE AD BE EF"}"#,
+        );
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let frames = collect(&mut engine, 0, MS);
+        assert_eq!(app_of(&frames[0].1), &[0xDE, 0xAD, 0xBE, 0xEF]);
+        assert!(engine.signals(0)[0].signals.is_empty());
+    }
+
+    #[test]
+    fn e2e_profile6_over_someip_header_and_payload_rb_019() {
+        // RB-019: CRC over request ID..return code, length, counter, data, Data ID.
+        let config = bound_cfg(r#","e2e":{"profile":"P06","dataId":"0x1234","headerOffset":0}"#);
+        assert!(validate(&config).is_empty(), "{:?}", validate(&config));
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let frames = collect(&mut engine, 2_600 * MS, 10 * MS);
+        assert_eq!(frames.len(), 261);
+        for (n, (_, f)) in frames.iter().enumerate() {
+            let app = app_of(f);
+            let data = &app[8..];
+            let check = e2e::p06_check(data, 8, 0x1234).unwrap();
+            assert!(check.crc_ok, "frame {n}");
+            assert!(check.length_ok);
+            assert_eq!(
+                u16::from_be_bytes([data[10], data[11]]),
+                20,
+                "8 header + 12 payload"
+            );
+            assert_eq!(check.counter, (n % 256) as u8, "counter wraps 0xFF → 0x00");
+        }
+        // Hand-computed reference: the CRC input order is exactly
+        // request ID .. return code | length | counter | data | Data ID.
+        let app = app_of(&frames[0].1);
+        let mut input = app[8..16].to_vec();
+        input.extend_from_slice(&app[18..]);
+        input.extend_from_slice(&[0x12, 0x34]);
+        let crc = e2e::crc16_ccitt_false(0xFFFF, &input);
+        assert_eq!(&app[16..18], &crc.to_be_bytes());
+        // Wrong Data ID or a flipped payload bit fail.
+        assert!(!e2e::p06_check(&app[8..], 8, 0x1235).unwrap().crc_ok);
+    }
+
+    #[test]
+    fn set_signal_applies_next_send_and_carries_e2e_state_rb_020() {
+        // RB-020
+        let config = bound_cfg(r#","e2e":{"profile":"P06","dataId":"0x0042","headerOffset":0}"#);
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let mut last = Vec::new();
+        for t in 0..3 {
+            engine.poll(t * 10 * MS, |f| {
+                last = f.to_vec();
+                Ok(())
+            });
+        }
+        engine
+            .set_signal(&config, 0, None, "Speed", &SignalInput::Number(3.0))
+            .unwrap();
+        engine
+            .set_signal(
+                &config,
+                0,
+                None,
+                "Gear",
+                &SignalInput::Label("Drive".into()),
+            )
+            .unwrap();
+        engine.poll(30 * MS, |f| {
+            last = f.to_vec();
+            Ok(())
+        });
+        let (h, body) = someip::parse(app_of(&last)).unwrap();
+        assert_eq!(h.session_id, 4, "session carried");
+        assert_eq!(body[4], 3, "E2E counter carried");
+        assert_eq!(&body[5..7], &[0x01, 0x2C], "3.0 / 0.01 = 300");
+        assert_eq!(body[9], 3, "Drive");
+        assert!(e2e::p06_check(&app_of(&last)[8..], 8, 0x42).unwrap().crc_ok);
+        let view = &engine.signals(0)[0];
+        let gear = view.signals.iter().find(|s| s.name == "Gear").unwrap();
+        assert_eq!(gear.label.as_deref(), Some("Drive"));
+        assert_eq!(view.signals[0].source, "e2e");
+        // Out of range, unknown labels and E2E-owned signals are refused.
+        let err = engine
+            .set_signal(&config, 0, None, "Speed", &SignalInput::Number(1000.0))
+            .unwrap_err();
+        assert!(err.contains("0..=655.35 m/s"), "{err}");
+        assert!(engine
+            .set_signal(
+                &config,
+                0,
+                None,
+                "Gear",
+                &SignalInput::Label("Reverse".into())
+            )
+            .is_err());
+        assert!(engine
+            .set_signal(&config, 0, None, "E2E_Counter", &SignalInput::Number(1.0))
+            .is_err());
+        assert_eq!(engine.status()[0].sent, 4);
+    }
+
+    #[test]
+    fn container_pdu_signals_and_e2e_rb_019() {
+        // RB-019: classic PDU in a SoAd container, E2E over the PDU itself.
+        let config = cfg(
+            r#"{"name":"c","node":"A","cycleMs":10,"dst":{"ip":"239.0.0.1","port":42000},"type":"pduContainer",
+                "pdus":[{"id":"0x10","name":"Brake","payloadLength":8,
+                         "signals":[{"name":"Pressure","byteOffset":5,"byteLen":2,"factor":0.1,"value":10}],
+                         "e2e":{"profile":"P06","dataId":7}}]}"#,
+        );
+        assert!(validate(&config).is_empty(), "{:?}", validate(&config));
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let frames = collect(&mut engine, 10 * MS, 10 * MS);
+        let pdus = parse_pdu_container(app_of(&frames[1].1)).unwrap();
+        let data = pdus[0].data;
+        assert_eq!(&data[5..7], &[0, 100]);
+        let check = e2e::p06_check(data, 0, 7).unwrap();
+        assert!(check.crc_ok && check.length_ok);
+        assert_eq!(check.counter, 1);
+        engine
+            .set_signal(&config, 0, None, "Pressure", &SignalInput::Number(2.5))
+            .unwrap();
+        assert_eq!(engine.signals(0)[0].signals[0].value, 2.5);
+    }
+
+    #[test]
+    fn e2e_and_signal_problems_have_paths_rb_002() {
+        // RB-002, RB-019
+        let bad = bound_cfg(r#","e2e":{"profile":"P04","dataId":1}"#);
+        let paths: Vec<String> = validate(&bad).into_iter().map(|p| p.path).collect();
+        assert!(
+            paths.contains(&"messages[0].e2e.profile".to_string()),
+            "{paths:?}"
+        );
+        let overlap = cfg(
+            r#"{"name":"u","node":"A","cycleMs":10,"dst":{"ip":"239.1.2.3","port":1},"type":"udp","payloadLength":6,
+                "signals":[{"name":"X","byteOffset":3,"byteLen":2},{"name":"X","byteOffset":5,"byteLen":2}],
+                "e2e":{"profile":"P06","dataId":"0x10000"}}"#,
+        );
+        let paths: Vec<String> = validate(&overlap).into_iter().map(|p| p.path).collect();
+        for expected in [
+            "messages[0].signals[0].byteOffset",
+            "messages[0].signals[1].name",
+            "messages[0].signals[1].byteOffset",
+            "messages[0].e2e.dataId",
+        ] {
+            assert!(
+                paths.contains(&expected.to_string()),
+                "missing {expected} in {paths:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn udp_nm_layouts_and_named_signals_rb_021() {
+        // RB-021: CBV at byte 0 with no node id; PNC bits as named signals.
+        let config = cfg(
+            r#"{"name":"nm","node":"A","cycleMs":100,"dst":{"ip":"239.0.0.255","port":30600},"type":"udpNm",
+                "nidPosition":"off","cbvPosition":"byte0","controlBitVector":"0x40","userData":"00 00 00",
+                "pnc":{"offset":1,"length":2,"names":{"9":"PNC_Chassis"}}},
+               {"name":"nm2","node":"A","cycleMs":100,"dst":{"ip":"239.0.0.255","port":30601},"type":"udpNm",
+                "nodeId":"0x21","nidPosition":"byte1","cbvPosition":"byte0","userData":"AA"}"#,
+        );
+        assert!(validate(&config).is_empty(), "{:?}", validate(&config));
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        let frames = collect(&mut engine, 0, MS);
+        assert_eq!(app_of(&frames[0].1), &[0x40, 0, 0, 0]);
+        assert_eq!(app_of(&frames[1].1), &[0x00, 0x21, 0xAA]);
+        let names: Vec<String> = engine.signals(0)[0]
+            .signals
+            .iter()
+            .map(|s| s.name.clone())
+            .collect();
+        assert_eq!(names[0], "ControlBitVector");
+        assert!(!names.contains(&"NodeId".to_string()));
+        assert_eq!(names.len(), 1 + 16);
+        assert!(
+            names.contains(&"PNC_Chassis".to_string()) && names.contains(&"PNC_15".to_string())
+        );
+        engine
+            .set_signal(&config, 0, None, "PNC_Chassis", &SignalInput::Number(1.0))
+            .unwrap();
+        engine
+            .set_signal(
+                &config,
+                0,
+                None,
+                "ControlBitVector",
+                &SignalInput::Number(f64::from(0x41)),
+            )
+            .unwrap();
+        engine
+            .set_signal(
+                &config,
+                1,
+                None,
+                "NodeId",
+                &SignalInput::Number(f64::from(0x22)),
+            )
+            .unwrap();
+        engine.trigger(0, MS);
+        engine.trigger(1, MS);
+        let frames = collect(&mut engine, MS, MS);
+        assert_eq!(
+            app_of(&frames[0].1),
+            &[0x41, 0, 0x02, 0],
+            "PNC 9 = byte 2 bit 1"
+        );
+        assert_eq!(app_of(&frames[1].1), &[0x00, 0x22, 0xAA]);
+        // Decode hints follow the layout (SP-023).
+        let hints = DecodeHints::from_config(&config);
+        assert_eq!(
+            hints.nm_layout(30600, 30600),
+            config::NmLayout {
+                nid: None,
+                cbv: Some(0)
+            }
+        );
+        assert_eq!(
+            hints.nm_layout(1, 30601),
+            config::NmLayout {
+                nid: Some(1),
+                cbv: Some(0)
+            }
+        );
+        assert_eq!(
+            hints.nm_layout(1, 9),
+            config::NmLayout {
+                nid: Some(0),
+                cbv: Some(1)
+            }
+        );
+        // Shared byte and missing node id are refused.
+        let bad = cfg(
+            r#"{"name":"nm","node":"A","cycleMs":100,"dst":{"ip":"239.0.0.255","port":1},"type":"udpNm",
+                "nidPosition":"byte1","cbvPosition":"byte1"}"#,
+        );
+        let paths: Vec<String> = validate(&bad).into_iter().map(|p| p.path).collect();
+        assert!(
+            paths.contains(&"messages[0].cbvPosition".to_string()),
+            "{paths:?}"
+        );
+        assert!(
+            paths.contains(&"messages[0].nodeId".to_string()),
+            "{paths:?}"
+        );
+    }
+
+    #[test]
+    fn catalog_event_binds_and_adds_at_runtime_rb_022() {
+        // RB-022: a catalog event becomes a sending, signal-bound SOME/IP event.
+        let xml = include_str!("../../../catalog/sensor-fusion.arxml");
+        let (catalog, _) = radeau_catalog::from_arxml(xml).unwrap();
+        let json = serde_json::to_value(&catalog).unwrap();
+        let service = &json["services"][0];
+        let event = service["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["signals"].as_array().is_some_and(|s| !s.is_empty()))
+            .unwrap();
+        let opts = catalog_bind::BindOptions {
+            name: None,
+            node: "A".into(),
+            cycle_ms: 20.0,
+            dst: config::Destination {
+                mac: None,
+                ip: Some("239.9.9.9".into()),
+                port: Some(30509),
+            },
+            src_port: None,
+        };
+        let (message, _notes) =
+            catalog_bind::someip_event_from_catalog(service, event, &opts).unwrap();
+        let mut config = cfg(
+            r#"{"name":"other","node":"A","cycleMs":10,"dst":{"ip":"239.0.0.1","port":1},"type":"udp","payload":"01"}"#,
+        );
+        let mut engine = Engine::new(&config).unwrap();
+        engine.start(0);
+        config.messages.push(message.clone());
+        let idx = engine.add(&config, 5 * MS).unwrap();
+        assert_eq!(idx, 1);
+        // Adding the same name twice is refused with a path.
+        let mut dup = config.clone();
+        dup.messages.push(message);
+        assert!(engine.add(&dup, 5 * MS).is_err());
+        let first = &engine.signals(1)[0];
+        let sig = first
+            .signals
+            .iter()
+            .find(|s| s.source == "signal")
+            .unwrap()
+            .clone();
+        let target = f64::midpoint(sig.min, sig.max);
+        engine
+            .set_signal(&config, 1, None, &sig.name, &SignalInput::Number(target))
+            .unwrap();
+        let mut bound = Vec::new();
+        let mut t = 0;
+        while t <= 30 * MS {
+            engine.poll(t, |f| {
+                if f.len() > 50 {
+                    bound.push(f.to_vec());
+                }
+                Ok(())
+            });
+            t += MS;
+        }
+        let first = bound.first().expect("the catalog event was sent");
+        let app = app_of(first);
+        let (h, body) = someip::parse(app).unwrap();
+        let sid = service["serviceId"].as_u64().unwrap() as u16;
+        assert_eq!(h.service_id, sid);
+        let decoded = radeau_catalog::decode(
+            &catalog.services[0]
+                .events
+                .iter()
+                .find(|e| e.event_id == h.method_id)
+                .unwrap()
+                .signals,
+            body,
+        );
+        let back = decoded.iter().find(|d| d.name == sig.name).unwrap();
+        assert!(
+            (back.scaled - target).abs() <= sig.step.max(1e-6),
+            "trace decode {} vs set {target}",
+            back.scaled
         );
     }
 }

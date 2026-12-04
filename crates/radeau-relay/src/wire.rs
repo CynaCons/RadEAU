@@ -23,7 +23,8 @@
 //!   or `Error` with the same seq.
 //! - `Start`, `Stop` → `Ack` or `Error` with the same seq.
 //! - `Edit` (body: JSON `{"op":"update",name,enabled?,cycleMs?,payload?,pdu?}`
-//!   or `{"op":"send",name}`) → `Error` only on failure.
+//!   , `{"op":"signal",name,signal,value,pdu?}` (value: number or value-table
+//!   label) or `{"op":"send",name}`) → `Error` only on failure.
 //! - `Ping`: keeps the session alive. The relay stops sending when it hears
 //!   nothing for [`IDLE_TIMEOUT_MS`] or the connection drops (RB-035).
 //! - relay `Status` (body: JSON per-message counters) every

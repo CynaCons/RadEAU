@@ -157,6 +157,15 @@ pub enum Edit {
     Send {
         name: String,
     },
+    /// RB-020 on a relay: set one signal by physical value or value-table label.
+    #[serde(rename_all = "camelCase")]
+    Signal {
+        name: String,
+        signal: String,
+        value: radeau_restbus::SignalInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pdu: Option<usize>,
+    },
 }
 
 /// Per-message counters the relay pushes in `Status` records, in config order.
@@ -462,6 +471,17 @@ impl Session<'_> {
                 if let Some(enabled) = enabled {
                     e.set_enabled(idx, enabled, now);
                 }
+            }
+            Edit::Signal {
+                name,
+                signal,
+                value,
+                pdu,
+            } => {
+                let idx = e
+                    .index_of(&name)
+                    .ok_or_else(|| format!("no message named '{name}'"))?;
+                e.set_signal(&loaded.config, idx, pdu, &signal, &value)?;
             }
             Edit::Send { name } => {
                 if self.runner.is_none() {

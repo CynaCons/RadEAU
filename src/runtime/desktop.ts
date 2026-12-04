@@ -23,7 +23,12 @@ import {
 } from "./dependencyDisplay";
 import { FrameBatchRaw, setSessionEndpoints } from "./frameModel";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
-import type { RestbusStatus, RestbusTarget } from "./restbusDisplay";
+import type {
+  CatalogAddResult,
+  RestbusMessageSignals,
+  RestbusStatus,
+  RestbusTarget,
+} from "./restbusDisplay";
 import { PROTO_CLASS_COUNT } from "./wireCodes";
 
 export type {
@@ -1291,6 +1296,34 @@ export function restbusUpdate(update: {
 export function restbusSend(name: string): Promise<RestbusStatus> {
   if (!isDesktop()) return desktopOnly();
   return invoke<RestbusStatus>("restbus_send", { name });
+}
+
+export function restbusSignals(name?: string): Promise<RestbusMessageSignals[]> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusMessageSignals[]>("restbus_signals", { name: name ?? null });
+}
+
+/** RB-020: physical number or value-table label; applies on the next send. */
+export function restbusSetSignal(params: {
+  name: string;
+  signal: string;
+  value: number | string;
+  pdu?: number;
+}): Promise<RestbusMessageSignals[]> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusMessageSignals[]>("restbus_set_signal", { params });
+}
+
+/** RB-022: bind a catalog event to a new SOME/IP event message. */
+export function restbusCatalogAdd(params: {
+  service: number | string;
+  event: number | string;
+  name?: string;
+  cycleMs?: number;
+  dst?: { ip?: string; port?: number; mac?: string };
+}): Promise<CatalogAddResult> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<CatalogAddResult>("restbus_catalog_add", { params });
 }
 
 /** Native open dialog for a rest-bus `.json` config; null on cancel. */

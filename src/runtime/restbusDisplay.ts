@@ -19,6 +19,8 @@ export interface RestbusMessageStatus {
   cycleMs: number;
   frameLen: number;
   payload: string;
+  /** Named signals the page can edit (0 = raw hex payload). */
+  signals: number;
   sent: number;
   errors: number;
   missed: number;
@@ -191,4 +193,141 @@ export function virtualBusWarning(s: RestbusStatus): string | null {
     return `${s.virtualDropped.toLocaleString("en-US")} frames dropped: the trace could not keep up with the virtual bus.`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Signals (SRS_restbus.md RB-020, RB-023): the editor model.
+
+export interface RestbusBitfieldFlag {
+  mask: number;
+  value: number;
+  label: string;
+}
+
+export interface RestbusSignal {
+  name: string;
+  byteOffset: number;
+  byteLen: number;
+  bitPosition: number | null;
+  bitLength: number;
+  encoding: "unsigned" | "signed" | "float" | "bool";
+  byteOrder: "big" | "little";
+  factor: number;
+  offset: number;
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  raw: string;
+  label: string | null;
+  /** Raw value → label (JSON object keys are strings). */
+  valueTable?: Record<string, string>;
+  bitfield?: RestbusBitfieldFlag[];
+  /** signal = editable value; e2e = stamped per send; wire = UdpNm header/PNC bit. */
+  source: "signal" | "e2e" | "wire";
+}
+
+export interface RestbusE2e {
+  profile: string;
+  dataId: number | string;
+  headerOffset: number;
+}
+
+export interface RestbusMessageSignals {
+  message: string;
+  type: RestbusMessageType;
+  pdu?: number;
+  pduName?: string;
+  payload: string;
+  e2e?: RestbusE2e;
+  signals: RestbusSignal[];
+}
+
+export interface CatalogAddResult {
+  message: string;
+  notes: string[];
+  status: RestbusStatus;
+}
+
+/** True when the payload column is derived from signals and not typed as hex. */
+export function payloadFromSignals(m: RestbusMessageStatus): boolean {
+  return m.signals > 0 && (m.type === "someipEvent" || m.type === "udp");
+}
+
+/** One-bit and boolean signals are edited with a switch. */
+export function isOnOff(sig: RestbusSignal): boolean {
+  return sig.encoding === "bool" || (sig.bitLength === 1 && sig.factor === 1 && sig.offset === 0);
+}
+
+export function editable(sig: RestbusSignal): boolean {
+  return sig.source !== "e2e";
+}
+
+/** Value-table entries as (physical value, label), ordered by raw value. */
+export function tableEntries(sig: RestbusSignal): { value: number; label: string }[] {
+  return Object.entries(sig.valueTable ?? {})
+    .map(([raw, label]) => ({ raw: Number(raw), label }))
+    .filter((e) => Number.isFinite(e.raw))
+    .sort((a, b) => a.raw - b.raw)
+    .map((e) => ({ value: e.raw * sig.factor + sig.offset, label: e.label }));
+}
+
+/**
+ * Slider bounds, or null when a slider would be useless (unbounded floats,
+ * ranges wider than 2^32 steps): the numeric field still edits.
+ */
+export function sliderSpec(sig: RestbusSignal): { min: number; max: number; step: number } | null {
+  const span = sig.max - sig.min;
+  if (!Number.isFinite(span) || span <= 0) return null;
+  if (sig.encoding === "float") {
+    return span <= 1e9 ? { min: sig.min, max: sig.max, step: span / 1000 } : null;
+  }
+  const step = sig.step > 0 ? sig.step : 1;
+  if (span / step > 2 ** 32) return null;
+  return { min: sig.min, max: sig.max, step };
+}
+
+/** Shortest text that round-trips the physical value at the signal's resolution. */
+export function formatSignalValue(sig: RestbusSignal, value: number = sig.value): string {
+  if (sig.encoding === "float") return String(Number(value.toPrecision(7)));
+  const step = Math.abs(sig.step) || 1;
+  const decimals = step >= 1 ? 0 : Math.min(9, Math.ceil(-Math.log10(step) - 1e-9));
+  const text = value.toFixed(decimals);
+  return decimals > 0 ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+}
+
+/** The numeric field is authoritative: parse, then check against the range. */
+export function parseSignalValue(sig: RestbusSignal, text: string): { value: number } | { error: string } {
+  const t = text.trim();
+  if (t === "") return { error: "enter a value" };
+  const v = /^0x[0-9a-f]+$/i.test(t) ? parseInt(t, 16) : Number(t);
+  if (!Number.isFinite(v)) return { error: "not a number" };
+  const tolerance = Math.max(sig.step / 2, 1e-9);
+  if (v < sig.min - tolerance || v > sig.max + tolerance) {
+    return { error: `${formatSignalValue(sig, sig.min)}..${formatSignalValue(sig, sig.max)}` };
+  }
+  return { value: v };
+}
+
+/** Bitfield flags currently set in a raw value. */
+export function flagsSet(sig: RestbusSignal, value: number = sig.value): Set<string> {
+  const raw = Math.round((value - sig.offset) / (sig.factor || 1));
+  return new Set((sig.bitfield ?? []).filter((f) => (raw & f.mask) === f.value).map((f) => f.label));
+}
+
+/** Toggle one bitfield flag; returns the new physical value. */
+export function toggleFlag(sig: RestbusSignal, flag: RestbusBitfieldFlag, on: boolean): number {
+  const raw = Math.round((sig.value - sig.offset) / (sig.factor || 1));
+  const next = on ? (raw & ~flag.mask) | flag.value : raw & ~flag.mask;
+  return next * sig.factor + sig.offset;
+}
+
+export function layoutText(sig: RestbusSignal): string {
+  const bits =
+    sig.bitPosition !== null && sig.bitPosition !== undefined
+      ? ` bit ${sig.bitPosition}${sig.bitLength > 1 ? `+${sig.bitLength}` : ""}`
+      : "";
+  const order = sig.byteLen > 1 && sig.encoding !== "bool" ? (sig.byteOrder === "little" ? " LE" : " BE") : "";
+  return `byte ${sig.byteOffset}${sig.byteLen > 1 ? `..${sig.byteOffset + sig.byteLen - 1}` : ""}${bits}${order}`;
 }

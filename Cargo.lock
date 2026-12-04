@@ -2566,6 +2566,7 @@ version = "0.1.17"
 dependencies = [
  "aes",
  "cmac",
+ "radeau-catalog",
  "radeau-proto",
  "serde",
  "serde_json",
