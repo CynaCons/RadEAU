@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**206 requirements** — Implemented 36 · Planned 29 · Superseded 7 · Verified 134
+**210 requirements** — Implemented 36 · Planned 28 · Superseded 7 · Verified 139
 
 ## SRS_analysis.md
 
@@ -130,10 +130,14 @@ trace. Implemented-without-test is the open verification gap listed below.
 | NS-004 | Implemented | Real-time pacing accuracy at default scenario rates | `crates/ecu-netsim/src/main.rs` | — |
 | NS-005 | Planned | Every fault verb (§7) is exposed on the control channel with an observable effect | — | — |
 | NS-006 | Planned | Scenario config is versioned, seeded YAML validated with precise errors | — | — |
-| NV-001 | Planned | Topology view: ECUs, offered services, subscription edges from passive observation | — | — |
+| NV-001 | Verified | Topology view: ECUs, offered services, subscription edges from passive observation | `src-tauri/src/topology.rs` | `src-tauri/src/topology.rs` |
 | NV-002 | Planned | SD monitor: per-service state machine with TTL countdown, correlated to Trace | — | — |
 | NV-003 | Planned | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | — | — |
-| NV-004 | Verified | Until NV-001..003 ship, the Network view's Topology, SD monitor and PTP panels show honest empty states — n… | `src/runtime/networkDisplay.ts`<br>`src/views/NetworkView.tsx` | `src/runtime/networkDisplay.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
+| NV-004 | Verified | Until NV-002..003 ship, the Network view's SD monitor and PTP panels show honest empty states — no fabricat… | `src/runtime/networkDisplay.ts`<br>`src/views/NetworkView.tsx` | `src/runtime/networkDisplay.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
+| NV-005 | Verified | The core folds every captured frame of every source (live NIC, simulator, pcap file or stream, replay, rest… | `src-tauri/src/topology.rs` | `src-tauri/src/topology.rs` |
+| NV-006 | Verified | `topology_snapshot` returns the session's topology with node names from the scenario's endpoint names (by I… | `src-tauri/src/capture.rs`<br>`src-tauri/src/topology.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/topologyStore.ts`<br>`src/views/NetworkView.tsx` | `src-tauri/src/topology.rs` |
+| NV-007 | Verified | The Network view's Topology panel draws the topology as a canvas: node boxes (name over address, GM badge f… | `src/components/TopologyCanvas.tsx`<br>`src/runtime/networkDisplay.ts`<br>`src/runtime/topologyDisplay.ts`<br>`src/runtime/topologyLayout.ts`<br>`src/views/NetworkView.tsx` | `src/components/TopologyCanvas.render.test.tsx`<br>`src/runtime/topologyDisplay.test.ts`<br>`src/runtime/topologyLayout.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
+| NV-008 | Verified | `topology_snapshot` over the automation endpoint and MCP returns the same snapshot the canvas draws | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/topology.rs` | `crates/radeau-mcp/src/lib.rs` |
 
 ## SRS_graphing.md
 
@@ -266,7 +270,7 @@ Implemented requirements with no test trace yet (13): NS-004, GR-003, GR-006, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/avtp.rs`
@@ -309,6 +313,7 @@ Implementation files that reference no requirement (49). Each is either covered 
 - `src/runtime/frameDetail.ts`
 - `src/runtime/perfProbe.tsx`
 - `src/runtime/recorderDisplay.ts`
+- `src/runtime/topologyFixture.ts`
 - `src/runtime/useStoreSelector.ts`
 - `src/runtime/wireCodes.ts`
 - `src/shell/AboutDialog.tsx`

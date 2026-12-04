@@ -226,7 +226,8 @@ describe("networkDisplay Connection panel", () => {
       expect(corpus.includes(bad), `fabricated string leaked: ${bad}`).toBe(false);
     }
     expect(NETWORK_EMPTY.externalNodes).toBe("no external nodes attached");
-    expect(NETWORK_EMPTY.topology).toMatch(/v0\.5/);
+    expect(NETWORK_EMPTY.topologyStopped).toMatch(/press Start/);
+    expect(NETWORK_EMPTY.topologyBrowser).toMatch(/desktop core/);
     expect(NETWORK_EMPTY.sdMonitor).toMatch(/SD traffic/);
     expect(NETWORK_EMPTY.ptp).toMatch(/PTP/);
   });

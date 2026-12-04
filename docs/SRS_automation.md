@@ -64,6 +64,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `catalog_import` | `{path} \| {text}` (AU-012) | `{source, services, signals, diagnostics}` | `CatalogState::import_blocking` (same install path as the UI's `catalog_import`) |
 | `catalog_status` | — | `{loaded, source, sourceKind, serviceCount, signalCount, errors, warnings, lastError, diagnostics, services: [{serviceId, name, instanceId, majorVersion, minorVersion, methods, events: [{eventId, name, kind, byteOrder, payloadLength, layoutComplete, signalCount, e2e?}]}]}` | `CatalogState::status` |
 | `catalog_signals` | `{serviceId?, eventId?, name?, limit?}` (limit 1..20000, default 500) | `{loaded, source, signalCount, truncated, events: [{serviceId, service, eventId, event, byteOrder, payloadLength, layoutComplete, e2e?, signals}]}` | `CatalogState::signals` |
+| `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |

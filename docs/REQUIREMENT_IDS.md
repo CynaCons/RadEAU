@@ -22,7 +22,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
-| NV- | Network view | SRS_ecu_netsim.md | 001–004 | 005 |
+| NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–019 | 020 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–025 | 026 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–013 | 014 |

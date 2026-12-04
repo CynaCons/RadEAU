@@ -800,6 +800,11 @@ const METHODS: &[MethodSpec] = &[
         schema: catalog_signals_schema,
     },
     MethodSpec {
+        name: "topology_snapshot",
+        description: "The network topology RadEAU derived passively from the current (or last) session's traffic: nodes keyed by MAC address (kind station/switch/multicast/broadcast, name from the scenario, LLDP or a well-known group, IPv4 addresses, VLANs, frames/bytes sent and received, protocols, SOME/IP services offered and consumed with catalog names, roles such as gPTP master, DoIP or bridge) and directed edges source MAC -> destination MAC (frames, bytes, protocols, VLANs, SOME/IP services, first/last time in seconds). The same data the Network view's topology canvas draws. Switches are only visible when they speak for themselves (LLDP).",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
         name: "restbus_load",
         description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
         schema: restbus_load_schema,
@@ -870,6 +875,8 @@ mod tests {
         "catalog_import",
         "catalog_status",
         "catalog_signals",
+        // NV-008: the topology canvas's snapshot for agents.
+        "topology_snapshot",
         "restbus_load",
         "restbus_start",
         "restbus_stop",

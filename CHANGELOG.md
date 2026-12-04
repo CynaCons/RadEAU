@@ -14,6 +14,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Frame-rate readout.** While a capture or replay runs, the app bar shows the renderer's fps; the tooltip and the new `ui_stats` automation/MCP method add long frames, batches per second and the last batch's age, so a renderer falling behind a fast capture is visible. A frame counts as long when it exceeds 1.5× the median of its 1 s window.
 - **Exit reasons are always logged.** Window close, window destroyed, exit and panics reach `radeau.log` before the call returns, and the app-bar close button logs itself first. Before, the 2 s background flush often lost the last lines.
 - **Close asks first while running.** Closing the window while a capture or the rest-bus runs asks before stopping it.
+- **Network topology from traffic.** The Network view's Topology panel draws the network RadEAU sees as a live diagram: one node per MAC address with its name (scenario, LLDP or well-known group), IPs, VLANs, SOME/IP services offered and consumed and roles (gPTP grandmaster, DoIP, bridge), and a link with direction arrows for every pair that talks. It builds up while a capture or replay runs, from any source. Pan, zoom, drag to pin, select a node for its details. Agents get the same data with the new `topology_snapshot` MCP tool.
 
 ## v0.1.17 — 2026-12-03
 

@@ -292,6 +292,17 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        // NV-008: the passive topology, same snapshot as the Network view's canvas.
+        "topology_snapshot" => {
+            let catalog = app.state::<crate::catalog::CatalogState>();
+            let capture = app.state::<crate::capture::CaptureState>();
+            serde_json::to_value(
+                catalog
+                    .with_active(|active| capture.topology_snapshot(active))
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
         // AU-012: the network description (ARXML catalog) through automation.
         "catalog_import" => {
             let params: crate::catalog::ImportParams = parse(params)?;

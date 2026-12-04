@@ -159,9 +159,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.22 — Network topology from traffic
 **Goal:** Requested 2026-12-04: when RadEAU connects to a network or stream, show the topology it can derive (MAC addresses, IPs, VLANs, services and who talks to whom) as a canvas with diagrams in the Network view, built from observed traffic, not mock data.
-- [ ] Topology model derived incrementally from traffic: nodes per MAC (with IPs, VLANs, SOME/IP services offered), links per observed conversation, bounded memory. Done when: unit test over a netsim recording yields the expected nodes and links [agent: claude]
-- [ ] Network view canvas: nodes and links drawn as a diagram, updates live as new MACs appear, pan/zoom, select a node for its details. Done when: E2E on netsim shows every simulated ECU and the gPTP grandmaster [agent: claude]
-- [ ] Topology over automation + MCP (topology_snapshot). Done when: the MCP answer matches the canvas [agent: claude]
+- [x] Topology model derived incrementally from traffic: nodes per MAC (with IPs, VLANs, SOME/IP services offered), links per observed conversation, bounded memory. Done when: unit test over a netsim recording yields the expected nodes and links [agent: claude] — `topology.rs` (NV-005), fixture test over sensor-fusion-5s.pcap, PR #10
+- [x] Network view canvas: nodes and links drawn as a diagram, updates live as new MACs appear, pan/zoom, select a node for its details. Done when: E2E on netsim shows every simulated ECU and the gPTP grandmaster [agent: claude] — NV-007; verified on the running Linux app against ecu-netsim (6 ECUs + GM badge, screenshots in PR #10); the Windows CDP E2E was not run
+- [x] Topology over automation + MCP (topology_snapshot). Done when: the MCP answer matches the canvas [agent: claude] — NV-008; JSON-RPC answer 8 stations / 11 groups / 34 links matched the canvas caption
 
 ### v0.1.23 — Integration and release
 **Goal:** Close today's feedback: verify main end to end after the v0.1.18–v0.1.22 PRs merge and release one build covering them (precedent: v0.1.16 covered v0.1.13–v0.1.16). Out of scope by user decision: the rest-bus E2E on Windows.

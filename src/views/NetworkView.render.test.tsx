@@ -182,9 +182,10 @@ describe("NetworkView", () => {
     expect(sourceKind).not.toBeNull();
     expect(sourceKind?.textContent).toBeTruthy();
 
-    // Topology / SD monitor / PTP panels show honest empty states (NV-004)
+    // Topology canvas (NV-007) shows its empty state; SD monitor / PTP stay honest (NV-004)
     expect(container.querySelector('[data-testid="network-topology-panel"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="network-topology-empty"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="topology-empty"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="topology-node"]').length).toBe(0);
 
     expect(container.querySelector('[data-testid="network-sd-panel"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="network-sd-empty"]')).not.toBeNull();

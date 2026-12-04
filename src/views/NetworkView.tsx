@@ -26,9 +26,12 @@ import HubIcon from "@mui/icons-material/Hub";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import SettingsEthernetIcon from "@mui/icons-material/SettingsEthernet";
 import QueryStatsIcon from "@mui/icons-material/QueryStats";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
+import { TopologyCanvas } from "../components/TopologyCanvas";
+import { isDesktop } from "../runtime/desktop";
+import { TOPOLOGY_POLL_MS, topologyStore } from "../runtime/topologyStore";
 import { analysisStore } from "../runtime/analysisStore";
 import {
   droppedBreakdownTooltip,
@@ -232,6 +235,38 @@ function AutomationStatus({ active }: { active: boolean }) {
 
 const AUTOMATION_STATUS_SX = { fontSize: 13, color: "text.secondary", px: 1.5 } as const;
 
+/**
+ * NV-006/NV-007: the live topology canvas. Polls the core once a second while
+ * a session runs and the view is visible, once more when the session stops,
+ * and once whenever the view is shown.
+ */
+function LiveTopology(props: { active: boolean; running: boolean }) {
+  const { active, running } = props;
+  const topology = useStoreSelector(topologyStore, (s) => s, Object.is, active);
+  useEffect(() => {
+    if (!active || !isDesktop()) return;
+    void topologyStore.refresh();
+    if (!running) return;
+    const id = window.setInterval(() => void topologyStore.refresh(), TOPOLOGY_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [active, running]);
+  const emptyText = !isDesktop()
+    ? NETWORK_EMPTY.topologyBrowser
+    : running
+      ? NETWORK_EMPTY.topologyWaiting
+      : NETWORK_EMPTY.topologyStopped;
+  return (
+    <>
+      <TopologyCanvas snapshot={topology.data} live={running && active} emptyText={emptyText} />
+      {topology.error && isDesktop() ? (
+        <Alert severity="error" data-testid="network-topology-error">
+          {topology.error}
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
 export function NetworkView() {
   useViewLifecycle("network", {});
   const active = useViewActive("network");
@@ -411,9 +446,11 @@ export function NetworkView() {
       <RaisedPanel
         icon={<HubIcon sx={{ color: "var(--info)" }} />}
         title="Topology"
-        subtitle="ECU nodes and subscription edges derived passively from observed SD traffic."
+        subtitle="Every MAC address seen on the wire and who talks to whom, derived live from the traffic of the current session."
         testId="network-topology-panel"
       >
+        <Stack spacing={1.5}>
+        <LiveTopology active={active} running={session.running} />
         {tables ? (
           <Stack spacing={1.5}>
             {tables.endpoints.length > 0 ? (
@@ -443,9 +480,8 @@ export function NetworkView() {
               />
             )}
           </Stack>
-        ) : (
-          <EmptyAnalysisTable text={NETWORK_EMPTY.analysis} testId="network-topology-empty" />
-        )}
+        ) : null}
+        </Stack>
       </RaisedPanel>
 
       <RaisedPanel
