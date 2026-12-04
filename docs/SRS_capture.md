@@ -223,6 +223,7 @@ transport control on top.
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
 | CP-024 | `export_jsonl(path, from)` writes one JSON object per frame — `{idx, tNs, dir, len, protocol, name, type, key, layers: [{protocol, summary, fields: [{name, value}]}], payloadHex}`, the same dissection as `frame_detail`, catalog-decoded signals when a catalog is loaded — from the core frame ring (`from: "ring"`) or a recording file (`from: {file}`); a streaming buffered writer with bounded memory and `export:progress` events | Must | Verified | Export of the 5 s fixture yields one valid JSON line per frame whose protocol/name match the Trace rows and whose layers match `frame_detail` |
+| CP-025 | Window close requested, window destroyed, exit requested, exit and panics are written to `radeau.log` before the call returns (wait for the writer's flush, at most 1 s), in order with the lines queued before them; the app-bar close button logs itself first. (The writer flushes every 2 s, so the reason for an exit was lost.) | Must | Implemented | Unit: a `log_now` line and the lines queued before it are on disk when it returns, in well under the 2 s flush; cloud run: closing the app leaves close/destroy/exit lines in the log |
 
 Commands and events of §8–§10 are UI verbs and therefore also automation
 verbs (PRD §8.1): the MCP tools of PLAN v0.1.15 call exactly these.

@@ -67,10 +67,63 @@ const DECODED_DETAIL: FrameDetail = {
   ],
 };
 
+const LABELLED_DETAIL: FrameDetail = {
+  ...SOMEIP_DETAIL,
+  decoded: [
+    { name: "GearPosition", rawHex: "03", rawDec: "3", scaled: 3, unit: "", label: "Drive" },
+    { name: "VehicleSpeed", rawHex: "04D2", rawDec: "1234", scaled: 12.34, unit: "m/s", label: null },
+  ],
+};
+
 describe("TraceDetailBody", () => {
-  it("renders layers in wire order with field extents", () => {
+  // TR-019: an opened row shows each protocol layer as one collapsed line.
+  it("TR-019 opens every protocol layer collapsed to one line by default", () => {
     const html = renderToStaticMarkup(
       <TraceDetailBody idx={42} state={{ status: "ready", detail: SOMEIP_DETAIL }} />,
+    );
+    for (const n of [0, 1, 2, 3]) {
+      expect(html).toContain(`data-testid="trace-detail-layer-${n}"`);
+      expect(html).toContain(`data-testid="trace-detail-layer-summary-${n}"`);
+    }
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('aria-expanded="true"');
+    expect(html).not.toContain('data-testid="trace-detail-field-');
+    // Summaries stay readable on the collapsed line.
+    expect(html).toContain("Src Port: 30509, Dst Port: 30490");
+  });
+
+  it("TR-019 opens only the layer the user expanded", () => {
+    const html = renderToStaticMarkup(
+      <TraceDetailBody
+        idx={42}
+        expandedLayers={new Set([3])}
+        state={{ status: "ready", detail: SOMEIP_DETAIL }}
+      />,
+    );
+    expect(html).toContain('data-testid="trace-detail-field-3-0"');
+    expect(html).not.toContain('data-testid="trace-detail-field-0-0"');
+  });
+
+  it("TR-019 keeps decoded signals open with the value-table label beside the value", () => {
+    const html = renderToStaticMarkup(
+      <TraceDetailBody idx={42} state={{ status: "ready", detail: LABELLED_DETAIL }} />,
+    );
+    expect(html).toContain('data-testid="trace-decoded-42"');
+    expect(html).toContain('data-testid="trace-decoded-row-0"');
+    expect(html).toContain('data-testid="trace-decoded-label-0"');
+    expect(html).toContain("Drive");
+    expect(html).not.toContain('data-testid="trace-decoded-label-1"');
+    const scaled = html.indexOf('data-testid="trace-decoded-scaled-0"');
+    expect(html.indexOf("Drive")).toBeGreaterThan(scaled);
+  });
+
+  it("renders layers in wire order with field extents when opened", () => {
+    const html = renderToStaticMarkup(
+      <TraceDetailBody
+        idx={42}
+        expandedLayers={new Set([0, 1, 2, 3])}
+        state={{ status: "ready", detail: SOMEIP_DETAIL }}
+      />,
     );
     expect(html).toContain('data-testid="trace-detail-42"');
     expect(html).toContain('data-testid="trace-detail-layer-0"');

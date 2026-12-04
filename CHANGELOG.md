@@ -7,6 +7,10 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+- **Readable frame detail.** An expanded Trace row now opens with every protocol layer folded to one line (protocol and summary); click a layer for its fields. Decoded signals stay open, and a value-table signal shows its label (e.g. `Drive`) beside the scaled value.
+- **Frame-rate readout.** While a capture or replay runs, the app bar shows the renderer's fps; the tooltip and the new `ui_stats` automation/MCP method add long frames, batches per second and the last batch's age, so a renderer falling behind a fast capture is visible. A frame counts as long when it exceeds 1.5× the median of its 1 s window.
+- **Exit reasons are always logged.** Window close, window destroyed, exit and panics reach `radeau.log` before the call returns, and the app-bar close button logs itself first. Before, the 2 s background flush often lost the last lines.
+- **Close asks first while running.** Closing the window while a capture or the rest-bus runs asks before stopping it.
 - **Rest-bus on another host's network.** `radeau-relay`, a ~1 MB sidecar shipped with the app, runs a rest-bus on a host on a lab network the PC is not on. Pick **Remote relay** on the Rest-bus page (or `restbus_start {"kind":"remote"}`): RadEAU hands the relay the config and live edits over TCP, the relay sends on its own clock, and its counters show in the table. UDP mode needs no root; raw mode injects the frames exactly as configured (VLAN tag, MACs) with `cap_net_raw`. The relay listens on loopback only (use an SSH tunnel), refuses multicast and broadcast unless allowed, and stops as soon as RadEAU disconnects. See `docs/relay.md`.
 
 ## v0.1.17 — 2026-12-03
