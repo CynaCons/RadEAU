@@ -104,7 +104,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-027 | Verified | Adaptive extracts: C++ implementation data types (structures, fixed arrays, type-reference chains) become s… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SP-028 | Verified | Compu methods: identical, linear (single or first scale), rational of degree ≤ 1, text table, scale-linear-… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SP-029 | Verified | Per-event SOME/IP serialization from the mapped SOME/IP transformation props: byte order and struct length … | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
-| SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-restbus/src/lib.rs` |
 | SP-031 | Verified | Catalog decode honours each signal's byte order and labels bitfield values | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
 | SD-002 | Planned | TTL bookkeeping: no re-offer within TTL → service down | — | — |
