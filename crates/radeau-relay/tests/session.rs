@@ -126,7 +126,7 @@ fn rb031_relay_runs_the_schedule_and_applies_live_edits() {
         })
         .unwrap();
     drain(&rx, 60);
-    assert!(drain(&rx, 150).is_empty());
+    assert_eq!(drain(&rx, 150), Vec::<Vec<u8>>::new());
 
     // Counters come back in Status records.
     let status = client.status().expect("status pushed");
@@ -161,7 +161,7 @@ fn rb035_schedule_stops_when_the_client_goes_away() {
     let client = RelayClient::connect(&addr, "test", Duration::from_secs(2)).unwrap();
     client.load(&config(port, "127.0.0.1")).unwrap();
     client.start().unwrap();
-    assert!(!drain(&rx, 100).is_empty());
+    assert_ne!(drain(&rx, 100), Vec::<Vec<u8>>::new());
     drop(client);
     drain(&rx, 100);
     assert!(
@@ -193,7 +193,7 @@ fn rb035_schedule_stops_when_the_client_falls_silent() {
         let r = wire::read_record(&mut reader).unwrap();
         assert_ne!(r.kind, Kind::Error, "{:?}", wire::parse_error_body(&r.body));
     }
-    assert!(!drain(&rx, 200).is_empty());
+    assert_ne!(drain(&rx, 200), Vec::<Vec<u8>>::new());
     std::thread::sleep(Duration::from_millis(wire::IDLE_TIMEOUT_MS + 300));
     drain(&rx, 50);
     assert!(
