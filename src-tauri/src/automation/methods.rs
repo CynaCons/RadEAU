@@ -292,7 +292,7 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
-        // AU-011: the network description (ARXML catalog) through automation.
+        // AU-012: the network description (ARXML catalog) through automation.
         "catalog_import" => {
             let params: crate::catalog::ImportParams = parse(params)?;
             let state = app.state::<crate::catalog::CatalogState>();
@@ -359,6 +359,9 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
                     .map_err(domain)?,
             )
             .map_err(encode)
+        }
+        "ui_stats" => {
+            serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
         }
         _ => Err((-32601, "unknown method".into())),
     }

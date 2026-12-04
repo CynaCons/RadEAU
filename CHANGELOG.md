@@ -9,6 +9,10 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 - **Real adaptive AUTOSAR extracts import with signals.** C++ implementation data types (structures, fixed arrays, type-reference chains) become signals at their SOME/IP serialized offsets, named by element path (`Objects[1].PosX`); linear, text-table and bitfield compu methods; per-event byte order from the SOME/IP transformation props; event ids from deployments and field notifiers; E2E profile 4–7 headers become leading `E2E_*` signals. Each event keeps its E2E profile, data id, transformer offset and payload length, so the rest-bus can build a protected PDU from the extract alone.
 - **Catalog over MCP.** `catalog_import`, `catalog_status` and `catalog_signals` let an agent load a network description and look up signal layout without the UI. A failed import names its first errors and keeps the active catalog.
+- **Readable frame detail.** An expanded Trace row now opens with every protocol layer folded to one line (protocol and summary); click a layer for its fields. Decoded signals stay open, and a value-table signal shows its label (e.g. `Drive`) beside the scaled value.
+- **Frame-rate readout.** While a capture or replay runs, the app bar shows the renderer's fps; the tooltip and the new `ui_stats` automation/MCP method add long frames, batches per second and the last batch's age, so a renderer falling behind a fast capture is visible. A frame counts as long when it exceeds 1.5× the median of its 1 s window.
+- **Exit reasons are always logged.** Window close, window destroyed, exit and panics reach `radeau.log` before the call returns, and the app-bar close button logs itself first. Before, the 2 s background flush often lost the last lines.
+- **Close asks first while running.** Closing the window while a capture or the rest-bus runs asks before stopping it.
 
 ## v0.1.17 — 2026-12-03
 
@@ -19,6 +23,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ### Fixes
 
+- **The Trace fills large screens.** On wide windows (e.g. 2560×1440) the trace table stopped at about 1,600 px and left the rest of the window empty. It now spans the full width at any size: columns keep their widths, Payload takes the extra room, and Δ global / Δ per key / Ch / Pin sit at the right edge. Narrow windows still scroll horizontally.
 - **The window can be moved again.** Only a few pixels of padding in the title bar started a window drag, so on Ubuntu (and elsewhere) grabbing the title bar did nothing. The whole bar, including the RadEAU title, logo and the empty space around the session title, now moves the window and double-click maximizes; buttons, the session title field and the record switch still act as controls.
 
 ## v0.1.16 — 2026-10-13

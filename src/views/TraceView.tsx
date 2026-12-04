@@ -102,6 +102,8 @@ interface ColumnDef {
   id: string;
   label: string;
   width: number;
+  /** Absorbs the spare width when the window is wider than the columns (TR-018). */
+  grow?: boolean;
   align: "left" | "right" | "center";
   filter?: { testId: string; label: string; column: TraceFilterColumn };
 }
@@ -131,7 +133,7 @@ const BASE_COLUMNS: ColumnDef[] = [
   {
     id: "svcmethod",
     label: "Service:Method",
-    width: 130,
+    width: 140,
     align: "right",
     filter: {
       testId: "trace-filter-btn-service",
@@ -142,14 +144,14 @@ const BASE_COLUMNS: ColumnDef[] = [
   {
     id: "name",
     label: "Name",
-    width: 200,
+    width: 260,
     align: "left",
     filter: { testId: "trace-filter-btn-name", label: "Filter names", column: "name" },
   },
-  { id: "type", label: "Type", width: 70, align: "left" },
+  { id: "type", label: "Type", width: 100, align: "left" },
   { id: "session", label: "Session", width: 70, align: "right" },
   { id: "length", label: "Length", width: 70, align: "right" },
-  { id: "payload", label: "Payload", width: 300, align: "left" },
+  { id: "payload", label: "Payload", width: 300, grow: true, align: "left" },
   { id: "dglobal", label: "Δ global", width: 100, align: "right" },
   { id: "dkey", label: "Δ per key", width: 100, align: "right" },
   { id: "channel", label: "Ch", width: 50, align: "right" },
@@ -157,7 +159,7 @@ const BASE_COLUMNS: ColumnDef[] = [
 
 const PIN_COLUMN: ColumnDef = { id: "pin", label: "Pin", width: 44, align: "center" };
 
-function columnsForMode(mode: TraceDisplayMode): ColumnDef[] {
+export function columnsForMode(mode: TraceDisplayMode): ColumnDef[] {
   return mode === "fixed" ? [...BASE_COLUMNS, PIN_COLUMN] : BASE_COLUMNS;
 }
 
@@ -287,7 +289,7 @@ export interface TraceTableContext {
   sessionEpochMs: number | null;
 }
 
-function makeTableComponents(columns: ColumnDef[]): TableComponents<TraceFrame, TraceTableContext> {
+export function makeTableComponents(columns: ColumnDef[]): TableComponents<TraceFrame, TraceTableContext> {
   const minWidth = columns.reduce((sum, c) => sum + c.width, 0);
   const colCount = columns.length;
   return {
@@ -299,12 +301,14 @@ function makeTableComponents(columns: ColumnDef[]): TableComponents<TraceFrame, 
           tableLayout: "fixed",
           borderCollapse: "separate",
           borderSpacing: 0,
+          // TR-018: fill the region at any window size; below minWidth it scrolls.
+          width: "100%",
           minWidth,
         }}
       >
         <colgroup>
           {columns.map((c) => (
-            <col key={c.id} style={{ width: c.width }} />
+            <col key={c.id} style={c.grow ? undefined : { width: c.width }} />
           ))}
         </colgroup>
         {children}
