@@ -66,7 +66,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `catalog_signals` | `{serviceId?, eventId?, name?, limit?}` (limit 1..20000, default 500) | `{loaded, source, signalCount, truncated, events: [{serviceId, service, eventId, event, byteOrder, payloadLength, layoutComplete, e2e?, signals}]}` | `CatalogState::signals` |
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
-| `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId}}` | `RestbusStatus` | `restbus::start_with_capture` |
+| `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
 | `restbus_update` | `{name, enabled?, cycleMs?, payload?, pdu?}` | `RestbusStatus` | `RestbusState::update` |
 | `restbus_send` | `{name}` | `RestbusStatus` | `RestbusState::send_once` |
