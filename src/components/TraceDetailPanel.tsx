@@ -461,6 +461,20 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
  * unmount on collapse discards state.
  */
 // TR-011: expanded rows fetch dissection on demand and surface eviction honestly.
+/**
+ * TR-020: the open detail unmounts when it scrolls fully out of the virtual
+ * window. Remember the last expanded frame's detail and open layers so it comes
+ * back at full height with the same layers open, instead of starting from a
+ * one-line "Loading…" (which shifted every row below it while scrolling up).
+ * The detail is still refetched in the background and replaces the copy.
+ */
+let remembered: { idx: number; detail: FrameDetail | null; layers: ReadonlySet<number> } | null = null;
+
+/** Test seam: forget the remembered detail. */
+export function resetRememberedTraceDetail(): void {
+  remembered = null;
+}
+
 export function TraceDetailPanel(props: {
   idx: number;
   showCapturedIdx?: boolean;
@@ -468,16 +482,28 @@ export function TraceDetailPanel(props: {
   loadDetail?: (idx: number) => Promise<FrameDetail>;
 }): ReactNode {
   const { idx, showCapturedIdx, loadDetail = fetchFrameDetail } = props;
-  const [state, setState] = useState<TraceDetailViewState>({ status: "loading" });
-  const [expandedLayers, setExpandedLayers] = useState<ReadonlySet<number>>(() => new Set());
+  const [state, setState] = useState<TraceDetailViewState>(() =>
+    remembered?.idx === idx && remembered.detail !== null
+      ? { status: "ready", detail: remembered.detail }
+      : { status: "loading" },
+  );
+  const [expandedLayers, setExpandedLayers] = useState<ReadonlySet<number>>(() =>
+    remembered?.idx === idx ? remembered.layers : new Set(),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
-    setExpandedLayers(new Set());
+    // Revalidate even when remembered: a new session can reuse frame indices.
+    if (remembered?.idx !== idx || remembered.detail === null) {
+      remembered = { idx, detail: null, layers: new Set() };
+      setState({ status: "loading" });
+      setExpandedLayers(new Set());
+    }
     void loadDetail(idx)
       .then((detail) => {
-        if (!cancelled) setState({ status: "ready", detail });
+        if (cancelled) return;
+        if (remembered?.idx === idx) remembered = { ...remembered, detail };
+        setState({ status: "ready", detail });
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ status: "error", message: frameDetailErrorMessage(err) });
@@ -486,6 +512,10 @@ export function TraceDetailPanel(props: {
       cancelled = true;
     };
   }, [idx, loadDetail]);
+
+  useEffect(() => {
+    if (remembered?.idx === idx) remembered = { ...remembered, layers: expandedLayers };
+  }, [idx, expandedLayers]);
 
   return (
     <TraceDetailBody

@@ -172,6 +172,10 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] E2E Profile 6 against a self-generated protected frame: rest-bus output equals the reference of `fixtures/e2e/gen_p06_reference.py` byte for byte (RB-019) [agent: claude]
 - [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
 
+### v0.1.24 — Trace fixes after v0.1.23
+**Goal:** Fix feedback on the released Trace view.
+- [x] Expanded row with a detail taller than the viewport scrolls without jumping or losing the open row (TR-020). Done when: unit test on the virtual item size and the running app scrolled through a large PDU [agent: claude]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against

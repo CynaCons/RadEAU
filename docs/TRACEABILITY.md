@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**225 requirements** — Implemented 39 · Planned 28 · Superseded 7 · Verified 151
+**226 requirements** — Implemented 40 · Planned 28 · Superseded 7 · Verified 151
 
 ## SRS_analysis.md
 
@@ -243,6 +243,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-017 | Verified | Appending rows repaints only the table body: the table region is layout- and paint-contained and data-drive… | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
 | TR-018 | Verified | The trace table fills the full width and height of its region at any window size; columns keep their nomina… | `src/views/TraceView.tsx` | `src/views/TraceView.layout.test.tsx` |
 | TR-019 | Implemented | An expanded row shows each protocol layer as one collapsed line (protocol + summary, malformed summaries in… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceDetailPanel.test.tsx` |
+| TR-020 | Implemented | An expanded row whose detail is taller than the table viewport scrolls smoothly: the row and its detail sta… | `src/components/TraceDetailPanel.tsx`<br>`src/views/TraceView.tsx` | `src/components/TraceDetailPanel.remount.test.tsx`<br>`src/views/TraceView.itemSize.test.tsx` |
 
 ## SRS_visual_ui.md
 

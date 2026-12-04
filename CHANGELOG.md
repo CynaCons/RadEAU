@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Large frame details scroll smoothly.** Expanding a Trace row whose detail (protocol layers and signals) is taller than the view no longer makes the list jump and drop the open row once its header scrolls out. The table kept fixed 32 px rows after a row opened and never counted the detail row, so the open row was dropped as soon as its first line left the view. Rows are now always measured with the detail included, and a detail that scrolls fully away comes back with the same layers open (TR-020).
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published
