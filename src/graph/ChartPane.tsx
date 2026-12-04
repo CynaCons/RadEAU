@@ -1,0 +1,581 @@
+/**
+ * One time-domain chart pane: the plot component and chart host of
+ * SRS_graphing §2. It owns the render loop (exactly one rAF loop, reading
+ * refs — LM-001/LM-004), resolves and mounts the engine with automatic
+ * fallback (GR-003), draws the SVG axis layer and the crosshair canvas, and
+ * turns wheel/drag/double-click into viewport changes (ZM-001/002).
+ */
+import { Box, Button, Stack, Typography } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "../components/EmptyState";
+import { signalSeries, type PlotSignal } from "../runtime/signalSeries";
+import { Canvas2DEngine } from "./engine/canvas2d";
+import { diagnosticsText } from "./engine/diagnostics";
+import type { ChartData, ChartEngine, RendererKind } from "./engine/types";
+import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
+import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
+import { cursorStore, plotStore } from "./plotState";
+import {
+  clampRange,
+  MIN_X_SPAN,
+  MIN_Y_SPAN,
+  nearestIndex,
+  normalizeRange,
+  panRange,
+  rangesEqual,
+  WindowAutoscaler,
+  ZOOM_IN,
+  ZOOM_OUT,
+  zoomRange,
+  type Viewport,
+} from "./viewport";
+
+export type RendererPref = "auto" | "webgl" | "canvas";
+
+export const SIGNAL_DRAG_TYPE = "application/x-radeau-signal";
+
+declare global {
+  interface Window {
+    /** Global renderer override for tests and support sessions (§2.2). */
+    __RADEAU_RENDERER__?: RendererKind;
+  }
+}
+
+/** Override → preference → GPU default behind a probe. */
+export function resolveRenderer(pref: RendererPref): RendererKind {
+  const override = typeof window !== "undefined" ? window.__RADEAU_RENDERER__ : undefined;
+  if (override === "canvas2d") return "canvas2d";
+  if (override !== "webgl2" && pref === "canvas") return "canvas2d";
+  return probeWebGL2() ? "webgl2" : "canvas2d";
+}
+
+/** Frame budget (LM-002): 16 ms, 33 ms at 200k visible points × series. */
+const HEAVY_POINTS = 200_000;
+
+function axesSvg(layout: ChartLayout): string {
+  const { rect, xTicks, yTicks, width, height } = layout;
+  if (width < MIN_OVERLAY_PX || height < MIN_OVERLAY_PX || rect.w <= 0 || rect.h <= 0) return "";
+  const { xRange, yRange } = layout;
+  const sx = (v: number) => rect.x + ((v - xRange.min) / (xRange.max - xRange.min || 1)) * rect.w;
+  const sy = (v: number) => rect.y + ((yRange.max - v) / (yRange.max - yRange.min || 1)) * rect.h;
+  const bottom = rect.y + rect.h;
+  const parts: string[] = [];
+  const font = `font-family="var(--font-mono, monospace)" font-size="${TICK_FONT_PX}" fill="var(--text-on-plot)"`;
+  for (const t of xTicks) {
+    const x = Math.round(sx(t.value)) + 0.5;
+    parts.push(`<line x1="${x}" y1="${rect.y}" x2="${x}" y2="${bottom}" stroke="var(--plot-grid)"/>`);
+    parts.push(`<line x1="${x}" y1="${bottom}" x2="${x}" y2="${bottom + 5}" stroke="var(--plot-tick)"/>`);
+    const lx = Math.min(Math.max(x, 2 + t.label.length * 3.2), width - 2 - t.label.length * 3.2);
+    parts.push(`<text x="${lx}" y="${bottom + 12 + TICK_FONT_PX * 0.7}" text-anchor="middle" ${font}>${t.label}</text>`);
+  }
+  for (const t of yTicks) {
+    const y = Math.round(sy(t.value)) + 0.5;
+    parts.push(`<line x1="${rect.x}" y1="${y}" x2="${rect.x + rect.w}" y2="${y}" stroke="var(--plot-grid)"/>`);
+    parts.push(`<line x1="${rect.x - 5}" y1="${y}" x2="${rect.x}" y2="${y}" stroke="var(--plot-tick)"/>`);
+    parts.push(
+      `<text x="${rect.x - 8}" y="${y + TICK_FONT_PX * 0.35}" text-anchor="end" ${font}>${t.label}</text>`,
+    );
+  }
+  const ax = rect.x + 0.5;
+  const ay = bottom - 0.5;
+  parts.push(`<line x1="${ax}" y1="${rect.y}" x2="${ax}" y2="${bottom}" stroke="var(--text-on-plot)"/>`);
+  parts.push(`<line x1="${rect.x}" y1="${ay}" x2="${rect.x + rect.w}" y2="${ay}" stroke="var(--text-on-plot)"/>`);
+  return parts.join("");
+}
+
+interface Props {
+  paneId: string;
+  signals: readonly PlotSignal[];
+  rendererPref: RendererPref;
+  resetToken: number;
+  active: boolean;
+  onRenderer: (paneId: string, kind: RendererKind) => void;
+  emptyTestId: string;
+  testId: string;
+}
+
+export function ChartPane(props: Props) {
+  const { paneId, signals, rendererPref, resetToken, active, onRenderer, emptyTestId, testId } = props;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const axesRef = useRef<SVGSVGElement | null>(null);
+  const cursorRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<ChartEngine | null>(null);
+  const signalsRef = useRef(signals);
+  signalsRef.current = signals;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const dirtyRef = useRef(true);
+  const manualYRef = useRef<Range | null>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [kind, setKind] = useState<RendererKind>(() => resolveRenderer(rendererPref));
+  const [failure, setFailure] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [samples, setSamples] = useState(0);
+  const [hint, setHint] = useState<string | null>(null);
+
+  // Preference change, reset request: re-resolve the renderer.
+  useEffect(() => {
+    setKind(resolveRenderer(rendererPref));
+    setFailure(null);
+  }, [rendererPref, resetToken]);
+
+  useEffect(() => onRenderer(paneId, kind), [onRenderer, paneId, kind]);
+
+  // Sample count and missing-signal hint at the store's 10 Hz cadence.
+  useEffect(() => {
+    const update = () => {
+      setSamples(signalSeries.length);
+      const unknown = signalsRef.current.filter((s) => signalSeries.isUnknown(s.id));
+      setHint(
+        unknown.length > 0
+          ? `Not in the loaded catalog: ${unknown.map((s) => s.name).join(", ")}`
+          : null,
+      );
+    };
+    update();
+    return signalSeries.subscribe(update);
+  }, []);
+
+  // ── Engine mount: one engine per canvas; swapping kind remounts the canvas.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || failure !== null) return undefined;
+    let engine: ChartEngine;
+    try {
+      engine =
+        kind === "webgl2"
+          ? new WebGL2Engine(canvas, {
+              onUnavailable: (reason) => {
+                console.warn(`[graph] webgl2 unavailable: ${reason}; falling back to canvas2d`);
+                setKind("canvas2d");
+              },
+            })
+          : new Canvas2DEngine(canvas);
+    } catch (err) {
+      if (kind === "webgl2") {
+        console.warn("[graph] webgl2 init failed; falling back to canvas2d", err);
+        setKind("canvas2d");
+      } else {
+        setFailure(err instanceof Error ? err.message : String(err));
+      }
+      return undefined;
+    }
+    engineRef.current = engine;
+    const el = containerRef.current;
+    if (el) engine.resize(el.clientWidth, el.clientHeight);
+    dirtyRef.current = true;
+    return () => {
+      engine.dispose();
+      if (engineRef.current === engine) engineRef.current = null;
+    };
+  }, [kind, failure]);
+
+  // ── Size: CSS px; hidden keep-alive panes report zero and are skipped.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      engineRef.current?.resize(w, h);
+      const c = cursorRef.current;
+      if (c) {
+        const dpr = window.devicePixelRatio || 1;
+        c.width = Math.max(1, Math.round(w * dpr));
+        c.height = Math.max(1, Math.round(h * dpr));
+      }
+      dirtyRef.current = true;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // ── Crosshair layer: redrawn from the shared cursor, never the series.
+  const drawCursorRef = useRef<() => void>(() => {});
+  drawCursorRef.current = () => {
+    const c = cursorRef.current;
+    const engine = engineRef.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    const { t, origin } = cursorStore.getSnapshot();
+    const snap = plotStore.getSnapshot();
+    if (!engine || t === null || (origin !== paneId && !snap.sharedCursor)) return;
+    const layout = engine.getLayout();
+    const { rect } = layout;
+    const len = signalSeries.length;
+    const x = signalSeries.x;
+    const idx = nearestIndex(x, len, t);
+    if (idx < 0 || rect.w <= 0) return;
+    const tx = x[idx] as number;
+    if (tx < layout.xRange.min || tx > layout.xRange.max) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.scale(dpr, dpr);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    const px = rect.x + engine.dataToScreen({ x: tx, y: 0 }).x;
+    const css = getComputedStyle(c);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = css.getPropertyValue("--cursor-primary");
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(px) + 0.5, rect.y);
+    ctx.lineTo(Math.round(px) + 0.5, rect.y + rect.h);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const pointer = pointerRef.current;
+    if (origin === paneId && pointer) {
+      const py = Math.min(Math.max(pointer.y, rect.y), rect.y + rect.h);
+      ctx.strokeStyle = css.getPropertyValue("--cursor-secondary");
+      ctx.beginPath();
+      ctx.moveTo(rect.x, Math.round(py) + 0.5);
+      ctx.lineTo(rect.x + rect.w, Math.round(py) + 0.5);
+      ctx.stroke();
+    }
+    const { colors, hidden } = snap;
+    for (const s of signalsRef.current) {
+      if (hidden.has(s.id)) continue;
+      const v = signalSeries.column(s.id)?.[idx];
+      if (v === undefined || !Number.isFinite(v)) continue;
+      const p = engine.dataToScreen({ x: tx, y: v });
+      ctx.beginPath();
+      ctx.arc(rect.x + p.x, rect.y + p.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = colors.get(s.id) ?? css.getPropertyValue("--info");
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = css.getPropertyValue("--text-on-plot");
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  useEffect(() => cursorStore.subscribe(() => drawCursorRef.current()), []);
+
+  // ── The render loop. Depends on the engine identity only, never on the
+  // viewport (LM-004): every input is read from a ref or a store each frame.
+  useEffect(() => {
+    let raf = 0;
+    let lastFrame = 0;
+    let lastVersion = -1;
+    let lastStructure = -1;
+    let lastRevision = -1;
+    let lastFit = -1;
+    let lastStyleKey = "";
+    let lastLayout: ChartLayout | null = null;
+    let budgetMs = 16;
+    const autoscaler = new WindowAutoscaler();
+    let data: ChartData | null = null;
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const engine = engineRef.current;
+      if (!engine || !activeRef.current) return;
+      if (now - lastFrame < budgetMs - 1) return;
+      const snap = plotStore.getSnapshot();
+      const sigs = signalsRef.current;
+      const styleKey = `${sigs.length}:` + sigs
+        .map((s) => `${s.id}=${snap.colors.get(s.id) ?? ""}${snap.hidden.has(s.id) ? "h" : ""}`)
+        .join("|");
+      const newData = !snap.paused && signalSeries.version !== lastVersion;
+      const structural = signalSeries.structure !== lastStructure || styleKey !== lastStyleKey;
+      const fitForced = plotStore.fitRequest !== lastFit;
+      if (!newData && !structural && !fitForced && plotStore.revision === lastRevision && !dirtyRef.current) {
+        return; // push dedup: nothing new (LM-003)
+      }
+      lastFrame = now;
+      try {
+        if (newData || structural || data === null) {
+          const x = signalSeries.x;
+          data = {
+            x,
+            length: x.length,
+            ys: sigs.map((s) => signalSeries.column(s.id)),
+            series: sigs.map((s) => ({
+              color: snap.colors.get(s.id) ?? "",
+              visible: !snap.hidden.has(s.id),
+            })),
+            dirty: structural,
+          };
+          lastVersion = signalSeries.version;
+          lastStructure = signalSeries.structure;
+          lastStyleKey = styleKey;
+        }
+        const len = data.length;
+        const x = data.x;
+        let xRange: Range | null = null;
+        if (len > 0) {
+          const first = x[0] as number;
+          const last = x[len - 1] as number;
+          const bounds = { min: first, max: Math.max(last, first + MIN_X_SPAN) };
+          if (snap.live) {
+            xRange = normalizeRange({ min: Math.max(first, last - snap.windowS), max: last }, MIN_X_SPAN);
+          } else {
+            xRange = clampRange(plotStore.xRange ?? bounds, bounds, MIN_X_SPAN);
+          }
+        }
+        let yRange: Range | null = null;
+        if (snap.autoscale) {
+          manualYRef.current = null;
+          if (xRange !== null) {
+            yRange = autoscaler.fit(
+              x,
+              data.ys,
+              len,
+              xRange,
+              data.series.map((s) => s.visible),
+              fitForced || structural,
+            );
+          }
+        } else {
+          if (manualYRef.current === null) manualYRef.current = engine.getViewport().yRange;
+          yRange = manualYRef.current;
+        }
+        lastFit = plotStore.fitRequest;
+        lastRevision = plotStore.revision;
+        dirtyRef.current = false;
+        const viewport: Viewport = {
+          xRange,
+          yRange,
+          yMode: snap.autoscale ? "window_auto" : "manual_locked",
+          isLive: snap.live,
+        };
+        engine.setOptions({ lineWidth: 2, markers: snap.markers });
+        engine.update(newData || structural ? data : null, viewport);
+        const layout = engine.getLayout();
+        const visiblePoints = len * Math.max(1, sigs.length);
+        budgetMs = visiblePoints >= HEAVY_POINTS ? 33 : 16;
+        if (layout !== lastLayout) {
+          // The axis layer redraws only when the viewport or size changed;
+          // with nothing to plot it stays empty rather than inventing a 0..1 scale.
+          lastLayout = layout;
+          if (axesRef.current) axesRef.current.innerHTML = len > 0 && sigs.length > 0 ? axesSvg(layout) : "";
+          drawCursorRef.current();
+        }
+      } catch (err) {
+        console.error("[graph] render loop failed", err);
+        if (engine.kind === "webgl2") setKind("canvas2d");
+        else setFailure(err instanceof Error ? err.message : String(err));
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [kind, failure]);
+
+  // ── Interaction, in plot-rectangle coordinates (§6).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const local = (e: { clientX: number; clientY: number }) => {
+      const engine = engineRef.current;
+      if (!engine) return null;
+      const b = el.getBoundingClientRect();
+      const { rect } = engine.getLayout();
+      const px = e.clientX - b.left - rect.x;
+      const py = e.clientY - b.top - rect.y;
+      return { px, py, rect, engine, inside: px >= 0 && py >= 0 && px <= rect.w && py <= rect.h };
+    };
+    const dataBounds = (): Range | null => {
+      const n = signalSeries.length;
+      if (n === 0) return null;
+      const x = signalSeries.x;
+      const first = x[0] as number;
+      return { min: first, max: Math.max(x[n - 1] as number, first + MIN_X_SPAN) };
+    };
+    const onWheel = (e: WheelEvent) => {
+      const p = local(e);
+      if (!p || !p.inside || p.rect.w <= 0 || p.rect.h <= 0) return;
+      e.preventDefault();
+      const k = e.deltaY < 0 ? ZOOM_IN : ZOOM_OUT;
+      const vp = p.engine.getViewport();
+      const mode = plotStore.getSnapshot().zoomMode;
+      if ((mode === "x" || mode === "xy") && vp.xRange) {
+        const next = clampRange(zoomRange(vp.xRange, p.px / p.rect.w, k), dataBounds(), MIN_X_SPAN);
+        // A no-op gesture applies nothing and keeps live follow (ZM-002).
+        if (!rangesEqual(next, vp.xRange)) plotStore.setXRange(next);
+      }
+      if ((mode === "y" || mode === "xy") && vp.yRange) {
+        const next = clampRange(zoomRange(vp.yRange, 1 - p.py / p.rect.h, k), null, MIN_Y_SPAN);
+        if (!rangesEqual(next, vp.yRange)) {
+          // A Y zoom takes manual control of this pane's axis (AS-001).
+          manualYRef.current = next;
+          plotStore.setAutoscale(false);
+          dirtyRef.current = true;
+        }
+      }
+    };
+    let drag: { startX: number; range: Range; w: number } | null = null;
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return;
+      const next = clampRange(
+        panRange(drag.range, (e.clientX - drag.startX) / drag.w),
+        dataBounds(),
+        MIN_X_SPAN,
+      );
+      const cur = engineRef.current?.getViewport().xRange ?? null;
+      if (!rangesEqual(next, cur)) plotStore.setXRange(next);
+    };
+    const onUp = () => {
+      drag = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const p = local(e);
+      const range = p?.engine.getViewport().xRange;
+      if (!p || !p.inside || !range) return;
+      drag = { startX: e.clientX, range, w: Math.max(1, p.rect.w) };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    };
+    // Hover: coalesced per frame, deduplicated by snapped index (ZM-003).
+    let hoverRaf = 0;
+    let lastIdx = -2;
+    let pending: PointerEvent | null = null;
+    const onHover = (e: PointerEvent) => {
+      pending = e;
+      if (hoverRaf !== 0) return;
+      hoverRaf = requestAnimationFrame(() => {
+        hoverRaf = 0;
+        const ev = pending;
+        if (!ev) return;
+        const p = local(ev);
+        if (!p) return;
+        pointerRef.current = { x: p.px + p.rect.x, y: p.py + p.rect.y };
+        if (!p.inside) {
+          lastIdx = -2;
+          cursorStore.set(null, paneId);
+          return;
+        }
+        const t = p.engine.screenToData({ x: p.px, y: p.py }).x;
+        const idx = nearestIndex(signalSeries.x, signalSeries.length, t);
+        if (idx === lastIdx) {
+          drawCursorRef.current(); // horizontal line follows the pointer
+          return;
+        }
+        lastIdx = idx;
+        cursorStore.set(idx >= 0 ? (signalSeries.x[idx] as number) : null, paneId);
+      });
+    };
+    const onLeave = () => {
+      lastIdx = -2;
+      pointerRef.current = null;
+      cursorStore.set(null, paneId);
+    };
+    const onDbl = () => plotStore.fitAll();
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onHover);
+    el.addEventListener("pointerleave", onLeave);
+    el.addEventListener("dblclick", onDbl);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onHover);
+      el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("dblclick", onDbl);
+      onUp();
+      if (hoverRaf !== 0) cancelAnimationFrame(hoverRaf);
+    };
+  }, [paneId]);
+
+  const copyLogs = () => {
+    const engine = engineRef.current;
+    const text = engine ? diagnosticsText(engine.getDiagnostics()) : `renderer failed: ${failure ?? ""}`;
+    void navigator.clipboard?.writeText(text).catch(() => {});
+  };
+
+  const layer = { position: "absolute", inset: 0, width: "100%", height: "100%" } as const;
+  return (
+    <Box
+      ref={containerRef}
+      data-testid={testId}
+      data-renderer={kind}
+      data-samples={samples}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(SIGNAL_DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        setDragOver(false);
+        const raw = e.dataTransfer.getData(SIGNAL_DRAG_TYPE);
+        if (!raw) return;
+        e.preventDefault();
+        try {
+          plotStore.assign(paneId, JSON.parse(raw) as PlotSignal);
+        } catch {
+          // Not a signal payload: ignore the drop.
+        }
+      }}
+      sx={{
+        flex: 1,
+        minHeight: 0,
+        position: "relative",
+        overflow: "hidden",
+        border: "1px solid var(--border)",
+        bgcolor: dragOver ? "var(--fill-subtle)" : "var(--surface-canvas)",
+        touchAction: "none",
+        userSelect: "none",
+      }}
+    >
+      <canvas key={`${kind}-${resetToken}`} ref={canvasRef} style={layer} data-testid={`${testId}-canvas`} />
+      <svg ref={axesRef} style={{ ...layer, pointerEvents: "none" }} data-testid={`${testId}-axes`} />
+      <canvas ref={cursorRef} style={{ ...layer, pointerEvents: "none" }} />
+      {signals.length === 0 ? (
+        <EmptyState inset text="Drag signals here to plot" testId={emptyTestId} />
+      ) : samples === 0 ? (
+        <EmptyState
+          inset
+          text="No samples yet — capture or replay traffic that carries these events"
+          testId={`${testId}-waiting`}
+        />
+      ) : null}
+      {hint !== null ? (
+        <Typography
+          data-testid={`${testId}-hint`}
+          sx={{ position: "absolute", right: 12, top: 8, fontSize: 12, color: "var(--warning)" }}
+        >
+          {hint}
+        </Typography>
+      ) : null}
+      {/* GR-008: the recovery panel — retry, switch engine, copy logs. */}
+      {failure !== null ? (
+        <Stack
+          data-testid={`${testId}-error`}
+          spacing={1}
+          alignItems="center"
+          justifyContent="center"
+          sx={{ position: "absolute", inset: 0, bgcolor: "var(--surface-canvas)" }}
+        >
+          <Typography sx={{ fontSize: 13 }}>The chart renderer failed: {failure}</Typography>
+          <Stack direction="row" spacing={1}>
+            <Button size="small" variant="outlined" onClick={() => setFailure(null)}>
+              Retry
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                setFailure(null);
+                setKind(kind === "webgl2" ? "canvas2d" : "webgl2");
+              }}
+            >
+              Switch engine
+            </Button>
+            <Button size="small" variant="outlined" onClick={copyLogs}>
+              Copy logs
+            </Button>
+          </Stack>
+        </Stack>
+      ) : null}
+    </Box>
+  );
+}

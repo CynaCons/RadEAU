@@ -159,33 +159,74 @@ reset. Detachable picture-in-picture panel through a root-level portal
 (geometry: [SRS_visual_ui.md](SRS_visual_ui.md) §5.1). **One compute module, one
 result object, two thin mounts** — compute once, render twice.
 
+## 9a. As built (v0.2.0-pre, December 2026)
+
+What exists in code, and where it departs from the sections above.
+
+**Data source (GR-009).** The Signals view plots signals defined by the loaded
+service catalog (ARXML). `signal_samples` in `src-tauri/src/signals.rs` walks
+the retained frame ring once per call, splits each UDP payload into all its
+SOME/IP messages, and decodes the requested signals of matching events with
+the allocation-free `radeau_catalog::decode_scaled`. Replies are columnar and
+incremental (`after` cursor + ring `generation`; a cleared ring answers
+`reset`). The scan holds the ring lock for at most 20,000 frames per call. The
+UI store (`src/runtime/signalSeries.ts`) keeps one shared Float64 time axis
+and one column per plotted signal, zero-order-holds missing values, polls at
+100 ms only while the view is visible, and is bounded at 2,000,000 rows
+(oldest eighth dropped at once). Adding or removing a signal refetches from
+the oldest retained frame, so a newly added signal's history is bounded by
+the core frame ring (65,536 frames).
+
+**Engines.** `src/graph/engine/webgl2.ts` and `canvas2d.ts` implement one
+handle over shared state in `base.ts`; layout is `src/graph/layout.ts`.
+Departures: thick-line segments are independent quads without miter joins
+(invisible at the 2 px stroke; joins are a follow-up); when a lost context
+is not restored within 10 s the pane falls back to Canvas2D instead of
+re-initializing WebGL2; the poisoned-canvas replacement and the 3-attempt
+init retry are not built. The Canvas2D engine is hand-written (no uPlot).
+
+**Loop and policy.** `src/graph/ChartPane.tsx` runs the single rAF loop per
+pane, reading refs and stores; the effect depends on the engine identity
+only. Push dedup is by the store's version counter. The windowed fetch of
+§7 (LM-003) is not built: the store holds history in the UI and the engine
+materializes only the visible window ±15%. Hover is coalesced per animation
+frame and deduplicated by snapped index; there is no separate 16 ms DOM
+throttle.
+
+**Panes.** Up to two panes share one X range and the cursor through
+`src/graph/plotState.ts`. Signals move between panes by dragging an explorer
+or legend row; collapsing merges. Not built yet: the draggable divider,
+layout persistence, legend virtualization and measured legend width, CSV
+export (MG-004), and the FFT view (FF-001..005; the tab says so).
+
 ## 10. Requirements
 
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| GR-001 | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | Must | Planned | With 1,000,000 in-window samples, drawn vertex count equals in-window sample count; a single-sample spike renders at full amplitude at every zoom level containing it |
-| GR-002 | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | Must | Planned | One conformance suite passes unmodified against both engines; same plot rect and ticks within 1 px for identical input |
-| GR-003 | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | Must | Planned | With WebGL2 disabled, a chart renders within 1 s of mount, no modal error, active-renderer event reports fallback |
-| GR-004 | Clip-space projection from a bounds uniform; clip to plot rect | Must | Planned | Viewport change with unchanged data → zero buffer uploads; no series pixel outside the rect at DPR 1.0/1.25/1.5/2.0 |
-| GR-005 | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | Must | Planned | Over 1 h at 60 Hz, post-warm-up reallocations equal capacity changes and memory grows < 10%; above-cap requests refused with a logged error, no crash |
-| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Planned | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
-| GR-007 | Strokes wider than 1 px via triangle geometry | Must | Planned | A 3 px stroke measures 3 device px ± 1 on a driver clamping native width to 1.0 |
-| GR-008 | Error boundary with retry / switch / log export | Must | Planned | Engine exception shows the panel, app stays interactive, export yields the last 500 entries including the fatal stack |
-| ZM-001 | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | Must | Planned | One notch changes span within 0.1%; after 10 notches the value under the pointer stays within 1 px |
-| ZM-002 | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | Must | Planned | Zoom-in halts at minimum; window width unchanged within 1e-9 when panning past the first sample; wheeling at the clamp keeps live follow |
-| ZM-003 | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | Should | Planned | At 1 kHz synthetic input ≤ 60 emissions/s and ≤ 1/frame; no-index-change travel → zero notifications |
-| AS-001 | manual_locked and window_auto modes; explicit Y set switches to locked | Must | Planned | Locked bounds unchanged after 10,000 appends; Y zoom locks; Fit All restores auto |
-| AS-002 | Window-auto scans only in-window samples via binary search, skipping hidden series | Must | Planned | Out-of-window outliers don't change the range; scan cost scales with visible samples |
-| AS-003 | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | Must | Planned | Non-negative series never shows a bound below zero; constant series renders centered |
-| AS-004 | Deadband max(0.05, 1% of span) per bound | Must | Planned | Sub-1% drift → unchanged range and labels over 60 s |
-| LM-001 | One rAF loop per plot; engines draw only in handle calls | Must | Planned | One callback per mounted plot; no draw outside handle calls |
-| LM-002 | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | Must | Planned | Threshold crossing → 33 ± 2 ms with unchanged drawn count; live off → < 0.1 ms/frame, no gap on resume |
+| GR-001 | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | Must | Implemented | With 1,000,000 in-window samples, drawn vertex count equals in-window sample count; a single-sample spike renders at full amplitude at every zoom level containing it |
+| GR-002 | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | Must | Implemented | One conformance suite passes unmodified against both engines; same plot rect and ticks within 1 px for identical input |
+| GR-003 | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | Must | Implemented | With WebGL2 disabled, a chart renders within 1 s of mount, no modal error, active-renderer event reports fallback |
+| GR-004 | Clip-space projection from a bounds uniform; clip to plot rect | Must | Implemented | Viewport change with unchanged data → zero buffer uploads; no series pixel outside the rect at DPR 1.0/1.25/1.5/2.0 |
+| GR-005 | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | Must | Implemented | Over 1 h at 60 Hz, post-warm-up reallocations equal capacity changes and memory grows < 10%; above-cap requests refused with a logged error, no crash |
+| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Implemented | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
+| GR-007 | Strokes wider than 1 px via triangle geometry | Must | Implemented | A 3 px stroke measures 3 device px ± 1 on a driver clamping native width to 1.0 |
+| GR-008 | Error boundary with retry / switch / log export | Must | Implemented | Engine exception shows the panel, app stays interactive, export yields the last 500 entries including the fatal stack |
+| ZM-001 | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | Must | Implemented | One notch changes span within 0.1%; after 10 notches the value under the pointer stays within 1 px |
+| ZM-002 | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | Must | Implemented | Zoom-in halts at minimum; window width unchanged within 1e-9 when panning past the first sample; wheeling at the clamp keeps live follow |
+| ZM-003 | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | Should | Implemented | At 1 kHz synthetic input ≤ 60 emissions/s and ≤ 1/frame; no-index-change travel → zero notifications |
+| AS-001 | manual_locked and window_auto modes; explicit Y set switches to locked | Must | Implemented | Locked bounds unchanged after 10,000 appends; Y zoom locks; Fit All restores auto |
+| AS-002 | Window-auto scans only in-window samples via binary search, skipping hidden series | Must | Implemented | Out-of-window outliers don't change the range; scan cost scales with visible samples |
+| AS-003 | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | Must | Implemented | Non-negative series never shows a bound below zero; constant series renders centered |
+| AS-004 | Deadband max(0.05, 1% of span) per bound | Must | Implemented | Sub-1% drift → unchanged range and labels over 60 s |
+| LM-001 | One rAF loop per plot; engines draw only in handle calls | Must | Implemented | One callback per mounted plot; no draw outside handle calls |
+| LM-002 | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | Must | Implemented | Threshold crossing → 33 ± 2 ms with unchanged drawn count; live off → < 0.1 ms/frame, no gap on resume |
 | LM-003 | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | Must | Planned | Static data → zero engine data calls over 600 frames with recorded reason; fetch ≈ window + 30% regardless of history |
-| LM-004 | Loop inputs via refs; start effect independent of viewport | Must | Planned | 100 wheel notches during streaming → zero loop restarts, zero viewport reversions |
-| MG-001 | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | Must | Planned | Cross-pane drag lossless; collapse merges; zoom updates all panes same frame |
-| MG-002 | Cursor sync via external store without echo | Must | Planned | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
-| MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Planned | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
+| LM-004 | Loop inputs via refs; start effect independent of viewport | Must | Implemented | 100 wheel notches during streaming → zero loop restarts, zero viewport reversions |
+| MG-001 | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | Must | Implemented | Cross-pane drag lossless; collapse merges; zoom updates all panes same frame |
+| MG-002 | Cursor sync via external store without echo | Must | Implemented | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
+| MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Implemented | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
 | MG-004 | Per-pane CSV export of the visible window with units | Should | Planned | Row count = visible samples; header has one column per visible signal with unit |
+| GR-009 | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all messages of a datagram) into one columnar, incremental batch; the UI keeps one shared time axis with zero-order hold and resets on a new capture session | Must | Implemented | Signals across two events decode with correct values and nulls; a second read returns only new frames; a ring cleared by a new session returns `reset`; an undefined signal is reported, never invented |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Planned | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |

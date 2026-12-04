@@ -548,6 +548,38 @@ export interface CatalogStateEvent {
   lastError: string | null;
 }
 
+// Signal time series (GR-009). The core decodes catalog signals from the
+// retained frame ring; the chart keeps its own history from incremental reads.
+
+export interface SignalKey {
+  service: number;
+  event: number;
+  signal: string;
+}
+
+export interface SignalQuery {
+  keys: SignalKey[];
+  after: number | null;
+  generation: number | null;
+}
+
+export interface SignalBatch {
+  t: number[];
+  values: (number | null)[][];
+  next: number | null;
+  generation: number;
+  reset: boolean;
+  more: boolean;
+  unknown: number[];
+}
+
+export function fetchSignalSamples(query: SignalQuery): Promise<SignalBatch> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("desktop app only"));
+  }
+  return invoke<SignalBatch>("signal_samples", { query });
+}
+
 export function fetchCatalogModel(): Promise<CatalogModel> {
   if (!isDesktop()) {
     return Promise.reject(new Error("desktop app only"));
