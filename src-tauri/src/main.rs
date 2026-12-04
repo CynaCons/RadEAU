@@ -32,6 +32,7 @@ mod recording;
 mod replay;
 mod restbus;
 mod rows;
+mod signals;
 mod simlink;
 mod ui;
 
@@ -76,6 +77,7 @@ fn main() {
             catalog::catalog_reload,
             catalog::catalog_diagnostics,
             dissect::frame_detail,
+            signals::signal_samples,
             diag::dependency_probe,
             diag::diagnostics_report,
             diag::app_info,

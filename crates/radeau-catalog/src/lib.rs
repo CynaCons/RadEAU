@@ -887,6 +887,34 @@ pub fn decode(signals: &[Signal], payload: &[u8]) -> Vec<DecodedSignal> {
         })
         .collect()
 }
+/// Scaled physical value of one signal, without the string formatting
+/// `decode` does for the detail panel. The time-series path calls this once
+/// per signal per frame, so it allocates nothing. `None` when the payload is
+/// too short for the signal (missing on truncation, SP-005).
+pub fn decode_scaled(s: &Signal, payload: &[u8]) -> Option<f64> {
+    let b = payload.get(s.byte_offset..s.byte_offset.checked_add(s.byte_len)?)?;
+    let raw = match s.base {
+        BaseType::U8 => f64::from(*b.first()?),
+        BaseType::U16 => f64::from(u16::from_be_bytes(b.try_into().ok()?)),
+        BaseType::U32 => f64::from(u32::from_be_bytes(b.try_into().ok()?)),
+        BaseType::U64 => u64::from_be_bytes(b.try_into().ok()?) as f64,
+        BaseType::I8 => f64::from(*b.first()? as i8),
+        BaseType::S16 => f64::from(i16::from_be_bytes(b.try_into().ok()?)),
+        BaseType::I32 => f64::from(i32::from_be_bytes(b.try_into().ok()?)),
+        BaseType::I64 => i64::from_be_bytes(b.try_into().ok()?) as f64,
+        BaseType::F32 => f64::from(f32::from_be_bytes(b.try_into().ok()?)),
+        BaseType::F64 => f64::from_be_bytes(b.try_into().ok()?),
+        BaseType::Bool => {
+            if *b.first()? != 0 {
+                1.0
+            } else {
+                0.0
+            }
+        }
+    };
+    Some(raw * s.factor + s.offset)
+}
+
 impl Catalog {
     pub fn event(&self, service_id: u16, event_id: u16) -> Option<&Event> {
         self.services
@@ -1108,6 +1136,41 @@ FusedObjects#1201@1|FusedTrackList#8001[TrackCount@0:U8:1:0:,QualityMean@1:U8:1:
         let decoded = decode(&[signal], &[0, 0x01, 0x2c]);
         assert_eq!(decoded[0].raw_dec, "300");
         assert_eq!(decoded[0].scaled, 2.0);
+    }
+    #[test]
+    fn decode_scaled_matches_decode_gr_009() {
+        // GR-009: the allocation-free time-series path agrees with the detail path.
+        for base in [
+            BaseType::U8,
+            BaseType::U16,
+            BaseType::U32,
+            BaseType::U64,
+            BaseType::I8,
+            BaseType::S16,
+            BaseType::I32,
+            BaseType::I64,
+            BaseType::F32,
+            BaseType::F64,
+            BaseType::Bool,
+        ] {
+            let s = Signal {
+                name: "x".into(),
+                byte_offset: 1,
+                byte_len: base.byte_len(),
+                base,
+                factor: 0.5,
+                offset: -3.0,
+                unit: String::new(),
+                value_table: BTreeMap::new(),
+            };
+            let payload = [0x00, 0x3f, 0x80, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
+            assert_eq!(
+                decode_scaled(&s, &payload),
+                Some(decode(std::slice::from_ref(&s), &payload)[0].scaled),
+                "{base:?}"
+            );
+            assert_eq!(decode_scaled(&s, &payload[..1]), None, "{base:?} truncated");
+        }
     }
     #[test]
     fn zero_services_is_fatal() {
