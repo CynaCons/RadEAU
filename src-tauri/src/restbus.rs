@@ -192,7 +192,13 @@ pub enum RestbusTarget {
     /// A NIC through Npcap/libpcap.
     #[serde(rename_all = "camelCase")]
     Interface { interface_id: String },
+    /// RB-037: a `radeau-relay` on another host (`host:port`, usually an SSH
+    /// tunnel on loopback) runs the schedule on its own clock.
+    Remote { address: String },
 }
+
+/// How long connecting to a relay may take before start fails.
+const RELAY_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 enum Sink {
     Virtual { epoch_ns: u64 },
@@ -231,6 +237,9 @@ impl Sink {
 struct Runner {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// RB-037: the relay session when the target is remote (no local thread then).
+    remote: Option<Arc<radeau_relay::client::RelayClient>>,
+    remote_warnings: Vec<String>,
     target: RestbusTarget,
     started: Instant,
     clock: Instant,
@@ -248,6 +257,8 @@ pub struct RestbusState {
     runner: Mutex<Option<Runner>>,
     /// (when, frames sent then, last computed rate)
     rate_sample: Mutex<Option<(Instant, u64, f64)>>,
+    /// Final relay counters of the last remote run, cleared on the next start or load.
+    last_remote: Mutex<Option<(radeau_relay::server::StatusBody, RemoteStatus)>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -268,7 +279,35 @@ pub struct RestbusStatus {
     pub virtual_unobserved: u64,
     pub virtual_dropped: u64,
     pub virtual_observed: bool,
+    /// RB-037: relay session details while the target is remote.
+    pub remote: Option<RemoteStatus>,
     pub messages: Vec<MessageStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteStatus {
+    pub address: String,
+    /// "udp" or "raw".
+    pub mode: &'static str,
+    /// The relay's own description, e.g. "raw on eth1".
+    pub description: String,
+    pub connected: bool,
+    /// Why the session ended, once it has.
+    pub disconnect: Option<String>,
+    /// What the relay said it cannot do with this config (non-UDP messages in UDP mode, …).
+    pub warnings: Vec<String>,
+    /// Errors the relay reported outside a request (failed live edits).
+    pub errors: u64,
+    pub last_error: Option<String>,
+}
+
+/// The config as the engine holds it now (live edits included), as JSON the
+/// relay parses with the same code (RB-037).
+fn effective_config_json(config: &RestbusConfig, engine: &Engine) -> Result<String, String> {
+    let mut effective = config.clone();
+    effective.messages = engine.messages().cloned().collect();
+    serde_json::to_string(&effective).map_err(|e| format!("encode config for the relay: {e}"))
 }
 
 fn now_wall_ns() -> u64 {
@@ -349,6 +388,9 @@ impl RestbusState {
             "rest-bus config loaded",
             serde_json::json!({ "source": source, "messages": engine.len() }),
         );
+        if let Ok(mut kept) = self.last_remote.lock() {
+            *kept = None;
+        }
         if let Ok(mut loaded) = self.loaded.lock() {
             *loaded = Some(Loaded {
                 config,
@@ -394,6 +436,41 @@ impl RestbusState {
     /// RB-012/RB-013: open the transmit path and start the timing thread.
     pub fn start(&self, target: RestbusTarget) -> Result<RestbusStatus, String> {
         let engine = self.engine()?;
+        if let Ok(mut kept) = self.last_remote.lock() {
+            *kept = None;
+        }
+        if let RestbusTarget::Remote { address } = &target {
+            if self.is_running() {
+                return Err("rest-bus already running".into());
+            }
+            // Connect without holding the runner lock: status polls keep answering.
+            let (client, warnings) = self.start_remote(&engine, address)?;
+            let mut runner = self.runner.lock().map_err(|_| "rest-bus state poisoned")?;
+            if runner.is_some() {
+                return Err("rest-bus already running".into());
+            }
+            let clock = Instant::now();
+            rb_log(
+                crate::log::Level::Info,
+                "restbus",
+                "rest-bus started on relay",
+                serde_json::json!({ "target": target, "mode": client.mode().as_str(), "warnings": warnings }),
+            );
+            *runner = Some(Runner {
+                stop: Arc::new(AtomicBool::new(false)),
+                thread: None,
+                remote: Some(client),
+                remote_warnings: warnings,
+                target,
+                started: clock,
+                clock,
+            });
+            drop(runner);
+            if let Ok(mut sample) = self.rate_sample.lock() {
+                *sample = Some((Instant::now(), 0, 0.0));
+            }
+            return Ok(self.status());
+        }
         let mut runner = self.runner.lock().map_err(|_| "rest-bus state poisoned")?;
         if runner.is_some() {
             return Err("rest-bus already running".into());
@@ -410,6 +487,7 @@ impl RestbusState {
                 TX_SIGNATURES.active.store(true, Ordering::Relaxed);
                 Sink::Pcap(injector)
             }
+            RestbusTarget::Remote { .. } => unreachable!("handled above"),
         };
         engine
             .lock()
@@ -431,6 +509,8 @@ impl RestbusState {
         *runner = Some(Runner {
             stop,
             thread: Some(thread),
+            remote: None,
+            remote_warnings: Vec::new(),
             target,
             started: clock,
             clock,
@@ -440,6 +520,35 @@ impl RestbusState {
             *sample = Some((Instant::now(), 0, 0.0));
         }
         Ok(self.status())
+    }
+
+    /// RB-037: connect, hand the relay the current config, start its schedule.
+    fn start_remote(
+        &self,
+        engine: &Arc<Mutex<Engine>>,
+        address: &str,
+    ) -> Result<(Arc<radeau_relay::client::RelayClient>, Vec<String>), String> {
+        let json = {
+            let loaded = self.loaded.lock().map_err(|_| "rest-bus state poisoned")?;
+            let config = &loaded.as_ref().ok_or("no rest-bus config loaded")?.config;
+            let e = engine.lock().map_err(|_| "rest-bus engine poisoned")?;
+            effective_config_json(config, &e)?
+        };
+        let name = format!("RadEAU {}", env!("CARGO_PKG_VERSION"));
+        let client =
+            radeau_relay::client::RelayClient::connect(address, &name, RELAY_CONNECT_TIMEOUT)?;
+        let warnings = client.load(&json)?;
+        client.start()?;
+        // The local engine does not send; its counters restart so the relay's show.
+        if let Ok(mut e) = engine.lock() {
+            e.start(0);
+            e.stop();
+        }
+        Ok((Arc::new(client), warnings))
+    }
+
+    fn remote(&self) -> Option<Arc<radeau_relay::client::RelayClient>> {
+        self.runner.lock().ok()?.as_ref()?.remote.clone()
     }
 
     pub fn stop(&self) -> Result<RestbusStatus, String> {
@@ -454,6 +563,11 @@ impl RestbusState {
         runner.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = runner.thread.take() {
             let _ = thread.join();
+        }
+        if let Some(client) = runner.remote.take() {
+            // Best effort: closing the connection stops the relay anyway (RB-035).
+            let _ = client.stop();
+            self.keep_remote_counters(&client);
         }
         TX_SIGNATURES.active.store(false, Ordering::Relaxed);
         if let Ok(e) = self.engine() {
@@ -496,6 +610,16 @@ impl RestbusState {
                 e.set_enabled(idx, enabled, now);
             }
         }
+        // RB-037: the same edit, validated above, applies on the relay's clock.
+        if let Some(client) = self.remote() {
+            client.edit(&radeau_relay::server::Edit::Update {
+                name: update.name.clone(),
+                enabled: update.enabled,
+                cycle_ms: update.cycle_ms,
+                payload: update.payload.clone(),
+                pdu: update.pdu,
+            })?;
+        }
         Ok(self.status())
     }
 
@@ -506,19 +630,27 @@ impl RestbusState {
         }
         let engine = self.engine()?;
         let now = self.now_ns();
+        let remote = self.remote();
         {
             let mut e = engine.lock().map_err(|_| "rest-bus engine poisoned")?;
             let idx = e
                 .index_of(name)
                 .ok_or_else(|| format!("no message named '{name}'"))?;
-            e.trigger(idx, now);
+            if remote.is_none() {
+                e.trigger(idx, now);
+            }
+        }
+        if let Some(client) = remote {
+            client.edit(&radeau_relay::server::Edit::Send {
+                name: name.to_string(),
+            })?;
         }
         Ok(self.status())
     }
 
     /// RB-008: totals, rates and per-message counters.
     pub fn status(&self) -> RestbusStatus {
-        let (name, source, messages) = match self.loaded.lock().ok().as_deref() {
+        let (name, source, mut messages) = match self.loaded.lock().ok().as_deref() {
             Some(Some(l)) => (
                 l.config.name.clone(),
                 Some(l.source.clone()),
@@ -526,14 +658,69 @@ impl RestbusState {
             ),
             _ => (None, None, Vec::new()),
         };
-        let (running, target, elapsed_s) = match self.runner.lock().ok().as_deref() {
+        let (running, target, elapsed_s, remote) = match self.runner.lock().ok().as_deref() {
             Some(Some(r)) => (
                 true,
                 Some(r.target.clone()),
                 r.started.elapsed().as_secs_f64(),
+                r.remote.clone().map(|c| (c, r.remote_warnings.clone())),
             ),
-            _ => (false, None, 0.0),
+            _ => (false, None, 0.0, None),
         };
+        let remote = remote.map(|(client, warnings)| {
+            if let Some(counters) = client.status() {
+                overlay_counters(&mut messages, &counters);
+            }
+            remote_status(&client, warnings)
+        });
+        if remote.is_none() && !running {
+            if let Ok(kept) = self.last_remote.lock() {
+                if let Some((counters, status)) = kept.as_ref() {
+                    if counters.messages.len() == messages.len() {
+                        overlay_counters(&mut messages, counters);
+                    }
+                    return self.finish_status(
+                        name,
+                        source,
+                        running,
+                        target,
+                        elapsed_s,
+                        messages,
+                        Some(status.clone()),
+                    );
+                }
+            }
+        }
+        self.finish_status(name, source, running, target, elapsed_s, messages, remote)
+    }
+
+    /// After a remote run, its final counters stay readable like a local run's do.
+    fn keep_remote_counters(&self, client: &radeau_relay::client::RelayClient) {
+        // The relay pushes a last Status on stop; give it a moment to arrive.
+        let deadline = Instant::now() + Duration::from_millis(300);
+        let mut counters = client.status();
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+            counters = client.status();
+        }
+        if let (Ok(mut kept), Some(counters)) = (self.last_remote.lock(), counters) {
+            let mut status = remote_status(client, Vec::new());
+            status.connected = false;
+            *kept = Some((counters, status));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finish_status(
+        &self,
+        name: Option<String>,
+        source: Option<String>,
+        running: bool,
+        target: Option<RestbusTarget>,
+        elapsed_s: f64,
+        messages: Vec<MessageStatus>,
+        remote: Option<RemoteStatus>,
+    ) -> RestbusStatus {
         let sent: u64 = messages.iter().map(|m| m.sent).sum();
         let errors = messages.iter().map(|m| m.errors).sum();
         let missed = messages.iter().map(|m| m.missed).sum();
@@ -573,8 +760,36 @@ impl RestbusState {
             virtual_unobserved: VIRTUAL_BUS.unobserved.load(Ordering::Relaxed),
             virtual_dropped: VIRTUAL_BUS.dropped.load(Ordering::Relaxed),
             virtual_observed: virtual_observed(),
+            remote,
             messages,
         }
+    }
+}
+
+fn overlay_counters(messages: &mut [MessageStatus], counters: &radeau_relay::server::StatusBody) {
+    for (m, c) in messages.iter_mut().zip(&counters.messages) {
+        m.sent = c.sent;
+        m.errors = c.errors;
+        m.missed = c.missed;
+        m.late_max_us = c.late_max_us;
+        m.late_mean_us = c.late_mean_us;
+        m.last_error.clone_from(&c.last_error);
+    }
+}
+
+fn remote_status(
+    client: &radeau_relay::client::RelayClient,
+    warnings: Vec<String>,
+) -> RemoteStatus {
+    RemoteStatus {
+        address: client.address().to_string(),
+        mode: client.mode().as_str(),
+        description: client.description().to_string(),
+        connected: client.connected(),
+        disconnect: client.disconnect_reason(),
+        warnings,
+        errors: client.errors(),
+        last_error: client.last_error(),
     }
 }
 
@@ -708,6 +923,109 @@ pub fn restbus_example() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn spawn_relay(policy: radeau_relay::net::Policy) -> (String, Arc<Mutex<Vec<Vec<u8>>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let frames = Arc::new(Mutex::new(Vec::new()));
+        let relay = radeau_relay::server::Relay::new(
+            radeau_relay::net::Output::Collect(Arc::clone(&frames)),
+            policy,
+            "test".into(),
+            |_| {},
+        );
+        std::thread::spawn(move || relay.serve(&listener));
+        (addr, frames)
+    }
+
+    #[test]
+    fn effective_config_round_trips_for_the_relay_rb_037() {
+        // RB-037: what the relay compiles equals what the app would send, edits included.
+        let config = radeau_restbus::parse(radeau_restbus::EXAMPLE_CONFIG).unwrap();
+        let mut engine = Engine::new(&config).unwrap();
+        let idx = engine.index_of("ZoneFL_LightStatus").unwrap();
+        engine
+            .set_payload(&config, idx, None, "01 02 03 04")
+            .unwrap();
+        engine.set_cycle(idx, 50.0, 0).unwrap();
+        let json = effective_config_json(&config, &engine).unwrap();
+        let back = radeau_restbus::parse(&json).unwrap();
+        let relayed = Engine::new(&back).unwrap();
+        assert_eq!(relayed.len(), engine.len());
+        for i in 0..engine.len() {
+            assert_eq!(relayed.frame(i), engine.frame(i), "message {i}");
+        }
+        let s = relayed.status();
+        assert_eq!(s[idx].payload, "01 02 03 04");
+        assert!((s[idx].cycle_ms - 50.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn remote_target_runs_on_the_relay_rb_037() {
+        // RB-037: start on a relay, counters come back, edits and one-shots are forwarded.
+        let (addr, frames) = spawn_relay(radeau_relay::net::Policy {
+            allow_multicast: true,
+            allow_broadcast: true,
+        });
+        let state = RestbusState::default();
+        load_from(
+            &state,
+            RestbusLoadParams {
+                path: None,
+                text: None,
+                example: true,
+            },
+        )
+        .unwrap();
+        let status = state
+            .start(RestbusTarget::Remote {
+                address: addr.clone(),
+            })
+            .unwrap();
+        let remote = status.remote.expect("remote status");
+        assert!(remote.connected);
+        assert_eq!(remote.mode, "udp");
+        std::thread::sleep(Duration::from_millis(400));
+        let status = state.status();
+        assert!(status.sent > 0, "relay counters reach the status");
+        state
+            .update(&RestbusUpdate {
+                name: "ZoneFL_LightStatus".into(),
+                enabled: Some(false),
+                cycle_ms: None,
+                payload: None,
+                pdu: None,
+            })
+            .unwrap();
+        state.send_once("Adas_Heartbeat").unwrap();
+        let stopped = state.stop().unwrap();
+        assert!(!stopped.running);
+        let sent_on_relay = frames.lock().unwrap().len() as u64;
+        assert!(sent_on_relay > 0);
+        assert_eq!(
+            stopped.sent, sent_on_relay,
+            "final counters kept after stop"
+        );
+        assert!(stopped
+            .messages
+            .iter()
+            .any(|m| m.name == "ZoneFL_LightStatus" && !m.enabled));
+
+        // A strict relay refuses the example's multicast destinations; start fails clearly.
+        let (strict, _) = spawn_relay(radeau_relay::net::Policy::default());
+        let err = state
+            .start(RestbusTarget::Remote { address: strict })
+            .unwrap_err();
+        assert!(err.contains("multicast destination refused"), "{err}");
+        assert!(!state.is_running());
+        // No relay listening: a clear connect error.
+        let err = state
+            .start(RestbusTarget::Remote {
+                address: "127.0.0.1:1".into(),
+            })
+            .unwrap_err();
+        assert!(err.contains("connect to relay"), "{err}");
+    }
 
     #[test]
     fn virtual_bus_delivers_with_timing_rb_013() {

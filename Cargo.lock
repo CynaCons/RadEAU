@@ -2506,6 +2506,7 @@ dependencies = [
  "radeau-livecap",
  "radeau-pcap",
  "radeau-proto",
+ "radeau-relay",
  "radeau-restbus",
  "serde",
  "serde_json",
@@ -2546,6 +2547,18 @@ version = "0.1.17"
 [[package]]
 name = "radeau-proto"
 version = "0.1.17"
+
+[[package]]
+name = "radeau-relay"
+version = "0.1.17"
+dependencies = [
+ "crc32fast",
+ "radeau-livecap",
+ "radeau-restbus",
+ "serde",
+ "serde_json",
+ "socket2",
+]
 
 [[package]]
 name = "radeau-restbus"

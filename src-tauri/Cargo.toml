@@ -17,6 +17,7 @@ radeau-proto = { path = "../crates/radeau-proto" }
 radeau-catalog = { path = "../crates/radeau-catalog" }
 radeau-pcap = { path = "../crates/radeau-pcap" }
 radeau-livecap = { path = "../crates/radeau-livecap" }
+radeau-relay = { path = "../crates/radeau-relay" }
 radeau-restbus = { path = "../crates/radeau-restbus" }
 tauri-plugin-dialog = "2"
 open = "5"

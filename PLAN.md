@@ -150,10 +150,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.21 — Rest-bus remote target — radeau-relay
 **Goal:** Requested 2026-12-04: drive a device on a lab network the PC is not on, without root on the PC. A small radeau-relay binary runs on a host on that network; RadEAU streams rest-bus frames to it. Spec: SRS_restbus (remote target).
-- [ ] radeau-relay binary: RadEAU streams each frame over TCP with a versioned handshake, length-prefixed records, errors sent back. Done when: protocol round-trip tests and a version mismatch is refused with a clear error [agent: claude]
-- [ ] UDP mode (no root) and raw mode (injects the whole frame incl. VLAN tag and MAC through libpcap, needs cap_net_raw). Done when: both modes send on Linux; raw mode without the capability fails with a readable message [agent: claude]
-- [ ] Safety: listens on loopback only by default; refuses multicast and broadcast destinations unless allowed. Done when: tests cover the bind default and the refusal [agent: claude]
-- [ ] Relay sends on its own clock: RadEAU sends the schedule to the relay, the relay runs it, so a slow link does not bunch cyclic PDUs; live edits still forwarded. Done when: over an added-latency link the relay's send intervals stay within the local scheduler's jitter budget [agent: claude]
+- [x] radeau-relay binary: RadEAU streams each frame over TCP with a versioned handshake, length-prefixed records, errors sent back. Done when: protocol round-trip tests and a version mismatch is refused with a clear error [agent: claude]
+- [x] UDP mode (no root) and raw mode (injects the whole frame incl. VLAN tag and MAC through libpcap, needs cap_net_raw). Done when: both modes send on Linux; raw mode without the capability fails with a readable message [agent: claude]
+- [x] Safety: listens on loopback only by default; refuses multicast and broadcast destinations unless allowed. Done when: tests cover the bind default and the refusal [agent: claude]
+- [x] Relay sends on its own clock: RadEAU sends the schedule to the relay, the relay runs it, so a slow link does not bunch cyclic PDUs; live edits still forwarded. Done when: over an added-latency link the relay's send intervals stay within the local scheduler's jitter budget [agent: claude]
 - [ ] Rest-bus target picker gets a remote relay target (host:port, mode); relay shipped in the release bundles. Done when: E2E sends through a local relay and the Trace on the far side shows the frames [agent: claude]
 - [ ] Verified against a real device (user's bench): both modes [agent: claude]
 

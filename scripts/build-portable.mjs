@@ -57,6 +57,7 @@ required on the target machine.
 | \`radeau.exe\` | RadEAU release app (embeds the UI; no vite / localhost:1420) |
 | \`ecu-netsim.exe\` | Companion ECU network simulator for a local demo |
 | \`radeau-mcp.exe\` | MCP server for AI agents — drives the running app (see below) |
+| \`radeau-relay.exe\` | Rest-bus relay: copy it to a host on the lab network (see docs/relay.md) |
 | \`sensor-fusion-5s.pcap\` | Short fixture for Settings › Interface › pcap file replay |
 | \`sensor-fusion.arxml\` | Sensor-fusion service catalog extract |
 | \`README-portable.md\` | This file |
@@ -166,9 +167,9 @@ async function main() {
     await run("npx", ["tauri", "build", "--no-bundle"]);
   }
 
-  console.log("2/3 cargo build --release -p ecu-netsim -p radeau-mcp…");
+  console.log("2/3 cargo build --release -p ecu-netsim -p radeau-mcp -p radeau-relay…");
   try {
-    await run("cargo", ["build", "--release", "-p", "ecu-netsim", "-p", "radeau-mcp"]);
+    await run("cargo", ["build", "--release", "-p", "ecu-netsim", "-p", "radeau-mcp", "-p", "radeau-relay"]);
   } catch {
     console.warn("ecu-netsim build failed — stopping locked process and retrying once…");
     try {
@@ -180,15 +181,16 @@ async function main() {
     } catch {
       /* ignore */
     }
-    await run("cargo", ["build", "--release", "-p", "ecu-netsim", "-p", "radeau-mcp"]);
+    await run("cargo", ["build", "--release", "-p", "ecu-netsim", "-p", "radeau-mcp", "-p", "radeau-relay"]);
   }
 
   const radeauExe = join(repoRoot, "target", "release", "radeau.exe");
   const netsimExe = join(repoRoot, "target", "release", "ecu-netsim.exe");
   const mcpExe = join(repoRoot, "target", "release", "radeau-mcp.exe");
+  const relayExe = join(repoRoot, "target", "release", "radeau-relay.exe");
   const pcap = join(repoRoot, "fixtures", "pcap", "sensor-fusion-5s.pcap");
   const arxml = join(repoRoot, "catalog", "sensor-fusion.arxml");
-  for (const p of [radeauExe, netsimExe, mcpExe, pcap, arxml]) {
+  for (const p of [radeauExe, netsimExe, mcpExe, relayExe, pcap, arxml]) {
     if (!existsSync(p)) throw new Error(`missing required artifact: ${p}`);
   }
 
@@ -200,6 +202,7 @@ async function main() {
   copyFileSync(radeauExe, join(outDir, "radeau.exe"));
   copyFileSync(netsimExe, join(outDir, "ecu-netsim.exe"));
   copyFileSync(mcpExe, join(outDir, "radeau-mcp.exe"));
+  copyFileSync(relayExe, join(outDir, "radeau-relay.exe"));
   copyFileSync(pcap, join(outDir, "sensor-fusion-5s.pcap"));
   copyFileSync(arxml, join(outDir, "sensor-fusion.arxml"));
   writeFileSync(join(outDir, "README-portable.md"), portableReadme(version), "utf-8");

@@ -147,6 +147,15 @@ to transmit, and **Start**:
 - **A NIC** — frames go out through Npcap (Windows) or libpcap (Linux;
   transmitting needs the same privilege as capturing). A live capture on the
   same NIC shows them tagged Tx.
+- **Remote relay** — for a device on a lab network the PC is not on. Run
+  `radeau-relay` (shipped next to `radeau`) on a host on that network and
+  point RadEAU at it, usually through an SSH tunnel
+  (`ssh -N -L 47800:127.0.0.1:47800 user@relay-host`, address
+  `127.0.0.1:47800`). The relay receives the config and runs the schedule on
+  its own clock, so a slow link cannot bunch cyclic PDUs; edits are forwarded
+  live and its counters show in the table. UDP mode needs no root; raw mode
+  (`--raw eth1`, needs `cap_net_raw`) sends the frames exactly as configured,
+  VLAN tag and MACs included. See [docs/relay.md](docs/relay.md).
 
 Message types: `someipEvent`, `someipSdOffer`, `udpNm`, `pduContainer`
 (SoAd PDU header), `udp`, `raw`; each with `cycleMs` (0 = on demand),
