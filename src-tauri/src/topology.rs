@@ -797,6 +797,60 @@ mod tests {
         assert!(snap.revision > before);
     }
 
+    /// NV-001 / NV-005: the checked-in simulator recording yields every
+    /// simulated ECU as a station with its IP and offered service, and the
+    /// gPTP grandmaster.
+    #[test]
+    fn netsim_recording_yields_every_ecu_and_the_grandmaster() {
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+        ))
+        .expect("fixture present");
+        let mut reader = radeau_pcap::PcapReader::new();
+        let mut endpoints = EndpointTable::default();
+        let mut t = Topology::default();
+        let mut idx = 0u64;
+        let mut drain = |reader: &mut radeau_pcap::PcapReader, t: &mut Topology| {
+            while let Ok(Some(record)) = reader.next_record() {
+                let frame = classify_frame(&record.wire, idx, 0.0, DIR_RX, &mut endpoints);
+                t.observe(&frame, &record.wire);
+                idx += 1;
+            }
+        };
+        for chunk in bytes.chunks(64 * 1024) {
+            reader.push(chunk);
+            drain(&mut reader, &mut t);
+        }
+        reader.finish();
+        drain(&mut reader, &mut t);
+        let snap = t.snapshot(None);
+        let station = |ip: &str| {
+            snap.nodes
+                .iter()
+                .find(|n| n.kind == "station" && n.ips.iter().any(|a| a == ip))
+                .unwrap_or_else(|| panic!("no station with {ip}"))
+        };
+        for (ip, service) in [
+            ("10.42.0.11", 0x1101),
+            ("10.42.0.12", 0x1102),
+            ("10.42.0.13", 0x1103),
+            ("10.42.0.14", 0x1104),
+            ("10.42.0.20", 0x1201),
+        ] {
+            let node = station(ip);
+            assert!(
+                node.offers.iter().any(|o| o.id == service),
+                "{ip} offers 0x{service:04X}"
+            );
+            let from = &node.id;
+            assert!(snap.edges.iter().any(|e| &e.from == from), "{ip} sends");
+        }
+        assert!(station("10.42.0.20").roles.contains(&"gPTP master"));
+        assert_eq!(snap.dropped_nodes, 0);
+        assert_eq!(snap.dropped_edges, 0);
+    }
+
     #[test]
     fn well_known_groups() {
         assert_eq!(

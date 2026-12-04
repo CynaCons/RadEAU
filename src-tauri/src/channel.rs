@@ -18,6 +18,10 @@ use crate::simlink::{read_handshake_line, validate_handshake_line, MonitorRecord
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const READ_TIMEOUT: Duration = Duration::from_millis(100);
+/// The handshake is one blocking line read; the 100 ms poll timeout is too
+/// short for it (a slow or busy simulator surfaced as "Resource temporarily
+/// unavailable" instead of its real outcome).
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 const BACKOFF_START: Duration = Duration::from_millis(250);
 const BACKOFF_MAX: Duration = Duration::from_secs(2);
 
@@ -381,9 +385,15 @@ impl SimSource {
         self.status = ChannelStatus::Connecting;
         let mut stream = connect(&self.addr)?;
         configure(&stream)?;
+        stream
+            .set_read_timeout(Some(HANDSHAKE_TIMEOUT))
+            .map_err(|e| format!("set_read_timeout: {e}"))?;
         let mut leftover = Vec::new();
         let line = read_handshake_line(&mut stream, &mut leftover, &mut self.scratch)
             .map_err(|e| format!("handshake read: {e}"))?;
+        stream
+            .set_read_timeout(Some(READ_TIMEOUT))
+            .map_err(|e| format!("set_read_timeout: {e}"))?;
         let handshake = validate_handshake_line(&line)?;
         self.scenario = Some(handshake.scenario);
         let mut ports = handshake.ports;
