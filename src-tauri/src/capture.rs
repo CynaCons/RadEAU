@@ -598,6 +598,18 @@ impl CaptureState {
             .detail(idx, catalog)
     }
 
+    /// Runs `f` under the frame-ring lock. Keep `f` short: the capture
+    /// reader takes the same lock to retain every frame.
+    pub(crate) fn with_frame_ring<R>(
+        &self,
+        f: impl FnOnce(&crate::dissect::FrameRing) -> R,
+    ) -> Result<R, String> {
+        self.frame_ring
+            .lock()
+            .map_err(|_| "frame buffer unavailable".to_string())
+            .map(|guard| f(&guard))
+    }
+
     pub(crate) fn frame_ring_snapshot(&self) -> Result<Vec<crate::dissect::BufferedFrame>, String> {
         self.frame_ring
             .lock()

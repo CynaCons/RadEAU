@@ -716,6 +716,8 @@ mod tests {
                 service_id: 0x1101,
                 name: "FrontCamera".into(),
                 instance_id: 1,
+                major_version: 1,
+                minor_version: 0,
                 events: Vec::new(),
                 methods: Vec::new(),
             }],

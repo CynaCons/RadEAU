@@ -123,20 +123,20 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.18 — Real adaptive AUTOSAR NCD import + catalog over MCP
 **Goal:** Requested 2026-12-04. Import a real adaptive AUTOSAR extract (before: ~55 errors and no signals) with per-event E2E settings, and let an agent load a description and look up signal layout without the UI. Spec: SRS_protocols (ARXML import), SRS_automation (catalog methods). Done when a real-shape adaptive fixture imports with zero errors and every serialized element becomes a signal.
-- [ ] ARXML adaptive import: C++ implementation data types (structures, fixed arrays, type-reference chains) become signals at their serialized offsets, named by element path. Done when: a nested struct/array fixture yields one signal per leaf with dotted/indexed names and offsets matching a hand-computed layout [agent: claude]
-- [ ] Compute methods: linear, text table and bitfield per signal; byte order per event from the SOME/IP transformation properties; event IDs taken with the notification bit. Done when: unit vectors cover each compute method and both byte orders, and event IDs match the extract (0x8000 bit set) [agent: claude]
-- [ ] E2E profile 4–7 headers become leading E2E_* signals (offsets shifted by the header length). Done when: a P04/P05/P06/P07 protected event lists E2E_* signals first and payload signals after them at the right offsets [agent: claude]
-- [ ] Per-event E2E settings in the NCD import: profile, data ID, transformer offset, and the payload length its signals span — enough for the rest-bus to build a protected PDU from the NCD alone. Done when: catalog status/signals expose them and a test reads them back for every protected event [agent: claude]
-- [ ] JSON-RPC + MCP methods catalog_import, catalog_status, catalog_signals (paged, filterable). A failed import keeps the active catalog. Done when: E2E via radeau-mcp imports the fixture, queries a signal's layout, then a broken file returns an error and the previous catalog is still active [agent: claude]
-- [ ] Tests: importer corpus extended with an adaptive extract (anonymized, real shape); workspace tests, clippy and trace matrix green [agent: claude]
+- [x] ARXML adaptive import: C++ implementation data types (structures, fixed arrays, type-reference chains) become signals at their serialized offsets, named by element path. Done when: a nested struct/array fixture yields one signal per leaf with dotted/indexed names and offsets matching a hand-computed layout [agent: claude] — done: `fixtures/arxml/adaptive-r19.arxml`, test `adaptive_extract_lays_out_signals_at_serialized_offsets_sp_027` (SP-027)
+- [x] Compute methods: linear, text table and bitfield per signal; byte order per event from the SOME/IP transformation properties; event IDs taken with the notification bit. Done when: unit vectors cover each compute method and both byte orders, and event IDs match the extract (0x8000 bit set) [agent: claude] — done: SP-028/SP-029/SP-031 tests; EVENT-ID written without the bit gets 0x8000, field ids from NOTIFIER
+- [x] E2E profile 4–7 headers become leading E2E_* signals (offsets shifted by the header length). Done when: a P04/P05/P06/P07 protected event lists E2E_* signals first and payload signals after them at the right offsets [agent: claude] — done: P04 and P06 from the fixture, P05 at a non-zero offset in a unit test; P07 layout in code, no fixture event (SP-030)
+- [x] Per-event E2E settings in the NCD import: profile, data ID, transformer offset, and the payload length its signals span — enough for the rest-bus to build a protected PDU from the NCD alone. Done when: catalog status/signals expose them and a test reads them back for every protected event [agent: claude] — done: `Event.e2e {profile, dataId, offsetBits, headerOffset, headerLen, dataLengthBits}`, `payloadLength`, `layoutComplete`; read back by catalog_status/catalog_signals tests (SP-030, AU-011)
+- [ ] JSON-RPC + MCP methods catalog_import, catalog_status, catalog_signals (paged, filterable). A failed import keeps the active catalog. Done when: E2E via radeau-mcp imports the fixture, queries a signal's layout, then a broken file returns an error and the previous catalog is still active [agent: claude] — built and unit-tested (AU-012, AU-013) and checked by hand on the running app (import, signals, failed import keeps catalog, radeau-mcp tools/list + catalog_status); a scripted E2E is still open
+- [ ] Tests: importer corpus extended with an adaptive extract (anonymized, real shape); workspace tests, clippy and trace matrix green [agent: claude] — synthetic real-shape fixture added, workspace tests (352), clippy and trace matrix green; an anonymized excerpt of the real extract is still needed
 
 ### v0.1.19 — Trace detail, frame-rate readout, exit logging
 **Goal:** Requested 2026-12-04. A readable frame detail, a visible frame rate so a renderer falling behind a fast capture shows, and exits whose reason is always in the log. Spec: SRS_trace_view, SRS_visual_ui, SRS_automation.
-- [ ] Readable frame detail: an expanded trace row shows each protocol layer as one collapsed line by default; decoded signals stay open, with the value-table label beside the scaled value. Done when: E2E expands a SOME/IP row and sees collapsed layers, open signals and a text-table label [agent: claude]
-- [ ] Frame-rate readout: FPS in the app bar (top right) while a capture or replay runs; the automation status returns the same plus batches/s and batch age. Done when: readout visible during netsim capture, hidden when idle, and the automation call returns fps, batches_per_s and age [agent: claude]
-- [ ] Long-frame count fix: a frame is long when its interval exceeds 1.5× the median of its 1 s window (the first version used the shortest interval, and WebKitGTK timestamp jitter made almost every frame long). Done when: unit test with jittered intervals counts only the real stalls [agent: claude]
-- [ ] Logging: window close request, window destroyed, exit requested, exit and panics are written to the log before the call returns; the app-bar close button logs itself first (the background writer flushes every 2 s, so exit reasons were lost). Done when: a test closes the app and the log holds the close reason [agent: claude]
-- [ ] Ask before closing while sending or capturing: confirm the window close while the rest-bus or a capture runs, so closing several windows in a row does not stop it. Done when: E2E close during capture shows the confirm, cancel keeps it running [agent: claude]
+- [x] Readable frame detail: an expanded trace row shows each protocol layer as one collapsed line by default; decoded signals stay open, with the value-table label beside the scaled value. Done when: E2E expands a SOME/IP row and sees collapsed layers, open signals and a text-table label [agent: claude]
+- [x] Frame-rate readout: FPS in the app bar (top right) while a capture or replay runs; the automation status returns the same plus batches/s and batch age. Done when: readout visible during netsim capture, hidden when idle, and the automation call returns fps, batches_per_s and age [agent: claude]
+- [x] Long-frame count fix: a frame is long when its interval exceeds 1.5× the median of its 1 s window (the first version used the shortest interval, and WebKitGTK timestamp jitter made almost every frame long). Done when: unit test with jittered intervals counts only the real stalls [agent: claude]
+- [x] Logging: window close request, window destroyed, exit requested, exit and panics are written to the log before the call returns; the app-bar close button logs itself first (the background writer flushes every 2 s, so exit reasons were lost). Done when: a test closes the app and the log holds the close reason [agent: claude]
+- [x] Ask before closing while sending or capturing: confirm the window close while the rest-bus or a capture runs, so closing several windows in a row does not stop it. Done when: E2E close during capture shows the confirm, cancel keeps it running [agent: claude]
 
 ### v0.1.20 — Rest-bus from the catalog — NCD-built PDUs, E2E P6, UdpNm layout, live signals
 **Goal:** Requested 2026-12-04; this is the Simulation panel of the original spec (PRD §3.7, v0.7.0): pick PDUs defined in the NCD, enable them, and set their signals with sliders or value-table choices while they send. Extends the existing Rest-bus page rather than adding a view. Depends on v0.1.18 (catalog layout + per-event E2E). Spec: SRS_restbus.
@@ -176,30 +176,32 @@ and every view — reproduced with static mock data before any protocol work.
 a synthetic in-app signal source, zero network dependencies.
 
 ### v0.2.0 — Chart stack + WebGL2 engine
+> 2026-12-04, on user request ("the Signals view is fake"): built the core flow ahead of the synthetic-source plan. Catalog signals decoded from the capture ring (GR-009) feed the charts directly; the synthetic source is no longer needed for the first plots. As-built notes and departures: docs/SRS_graphing.md §9a.
+- [x] Signals view wired to real data: catalog explorer from the loaded ARXML, drag a signal onto a pane, live plot from decoded SOME/IP events (GR-009)
 - [ ] Synthetic signal source (PRD §3.8: sine/ramp/step/noise at configurable rates) + signal streaming ring (shared Float64Array time axis, zero-order hold, min(user, 200k, 1M) capacity) feeding charts
-- [ ] Renderer-neutral layout/tick pure-function modules (PRD §5.4)
-- [ ] Engine handle contract + chart host with probe, fallback resolution, error boundary (retry / switch / copy logs)
-- [ ] WebGL2 engine: bounds-uniform projection, scissor clip, geometry cache with ±15% guard band, sampled signature + dirty flag
-- [ ] Allocation policy (64-float start, doubling, 50M cap, hysteresis shrink) + bufferSubData upload discipline
-- [ ] Triangle-strip thick lines with miter caps — wired in, not parked
-- [ ] Context-loss machinery: loss/restore handlers, 10 s re-init, 30 s watchdog, 3-cycle budget with 60 s decay
-- [ ] Point markers below 2 samples/px reusing the line buffer
-- [ ] Canvas2D fallback wrapped behind the identical handle (series diffing, redraw guard, reshaping fast path)
+- [x] Renderer-neutral layout/tick pure-function modules (PRD §5.4)
+- [x] Engine handle contract + chart host with probe, fallback resolution, error boundary (retry / switch / copy logs)
+- [x] WebGL2 engine: bounds-uniform projection, scissor clip, geometry cache with ±15% guard band, sampled signature + dirty flag
+- [x] Allocation policy (64-float start, doubling, 50M cap, hysteresis shrink) + bufferSubData upload discipline
+- [ ] Triangle-strip thick lines with miter caps — wired in, not parked *(triangles wired in; miter joins remain)*
+- [ ] Context-loss machinery: loss/restore handlers, 10 s re-init, 30 s watchdog, 3-cycle budget with 60 s decay *(built except: 10 s timeout falls back instead of re-init; no init retries / canvas replacement)*
+- [x] Point markers below 2 samples/px reusing the line buffer
+- [x] Canvas2D fallback wrapped behind the identical handle (series diffing, redraw guard, reshaping fast path) *(hand-written engine over the shared arrays: no copy or remount to diff; redraw guard built)*
 - [ ] Engine conformance suite passing against both engines unmodified
 - [ ] Early plot spike: single-pane line chart on the wrapped fallback engine fed by the synthetic source — tune the Signals view look before the WebGL2 engine lands
 
 ### v0.2.1 — Interaction, autoscale, live loop
-- [ ] Plot-rect interaction math: wheel zoom 0.85/1.15 cursor-anchored, X/Y/XY modes, drag pan, Fit All
-- [ ] Clamp pipeline in fixed order (translate-not-compress); no-op gestures fire nothing
+- [x] Plot-rect interaction math: wheel zoom 0.85/1.15 cursor-anchored, X/Y/XY modes, drag pan, Fit All
+- [x] Clamp pipeline in fixed order (translate-not-compress); no-op gestures fire nothing
 - [ ] Three-stage hover throttling with snapped-index dedup
-- [ ] Window-auto autoscale: binary-search scan, 10% zero-snapped pad, deadband, single-entry memo; manual-locked mode
+- [x] Window-auto autoscale: binary-search scan, 10% zero-snapped pad, deadband, single-entry memo; manual-locked mode
 - [ ] Single rAF loop reading refs; 16→33 ms budget at 200k; push dedup with recorded skip reasons; windowed fetch + empty-window recovery
 - [ ] E2E harness bootstrap: launch built binary, random CDP port, per-run profile, first smoke test *(bootstrap landed early in v0.1.2 — `scripts/e2e-smoke.mjs`; remaining: move from dev-server mode to the built release binary)*
 - [ ] Requirements GR-/ZM-/AS-/LM- wired into E2E tests per the PRD §5.10 table
 
 ### v0.2.2 — Multi-pane + cursor sync
-- [ ] Two stacked panes, draggable divider, drag-and-drop signal assignment, merge-on-collapse
-- [ ] Shared X range + cursor sync via external store (origin tag + applying guard)
+- [ ] Two stacked panes, draggable divider, drag-and-drop signal assignment, merge-on-collapse *(all but the draggable divider)*
+- [x] Shared X range + cursor sync via external store (origin tag + applying guard)
 - [ ] Readout isolation (time chip + value cells only re-render)
 - [ ] Shared ring buffers with incremental pane projections (copyWithin, stable identity)
 - [ ] Layout persistence on 500 ms debounce behind restore-complete gate

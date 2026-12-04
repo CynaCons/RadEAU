@@ -1,10 +1,8 @@
 import {
   Box,
   ButtonBase,
-  Button,
   Chip,
   IconButton,
-  MenuItem,
   Popover,
   Stack,
   Switch,
@@ -19,6 +17,7 @@ import {
 import AutorenewIcon from "@mui/icons-material/Autorenew";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import CloseIcon from "@mui/icons-material/Close";
 import CropFreeIcon from "@mui/icons-material/CropFree";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import DownloadIcon from "@mui/icons-material/Download";
@@ -27,7 +26,6 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FitScreenIcon from "@mui/icons-material/FitScreen";
 import LinkIcon from "@mui/icons-material/Link";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
@@ -38,156 +36,40 @@ import SplitscreenIcon from "@mui/icons-material/Splitscreen";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
-import { useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { EmptyState } from "../components/EmptyState";
-import { useViewLifecycle } from "../shell/viewLifecycle";
-
-// ── Mock decodable-service catalog ───────────────────────────────────────────
-// Deterministic placeholder for the SOME/IP sensor-fusion network (PRD §3.4);
-// replaced by the live service catalog when decoding lands.
-
-interface MockSignal {
-  name: string;
-  unit: string;
-}
-interface MockEvent {
-  name: string;
-  id: number;
-  signals: MockSignal[];
-}
-interface MockService {
-  name: string;
-  id: number;
-  provider: string;
-  events: MockEvent[];
-}
-
-const SERVICES: MockService[] = [
-  {
-    name: "CameraObjects",
-    id: 0x1101,
-    provider: "10.42.0.11",
-    events: [
-      {
-        name: "ObjectList",
-        id: 0x8001,
-        signals: [
-          { name: "objectCount", unit: "" },
-          { name: "ttcMin", unit: "s" },
-          { name: "laneOffset", unit: "m" },
-        ],
-      },
-      {
-        name: "CameraStatus",
-        id: 0x8002,
-        signals: [
-          { name: "exposureTime", unit: "ms" },
-          { name: "frameRate", unit: "fps" },
-        ],
-      },
-    ],
-  },
-  {
-    name: "RadarTargets",
-    id: 0x1102,
-    provider: "10.42.0.12",
-    events: [
-      {
-        name: "TargetList",
-        id: 0x8001,
-        signals: [
-          { name: "targetCount", unit: "" },
-          { name: "nearestRange", unit: "m" },
-          { name: "nearestVelocity", unit: "m/s" },
-        ],
-      },
-      {
-        name: "RadarHealth",
-        id: 0x8002,
-        signals: [
-          { name: "blockageLevel", unit: "%" },
-          { name: "housingTemp", unit: "degC" },
-        ],
-      },
-    ],
-  },
-  {
-    name: "LidarClusters",
-    id: 0x1103,
-    provider: "10.42.0.13",
-    events: [
-      {
-        name: "ClusterList",
-        id: 0x8001,
-        signals: [
-          { name: "clusterCount", unit: "" },
-          { name: "groundHeight", unit: "m" },
-        ],
-      },
-      {
-        name: "SensorPose",
-        id: 0x8002,
-        signals: [
-          { name: "pitchAngle", unit: "deg" },
-          { name: "rollAngle", unit: "deg" },
-        ],
-      },
-    ],
-  },
-  {
-    name: "VehicleDynamics",
-    id: 0x1104,
-    provider: "10.42.0.14",
-    events: [
-      {
-        name: "Motion",
-        id: 0x8001,
-        signals: [
-          { name: "vehicleSpeed", unit: "km/h" },
-          { name: "yawRate", unit: "deg/s" },
-          { name: "longAccel", unit: "m/s2" },
-          { name: "latAccel", unit: "m/s2" },
-        ],
-      },
-      {
-        name: "SteeringWheel",
-        id: 0x8002,
-        signals: [
-          { name: "steeringAngle", unit: "deg" },
-          { name: "steeringTorque", unit: "Nm" },
-        ],
-      },
-    ],
-  },
-  {
-    name: "FusedObjects",
-    id: 0x1201,
-    provider: "10.42.0.20",
-    events: [
-      {
-        name: "FusedList",
-        id: 0x8001,
-        signals: [
-          { name: "fusedCount", unit: "" },
-          { name: "egoLaneObjects", unit: "" },
-        ],
-      },
-      {
-        name: "FusionStatus",
-        id: 0x8002,
-        signals: [
-          { name: "pipelineLatency", unit: "ms" },
-          { name: "confidence", unit: "%" },
-        ],
-      },
-    ],
-  },
-];
+import { ChartPane, SIGNAL_DRAG_TYPE, type RendererPref } from "../graph/ChartPane";
+import type { RendererKind } from "../graph/engine/types";
+import { cursorStore, plotStore } from "../graph/plotState";
+import { nearestIndex } from "../graph/viewport";
+import { catalogStore } from "../runtime/catalogStore";
+import type { CatalogService } from "../runtime/desktop";
+import { isDesktop } from "../runtime/desktop";
+import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
+import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 
 const hex4 = (v: number) => `0x${v.toString(16).toUpperCase().padStart(4, "0")}`;
 const hexKey = (v: number) => v.toString(16).padStart(4, "0");
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+const RENDERER_PREF_KEY = "radeau.graph.renderer";
+
+function loadRendererPref(): RendererPref {
+  try {
+    const v = localStorage.getItem(RENDERER_PREF_KEY);
+    return v === "webgl" || v === "canvas" ? v : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+function formatValue(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return "--";
+  const a = Math.abs(v);
+  if (a !== 0 && (a >= 1e6 || a < 1e-3)) return v.toExponential(2);
+  return Number(v.toFixed(a >= 100 ? 1 : 3)).toString();
+}
 
 // ── Shared styles ────────────────────────────────────────────────────────────
 
@@ -256,90 +138,337 @@ function ClusterDivider() {
   return <Box sx={{ width: "1px", alignSelf: "stretch", bgcolor: "var(--border)", flexShrink: 0 }} />;
 }
 
-/** Bordered time-domain plot placeholder on surface-canvas; the real chart
- * engine arrives in v0.2. Drop target washes to fill-subtle (§7.4). */
-function PlotPane(props: { testId: string; emptyTestId: string }) {
-  const { testId, emptyTestId } = props;
-  const [dragOver, setDragOver] = useState(false);
-  return (
-    <Box
-      data-testid={testId}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-      }}
-      sx={{
-        flex: 1,
-        minHeight: 0,
-        position: "relative",
-        border: "1px solid var(--border)",
-        bgcolor: dragOver ? "var(--fill-subtle)" : "var(--surface-canvas)",
-      }}
-    >
-      <EmptyState inset text="Drag signals here to plot" testId={emptyTestId} />
-    </Box>
-  );
+// ── Explorer ─────────────────────────────────────────────────────────────────
+
+function toPlotSignal(
+  svc: CatalogService,
+  ev: CatalogService["events"][number],
+  sig: CatalogService["events"][number]["signals"][number],
+): PlotSignal {
+  return {
+    id: signalId(svc.serviceId, ev.eventId, sig.name),
+    service: svc.serviceId,
+    event: ev.eventId,
+    signal: sig.name,
+    name: sig.name,
+    unit: sig.unit,
+    eventName: ev.name,
+    serviceName: svc.name,
+  };
 }
 
-// ── View ─────────────────────────────────────────────────────────────────────
-
-export function SignalsView() {
-  useViewLifecycle("signals", {});
-
-  // Explorer
-  const [explorerCollapsed, setExplorerCollapsed] = useState(false);
-  const [format, setFormat] = useState<"hex" | "dec">("hex");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () => new Set(["svc-1101", "svc-1101/ev-8001"]),
-  );
+function SignalExplorer(props: {
+  services: readonly CatalogService[];
+  format: "hex" | "dec";
+  plotted: ReadonlySet<string>;
+}) {
+  const { services, format, plotted } = props;
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
-
-  // Layout
-  const [split, setSplit] = useState(false);
-  const [legendVisible, setLegendVisible] = useState(true);
-  const [cursorValues, setCursorValues] = useState(true);
-  const [tab, setTab] = useState<"time" | "fft">("time");
-
-  // Plotter toolbar
-  const [paused, setPaused] = useState(false);
-  const [zoomMode, setZoomMode] = useState<"x" | "y" | "xy">("x");
-  const [autoscale, setAutoscale] = useState(false);
-  const [sharedCursor, setSharedCursor] = useState(false);
-  const [liveFollow, setLiveFollow] = useState(true);
-  const [sampleMarkers, setSampleMarkers] = useState(false);
-  const [rendererPref, setRendererPref] = useState<"auto" | "webgl" | "canvas">("auto");
-  const [configAnchor, setConfigAnchor] = useState<HTMLElement | null>(null);
-
-  // FFT
-  const [fftAuto, setFftAuto] = useState(true);
-  const [fftLength, setFftLength] = useState("2048");
-  const [fftWindow, setFftWindow] = useState("hann");
-
   const fmtId = (v: number) => (format === "hex" ? hex4(v) : String(v));
-  const toggleNode = (key: string) =>
+  const toggle = (key: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  // Open the first service with signals so the tree is never a wall of rows.
+  useEffect(() => {
+    const first = services.find((s) => s.events.some((e) => e.signals.length > 0));
+    if (!first) return;
+    const svcKey = `svc-${hexKey(first.serviceId)}`;
+    const ev = first.events.find((e) => e.signals.length > 0);
+    setExpanded((prev) =>
+      prev.size > 0 ? prev : new Set([svcKey, ...(ev ? [`${svcKey}/ev-${hexKey(ev.eventId)}`] : [])]),
+    );
+  }, [services]);
 
-  const rateField = (
-    <TextField
-      size="small"
-      fullWidth
-      label="Sample rate (Hz)"
-      defaultValue="100.0"
-      disabled={fftAuto}
-      helperText="Estimated 100.0 Hz from stream timing"
-      inputProps={{ "aria-label": "Sample rate in hertz", sx: monoSx }}
-      data-testid="signals-fft-rate-field"
-    />
+  return (
+    <Box
+      sx={{ flex: 1, minHeight: 0, overflowY: "auto", py: "4px", userSelect: "none" }}
+      data-testid="signals-explorer-tree"
+    >
+      {services.map((svc) => {
+        const svcHex = hexKey(svc.serviceId);
+        const svcKey = `svc-${svcHex}`;
+        const svcOpen = expanded.has(svcKey);
+        const events = svc.events.filter((e) => e.signals.length > 0);
+        return (
+          <Box key={svcKey}>
+            <ButtonBase
+              onClick={() => toggle(svcKey)}
+              aria-expanded={svcOpen}
+              data-testid={`signals-explorer-service-${svcHex}`}
+              sx={{
+                width: "100%",
+                justifyContent: "flex-start",
+                gap: "6px",
+                height: 28,
+                px: "8px",
+                "&:hover": { bgcolor: "var(--fill-subtle)" },
+              }}
+            >
+              {svcOpen ? (
+                <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+              ) : (
+                <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+              )}
+              <Typography sx={{ fontSize: 13, fontWeight: 500, ...ellipsisSx }}>{svc.name}</Typography>
+              <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}>
+                {fmtId(svc.serviceId)}
+              </Typography>
+              <Typography sx={{ ...monoSx, fontSize: 11, color: "var(--text-tertiary)" }}>
+                {events.length} ev
+              </Typography>
+            </ButtonBase>
+            {svcOpen
+              ? events.map((ev) => {
+                  const evHex = hexKey(ev.eventId);
+                  const evKey = `${svcKey}/ev-${evHex}`;
+                  const evOpen = expanded.has(evKey);
+                  return (
+                    <Box key={evKey}>
+                      <ButtonBase
+                        onClick={() => toggle(evKey)}
+                        aria-expanded={evOpen}
+                        data-testid={`signals-explorer-event-${svcHex}-${evHex}`}
+                        sx={{
+                          width: "100%",
+                          justifyContent: "flex-start",
+                          gap: "6px",
+                          height: 26,
+                          pl: "28px",
+                          pr: "8px",
+                          "&:hover": { bgcolor: "var(--fill-subtle)" },
+                        }}
+                      >
+                        {evOpen ? (
+                          <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                        ) : (
+                          <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                        )}
+                        <Typography sx={{ fontSize: 13, ...ellipsisSx }}>{ev.name}</Typography>
+                        <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}>
+                          {fmtId(ev.eventId)}
+                        </Typography>
+                      </ButtonBase>
+                      {evOpen
+                        ? ev.signals.map((sig) => {
+                            const plot = toPlotSignal(svc, ev, sig);
+                            const isPlotted = plotted.has(plot.id);
+                            return (
+                              <Box
+                                key={plot.id}
+                                draggable
+                                title={`Drag onto a graph pane · double-click to plot in pane 1`}
+                                onDragStart={(e) => {
+                                  e.dataTransfer.setData(SIGNAL_DRAG_TYPE, JSON.stringify(plot));
+                                  e.dataTransfer.setData("text/plain", `${svc.name}.${ev.name}.${sig.name}`);
+                                  e.dataTransfer.effectAllowed = "copy";
+                                  setDraggingKey(plot.id);
+                                }}
+                                onDragEnd={() => setDraggingKey(null)}
+                                onDoubleClick={() => plotStore.assign("pane-1", plot)}
+                                data-testid={`signals-explorer-signal-${svcHex}-${evHex}-${kebab(sig.name)}`}
+                                data-plotted={isPlotted}
+                                sx={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  height: 26,
+                                  pl: "48px",
+                                  pr: "8px",
+                                  cursor: "grab",
+                                  opacity: draggingKey === plot.id ? 0.4 : 1,
+                                  "&:hover": { bgcolor: "var(--fill-subtle)" },
+                                }}
+                              >
+                                <DragIndicatorIcon sx={{ fontSize: 14, color: "var(--text-tertiary)" }} />
+                                <Typography
+                                  sx={{
+                                    fontSize: 13,
+                                    ...ellipsisSx,
+                                    color: isPlotted ? plotStore.getSnapshot().colors.get(plot.id) : undefined,
+                                    fontWeight: isPlotted ? 700 : 400,
+                                  }}
+                                >
+                                  {sig.name}
+                                </Typography>
+                                {sig.unit !== "" ? (
+                                  <Typography
+                                    sx={{ ml: "auto", fontSize: 9.6, fontStyle: "italic", color: "text.secondary" }}
+                                  >
+                                    {sig.unit}
+                                  </Typography>
+                                ) : null}
+                              </Box>
+                            );
+                          })
+                        : null}
+                    </Box>
+                  );
+                })
+              : null}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+}
+
+// ── Legend: only the readout cells subscribe to the cursor (MG-003) ──────────
+
+function useCursorIndex(): number {
+  const { t } = useSyncExternalStore(cursorStore.subscribe, cursorStore.getSnapshot);
+  return t === null ? -1 : nearestIndex(signalSeries.x, signalSeries.length, t);
+}
+
+const CursorReadout = memo(function CursorReadout() {
+  const { t } = useSyncExternalStore(cursorStore.subscribe, cursorStore.getSnapshot);
+  return (
+    <Typography
+      data-testid="signals-cursor-readout"
+      sx={{ fontSize: 11.2, fontWeight: 700, color: "var(--accent-primary)", fontVariantNumeric: "tabular-nums" }}
+    >
+      {t === null ? "--" : `@${t.toFixed(3)}s`}
+    </Typography>
+  );
+});
+
+const LiveValue = memo(function LiveValue(props: { id: string }) {
+  // Re-renders at the store's 10 Hz publish cadence, never per frame.
+  useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
+  return (
+    <Typography
+      component="span"
+      sx={{ fontSize: 11.2, fontWeight: 700, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}
+    >
+      {formatValue(signalSeries.lastValue(props.id))}
+    </Typography>
+  );
+});
+
+const CursorValue = memo(function CursorValue(props: { id: string }) {
+  const idx = useCursorIndex();
+  const v = idx >= 0 ? (signalSeries.column(props.id)?.[idx] ?? null) : null;
+  return (
+    <Typography
+      component="span"
+      sx={{ fontSize: 11.2, fontWeight: 700, color: "var(--accent-primary)", fontVariantNumeric: "tabular-nums" }}
+    >
+      {formatValue(v)}
+    </Typography>
+  );
+});
+
+const LegendRow = memo(function LegendRow(props: {
+  signal: PlotSignal;
+  color: string;
+  hidden: boolean;
+  pane: number;
+  showCursor: boolean;
+}) {
+  const { signal, color, hidden, pane, showCursor } = props;
+  return (
+    <Box
+      data-testid={`signals-legend-row-${kebab(signal.name)}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(SIGNAL_DRAG_TYPE, JSON.stringify(signal));
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      sx={{ height: 48, px: "8px", display: "flex", flexDirection: "column", justifyContent: "center", cursor: "grab" }}
+    >
+      <Stack direction="row" alignItems="center" spacing={0.5}>
+        <Switch
+          size="small"
+          checked={!hidden}
+          onChange={() => plotStore.toggleVisible(signal.id)}
+          inputProps={{ "aria-label": `Show ${signal.name}` }}
+          sx={{ ml: "-8px" }}
+        />
+        <Tooltip title={`${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
+          <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
+            {signal.name}
+          </Typography>
+        </Tooltip>
+        <IconButton
+          size="small"
+          aria-label={`Remove ${signal.name}`}
+          onClick={() => plotStore.remove(signal.id)}
+          sx={{ p: "2px", color: "var(--text-secondary)", "& svg": { fontSize: 14 }, "&:hover": { color: "var(--error)" } }}
+        >
+          <CloseIcon />
+        </IconButton>
+      </Stack>
+      <Stack direction="row" alignItems="baseline" spacing={0.5} sx={{ pl: "36px" }}>
+        <LiveValue id={signal.id} />
+        {showCursor ? (
+          <>
+            <Typography component="span" sx={{ fontSize: 11.2, color: "var(--text-tertiary)" }}>
+              |
+            </Typography>
+            <CursorValue id={signal.id} />
+          </>
+        ) : null}
+        <Typography sx={{ ml: "auto !important", fontSize: 9.6, fontStyle: "italic", color: "text.secondary" }}>
+          {signal.unit}
+        </Typography>
+      </Stack>
+    </Box>
+  );
+});
+
+// ── View ─────────────────────────────────────────────────────────────────────
+
+const LIFECYCLE = {
+  onSuspend: () => signalSeries.setActive(false),
+  onResume: () => signalSeries.setActive(true),
+};
+
+export function SignalsView() {
+  useViewLifecycle("signals", LIFECYCLE);
+  const viewActive = useViewActive("signals");
+  const catalog = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
+  const plot = useSyncExternalStore(plotStore.subscribe, plotStore.getSnapshot);
+
+  const [explorerCollapsed, setExplorerCollapsed] = useState(false);
+  const [format, setFormat] = useState<"hex" | "dec">("hex");
+  const [legendVisible, setLegendVisible] = useState(true);
+  const [cursorValues, setCursorValues] = useState(true);
+  const [tab, setTab] = useState<"time" | "fft">("time");
+  const [configAnchor, setConfigAnchor] = useState<HTMLElement | null>(null);
+  const [rendererPref, setRendererPref] = useState<RendererPref>(loadRendererPref);
+  const [resetToken, setResetToken] = useState(0);
+  const [renderers, setRenderers] = useState<Record<string, RendererKind>>({});
+  const [windowText, setWindowText] = useState(String(plot.windowS));
+
+  const split = plot.panes.length > 1;
+  const panes = plot.panes;
+  const allSignals = useMemo(() => {
+    const seen = new Set<string>();
+    return panes.flatMap((p) => p.signals).filter((s) => !seen.has(s.id) && Boolean(seen.add(s.id)));
+  }, [panes]);
+  const plotted = useMemo(() => new Set(allSignals.map((s) => s.id)), [allSignals]);
+
+  // Feed the shared series store with the union of every pane's signals.
+  useEffect(() => signalSeries.setSignals(allSignals), [allSignals]);
+  useEffect(() => signalSeries.setActive(viewActive), [viewActive]);
+
+  const onRenderer = useCallback((paneId: string, kind: RendererKind) => {
+    setRenderers((prev) => (prev[paneId] === kind ? prev : { ...prev, [paneId]: kind }));
+    window.dispatchEvent(new CustomEvent("radeau:renderer", { detail: { paneId, kind } }));
+  }, []);
+  const activeKinds = plot.panes.map((p) => renderers[p.id]).filter((k): k is RendererKind => k !== undefined);
+  const accelerated = activeKinds.length > 0 && activeKinds.every((k) => k === "webgl2");
+
+  const hasSignals = allSignals.length > 0;
+  const desktop = isDesktop();
+  const servicesWithSignals = catalog.services.filter((s) => s.events.some((e) => e.signals.length > 0));
+  const signalTotal = servicesWithSignals.reduce(
+    (n, s) => n + s.events.reduce((m, e) => m + e.signals.length, 0),
+    0,
   );
 
   return (
@@ -371,7 +500,7 @@ export function SignalsView() {
               title={split ? "Merge plot panes" : "Split plot panes"}
               testId="signals-split-toggle"
               pressed={split}
-              onClick={() => setSplit((v) => !v)}
+              onClick={() => plotStore.setSplit(!split)}
             >
               <SplitscreenIcon />
             </ToolIconButton>
@@ -400,12 +529,18 @@ export function SignalsView() {
                   Dec
                 </ToggleButton>
               </ToggleButtonGroup>
-              <Box sx={{ flex: 1 }} />
+              <Typography
+                data-testid="signals-explorer-source"
+                sx={{ fontSize: 11, color: "var(--text-tertiary)", flex: 1, minWidth: 0, ...ellipsisSx }}
+                title={catalog.source}
+              >
+                {catalog.loaded ? `${signalTotal} signals` : ""}
+              </Typography>
               <ToolIconButton
                 title={split ? "Merge plot panes" : "Split plot panes"}
                 testId="signals-split-toggle"
                 pressed={split}
-                onClick={() => setSplit((v) => !v)}
+                onClick={() => plotStore.setSplit(!split)}
               >
                 <SplitscreenIcon />
               </ToolIconButton>
@@ -417,139 +552,27 @@ export function SignalsView() {
                 <ChevronLeftIcon />
               </ToolIconButton>
             </Stack>
-
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", py: "4px" }}>
-              {SERVICES.map((svc) => {
-                const svcHex = hexKey(svc.id);
-                const svcKey = `svc-${svcHex}`;
-                const svcOpen = expanded.has(svcKey);
-                return (
-                  <Box key={svcKey}>
-                    <ButtonBase
-                      onClick={() => toggleNode(svcKey)}
-                      aria-expanded={svcOpen}
-                      data-testid={`signals-explorer-service-${svcHex}`}
-                      sx={{
-                        width: "100%",
-                        justifyContent: "flex-start",
-                        gap: "6px",
-                        height: 28,
-                        px: "8px",
-                        "&:hover": { bgcolor: "var(--fill-subtle)" },
-                      }}
-                    >
-                      {svcOpen ? (
-                        <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
-                      ) : (
-                        <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
-                      )}
-                      <Typography sx={{ fontSize: 13, fontWeight: 500, ...ellipsisSx }}>
-                        {svc.name}
-                      </Typography>
-                      <Typography
-                        sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}
-                      >
-                        {fmtId(svc.id)}
-                      </Typography>
-                      <Typography sx={{ ...monoSx, fontSize: 11, color: "var(--text-tertiary)" }}>
-                        {svc.provider}
-                      </Typography>
-                    </ButtonBase>
-                    {svcOpen
-                      ? svc.events.map((ev) => {
-                          const evHex = hexKey(ev.id);
-                          const evKey = `${svcKey}/ev-${evHex}`;
-                          const evOpen = expanded.has(evKey);
-                          return (
-                            <Box key={evKey}>
-                              <ButtonBase
-                                onClick={() => toggleNode(evKey)}
-                                aria-expanded={evOpen}
-                                data-testid={`signals-explorer-event-${svcHex}-${evHex}`}
-                                sx={{
-                                  width: "100%",
-                                  justifyContent: "flex-start",
-                                  gap: "6px",
-                                  height: 26,
-                                  pl: "28px",
-                                  pr: "8px",
-                                  "&:hover": { bgcolor: "var(--fill-subtle)" },
-                                }}
-                              >
-                                {evOpen ? (
-                                  <ExpandMoreIcon
-                                    sx={{ fontSize: 16, color: "var(--text-secondary)" }}
-                                  />
-                                ) : (
-                                  <ChevronRightIcon
-                                    sx={{ fontSize: 16, color: "var(--text-secondary)" }}
-                                  />
-                                )}
-                                <Typography sx={{ fontSize: 13, ...ellipsisSx }}>{ev.name}</Typography>
-                                <Typography
-                                  sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}
-                                >
-                                  {fmtId(ev.id)}
-                                </Typography>
-                              </ButtonBase>
-                              {evOpen
-                                ? ev.signals.map((sig) => {
-                                    const sigKey = `${evKey}/${sig.name}`;
-                                    return (
-                                      <Box
-                                        key={sigKey}
-                                        draggable
-                                        onDragStart={(e) => {
-                                          e.dataTransfer.setData(
-                                            "text/plain",
-                                            `${svc.name}.${ev.name}.${sig.name}`,
-                                          );
-                                          setDraggingKey(sigKey);
-                                        }}
-                                        onDragEnd={() => setDraggingKey(null)}
-                                        data-testid={`signals-explorer-signal-${svcHex}-${evHex}-${kebab(sig.name)}`}
-                                        sx={{
-                                          display: "flex",
-                                          alignItems: "center",
-                                          gap: "6px",
-                                          height: 26,
-                                          pl: "48px",
-                                          pr: "8px",
-                                          cursor: "grab",
-                                          opacity: draggingKey === sigKey ? 0.4 : 1,
-                                          "&:hover": { bgcolor: "var(--fill-subtle)" },
-                                        }}
-                                      >
-                                        <DragIndicatorIcon
-                                          sx={{ fontSize: 14, color: "var(--text-tertiary)" }}
-                                        />
-                                        <Typography sx={{ fontSize: 13, ...ellipsisSx }}>
-                                          {sig.name}
-                                        </Typography>
-                                        {sig.unit !== "" ? (
-                                          <Typography
-                                            sx={{
-                                              ml: "auto",
-                                              fontSize: 9.6,
-                                              fontStyle: "italic",
-                                              color: "text.secondary",
-                                            }}
-                                          >
-                                            {sig.unit}
-                                          </Typography>
-                                        ) : null}
-                                      </Box>
-                                    );
-                                  })
-                                : null}
-                            </Box>
-                          );
-                        })
-                      : null}
-                  </Box>
-                );
-              })}
-            </Box>
+            {!desktop ? (
+              <Box sx={{ flex: 1, position: "relative", px: "12px" }}>
+                <EmptyState
+                  text="Signals come from captured traffic — open the RadEAU desktop app"
+                  testId="signals-explorer-desktop-only"
+                />
+              </Box>
+            ) : !catalog.loaded || servicesWithSignals.length === 0 ? (
+              <Box sx={{ flex: 1, position: "relative", px: "12px" }}>
+                <EmptyState
+                  text={
+                    catalog.loaded
+                      ? "The loaded catalog defines no event signals"
+                      : "No catalog loaded — import an ARXML in the Trace view and turn decoding on"
+                  }
+                  testId="signals-explorer-empty"
+                />
+              </Box>
+            ) : (
+              <SignalExplorer services={servicesWithSignals} format={format} plotted={plotted} />
+            )}
           </>
         )}
       </Box>
@@ -558,7 +581,7 @@ export function SignalsView() {
       <Box
         data-testid="signals-legend-panel"
         sx={{
-          width: 180,
+          width: hasSignals ? 240 : 180,
           flexShrink: 0,
           borderRight: "1px solid var(--border)",
           bgcolor: "var(--surface-raised)",
@@ -569,19 +592,11 @@ export function SignalsView() {
       >
         <Box sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <Stack direction="row" alignItems="center" spacing={1}>
-            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Signals (0)</Typography>
-            <Box sx={{ flex: 1 }} />
-            <Typography
-              data-testid="signals-cursor-readout"
-              sx={{
-                fontSize: 11.2,
-                fontWeight: 700,
-                color: "var(--accent-primary)",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              --
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="signals-legend-count">
+              Signals ({allSignals.length})
             </Typography>
+            <Box sx={{ flex: 1 }} />
+            <CursorReadout />
           </Stack>
           <Stack direction="row" justifyContent="flex-end" spacing={0.5}>
             <ToolIconButton
@@ -604,11 +619,23 @@ export function SignalsView() {
             </ToolIconButton>
           </Stack>
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, position: "relative" }}>
-          <EmptyState
-            text="No signals plotted — drag from the explorer"
-            testId="signals-legend-empty"
-          />
+        <Box sx={{ flex: 1, minHeight: 0, position: "relative", overflowY: "auto" }} data-testid="signals-legend-list">
+          {hasSignals ? (
+            plot.panes.flatMap((pane, pi) =>
+              pane.signals.map((s) => (
+                <LegendRow
+                  key={s.id}
+                  signal={s}
+                  color={plot.colors.get(s.id) ?? "var(--info)"}
+                  hidden={plot.hidden.has(s.id)}
+                  pane={pi + 1}
+                  showCursor={cursorValues}
+                />
+              )),
+            )
+          ) : (
+            <EmptyState text="No signals plotted — drag from the explorer" testId="signals-legend-empty" />
+          )}
         </Box>
       </Box>
 
@@ -646,37 +673,26 @@ export function SignalsView() {
         {/* ── Time panel — stays mounted (§5.1) ─────────────────────────── */}
         <Box
           data-testid="signals-time-panel"
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            display: tab === "time" ? "flex" : "none",
-            flexDirection: "column",
-          }}
+          sx={{ flex: 1, minHeight: 0, display: tab === "time" ? "flex" : "none", flexDirection: "column" }}
         >
-          {/* Plotter toolbar: one row, 8 px padding, 8 px gaps, 1 px bottom rule */}
           <Stack
             direction="row"
             alignItems="center"
             spacing={1}
-            sx={{
-              p: "8px",
-              borderBottom: "1px solid var(--border)",
-              flexShrink: 0,
-              overflowX: "auto",
-            }}
+            sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0, overflowX: "auto" }}
           >
             {/* Transport */}
             <Typography sx={{ fontSize: 12, fontWeight: 500, color: "text.secondary", whiteSpace: "nowrap" }}>
-              Pane 1
+              {split ? "Panes 1–2" : "Pane 1"}
             </Typography>
             <ToolIconButton
-              title={paused ? "Resume plotting" : "Pause plotting"}
+              title={plot.paused ? "Resume plotting" : "Pause plotting"}
               testId="plotter-pause-btn"
-              pressed={paused}
-              {...(paused ? { glyphColor: "var(--warning)" } : {})}
-              onClick={() => setPaused((v) => !v)}
+              pressed={plot.paused}
+              {...(plot.paused ? { glyphColor: "var(--warning)" } : {})}
+              onClick={() => plotStore.setPaused(!plot.paused)}
             >
-              {paused ? <PlayArrowIcon /> : <PauseIcon />}
+              {plot.paused ? <PlayArrowIcon /> : <PauseIcon />}
             </ToolIconButton>
             <ClusterDivider />
 
@@ -684,24 +700,24 @@ export function SignalsView() {
             <ToolIconButton
               title="Zoom X axis only"
               testId="plotter-zoom-mode-x"
-              pressed={zoomMode === "x"}
-              onClick={() => setZoomMode("x")}
+              pressed={plot.zoomMode === "x"}
+              onClick={() => plotStore.setZoomMode("x")}
             >
               <SwapHorizIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Zoom Y axis only"
               testId="plotter-zoom-mode-y"
-              pressed={zoomMode === "y"}
-              onClick={() => setZoomMode("y")}
+              pressed={plot.zoomMode === "y"}
+              onClick={() => plotStore.setZoomMode("y")}
             >
               <SwapVertIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Zoom both axes"
               testId="plotter-zoom-mode-xy"
-              pressed={zoomMode === "xy"}
-              onClick={() => setZoomMode("xy")}
+              pressed={plot.zoomMode === "xy"}
+              onClick={() => plotStore.setZoomMode("xy")}
             >
               <OpenWithIcon />
             </ToolIconButton>
@@ -709,42 +725,43 @@ export function SignalsView() {
 
             {/* View */}
             <ToolIconButton
-              title="Fit all signals"
+              title="Fit all (double-click the plot)"
               testId="plotter-fit-all-btn"
-              disabled
+              disabled={!hasSignals}
               disabledReason="No signals plotted"
+              onClick={() => plotStore.fitAll()}
             >
               <FitScreenIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Window autoscale"
               testId="plotter-autoscale-toggle"
-              pressed={autoscale}
-              onClick={() => setAutoscale((v) => !v)}
+              pressed={plot.autoscale}
+              onClick={() => plotStore.setAutoscale(!plot.autoscale)}
             >
               <CropFreeIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Shared cursor"
               testId="plotter-shared-cursor-toggle"
-              pressed={sharedCursor}
-              onClick={() => setSharedCursor((v) => !v)}
+              pressed={plot.sharedCursor}
+              onClick={() => plotStore.setSharedCursor(!plot.sharedCursor)}
             >
               <LinkIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Live follow"
               testId="plotter-live-follow-toggle"
-              pressed={liveFollow}
-              onClick={() => setLiveFollow((v) => !v)}
+              pressed={plot.live}
+              onClick={() => plotStore.setLive(!plot.live)}
             >
               <AutorenewIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Sample markers"
               testId="plotter-sample-markers-toggle"
-              pressed={sampleMarkers}
-              onClick={() => setSampleMarkers((v) => !v)}
+              pressed={plot.markers}
+              onClick={() => plotStore.setMarkers(!plot.markers)}
             >
               <ScatterPlotIcon />
             </ToolIconButton>
@@ -754,19 +771,24 @@ export function SignalsView() {
             <ToolIconButton
               title="Clear plotted data"
               testId="plotter-clear-btn"
-              disabled
+              disabled={!hasSignals}
               disabledReason="No signals plotted"
+              onClick={() => signalSeries.clear()}
             >
               <DeleteSweepIcon />
             </ToolIconButton>
-            <ToolIconButton title="Reset renderer" testId="plotter-reset-renderer-btn">
+            <ToolIconButton
+              title="Reset renderer"
+              testId="plotter-reset-renderer-btn"
+              onClick={() => setResetToken((n) => n + 1)}
+            >
               <RestartAltIcon />
             </ToolIconButton>
             <ToolIconButton
               title="Export plotted data"
               testId="plotter-export-btn"
               disabled
-              disabledReason="No data to export"
+              disabledReason="CSV export of the visible window is not built yet (MG-004)"
             >
               <DownloadIcon />
             </ToolIconButton>
@@ -787,56 +809,34 @@ export function SignalsView() {
               anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
             >
               <Box sx={{ width: 250, p: "12px" }} data-testid="plotter-config-menu">
-                <Stack spacing={1.5}>
-                  <Stack direction="row" alignItems="center" spacing={1}>
-                    <Switch
-                      size="small"
-                      defaultChecked
-                      inputProps={{ "aria-label": "Peak-preserving decimation" }}
-                      data-testid="plotter-config-decimation-switch"
-                    />
-                    <Typography sx={{ fontSize: 13 }}>Peak-preserving decimation</Typography>
-                  </Stack>
-                  <Stack direction="row" alignItems="center" spacing={1}>
-                    <Switch
-                      size="small"
-                      inputProps={{ "aria-label": "Snap cursor to samples" }}
-                      data-testid="plotter-config-snap-switch"
-                    />
-                    <Typography sx={{ fontSize: 13 }}>Snap cursor to samples</Typography>
-                  </Stack>
-                  <TextField
-                    size="small"
-                    label="Time window (s)"
-                    defaultValue="10.0"
-                    helperText="Visible span while live follow is on"
-                    inputProps={{ "aria-label": "Time window in seconds", sx: monoSx }}
-                    data-testid="plotter-config-window-field"
-                  />
-                  <TextField
-                    size="small"
-                    label="Redraw rate (fps)"
-                    defaultValue="30"
-                    helperText="Target renderer refresh rate"
-                    inputProps={{ "aria-label": "Redraw rate in frames per second", sx: monoSx }}
-                    data-testid="plotter-config-fps-field"
-                  />
-                </Stack>
+                <TextField
+                  size="small"
+                  label="Live window (s)"
+                  value={windowText}
+                  onChange={(e) => setWindowText(e.target.value)}
+                  onBlur={() => {
+                    plotStore.setWindow(Number(windowText));
+                    setWindowText(String(plotStore.getSnapshot().windowS));
+                  }}
+                  helperText="Visible span while live follow is on (min 5 s)"
+                  inputProps={{ "aria-label": "Live window in seconds", sx: monoSx }}
+                  data-testid="plotter-config-window-field"
+                />
               </Box>
             </Popover>
             <ClusterDivider />
 
             {/* Renderer */}
             <Chip
-              label="WebGL"
+              label={activeKinds.length === 0 ? "—" : accelerated ? "WebGL2" : "Canvas"}
               size="small"
               variant="outlined"
               data-testid="plotter-renderer-chip"
               sx={{
                 height: 22,
                 fontSize: 11,
-                color: "var(--info)",
-                borderColor: "var(--info)",
+                color: accelerated ? "var(--info)" : "var(--text-secondary)",
+                borderColor: accelerated ? "var(--info)" : "var(--border)",
                 flexShrink: 0,
               }}
             />
@@ -844,8 +844,14 @@ export function SignalsView() {
               size="small"
               exclusive
               value={rendererPref}
-              onChange={(_, v: "auto" | "webgl" | "canvas" | null) => {
-                if (v) setRendererPref(v);
+              onChange={(_, v: RendererPref | null) => {
+                if (!v) return;
+                setRendererPref(v);
+                try {
+                  localStorage.setItem(RENDERER_PREF_KEY, v);
+                } catch {
+                  // Private window: the preference lasts for this session.
+                }
               }}
               aria-label="Renderer preference"
               sx={{ flexShrink: 0 }}
@@ -874,182 +880,41 @@ export function SignalsView() {
           </Stack>
 
           {/* Pane(s) */}
-          <Box
-            sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", p: "8px" }}
-          >
-            <PlotPane testId="signals-time-pane-1" emptyTestId="signals-time-empty" />
-            {split ? (
-              <>
-                <Box
-                  role="separator"
-                  aria-label="Resize panes"
-                  data-testid="signals-pane-splitter"
-                  sx={{ height: "2px", bgcolor: "var(--border)", cursor: "row-resize", flexShrink: 0 }}
+          <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", p: "8px" }}>
+            {plot.panes.map((pane, i) => (
+              <Box key={pane.id} sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+                {i > 0 ? (
+                  <Box
+                    role="separator"
+                    aria-label="Pane divider"
+                    data-testid="signals-pane-splitter"
+                    sx={{ height: "2px", bgcolor: "var(--border)", flexShrink: 0 }}
+                  />
+                ) : null}
+                <ChartPane
+                  paneId={pane.id}
+                  signals={pane.signals}
+                  rendererPref={rendererPref}
+                  resetToken={resetToken}
+                  active={viewActive && tab === "time"}
+                  onRenderer={onRenderer}
+                  testId={`signals-time-pane-${i + 1}`}
+                  emptyTestId={i === 0 ? "signals-time-empty" : `signals-time-empty-${i + 1}`}
                 />
-                <PlotPane testId="signals-time-pane-2" emptyTestId="signals-time-empty-2" />
-              </>
-            ) : null}
+              </Box>
+            ))}
           </Box>
         </Box>
 
-        {/* ── FFT panel — stays mounted (§5.1) ──────────────────────────── */}
+        {/* ── FFT panel — honest until v0.2.3 ───────────────────────────── */}
         <Box
           data-testid="signals-fft-panel"
-          sx={{ flex: 1, minHeight: 0, display: tab === "fft" ? "flex" : "none" }}
+          sx={{ flex: 1, minHeight: 0, display: tab === "fft" ? "flex" : "none", position: "relative" }}
         >
-          {/* Configuration rail — 260 px */}
-          <Box
-            data-testid="signals-fft-config-rail"
-            sx={{
-              width: 260,
-              flexShrink: 0,
-              borderRight: "1px solid var(--border)",
-              bgcolor: "var(--surface-raised)",
-              overflowY: "auto",
-              p: "12px",
-            }}
-          >
-            <Stack spacing={1.5}>
-              <Stack direction="row" alignItems="center">
-                <Typography sx={{ fontSize: 12, fontWeight: 500, color: "text.secondary" }}>
-                  Spectrum
-                </Typography>
-                <Box sx={{ flex: 1 }} />
-                <ToolIconButton
-                  title="Detach spectrum window"
-                  testId="signals-fft-detach-btn"
-                  iconSize={16}
-                >
-                  <OpenInNewIcon />
-                </ToolIconButton>
-              </Stack>
-              <Stack direction="row" alignItems="center" spacing={1}>
-                <Switch
-                  size="small"
-                  checked={fftAuto}
-                  onChange={(e) => setFftAuto(e.target.checked)}
-                  inputProps={{ "aria-label": "Auto sample rate" }}
-                  data-testid="signals-fft-auto-rate-switch"
-                />
-                <Typography sx={{ fontSize: 13 }}>Auto sample rate</Typography>
-              </Stack>
-              {fftAuto ? (
-                <Tooltip title="Disabled while auto sample rate is on">
-                  <span>{rateField}</span>
-                </Tooltip>
-              ) : (
-                rateField
-              )}
-              <TextField
-                select
-                size="small"
-                label="Transform length"
-                value={fftLength}
-                onChange={(e) => setFftLength(e.target.value)}
-                inputProps={{ "aria-label": "Transform length" }}
-                data-testid="signals-fft-length-select"
-              >
-                {["512", "1024", "2048", "4096", "8192"].map((n) => (
-                  <MenuItem key={n} value={n} data-testid={`signals-fft-length-${n}`}>
-                    {n}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                size="small"
-                label="Window function"
-                value={fftWindow}
-                onChange={(e) => setFftWindow(e.target.value)}
-                inputProps={{ "aria-label": "Window function" }}
-                data-testid="signals-fft-window-select"
-              >
-                <MenuItem value="hann" data-testid="signals-fft-window-hann">
-                  Hann
-                </MenuItem>
-                <MenuItem value="hamming" data-testid="signals-fft-window-hamming">
-                  Hamming
-                </MenuItem>
-                <MenuItem value="blackman" data-testid="signals-fft-window-blackman">
-                  Blackman-Harris
-                </MenuItem>
-                <MenuItem value="rect" data-testid="signals-fft-window-rect">
-                  Rectangular
-                </MenuItem>
-              </TextField>
-              <Tooltip title="No spectrum data">
-                <span>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    disabled
-                    data-testid="signals-fft-reset-y-btn"
-                  >
-                    Reset Y axis
-                  </Button>
-                </span>
-              </Tooltip>
-              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-                Peak frequency: --
-              </Typography>
-            </Stack>
-          </Box>
-
-          {/* Enabled-signal panel — 200 px */}
-          <Box
-            data-testid="signals-fft-signal-panel"
-            sx={{
-              width: 200,
-              flexShrink: 0,
-              borderRight: "1px solid var(--border)",
-              bgcolor: "var(--surface-raised)",
-              position: "relative",
-              minHeight: 0,
-            }}
-          >
-            <EmptyState
-              text="No FFT signals — enable a plotted signal"
-              testId="signals-fft-signals-empty"
-            />
-          </Box>
-
-          {/* Spectrum placeholder */}
-          <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", p: "8px" }}>
-            <Box
-              data-testid="signals-fft-spectrum-pane"
-              sx={{
-                flex: 1,
-                minHeight: 0,
-                position: "relative",
-                border: "1px solid var(--border)",
-                bgcolor: "var(--surface-canvas)",
-              }}
-            >
-              <EmptyState
-                inset
-                text="No spectrum — enable a signal in the Time tab"
-                testId="signals-fft-empty"
-              />
-              <Box
-                data-testid="signals-fft-readout-chip"
-                sx={{
-                  position: "absolute",
-                  top: 8,
-                  right: 8,
-                  px: "8px",
-                  py: "2px",
-                  border: "1px solid var(--border)",
-                  borderRadius: "4px",
-                  bgcolor: "var(--surface-raised)",
-                  ...monoSx,
-                  fontSize: 11,
-                  color: "var(--text-secondary)",
-                }}
-              >
-                -- Hz · -- dB
-              </Box>
-            </Box>
-          </Box>
+          <EmptyState
+            text="The spectrum view is not built yet (planned v0.2.3, FF-001..005)"
+            testId="signals-fft-empty"
+          />
         </Box>
       </Box>
     </Box>

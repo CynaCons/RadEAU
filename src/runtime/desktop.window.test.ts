@@ -41,6 +41,21 @@ describe("desktop window rejection handling", () => {
     vi.restoreAllMocks();
   });
 
+  it("CP-025 the close button logs itself before asking the window to close", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const order: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      order.push(cmd);
+      return undefined;
+    });
+    windowApi.close.mockImplementation(async () => {
+      order.push("close");
+    });
+    closeWindow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(order).toEqual(["ui_close_clicked", "close"]);
+  });
+
   it("warns instead of leaving rejected window promises unhandled", async () => {
     const rejected = () => Promise.reject(new Error("window unavailable"));
     windowApi.minimize.mockImplementation(rejected);
