@@ -33,13 +33,16 @@ mod replay;
 mod restbus;
 mod rows;
 mod simlink;
+mod ui;
 
 fn main() {
     // Touch the shared protocol crate so the workspace dependency graph is
     // exercised from the first build.
     let _ = radeau_proto::CRATE_NAME;
+    // CP-025: panics reach the log before unwinding (no-op until log::init).
+    log::install_panic_hook();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(capture::CaptureState::default())
         .manage(automation::AutomationState::default())
@@ -47,6 +50,8 @@ fn main() {
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
         .manage(restbus::RestbusState::default())
+        .manage(ui::UiState::default())
+        .on_window_event(ui::on_window_event)
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 log::init(dir);
@@ -99,7 +104,11 @@ fn main() {
             restbus::restbus_update,
             restbus::restbus_send,
             restbus::restbus_example,
+            ui::ui_stats_report,
+            ui::ui_close_clicked,
+            ui::ui_close_confirmed,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running RadEAU");
+        .build(tauri::generate_context!())
+        .expect("error while building RadEAU");
+    app.run(ui::on_run_event);
 }

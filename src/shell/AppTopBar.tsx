@@ -1,4 +1,18 @@
-import { Box, Button, Chip, IconButton, Switch, TextField, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  Switch,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import SaveIcon from "@mui/icons-material/Save";
 import RadioButtonCheckedIcon from "@mui/icons-material/RadioButtonChecked";
@@ -12,10 +26,14 @@ import { useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   closeWindow,
+  confirmCloseWindow,
   minimizeWindow,
+  onCloseConfirm,
   onMaximizedChange,
   toggleMaximizeWindow,
+  type CloseBusyWork,
 } from "../runtime/desktop";
+import { formatFps, frameRateMonitor, frameRateTooltip } from "../runtime/frameRate";
 import {
   recordIndicatorColor,
   recordIndicatorTooltip,
@@ -59,6 +77,81 @@ function AgentChip() {
         sx={{ mr: 1 }}
       />
     </Tooltip>
+  );
+}
+
+/**
+ * VU-029: renderer frame rate while a capture or replay runs. An isolated
+ * leaf (VU-027): it re-renders at the readout's 2 Hz publish, the bar never.
+ */
+function FrameRateReadout() {
+  const snap = useStoreSelector(frameRateMonitor, (s) => s);
+  if (!snap.active) return null;
+  return (
+    <Tooltip title={<span style={{ whiteSpace: "pre-line" }}>{frameRateTooltip(snap)}</span>}>
+      <Typography
+        {...noDrag}
+        component="span"
+        data-testid="appbar-fps"
+        data-long-frames={snap.longFrames}
+        sx={{
+          fontFamily: "var(--font-mono)",
+          fontSize: 12,
+          fontVariantNumeric: "tabular-nums",
+          color: "text.secondary",
+          minWidth: 52,
+          textAlign: "right",
+          mr: 2,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {formatFps(snap.fps)}
+      </Typography>
+    </Tooltip>
+  );
+}
+
+/** VU-030: copy for the close confirmation, naming what would stop. */
+export function closeConfirmText(busy: CloseBusyWork): string {
+  const parts: string[] = [];
+  if (busy.capture) parts.push("the capture");
+  if (busy.restbus) parts.push("the rest-bus");
+  return `Closing RadEAU stops ${parts.join(" and ")}.`;
+}
+
+/** VU-030: the core held a close because a capture or rest-bus is running. */
+function CloseConfirmDialog() {
+  const [busy, setBusy] = useState<CloseBusyWork | null>(null);
+  useEffect(() => onCloseConfirm(setBusy), []);
+  return (
+    <Dialog
+      open={busy !== null}
+      onClose={() => setBusy(null)}
+      data-testid="close-confirm-dialog"
+      {...noDrag}
+    >
+      <DialogTitle sx={{ fontSize: 16 }}>Close while running?</DialogTitle>
+      <DialogContent>
+        <DialogContentText sx={{ fontSize: 13 }}>
+          {busy ? closeConfirmText(busy) : ""}
+        </DialogContentText>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setBusy(null)} data-testid="close-confirm-cancel" autoFocus>
+          Keep running
+        </Button>
+        <Button
+          color="error"
+          onClick={() => {
+            setBusy(null);
+            confirmCloseWindow();
+          }}
+          data-testid="close-confirm-ok"
+        >
+          Close
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -220,6 +313,8 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
         {running ? "Stop" : "Start"}
       </Button>
 
+      <FrameRateReadout />
+
       <Box sx={{ display: "flex", gap: "4px" }}>
         <Tooltip title="Minimize">
           <IconButton
@@ -258,6 +353,7 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
           </IconButton>
         </Tooltip>
       </Box>
+      <CloseConfirmDialog />
     </Box>
   );
 }

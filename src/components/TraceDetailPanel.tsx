@@ -1,6 +1,8 @@
 /**
  * Wireshark-style frame dissection panel for an expanded Trace row
  * (SRS_visual_ui.md §5.2). Fetches on mount; collapse unmounts and discards.
+ * TR-018: each protocol layer opens as one collapsed line (protocol + summary);
+ * the decoded signal table stays open, value-table labels beside the value.
  */
 
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -39,10 +41,11 @@ export function TraceDetailBody(props: {
   idx: number;
   state: TraceDetailViewState;
   showCapturedIdx?: boolean;
-  collapsedLayers?: ReadonlySet<number>;
+  /** Layers the user opened; every other layer shows as one collapsed line. */
+  expandedLayers?: ReadonlySet<number>;
   onToggleLayer?: (layerIndex: number) => void;
 }): ReactNode {
-  const { idx, state, showCapturedIdx, collapsedLayers, onToggleLayer } = props;
+  const { idx, state, showCapturedIdx, expandedLayers, onToggleLayer } = props;
 
   return (
     <Box
@@ -92,7 +95,7 @@ export function TraceDetailBody(props: {
         <ReadyDetail
           detail={state.detail}
           {...(showCapturedIdx === undefined ? {} : { showCapturedIdx })}
-          {...(collapsedLayers === undefined ? {} : { collapsedLayers })}
+          {...(expandedLayers === undefined ? {} : { expandedLayers })}
           {...(onToggleLayer === undefined ? {} : { onToggleLayer })}
         />
       ) : null}
@@ -103,17 +106,17 @@ export function TraceDetailBody(props: {
 function ReadyDetail(props: {
   detail: FrameDetail;
   showCapturedIdx?: boolean;
-  collapsedLayers?: ReadonlySet<number>;
+  expandedLayers?: ReadonlySet<number>;
   onToggleLayer?: (layerIndex: number) => void;
 }): ReactNode {
-  const { detail, showCapturedIdx, collapsedLayers, onToggleLayer } = props;
+  const { detail, showCapturedIdx, expandedLayers, onToggleLayer } = props;
   const hexRows = formatHexDump(detail.bytes, detail.payloadOffset, detail.wireLen);
   const showPayload = detail.decoded !== null || hexRows !== null;
 
   return (
     <>
       {detail.layers.map((layer, n) => {
-        const collapsed = collapsedLayers?.has(n) ?? false;
+        const collapsed = !(expandedLayers?.has(n) ?? false);
         return (
           <LayerSection
             key={n}
@@ -264,10 +267,10 @@ function LayerSection(props: {
 }
 
 const DECODED_COLS: { id: string; label: string; width: string; align: "left" | "right"; mono: boolean }[] = [
-  { id: "name", label: "Name", width: "32%", align: "left", mono: false },
-  { id: "rawHex", label: "Raw hex", width: "18%", align: "right", mono: true },
-  { id: "rawDec", label: "Raw dec", width: "18%", align: "right", mono: true },
-  { id: "scaled", label: "Scaled", width: "22%", align: "right", mono: true },
+  { id: "name", label: "Name", width: "30%", align: "left", mono: false },
+  { id: "rawHex", label: "Raw hex", width: "15%", align: "right", mono: true },
+  { id: "rawDec", label: "Raw dec", width: "15%", align: "right", mono: true },
+  { id: "scaled", label: "Scaled", width: "30%", align: "right", mono: true },
   { id: "unit", label: "Unit", width: "10%", align: "right", mono: true },
 ];
 
@@ -316,7 +319,9 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
   return (
     <Box
       data-testid={`trace-decoded-${idx}`}
-      sx={{ width: "100%", mb: "4px", boxSizing: "border-box" }}
+      // Capped so the five columns stay together when the row is wider
+      // than the window (the table scrolls horizontally).
+      sx={{ width: "100%", maxWidth: 960, mb: "4px", boxSizing: "border-box" }}
     >
       <Box
         sx={{
@@ -361,7 +366,7 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
           <Typography
             component="span"
             sx={{
-              width: "32%",
+              width: "30%",
               flexShrink: 0,
               fontSize: 13,
               color: "text.secondary",
@@ -379,7 +384,7 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
             component="span"
             sx={{
               ...MONO,
-              width: "18%",
+              width: "15%",
               flexShrink: 0,
               color: "text.primary",
               textAlign: "right",
@@ -393,7 +398,7 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
             component="span"
             sx={{
               ...MONO,
-              width: "18%",
+              width: "15%",
               flexShrink: 0,
               color: "text.primary",
               textAlign: "right",
@@ -408,15 +413,27 @@ function DecodedTable(props: { idx: number; signals: readonly DecodedSignal[] })
             data-testid={`trace-decoded-scaled-${i}`}
             sx={{
               ...MONO,
-              width: "22%",
+              width: "30%",
               flexShrink: 0,
               color: "text.primary",
               textAlign: "right",
               pr: "8px",
               boxSizing: "border-box",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
             }}
           >
             {formatScaled(sig.scaled)}
+            {sig.label ? (
+              <Box
+                component="span"
+                data-testid={`trace-decoded-label-${i}`}
+                sx={{ fontFamily: "var(--font-ui)", color: "text.secondary", ml: "8px" }}
+              >
+                {sig.label}
+              </Box>
+            ) : null}
           </Typography>
           <Typography
             component="span"
@@ -452,12 +469,12 @@ export function TraceDetailPanel(props: {
 }): ReactNode {
   const { idx, showCapturedIdx, loadDetail = fetchFrameDetail } = props;
   const [state, setState] = useState<TraceDetailViewState>({ status: "loading" });
-  const [collapsedLayers, setCollapsedLayers] = useState<ReadonlySet<number>>(() => new Set());
+  const [expandedLayers, setExpandedLayers] = useState<ReadonlySet<number>>(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });
-    setCollapsedLayers(new Set());
+    setExpandedLayers(new Set());
     void loadDetail(idx)
       .then((detail) => {
         if (!cancelled) setState({ status: "ready", detail });
@@ -475,9 +492,9 @@ export function TraceDetailPanel(props: {
       idx={idx}
       state={state}
       {...(showCapturedIdx === undefined ? {} : { showCapturedIdx })}
-      collapsedLayers={collapsedLayers}
+      expandedLayers={expandedLayers}
       onToggleLayer={(n) => {
-        setCollapsedLayers((prev) => {
+        setExpandedLayers((prev) => {
           const next = new Set(prev);
           if (next.has(n)) next.delete(n);
           else next.add(n);
