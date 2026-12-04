@@ -689,8 +689,8 @@ mod tests {
             });
             t += MS;
         }
-        assert!(!bound.is_empty());
-        let app = app_of(&bound[0]);
+        let first = bound.first().expect("the catalog event was sent");
+        let app = app_of(first);
         let (h, body) = someip::parse(app).unwrap();
         let sid = service["serviceId"].as_u64().unwrap() as u16;
         assert_eq!(h.service_id, sid);
