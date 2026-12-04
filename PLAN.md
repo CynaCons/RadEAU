@@ -120,6 +120,55 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Next on request: AUTOSAR E2E profiles (CRC + counter), SOME/IP method servers, SD subscribe handling, ARXML → rest-bus generation
 - [ ] Replace chrono (RUSTSEC-2026-0543, unmaintained; ignored in deny.toml for now) with jiff or time in dissect.rs timestamps and recording.rs file names
 
+### v0.1.18 — Real adaptive AUTOSAR NCD import + catalog over MCP
+**Goal:** Requested 2026-12-04. Import a real adaptive AUTOSAR extract (before: ~55 errors and no signals) with per-event E2E settings, and let an agent load a description and look up signal layout without the UI. Spec: SRS_protocols (ARXML import), SRS_automation (catalog methods). Done when a real-shape adaptive fixture imports with zero errors and every serialized element becomes a signal.
+- [ ] ARXML adaptive import: C++ implementation data types (structures, fixed arrays, type-reference chains) become signals at their serialized offsets, named by element path. Done when: a nested struct/array fixture yields one signal per leaf with dotted/indexed names and offsets matching a hand-computed layout [agent: claude]
+- [ ] Compute methods: linear, text table and bitfield per signal; byte order per event from the SOME/IP transformation properties; event IDs taken with the notification bit. Done when: unit vectors cover each compute method and both byte orders, and event IDs match the extract (0x8000 bit set) [agent: claude]
+- [ ] E2E profile 4–7 headers become leading E2E_* signals (offsets shifted by the header length). Done when: a P04/P05/P06/P07 protected event lists E2E_* signals first and payload signals after them at the right offsets [agent: claude]
+- [ ] Per-event E2E settings in the NCD import: profile, data ID, transformer offset, and the payload length its signals span — enough for the rest-bus to build a protected PDU from the NCD alone. Done when: catalog status/signals expose them and a test reads them back for every protected event [agent: claude]
+- [ ] JSON-RPC + MCP methods catalog_import, catalog_status, catalog_signals (paged, filterable). A failed import keeps the active catalog. Done when: E2E via radeau-mcp imports the fixture, queries a signal's layout, then a broken file returns an error and the previous catalog is still active [agent: claude]
+- [ ] Tests: importer corpus extended with an adaptive extract (anonymized, real shape); workspace tests, clippy and trace matrix green [agent: claude]
+
+### v0.1.19 — Trace detail, frame-rate readout, exit logging
+**Goal:** Requested 2026-12-04. A readable frame detail, a visible frame rate so a renderer falling behind a fast capture shows, and exits whose reason is always in the log. Spec: SRS_trace_view, SRS_visual_ui, SRS_automation.
+- [ ] Readable frame detail: an expanded trace row shows each protocol layer as one collapsed line by default; decoded signals stay open, with the value-table label beside the scaled value. Done when: E2E expands a SOME/IP row and sees collapsed layers, open signals and a text-table label [agent: claude]
+- [ ] Frame-rate readout: FPS in the app bar (top right) while a capture or replay runs; the automation status returns the same plus batches/s and batch age. Done when: readout visible during netsim capture, hidden when idle, and the automation call returns fps, batches_per_s and age [agent: claude]
+- [ ] Long-frame count fix: a frame is long when its interval exceeds 1.5× the median of its 1 s window (the first version used the shortest interval, and WebKitGTK timestamp jitter made almost every frame long). Done when: unit test with jittered intervals counts only the real stalls [agent: claude]
+- [ ] Logging: window close request, window destroyed, exit requested, exit and panics are written to the log before the call returns; the app-bar close button logs itself first (the background writer flushes every 2 s, so exit reasons were lost). Done when: a test closes the app and the log holds the close reason [agent: claude]
+- [ ] Ask before closing while sending or capturing: confirm the window close while the rest-bus or a capture runs, so closing several windows in a row does not stop it. Done when: E2E close during capture shows the confirm, cancel keeps it running [agent: claude]
+
+### v0.1.20 — Rest-bus from the catalog — NCD-built PDUs, E2E P6, UdpNm layout, live signals
+**Goal:** Requested 2026-12-04; this is the Simulation panel of the original spec (PRD §3.7, v0.7.0): pick PDUs defined in the NCD, enable them, and set their signals with sliders or value-table choices while they send. Extends the existing Rest-bus page rather than adding a view. Depends on v0.1.18 (catalog layout + per-event E2E). Spec: SRS_restbus.
+- [ ] Messages built from the catalog: a SOME/IP event payload is encoded from named signal values with the catalog layout and byte order; SOME/IP header fields from the config; unbound messages keep their raw hex. Done when: an encoded payload decodes back to the same values in the Trace [agent: claude]
+- [ ] SOME/IP interface version on catalog-bound events taken from the catalog. Done when: a catalog-bound event's header carries the extract's interface version [agent: claude]
+- [ ] E2E profile 6 stamping: length, counter, CRC16 CCITT-FALSE over the SOME/IP request ID to return code, length, counter, data and data ID. Done when: the stamped CRC matches a frame captured from a real device (fixture) and the counter rolls over correctly [agent: claude]
+- [ ] UdpNm layout option: CBV position and node-ID position (e.g. CBV at byte 0, no node ID), with named control bit vector, node ID and PNC signals; taken from the NCD where present, else a per-protocol config field. Done when: both layouts send and decode with the right field names [agent: claude]
+- [ ] Trace decode of UdpNm without a node ID: the decoder follows the configured layout instead of assuming node ID at byte 0. Done when: trace test on a CBV-at-0 frame names CBV correctly [agent: claude]
+- [ ] Live signal editing: automation + MCP methods restbus_catalog_add, restbus_signals, restbus_set_signal; edits apply on the next send; counters and E2E state carry over. Done when: E2E via radeau-mcp adds an event from the catalog, sets a signal, and the next frame in the Trace shows the new value with a continuous E2E counter [agent: claude]
+- [ ] Rest-bus page signal editor: add from catalog, per signal a number (slider/field) or value-table choice. Done when: E2E adds a catalog event in the UI, changes a value, and the Trace shows it [agent: claude]
+
+### v0.1.21 — Rest-bus remote target — radeau-relay
+**Goal:** Requested 2026-12-04: drive a device on a lab network the PC is not on, without root on the PC. A small radeau-relay binary runs on a host on that network; RadEAU streams rest-bus frames to it. Spec: SRS_restbus (remote target).
+- [ ] radeau-relay binary: RadEAU streams each frame over TCP with a versioned handshake, length-prefixed records, errors sent back. Done when: protocol round-trip tests and a version mismatch is refused with a clear error [agent: claude]
+- [ ] UDP mode (no root) and raw mode (injects the whole frame incl. VLAN tag and MAC through libpcap, needs cap_net_raw). Done when: both modes send on Linux; raw mode without the capability fails with a readable message [agent: claude]
+- [ ] Safety: listens on loopback only by default; refuses multicast and broadcast destinations unless allowed. Done when: tests cover the bind default and the refusal [agent: claude]
+- [ ] Relay sends on its own clock: RadEAU sends the schedule to the relay, the relay runs it, so a slow link does not bunch cyclic PDUs; live edits still forwarded. Done when: over an added-latency link the relay's send intervals stay within the local scheduler's jitter budget [agent: claude]
+- [ ] Rest-bus target picker gets a remote relay target (host:port, mode); relay shipped in the release bundles. Done when: E2E sends through a local relay and the Trace on the far side shows the frames [agent: claude]
+- [ ] Verified against a real device (user's bench): both modes [agent: claude]
+
+### v0.1.22 — Network topology from traffic
+**Goal:** Requested 2026-12-04: when RadEAU connects to a network or stream, show the topology it can derive (MAC addresses, IPs, VLANs, services and who talks to whom) as a canvas with diagrams in the Network view, built from observed traffic, not mock data.
+- [ ] Topology model derived incrementally from traffic: nodes per MAC (with IPs, VLANs, SOME/IP services offered), links per observed conversation, bounded memory. Done when: unit test over a netsim recording yields the expected nodes and links [agent: claude]
+- [ ] Network view canvas: nodes and links drawn as a diagram, updates live as new MACs appear, pan/zoom, select a node for its details. Done when: E2E on netsim shows every simulated ECU and the gPTP grandmaster [agent: claude]
+- [ ] Topology over automation + MCP (topology_snapshot). Done when: the MCP answer matches the canvas [agent: claude]
+
+### v0.1.23 — Integration and release
+**Goal:** Close today's feedback: verify main end to end after the v0.1.18–v0.1.22 PRs merge and release one build covering them (precedent: v0.1.16 covered v0.1.13–v0.1.16). Out of scope by user decision: the rest-bus E2E on Windows.
+- [ ] Verify main: workspace tests, clippy, cargo-deny, typecheck, unit suite, trace matrix, E2E smoke all green; record real numbers including failures [agent: claude]
+- [ ] Running-app check on main: netsim capture, catalog import, rest-bus from catalog with E2E P6, trace detail, FPS readout, topology [agent: claude]
+- [ ] Version bump (package.json, tauri.conf.json, Cargo.toml) and CHANGELOG section for the release [agent: claude]
+- [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against
@@ -409,6 +458,8 @@ release.
 > v0.1.13 closed 2026-10-13. Evidence: perf/budgets.json gate PASS (Trace Fixed script 365 -> 140 ms/s, hidden-view commits 0, long tasks 6 -> 0; React dev build at 5k frames/s); backend pipeline bench 833k -> 1.05M frames/s with byte-identical frames:batch JSON; E2E smoke PASS; strict TS + ESLint + clippy (pedantic on codec crates) + rustfmt + cargo-deny + machete + knip all clean and in CI; independent review recorded in docs/reviews/v0.1.13-code-review.md (30 confirmed and fixed, 7 rejected with reasons; quick-xml advisory fixed); traceability 140 requirements — 78 Verified, 6 Implemented (4 without a test: VU-007, VU-012, VU-023, NS-004, reasons in the matrix), 51 Planned, 5 Superseded — enforced by CI (scripts/trace-matrix.mjs --check); coverage UI 49% -> 82%, Rust 75% -> 81% (capture.rs 27 -> 68, channel.rs 35 -> 82, recording.rs 40 -> 83).
 
 > Released 2026-10-13: v0.1.16 tagged (covers v0.1.13-v0.1.16: render discipline, pcapng recording, replay, JSONL export, automation server + radeau-mcp bridge, trace analysis). The release workflow attached `RadEAU-0.1.16-win64.zip` (radeau.exe, radeau-mcp.exe, ecu-netsim.exe), `RadEAU_0.1.16_amd64.AppImage` and `RadEAU-0.1.16-linux-x64.tar.gz`. CI moved to clippy 1.99 before the tag; new lints (chunks_exact_to_as_chunks, assert_is_empty, manual_checked_ops, Linux-only dead code / unused imports) fixed in 8153428, 76a71b5, 3c64028.
+
+> Planned 2026-12-04 from the user's feedback of the day: v0.1.18 adaptive NCD import + catalog over MCP → v0.1.19 trace detail, frame-rate readout, exit logging → v0.1.20 rest-bus from the catalog (the Simulation panel of the original spec) → v0.1.21 radeau-relay remote target → v0.1.22 network topology → v0.1.23 integration and release. v0.1.19, v0.1.21 and v0.1.22 do not depend on the others and run in parallel; v0.1.20 needs v0.1.18. The open v0.1.17 task 'E2E (Windows)' stays open and out of this release on user decision. In-flight PRs #3 (CI), #4 (trace full width) and #5 (Signals view) land before v0.1.23.
 
 ## Backlog
 - [ ] CAN / CAN FD backend behind the channel abstraction + DBC schema pipeline (dual bit-walk decoders, shared vectors)
