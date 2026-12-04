@@ -339,6 +339,9 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        "ui_stats" => {
+            serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
+        }
         _ => Err((-32601, "unknown method".into())),
     }
 }

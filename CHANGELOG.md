@@ -5,6 +5,14 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Signals view plots real data.** The Signals view lists the signals of the loaded catalog; drag one onto a pane and it plots live from the decoded SOME/IP events of the running capture or replay. One or two stacked panes share the time axis and cursor; wheel zoom (X, Y or both), drag pan, Fit All, autoscale, live follow with a 5 s to 300 s window, pause, and point markers when zoomed in. Charts draw with WebGL2 and fall back to Canvas automatically.
+- **Readable frame detail.** An expanded Trace row now opens with every protocol layer folded to one line (protocol and summary); click a layer for its fields. Decoded signals stay open, and a value-table signal shows its label (e.g. `Drive`) beside the scaled value.
+- **Frame-rate readout.** While a capture or replay runs, the app bar shows the renderer's fps; the tooltip and the new `ui_stats` automation/MCP method add long frames, batches per second and the last batch's age, so a renderer falling behind a fast capture is visible. A frame counts as long when it exceeds 1.5× the median of its 1 s window.
+- **Exit reasons are always logged.** Window close, window destroyed, exit and panics reach `radeau.log` before the call returns, and the app-bar close button logs itself first. Before, the 2 s background flush often lost the last lines.
+- **Close asks first while running.** Closing the window while a capture or the rest-bus runs asks before stopping it.
+
 ## v0.1.17 — 2026-12-03
 
 ### Highlights

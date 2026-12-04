@@ -30,6 +30,7 @@ dissection is [SRS_protocols.md](SRS_protocols.md).
 | AU-008 | `radeau-mcp` speaks MCP over stdio (protocol `2025-06-18`: `initialize`, `tools/list`, `tools/call`, `ping`), lists one tool per §2 method with a JSON Schema for its input, forwards each call to the automation server and returns the result as JSON text content; when the app is not running a call returns a tool error "RadEAU is not running — start the app (automation enabled, port N)"; it reconnects per call, so starting the app later just works | Must | Verified | Integration test: a scripted MCP client lists the tools and calls `capture_status` through a running core; with no core the call returns the not-running error |
 | AU-009 | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tooltip: client count and last method); every automation call is written to the core log (area `automation`, method, client, ok/error, ms) | Must | Verified | E2E: the chip appears while a client is connected and disappears after it closes; the log has one line per call |
 | AU-010 | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents the Claude Code / Codex MCP configuration | Must | Verified | The release-bundle E2E finds `radeau-mcp.exe` in the zip and it answers `initialize` |
+| AU-011 | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, `batchesPerSec`, `batchAgeMs` (ms since the last frame batch reached the UI) and `reportAgeMs` (age of the report itself — a large value means the UI stopped reporting); the WebView reports twice a second while a session runs | Must | Implemented | Unit: the last report and its age serialize with these names; cloud run: `ui_stats` during a simulator capture returns non-zero fps and batches/s |
 
 ## 2. Method catalog (AU-004)
 
@@ -63,3 +64,4 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
 | `restbus_update` | `{name, enabled?, cycleMs?, payload?, pdu?}` | `RestbusStatus` | `RestbusState::update` |
 | `restbus_send` | `{name}` | `RestbusStatus` | `RestbusState::send_once` |
+| `ui_stats` | — | AU-011 | WebView frame-rate report |
