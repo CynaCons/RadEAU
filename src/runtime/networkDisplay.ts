@@ -81,6 +81,8 @@ function sourceAddress(input: {
   liveInterfaceId?: string;
   /** Optional friendly label (description ?? name) for live NIC display. */
   liveInterfaceLabel?: string | null;
+  relayAddr?: string;
+  relayInterface?: string;
 }): string | null {
   switch (input.sourceKind) {
     case "sim":
@@ -99,6 +101,12 @@ function sourceAddress(input: {
       const id = (input.liveInterfaceId ?? "").trim();
       return id || null;
     }
+    case "remote": {
+      const addr = (input.relayAddr ?? "").trim();
+      const iface = (input.relayInterface ?? "").trim();
+      if (!addr) return null;
+      return iface ? `${iface} on ${addr}` : addr;
+    }
     case "devgen":
     case "virtual":
       return null;
@@ -114,6 +122,8 @@ export function connectionPanelModel(input: {
   pcapStreamAddr?: string;
   liveInterfaceId?: string;
   liveInterfaceLabel?: string | null;
+  relayAddr?: string;
+  relayInterface?: string;
   linkStatus: CaptureLinkStatus | null;
   sessionInfo: CaptureSessionInfo | null;
   stats?: CaptureStats | null;

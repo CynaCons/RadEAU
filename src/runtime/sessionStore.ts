@@ -12,6 +12,7 @@ import {
   defaultSourceKind,
   DEFAULT_DEVGEN_PROFILE,
   DEFAULT_PCAP_PACE,
+  DEFAULT_RELAY_ADDR,
   DEFAULT_SIM_ADDR,
   type CaptureLinkStatus,
   type CaptureSessionInfo,
@@ -42,6 +43,12 @@ export interface SessionSnapshot {
   readonly liveInterfaceId: string;
   /** Empty string means "use the core default BPF". */
   readonly liveFilter: string;
+  /** CP-030: remote capture through radeau-relay. */
+  readonly relayAddr: string;
+  readonly relayInterface: string;
+  readonly relayFilter: string;
+  /** Reduction rules as typed, one per line (CP-031). */
+  readonly relayRules: string;
   readonly linkStatus: CaptureLinkStatus | null;
   readonly sessionInfo: CaptureSessionInfo | null;
   /** Live / last-session capture counters; null until the first stats event. */
@@ -59,6 +66,10 @@ export class SessionStore {
   private pcapStreamAddr = "";
   private liveInterfaceId = "";
   private liveFilter = "";
+  private relayAddr = DEFAULT_RELAY_ADDR;
+  private relayInterface = "";
+  private relayFilter = "";
+  private relayRules = "";
   private devgenProfile: RateProfile = DEFAULT_DEVGEN_PROFILE;
   private linkStatus: CaptureLinkStatus | null = null;
   private sessionInfo: CaptureSessionInfo | null = null;
@@ -148,6 +159,10 @@ export class SessionStore {
       streamAddr: this.pcapStreamAddr,
       interfaceId: this.liveInterfaceId,
       filter: this.liveFilter,
+      relayAddr: this.relayAddr,
+      relayInterface: this.relayInterface,
+      relayFilter: this.relayFilter,
+      relayRules: this.relayRules,
     });
   }
 
@@ -201,6 +216,30 @@ export class SessionStore {
     this.publish();
   }
 
+  setRelayAddr(addr: string): void {
+    if (this.running || addr === this.relayAddr) return;
+    this.relayAddr = addr;
+    this.publish();
+  }
+
+  setRelayInterface(name: string): void {
+    if (this.running || name === this.relayInterface) return;
+    this.relayInterface = name;
+    this.publish();
+  }
+
+  setRelayFilter(filter: string): void {
+    if (this.running || filter === this.relayFilter) return;
+    this.relayFilter = filter;
+    this.publish();
+  }
+
+  setRelayRules(rules: string): void {
+    if (this.running || rules === this.relayRules) return;
+    this.relayRules = rules;
+    this.publish();
+  }
+
   /**
    * Configures the session as a pcap-file source (Recorder Replay Browse).
    * No-op while running.
@@ -239,6 +278,12 @@ export class SessionStore {
       this.linkStatus = {
         state: "connecting",
         detail: source.interfaceId || null,
+      };
+      this.publish();
+    } else if (source.kind === "remote") {
+      this.linkStatus = {
+        state: "connecting",
+        detail: `${source.interface} on ${source.address}`,
       };
       this.publish();
     } else {
@@ -343,6 +388,12 @@ export class SessionStore {
         this.liveInterfaceId = source.interfaceId;
         this.liveFilter = source.filter ?? "";
         break;
+      case "remote":
+        this.relayAddr = source.address;
+        this.relayInterface = source.interface;
+        this.relayFilter = source.filter ?? "";
+        this.relayRules = source.rules.join("\n");
+        break;
       case "virtual":
         break;
     }
@@ -358,6 +409,10 @@ export class SessionStore {
       pcapStreamAddr: this.pcapStreamAddr,
       liveInterfaceId: this.liveInterfaceId,
       liveFilter: this.liveFilter,
+      relayAddr: this.relayAddr,
+      relayInterface: this.relayInterface,
+      relayFilter: this.relayFilter,
+      relayRules: this.relayRules,
       linkStatus: this.linkStatus,
       sessionInfo: this.sessionInfo,
       stats: this.stats,

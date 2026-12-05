@@ -30,11 +30,26 @@
 //! - relay `Status` (body: JSON per-message counters) every
 //!   [`STATUS_INTERVAL_MS`] while running.
 //! - relay `Error` (body: code (2, BE), suppressed count (4, BE), UTF-8 message).
+//!
+//! Remote capture (CP-030..CP-032), version 2:
+//! - `CaptureStart` (body: JSON [`crate::capture::CaptureRequest`]) → `Ack`
+//!   (body: JSON `{"linkType":…, "warnings":[…]}`) or `Error`.
+//! - `CaptureStop` → `Ack`; the relay sends its last packets and a final
+//!   `CaptureStatus` first.
+//! - relay `Packets`: a batch of captured packets, each a 14-byte header
+//!   (timestamp ns u64, length on the wire u32, captured length u16, all
+//!   big-endian) followed by the captured bytes. See [`encode_packet`].
+//! - relay `CaptureStatus` (body: JSON [`crate::capture::CaptureCounters`]) every
+//!   [`STATUS_INTERVAL_MS`] while capturing.
+//!
+//! A rest-bus client and a capture client can hold the relay at the same time,
+//! each over its own connection; a second client of the same kind is refused.
 
 use std::io::{self, Read, Write};
 
 pub const MAGIC: [u8; 2] = *b"RR";
-pub const VERSION: u8 = 1;
+/// 2: remote capture records were added (CP-030).
+pub const VERSION: u8 = 2;
 pub const HEADER_LEN: usize = 16;
 /// Largest body accepted: a jumbo frame with headroom.
 pub const MAX_BODY: usize = 9_216 + 64;
@@ -48,6 +63,10 @@ pub const IDLE_TIMEOUT_MS: u64 = 5_000;
 pub const STATUS_INTERVAL_MS: u64 = 250;
 /// Largest config the relay accepts (the record limit does not apply to `Load`).
 pub const MAX_CONFIG: usize = 8 * 1024 * 1024;
+/// Largest `Packets` batch (CP-030).
+pub const MAX_PACKETS: usize = 256 * 1024;
+/// Per-packet header inside a `Packets` body.
+pub const PACKET_HEADER_LEN: usize = 14;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -62,6 +81,10 @@ pub enum Kind {
     Ack = 0x20,
     Status = 0x21,
     Error = 0x22,
+    CaptureStart = 0x30,
+    CaptureStop = 0x31,
+    Packets = 0x32,
+    CaptureStatus = 0x33,
 }
 
 impl Kind {
@@ -77,6 +100,10 @@ impl Kind {
             0x20 => Self::Ack,
             0x21 => Self::Status,
             0x22 => Self::Error,
+            0x30 => Self::CaptureStart,
+            0x31 => Self::CaptureStop,
+            0x32 => Self::Packets,
+            0x33 => Self::CaptureStatus,
             _ => return None,
         })
     }
@@ -129,6 +156,8 @@ pub enum ErrorCode {
     Edit = 7,
     /// Another client holds the relay.
     Busy = 8,
+    /// The capture could not be opened or its rules do not parse (CP-030, CP-031).
+    Capture = 9,
 }
 
 impl ErrorCode {
@@ -142,6 +171,7 @@ impl ErrorCode {
             6 => Self::State,
             7 => Self::Edit,
             8 => Self::Busy,
+            9 => Self::Capture,
             _ => return None,
         })
     }
@@ -185,10 +215,10 @@ fn crc(header12: &[u8], body: &[u8]) -> u32 {
 }
 
 fn max_body(kind: Kind) -> usize {
-    if kind == Kind::Load {
-        MAX_CONFIG
-    } else {
-        MAX_BODY
+    match kind {
+        Kind::Load => MAX_CONFIG,
+        Kind::Packets => MAX_PACKETS,
+        _ => MAX_BODY,
     }
 }
 
@@ -216,25 +246,8 @@ pub fn write_record(out: &mut impl Write, kind: Kind, seq: u32, body: &[u8]) -> 
     out.write_all(body)
 }
 
-/// Reads one record, checking magic, version, kind, length and CRC.
-pub fn read_record(input: &mut impl Read) -> Result<Record, ReadError> {
-    let mut header = [0u8; HEADER_LEN];
-    // Distinguish a clean close (0 bytes) from a torn header.
-    let mut got = 0;
-    while got < HEADER_LEN {
-        match input.read(&mut header[got..]) {
-            Ok(0) if got == 0 => return Err(ReadError::Closed),
-            Ok(0) => {
-                return Err(ReadError::Io(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "connection closed inside a record header",
-                )))
-            }
-            Ok(n) => got += n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(ReadError::Io(e)),
-        }
-    }
+/// Checks a record header; returns kind, seq and body length.
+fn check_header(header: &[u8; HEADER_LEN]) -> Result<(Kind, u32, usize), ReadError> {
     let invalid = |code, message: String| ReadError::Invalid { code, message };
     if header[0..2] != MAGIC {
         return Err(invalid(
@@ -268,17 +281,132 @@ pub fn read_record(input: &mut impl Read) -> Result<Record, ReadError> {
             format!("record length {len} exceeds {}", max_body(kind)),
         ));
     }
+    Ok((kind, seq, len))
+}
+
+fn check_crc(header: &[u8; HEADER_LEN], seq: u32, body: &[u8]) -> Result<(), ReadError> {
+    let want = u32::from_be_bytes([header[12], header[13], header[14], header[15]]);
+    let have = crc(&header[..12], body);
+    if want == have {
+        Ok(())
+    } else {
+        Err(ReadError::Invalid {
+            code: ErrorCode::BadRecord,
+            message: format!("CRC mismatch on record {seq} (sent {want:08x}, computed {have:08x})"),
+        })
+    }
+}
+
+/// Reads one record, checking magic, version, kind, length and CRC.
+pub fn read_record(input: &mut impl Read) -> Result<Record, ReadError> {
+    let mut header = [0u8; HEADER_LEN];
+    // Distinguish a clean close (0 bytes) from a torn header.
+    let mut got = 0;
+    while got < HEADER_LEN {
+        match input.read(&mut header[got..]) {
+            Ok(0) if got == 0 => return Err(ReadError::Closed),
+            Ok(0) => {
+                return Err(ReadError::Io(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "connection closed inside a record header",
+                )))
+            }
+            Ok(n) => got += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(ReadError::Io(e)),
+        }
+    }
+    let (kind, seq, len) = check_header(&header)?;
     let mut body = vec![0u8; len];
     input.read_exact(&mut body).map_err(ReadError::Io)?;
-    let want = u32::from_be_bytes([header[12], header[13], header[14], header[15]]);
-    let have = crc(&header[..12], &body);
-    if want != have {
-        return Err(invalid(
-            ErrorCode::BadRecord,
-            format!("CRC mismatch on record {seq} (sent {want:08x}, computed {have:08x})"),
-        ));
-    }
+    check_crc(&header, seq, &body)?;
     Ok(Record { kind, seq, body })
+}
+
+/// Incremental record parser for a stream read with a timeout (CP-030): a
+/// timeout in the middle of a record keeps the bytes so far instead of losing
+/// the stream's framing, as a blocking [`read_record`] would.
+#[derive(Default)]
+pub struct Deframer {
+    buf: Vec<u8>,
+    start: usize,
+}
+
+impl Deframer {
+    pub fn push(&mut self, bytes: &[u8]) {
+        if self.start > 0 && self.start == self.buf.len() {
+            self.buf.clear();
+            self.start = 0;
+        } else if self.start > 64 * 1024 {
+            self.buf.drain(..self.start);
+            self.start = 0;
+        }
+        self.buf.extend_from_slice(bytes);
+    }
+
+    /// The next complete record, `None` when more bytes are needed.
+    pub fn next_record(&mut self) -> Result<Option<Record>, ReadError> {
+        let avail = &self.buf[self.start..];
+        let Some(head) = avail.get(..HEADER_LEN) else {
+            return Ok(None);
+        };
+        let header: [u8; HEADER_LEN] = head.try_into().expect("header length");
+        let (kind, seq, len) = check_header(&header)?;
+        let Some(body) = avail.get(HEADER_LEN..HEADER_LEN + len) else {
+            return Ok(None);
+        };
+        check_crc(&header, seq, body)?;
+        let body = body.to_vec();
+        self.start += HEADER_LEN + len;
+        Ok(Some(Record { kind, seq, body }))
+    }
+}
+
+/// Appends one captured packet to a `Packets` body (CP-030). `data` is the
+/// captured bytes (at most 65,535); `orig_len` the length on the wire.
+pub fn encode_packet(body: &mut Vec<u8>, ts_ns: u64, orig_len: u32, data: &[u8]) {
+    let caplen = data.len().min(usize::from(u16::MAX));
+    body.extend_from_slice(&ts_ns.to_be_bytes());
+    body.extend_from_slice(&orig_len.max(caplen as u32).to_be_bytes());
+    body.extend_from_slice(&(caplen as u16).to_be_bytes());
+    body.extend_from_slice(&data[..caplen]);
+}
+
+/// One packet of a `Packets` body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PacketRef<'a> {
+    pub ts_ns: u64,
+    pub orig_len: u32,
+    pub data: &'a [u8],
+}
+
+/// Walks a `Packets` body; a torn tail is an error (the CRC already passed,
+/// so it means a sender bug, not line noise).
+pub fn decode_packets(body: &[u8]) -> impl Iterator<Item = Result<PacketRef<'_>, String>> {
+    let mut at = 0usize;
+    std::iter::from_fn(move || {
+        if at >= body.len() {
+            return None;
+        }
+        let Some(h) = body.get(at..at + PACKET_HEADER_LEN) else {
+            at = body.len();
+            return Some(Err("packet batch ends inside a packet header".into()));
+        };
+        let ts_ns = u64::from_be_bytes(h[0..8].try_into().expect("8 bytes"));
+        let orig_len = u32::from_be_bytes(h[8..12].try_into().expect("4 bytes"));
+        let caplen = usize::from(u16::from_be_bytes([h[12], h[13]]));
+        let start = at + PACKET_HEADER_LEN;
+        let Some(data) = body.get(start..start + caplen) else {
+            at = body.len();
+            return Some(Err("packet batch ends inside a packet".into()));
+        };
+        at = start + caplen;
+        Some(Ok(PacketRef {
+            ts_ns,
+            orig_len,
+            data,
+        }))
+    })
 }
 
 /// Body of an `Error` record.
@@ -355,7 +483,7 @@ mod tests {
         }
 
         let mut v2 = bytes.clone();
-        v2[2] = 2;
+        v2[2] = VERSION + 1;
         assert!(matches!(
             read_record(&mut v2.as_slice()),
             Err(ReadError::Invalid {
@@ -372,6 +500,49 @@ mod tests {
             Err(ReadError::Io(_))
         ));
         assert!(write_record(&mut Vec::new(), Kind::Edit, 0, &vec![0; MAX_BODY + 1]).is_err());
+    }
+
+    // CP-030: packets round-trip with their length on the wire; the deframer
+    // survives records split at every byte.
+    #[test]
+    fn cp030_packet_batches_round_trip_through_a_split_stream() {
+        let mut body = Vec::new();
+        encode_packet(&mut body, 1_000, 1_514, &[0xAA; 64]);
+        encode_packet(&mut body, 2_000, 60, &[0xBB; 60]);
+        let got: Vec<_> = decode_packets(&body).collect::<Result<_, _>>().unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            (got[0].ts_ns, got[0].orig_len, got[0].data.len()),
+            (1_000, 1_514, 64)
+        );
+        assert_eq!(
+            (got[1].ts_ns, got[1].orig_len, got[1].data),
+            (2_000, 60, &[0xBB; 60][..])
+        );
+        assert!(decode_packets(&body[..body.len() - 1]).any(|p| p.is_err()));
+
+        let mut stream = encode(Kind::Packets, 0, &body);
+        stream.extend(encode(Kind::CaptureStatus, 0, b"{}"));
+        for split in 0..stream.len() {
+            let mut d = Deframer::default();
+            let mut records = Vec::new();
+            for chunk in [&stream[..split], &stream[split..]] {
+                d.push(chunk);
+                while let Some(r) = d.next_record().unwrap() {
+                    records.push(r.kind);
+                }
+            }
+            assert_eq!(
+                records,
+                vec![Kind::Packets, Kind::CaptureStatus],
+                "split {split}"
+            );
+        }
+        let mut bad = stream.clone();
+        bad[20] ^= 1;
+        let mut d = Deframer::default();
+        d.push(&bad);
+        assert!(d.next_record().is_err());
     }
 
     // RB-034

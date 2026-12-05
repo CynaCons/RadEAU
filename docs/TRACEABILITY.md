@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**234 requirements** — Implemented 43 · Planned 28 · Superseded 7 · Verified 156
+**239 requirements** — Implemented 43 · Planned 28 · Superseded 7 · Verified 161
 
 ## SRS_analysis.md
 
@@ -39,6 +39,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-010 | Verified | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents… | `crates/radeau-mcp/src/main.rs` | `scripts/e2e-release.mjs` |
 | AU-011 | Implemented | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, … | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameRate.test.ts` |
 | AU-012 | Verified | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catal… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
+| AU-015 | Verified | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, fi… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/channel.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 
 ## SRS_capture.md
@@ -73,6 +74,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-026 | Verified | Every frame keeps its captured length and its length on the wire, from pcap and pcapng files (EPB and SPB),… | `crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src-tauri/src/classify.rs`<br>`src-tauri/src/dissect.rs`<br>`src/runtime/desktop.ts` | `src-tauri/src/analysis.rs` |
 | CP-027 | Verified | A frame cut by the capture is decoded from the bytes it has: Ethernet, VLAN, IPv4, IPv6, UDP, TCP, AVTP, SO… | `crates/radeau-proto/src/avtp.rs`<br>`crates/radeau-proto/src/ipv4.rs`<br>`crates/radeau-proto/src/ipv6.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`crates/radeau-proto/src/udp.rs`<br>`src-tauri/src/classify.rs`<br>`src-tauri/src/dissect.rs` | `src-tauri/src/analysis.rs` |
 | CP-028 | Verified | Recordings (pcapng) and the buffered-frame export (pcap) write each frame's length on the wire next to its … | `crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/recording.rs` | `crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/recording.rs` |
+| CP-029 | Verified | A live capture read returns within 100 ms when no packet arrives, so stopping a capture on a quiet interfac… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
+| CP-030 | Verified | Capture source `remote {address, interface, filter?, rules?}` in the app (Settings › Interface › **Remote r… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts` |
+| CP-031 | Verified | Reduction rules, one per line, first match decides: `drop <terms>` leaves a stream out, `headers <terms>` k… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts` | `crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts` |
+| CP-032 | Verified | Losses are counted, never silent: the relay reports, four times a second and once at stop, packets and byte… | `crates/radeau-relay/examples/capture_bench.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src/runtime/remoteCapture.test.ts` |
 
 ## SRS_ecu_netsim.md
 

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use radeau_restbus::{config::RestbusConfig, Engine};
 use serde::{Deserialize, Serialize};
 
+use crate::capture::{CaptureRequest, CaptureRunner};
 use crate::net::{classify, Output, Policy};
 use crate::wire::{self, ErrorCode, Kind, ReadError, Record};
 
@@ -30,34 +31,60 @@ pub struct Relay {
     output: Arc<Mutex<Output>>,
     policy: Policy,
     description: String,
-    busy: AtomicBool,
+    /// One rest-bus client at a time (RB-035), claimed by its first `Load`.
+    restbus_busy: AtomicBool,
+    /// One capture client at a time (CP-030), claimed by `CaptureStart`.
+    capture_busy: AtomicBool,
+    sessions: std::sync::atomic::AtomicUsize,
+    /// `--no-capture` turns remote capture off (CP-030).
+    capture_allowed: bool,
     log: fn(&str),
 }
 
+/// Connections served at once: a rest-bus and a capture client, plus room for
+/// a late one to be told the relay is busy.
+const MAX_SESSIONS: usize = 4;
+
 impl Relay {
     pub fn new(output: Output, policy: Policy, description: String, log: fn(&str)) -> Arc<Self> {
+        Self::with_capture(output, policy, description, log, true)
+    }
+
+    /// Like [`new`](Self::new); `capture_allowed: false` refuses `CaptureStart`.
+    pub fn with_capture(
+        output: Output,
+        policy: Policy,
+        description: String,
+        log: fn(&str),
+        capture_allowed: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             output: Arc::new(Mutex::new(output)),
             policy,
             description,
-            busy: AtomicBool::new(false),
+            restbus_busy: AtomicBool::new(false),
+            capture_busy: AtomicBool::new(false),
+            sessions: std::sync::atomic::AtomicUsize::new(0),
+            capture_allowed,
             log,
         })
     }
 
-    /// Accepts clients until the listener fails; one session at a time, later
-    /// clients get a `Busy` error (RB-035).
+    /// Accepts clients until the listener fails. One rest-bus client and one
+    /// capture client at a time: a second one gets a `Busy` error when it
+    /// loads or starts capturing (RB-035, CP-030).
     pub fn serve(self: &Arc<Self>, listener: &TcpListener) -> std::io::Result<()> {
         loop {
             let (stream, peer) = listener.accept()?;
-            if self.busy.swap(true, Ordering::AcqRel) {
-                (self.log)(&format!("{peer}: refused, another client holds the relay"));
+            if self.sessions.fetch_add(1, Ordering::AcqRel) >= MAX_SESSIONS {
+                self.sessions.fetch_sub(1, Ordering::AcqRel);
+                (self.log)(&format!("{peer}: refused, too many clients"));
                 let mut w = BufWriter::new(stream);
                 let _ = wire::write_record(
                     &mut w,
                     Kind::Error,
                     0,
-                    &wire::error_body(ErrorCode::Busy, 0, "another client holds the relay"),
+                    &wire::error_body(ErrorCode::Busy, 0, "too many clients on the relay"),
                 );
                 let _ = w.flush();
                 continue;
@@ -71,7 +98,7 @@ impl Relay {
                     (relay.log)(&format!(
                         "{peer}: session ended ({reason}); schedule stopped"
                     ));
-                    relay.busy.store(false, Ordering::Release);
+                    relay.sessions.fetch_sub(1, Ordering::AcqRel);
                 })?;
         }
     }
@@ -91,6 +118,8 @@ impl Relay {
             writer: Arc::clone(&writer),
             loaded: None,
             runner: None,
+            holds_restbus: false,
+            capture: None,
         };
         let reason = loop {
             match wire::read_record(&mut reader) {
@@ -116,6 +145,10 @@ impl Relay {
             }
         };
         session.stop_runner();
+        session.stop_capture();
+        if session.holds_restbus {
+            self.restbus_busy.store(false, Ordering::Release);
+        }
         reason
     }
 }
@@ -136,6 +169,8 @@ struct Session<'a> {
     writer: Writer,
     loaded: Option<Loaded>,
     runner: Option<Runner>,
+    holds_restbus: bool,
+    capture: Option<CaptureRunner>,
 }
 
 /// A live edit, as RadEAU forwards it (RB-034).
@@ -280,6 +315,13 @@ impl Session<'_> {
                     &wire::hello_ack_body(mode, &self.relay.description),
                 );
             }
+            Kind::Load if !self.claim_restbus() => {
+                self.reply_error(
+                    seq,
+                    ErrorCode::Busy,
+                    "another client holds the relay's rest-bus",
+                );
+            }
             Kind::Load => match self.load(&record.body) {
                 Ok(body) => self.ack(seq, &body),
                 Err((code, message)) => {
@@ -305,13 +347,78 @@ impl Session<'_> {
                 }
             }
             Kind::Ping => {}
-            Kind::HelloAck | Kind::Ack | Kind::Status | Kind::Error => {
+            Kind::CaptureStart => match self.start_capture(&record.body) {
+                Ok(body) => {
+                    (self.relay.log)(&format!("{peer}: capture started"));
+                    self.ack(seq, &body);
+                }
+                Err((code, message)) => {
+                    (self.relay.log)(&format!("{peer}: capture refused: {message}"));
+                    self.reply_error(seq, code, &message);
+                }
+            },
+            Kind::CaptureStop => {
+                self.stop_capture();
+                (self.relay.log)(&format!("{peer}: capture stopped"));
+                self.ack(seq, &[]);
+            }
+            Kind::HelloAck
+            | Kind::Ack
+            | Kind::Status
+            | Kind::Error
+            | Kind::Packets
+            | Kind::CaptureStatus => {
                 let message = format!("unexpected {:?} record from the client", record.kind);
                 self.reply_error(seq, ErrorCode::BadRecord, &message);
                 return Err(message);
             }
         }
         Ok(())
+    }
+
+    fn claim_restbus(&mut self) -> bool {
+        if !self.holds_restbus && !self.relay.restbus_busy.swap(true, Ordering::AcqRel) {
+            self.holds_restbus = true;
+        }
+        self.holds_restbus
+    }
+
+    /// CP-030: start capturing on the relay's interface for this client.
+    fn start_capture(&mut self, body: &[u8]) -> Result<Vec<u8>, (ErrorCode, String)> {
+        if !self.relay.capture_allowed {
+            return Err((
+                ErrorCode::Capture,
+                "remote capture is turned off on this relay (--no-capture)".into(),
+            ));
+        }
+        if self.capture.is_some() {
+            return Err((ErrorCode::State, "capture already running".into()));
+        }
+        let request: CaptureRequest = serde_json::from_slice(body)
+            .map_err(|e| (ErrorCode::Capture, format!("bad capture request: {e}")))?;
+        if self.relay.capture_busy.swap(true, Ordering::AcqRel) {
+            return Err((
+                ErrorCode::Busy,
+                "another client is capturing through the relay".into(),
+            ));
+        }
+        match CaptureRunner::start(&request, Arc::clone(&self.writer), self.relay.log) {
+            Ok((runner, started)) => {
+                self.capture = Some(runner);
+                Ok(serde_json::to_vec(&started).unwrap_or_default())
+            }
+            Err(e) => {
+                self.relay.capture_busy.store(false, Ordering::Release);
+                Err(e)
+            }
+        }
+    }
+
+    fn stop_capture(&mut self) {
+        if let Some(runner) = self.capture.take() {
+            runner.stop();
+            self.relay.capture_busy.store(false, Ordering::Release);
+        }
     }
 
     /// RB-031/RB-036: compile the config with the shared engine, refuse group

@@ -437,7 +437,8 @@ fn invalid_trace_params(error: String) -> (i64, String) {
 }
 
 fn capture_kinds() -> Vec<&'static str> {
-    let mut kinds = vec!["sim", "pcap", "pcapStream", "live", "virtual"];
+    // AU-015: a capture through radeau-relay is a source kind like the others.
+    let mut kinds = vec!["sim", "pcap", "pcapStream", "live", "remote", "virtual"];
     #[cfg(debug_assertions)]
     kinds.push("devgen");
     kinds

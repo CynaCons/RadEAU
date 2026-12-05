@@ -405,6 +405,23 @@ fn source_spec_schema() -> Value {
                 },
                 "additionalProperties": false
             },
+            // AU-015: remote capture through radeau-relay.
+            {
+                "type": "object",
+                "required": ["kind", "address", "interface"],
+                "properties": {
+                    "kind": { "const": "remote" },
+                    "address": { "type": "string", "description": "radeau-relay host:port, usually an SSH tunnel such as 127.0.0.1:47800" },
+                    "interface": { "type": "string", "description": "interface on the relay host" },
+                    "filter": { "type": "string", "description": "BPF filter applied by the relay's capture" },
+                    "rules": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "reduction rules applied on the relay before sending, first match wins: \"drop <terms>\", \"headers <terms>\" (cut to Ethernet/VLAN/IP/UDP-TCP/SOME-IP or AVTP headers), \"keep N <terms>\"; terms: udp, tcp, proto N, avtp, ether N, vlan N, host|src|dst ADDR[/len], port|sport|dport N, greater N. Cut frames keep their length on the wire."
+                    }
+                },
+                "additionalProperties": false
+            },
             {
                 "type": "object",
                 "required": ["kind", "profile"],
@@ -743,7 +760,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "capture_start",
-        description: "Start a capture session from one source; only one session runs at a time (stop the current one first). Kinds: \"sim\" (the ECU network simulator, addr \"127.0.0.1:5560\"), \"pcap\" (replay a .pcap/.pcapng file; pace \"realtime\" or \"fast\" — prefer replay_open + replay_play for transport control), \"pcapStream\" (pcap records over TCP, addr host:port), \"live\" (a NIC from capture_list_sources, optional BPF filter), \"devgen\" (synthetic traffic, development builds only). Frames then appear in the trace (trace_query) and in the UI.",
+        description: "Start a capture session from one source; only one session runs at a time (stop the current one first). Kinds: \"sim\" (the ECU network simulator, addr \"127.0.0.1:5560\"), \"pcap\" (replay a .pcap/.pcapng file; pace \"realtime\" or \"fast\" — prefer replay_open + replay_play for transport control), \"pcapStream\" (pcap records over TCP, addr host:port), \"live\" (a NIC from capture_list_sources, optional BPF filter), \"remote\" (capture on a radeau-relay host's interface, with rules that drop or cut streams on the relay before they cross a slow link; capture_status then carries the relay's counters under stats.remote, with lost packets), \"devgen\" (synthetic traffic, development builds only). Frames then appear in the trace (trace_query) and in the UI.",
         schema: capture_start_schema,
     },
     MethodSpec {
@@ -753,7 +770,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "capture_status",
-        description: "Whether a session is running, its source, session info (epoch, timestamp source) and live counters (received, emitted, drops, malformed, per-class counts, recording counters).",
+        description: "Whether a session is running, its source, session info (epoch, timestamp source) and live counters (received, emitted, drops, malformed, per-class counts, recording counters; for a remote capture, stats.remote holds the relay's counters: captured, forwarded, droppedByRule, cut, queueDropped, kernelDropped, ifDropped, linkBytes, per-rule counts).",
         schema: empty_object_schema,
     },
     MethodSpec {
@@ -993,6 +1010,27 @@ mod tests {
             stream.write_all(b"\n").expect("write newline");
         });
         port
+    }
+
+    // AU-015: agents can start a remote capture with reduction rules.
+    #[test]
+    fn au_015_capture_start_schema_lists_remote_capture() {
+        let schema = source_spec_schema();
+        let remote = schema["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["properties"]["kind"]["const"] == "remote")
+            .expect("remote source in the schema");
+        assert_eq!(remote["required"], json!(["kind", "address", "interface"]));
+        assert_eq!(remote["properties"]["rules"]["type"], "array");
+        let rules = remote["properties"]["rules"]["description"]
+            .as_str()
+            .unwrap();
+        assert!(
+            rules.contains("headers") && rules.contains("greater N"),
+            "{rules}"
+        );
     }
 
     #[test]
