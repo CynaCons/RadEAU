@@ -174,66 +174,71 @@ function PanelResizeHandle(props: {
   label: string;
 }) {
   const { panel, width, onWidth, onCommit, label } = props;
-  const drag = useRef<{ x: number; w: number; last: number } | null>(null);
   const set = (w: number, commit: boolean) => {
     onWidth(w);
     if (commit) onCommit(panel, w);
   };
   const { min, max, def } = PANEL_LIMITS[panel];
+  // A zero-width flex sibling between two panels with its 6 px grip centred
+  // on the border: inside a panel it would sit under that panel's native
+  // scrollbar, which takes the press in WebKitGTK.
   return (
-    <Box
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={label}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={width}
-      tabIndex={0}
-      title={`${label} — drag to resize, double-click to reset`}
-      data-testid={`signals-${panel}-resize`}
-      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, w: width, last: width };
-      }}
-      onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
-        const d = drag.current;
-        if (!d) return;
-        d.last = clampWidth(panel, d.w + e.clientX - d.x);
-        set(d.last, false);
-      }}
-      onPointerUp={(e: PointerEvent<HTMLDivElement>) => {
-        const d = drag.current;
-        if (!d) return;
-        drag.current = null;
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-        onCommit(panel, d.last);
-      }}
-      onPointerCancel={() => {
-        const d = drag.current;
-        drag.current = null;
-        if (d) onCommit(panel, d.last);
-      }}
-      onDoubleClick={() => set(def, true)}
-      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-        if (step === 0) return;
-        e.preventDefault();
-        set(clampWidth(panel, width + step), true);
-      }}
-      sx={{
-        position: "absolute",
-        top: 0,
-        bottom: 0,
-        right: 0,
-        width: 5,
-        zIndex: 2,
-        cursor: "col-resize",
-        touchAction: "none",
-        "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5, outline: "none" },
-      }}
-    />
+    <Box sx={{ position: "relative", width: 0, flexShrink: 0, zIndex: 3 }}>
+      <Box
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={width}
+        tabIndex={0}
+        title={`${label} — drag to resize, double-click to reset`}
+        data-testid={`signals-${panel}-resize`}
+        // Without this the press starts a text selection or drags the current
+        // one, and the browser cancels the pointer stream.
+        onMouseDown={(e: MouseEvent<HTMLDivElement>) => e.preventDefault()}
+        onDragStart={(e: DragEvent<HTMLDivElement>) => e.preventDefault()}
+        onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const d = { x: e.clientX, w: width, last: width };
+          // Window listeners, as the chart pan does: the pointer leaves the
+          // 6 px grip at once.
+          const onMove = (ev: globalThis.PointerEvent) => {
+            d.last = clampWidth(panel, d.w + ev.clientX - d.x);
+            set(d.last, false);
+          };
+          const onEnd = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onEnd);
+            window.removeEventListener("pointercancel", onEnd);
+            onCommit(panel, d.last);
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onEnd);
+          window.addEventListener("pointercancel", onEnd);
+        }}
+        onDoubleClick={() => set(def, true)}
+        onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+          const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+          if (step === 0) return;
+          e.preventDefault();
+          set(clampWidth(panel, width + step), true);
+        }}
+        sx={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: -3,
+          width: 6,
+          zIndex: 2,
+          cursor: "col-resize",
+          touchAction: "none",
+          userSelect: "none",
+          "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5, outline: "none" },
+        }}
+      />
+    </Box>
   );
 }
 
@@ -501,7 +506,15 @@ const LegendRow = memo(function LegendRow(props: {
         e.dataTransfer.setData(PLOTTED_DRAG_TYPE, signal.id);
         e.dataTransfer.effectAllowed = "move";
       }}
-      sx={{ height: 48, px: "8px", display: "flex", flexDirection: "column", justifyContent: "center", cursor: "grab" }}
+      sx={{
+        height: 48,
+        px: "8px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        cursor: "grab",
+        userSelect: "none",
+      }}
     >
       <Stack direction="row" alignItems="center" spacing={0.5}>
         <Switch
@@ -654,15 +667,6 @@ export function SignalsView() {
           overflow: "hidden",
         }}
       >
-        {!explorerCollapsed ? (
-          <PanelResizeHandle
-            panel="explorer"
-            width={widths.explorer}
-            onWidth={setPanelWidth("explorer")}
-            onCommit={commitWidths}
-            label="Resize signal list"
-          />
-        ) : null}
         {explorerCollapsed ? (
           <Stack alignItems="center" spacing={0.5} sx={{ pt: "8px" }}>
             <ToolIconButton
@@ -816,6 +820,16 @@ export function SignalsView() {
         )}
       </Box>
 
+      {!explorerCollapsed ? (
+        <PanelResizeHandle
+          panel="explorer"
+          width={widths.explorer}
+          onWidth={setPanelWidth("explorer")}
+          onCommit={commitWidths}
+          label="Resize signal list"
+        />
+      ) : null}
+
       {/* ── Legend panel — exactly 180 px when empty (VU-011) ───────────── */}
       <Box
         data-testid="signals-legend-panel"
@@ -845,15 +859,6 @@ export function SignalsView() {
           minHeight: 0,
         }}
       >
-        {hasSignals ? (
-          <PanelResizeHandle
-            panel="legend"
-            width={widths.legend}
-            onWidth={setPanelWidth("legend")}
-            onCommit={commitWidths}
-            label="Resize plotted signals list"
-          />
-        ) : null}
         <Box sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <Stack direction="row" alignItems="center" spacing={1}>
             <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="signals-legend-count">
@@ -911,6 +916,16 @@ export function SignalsView() {
           )}
         </Box>
       </Box>
+
+      {legendVisible && hasSignals ? (
+        <PanelResizeHandle
+          panel="legend"
+          width={widths.legend}
+          onWidth={setPanelWidth("legend")}
+          onCommit={commitWidths}
+          label="Resize plotted signals list"
+        />
+      ) : null}
 
       {/* ── Plot stack ──────────────────────────────────────────────────── */}
       <Box
