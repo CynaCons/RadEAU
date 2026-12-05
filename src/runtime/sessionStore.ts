@@ -28,9 +28,16 @@ import {
   onCaptureSession,
   onCaptureStats,
   onCaptureState,
+  settingsGet,
+  settingsSetCapture,
   startCapture,
   stopCapture,
 } from "./desktop";
+import {
+  captureSettingsKey,
+  parseCaptureSettings,
+  type CaptureSettings,
+} from "./savedSettings";
 
 export interface SessionSnapshot {
   readonly running: boolean;
@@ -72,6 +79,9 @@ export class SessionStore {
   private stopCancelledStartGeneration: number | null = null;
   /** True until the startup default-source rule has applied (or the user picks). */
   private initialSourcePending = true;
+  /** VU-031: key of the capture source last saved; null until restore settled. */
+  private savedKey: string | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.snapshot = this.buildSnapshot();
@@ -102,7 +112,57 @@ export class SessionStore {
     onCaptureState((state) => {
       this.applyCaptureState(state.running, state.source);
     });
-    void this.applyDefaultSource();
+    // VU-031: the source of the last run comes back first; the default
+    // rule only applies when nothing was saved.
+    void this.restoreSavedSource().then(() => this.applyDefaultSource());
+  }
+
+  /** VU-031: applies the saved capture source, unless the user already picked. */
+  private async restoreSavedSource(): Promise<void> {
+    try {
+      const saved = parseCaptureSettings((await settingsGet())?.capture);
+      if (saved && this.initialSourcePending && !this.running) {
+        this.initialSourcePending = false;
+        this.sourceKind = saved.sourceKind;
+        this.simAddr = saved.simAddr || DEFAULT_SIM_ADDR;
+        this.pcapPath = saved.pcapPath;
+        this.pcapPace = saved.pcapPace;
+        this.pcapStreamAddr = saved.pcapStreamAddr;
+        this.liveInterfaceId = saved.liveInterfaceId;
+        this.liveFilter = saved.liveFilter;
+      }
+    } catch {
+      /* no settings: first start or browser mode */
+    }
+    this.savedKey = captureSettingsKey(this.captureSettings());
+    this.publish();
+  }
+
+  /** VU-031: the capture source fields the core keeps between starts. */
+  captureSettings(): CaptureSettings {
+    return {
+      sourceKind: this.sourceKind,
+      simAddr: this.simAddr,
+      pcapPath: this.pcapPath,
+      pcapPace: this.pcapPace,
+      pcapStreamAddr: this.pcapStreamAddr,
+      liveInterfaceId: this.liveInterfaceId,
+      liveFilter: this.liveFilter,
+    };
+  }
+
+  /** Saves the source shortly after it changes (typing in a field saves once). */
+  private saveSourceIfChanged(): void {
+    if (this.savedKey === null || this.initialSourcePending) return;
+    const settings = this.captureSettings();
+    const key = captureSettingsKey(settings);
+    if (key === this.savedKey) return;
+    this.savedKey = key;
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      settingsSetCapture(this.captureSettings()).catch(() => undefined);
+    }, 400);
   }
 
   /**
@@ -124,6 +184,8 @@ export class SessionStore {
       this.initialSourcePending = false;
       if (kind !== this.sourceKind) {
         this.sourceKind = kind;
+        // The default is not a choice: nothing to save until the user picks.
+        if (this.savedKey !== null) this.savedKey = captureSettingsKey(this.captureSettings());
         this.publish();
       }
     } catch {
@@ -366,6 +428,7 @@ export class SessionStore {
   }
 
   private publish(): void {
+    this.saveSourceIfChanged();
     this.snapshot = this.buildSnapshot();
     for (const cb of this.listeners) cb();
   }

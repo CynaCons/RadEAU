@@ -1,0 +1,843 @@
+//! Settings that stick between starts (VU-031) and saved rest-bus presets
+//! (RB-024, RB-025).
+//!
+//! One JSON file, `settings.json`, in the app config directory holds what the
+//! core restores at start: the capture source (owned by the WebView, stored
+//! opaquely), the rest-bus target of the last start, the last loaded rest-bus
+//! config and the last imported network description. A rest-bus config that
+//! has no file of its own (built from the catalog, sent inline) is kept as a
+//! snapshot next to it, `restbus-last.json`, refreshed after each edit.
+//! Presets are plain rest-bus config files in `restbus-presets/`.
+//!
+//! UI-only preferences (panel and column widths, renderer, frame-rate limit)
+//! stay in the WebView's localStorage under `radeau.*` keys.
+use crate::restbus::{RestbusState, RestbusTarget};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+const SETTINGS_FILE: &str = "settings.json";
+const SNAPSHOT_FILE: &str = "restbus-last.json";
+const PRESETS_DIR: &str = "restbus-presets";
+const MAX_PRESET_NAME: usize = 64;
+
+/// How the last rest-bus config is brought back at start.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LastKind {
+    /// Reload the file it came from (a preset or a config the user opened).
+    Path,
+    /// The built-in example.
+    Example,
+    /// The snapshot in `restbus-last.json` (catalog-built or inline configs).
+    Snapshot,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastRestbus {
+    pub kind: LastKind,
+    /// The source label shown on the Rest-bus page; the file for `Path`.
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RestbusSettings {
+    /// Target of the last start.
+    pub target: Option<RestbusTarget>,
+    pub last: Option<LastRestbus>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// The capture source fields as the WebView sent them (sessionStore).
+    pub capture: Option<serde_json::Value>,
+    pub restbus: RestbusSettings,
+    /// Last network description imported from a file.
+    pub catalog_path: Option<String>,
+}
+
+/// What `settings_get` returns: the stored settings plus what failed to come
+/// back at this start, so the UI can say so instead of looking empty.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    #[serde(flatten)]
+    pub settings: Settings,
+    pub dir: Option<String>,
+    pub restore_notes: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct SettingsState {
+    dir: Mutex<Option<PathBuf>>,
+    data: Mutex<Settings>,
+    notes: Mutex<Vec<String>>,
+}
+
+fn s_log(level: crate::log::Level, message: &str, data: serde_json::Value) {
+    #[cfg(not(test))]
+    crate::log::log(level, "settings", message, data);
+    #[cfg(test)]
+    let _ = (level, message, data);
+}
+
+/// Write via a temporary file and rename, so a crash never leaves half a file.
+fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl SettingsState {
+    /// VU-031: reads `settings.json` from `dir`. A missing file is a first
+    /// start; an unreadable one is logged and replaced on the next save.
+    pub fn init(&self, dir: PathBuf) {
+        let path = dir.join(SETTINGS_FILE);
+        let loaded = match std::fs::read_to_string(&path) {
+            Ok(text) => match serde_json::from_str::<Settings>(&text) {
+                Ok(s) => s,
+                Err(e) => {
+                    s_log(
+                        crate::log::Level::Warn,
+                        "settings file unreadable, starting from defaults",
+                        serde_json::json!({ "path": path.display().to_string(), "error": e.to_string() }),
+                    );
+                    Settings::default()
+                }
+            },
+            Err(_) => Settings::default(),
+        };
+        if let Ok(mut d) = self.data.lock() {
+            *d = loaded;
+        }
+        if let Ok(mut d) = self.dir.lock() {
+            *d = Some(dir);
+        }
+    }
+
+    pub fn dir(&self) -> Option<PathBuf> {
+        self.dir.lock().ok().and_then(|d| d.clone())
+    }
+
+    pub fn get(&self) -> Settings {
+        self.data.lock().map(|d| d.clone()).unwrap_or_default()
+    }
+
+    pub fn view(&self) -> SettingsView {
+        SettingsView {
+            settings: self.get(),
+            dir: self.dir().map(|d| d.display().to_string()),
+            restore_notes: self.notes.lock().map(|n| n.clone()).unwrap_or_default(),
+        }
+    }
+
+    fn note(&self, text: String) {
+        s_log(
+            crate::log::Level::Warn,
+            "not restored",
+            serde_json::json!({ "note": text }),
+        );
+        if let Ok(mut n) = self.notes.lock() {
+            n.push(text);
+        }
+    }
+
+    /// Applies `f` and writes the file when anything changed.
+    pub fn update(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let (changed, text) = {
+            let mut d = self.data.lock().map_err(|_| "settings poisoned")?;
+            let before = d.clone();
+            f(&mut d);
+            (
+                *d != before,
+                serde_json::to_string_pretty(&*d).map_err(|e| e.to_string())?,
+            )
+        };
+        if !changed {
+            return Ok(());
+        }
+        let Some(dir) = self.dir() else {
+            return Ok(());
+        };
+        write_atomic(&dir.join(SETTINGS_FILE), &text)
+    }
+
+    fn save_or_log(&self, f: impl FnOnce(&mut Settings)) {
+        if let Err(e) = self.update(f) {
+            s_log(
+                crate::log::Level::Warn,
+                "settings not saved",
+                serde_json::json!({ "error": e }),
+            );
+        }
+    }
+
+    // ------------------------------------------------------------ remember
+
+    pub fn remember_capture(&self, capture: serde_json::Value) -> Result<(), String> {
+        self.update(|s| s.capture = Some(capture))
+    }
+
+    pub fn remember_target(&self, target: &RestbusTarget) {
+        self.save_or_log(|s| s.restbus.target = Some(target.clone()));
+    }
+
+    pub fn remember_catalog(&self, path: &str) {
+        self.save_or_log(|s| s.catalog_path = Some(path.to_string()));
+    }
+
+    /// VU-031: records how the rest-bus config now loaded comes back at the
+    /// next start: an unedited file is reloaded from its file, the example
+    /// is the example, anything else (catalog-built, inline, edited) is
+    /// snapshotted as it is now.
+    pub fn remember_restbus(&self, restbus: &RestbusState) {
+        self.remember_restbus_as(restbus, false);
+    }
+
+    fn remember_restbus_as(&self, restbus: &RestbusState, edited: bool) {
+        let status = restbus.status();
+        let Some(source) = status.source.filter(|_| status.loaded) else {
+            self.save_or_log(|s| s.restbus.last = None);
+            return;
+        };
+        let kind = if edited {
+            LastKind::Snapshot
+        } else if source == "example" {
+            LastKind::Example
+        } else if Path::new(&source).is_absolute() && Path::new(&source).is_file() {
+            LastKind::Path
+        } else {
+            LastKind::Snapshot
+        };
+        if kind == LastKind::Snapshot {
+            self.write_snapshot(restbus);
+        }
+        self.save_or_log(|s| s.restbus.last = Some(LastRestbus { kind, source }));
+    }
+
+    /// After a live edit or an added message: the config no longer matches
+    /// its file or the example, so it comes back from a snapshot.
+    pub fn restbus_edited(&self, restbus: &RestbusState) {
+        self.remember_restbus_as(restbus, true);
+    }
+
+    fn write_snapshot(&self, restbus: &RestbusState) {
+        let (Some(dir), Ok(text)) = (self.dir(), restbus.export()) else {
+            return;
+        };
+        if let Err(e) = write_atomic(&dir.join(SNAPSHOT_FILE), &text) {
+            s_log(
+                crate::log::Level::Warn,
+                "rest-bus snapshot not saved",
+                serde_json::json!({ "error": e }),
+            );
+        }
+    }
+
+    // ------------------------------------------------------------ restore
+
+    /// VU-031: brings the last rest-bus config back. Failures become notes.
+    pub fn restore_restbus(&self, restbus: &RestbusState) {
+        let Some(last) = self.get().restbus.last else {
+            return;
+        };
+        let result = match last.kind {
+            LastKind::Example => restbus
+                .load(radeau_restbus::EXAMPLE_CONFIG, "example".into())
+                .map_err(|p| problems_text(&p)),
+            LastKind::Path => std::fs::read_to_string(&last.source)
+                .map_err(|e| format!("{}: {e}", last.source))
+                .and_then(|text| {
+                    restbus
+                        .load(&text, last.source.clone())
+                        .map_err(|p| problems_text(&p))
+                }),
+            LastKind::Snapshot => self
+                .dir()
+                .ok_or_else(|| "no settings directory".to_string())
+                .and_then(|d| {
+                    let p = d.join(SNAPSHOT_FILE);
+                    std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
+                })
+                .and_then(|text| {
+                    restbus
+                        .load(&text, last.source.clone())
+                        .map_err(|p| problems_text(&p))
+                }),
+        };
+        match result {
+            Ok(_) => s_log(
+                crate::log::Level::Info,
+                "rest-bus config restored",
+                serde_json::json!({ "source": last.source }),
+            ),
+            Err(e) => self.note(format!(
+                "The last rest-bus config ({}) could not be loaded: {e}",
+                last.source
+            )),
+        }
+    }
+
+    /// VU-031: re-imports the last network description file.
+    pub fn restore_catalog(&self, catalog: &crate::catalog::CatalogState) -> bool {
+        let Some(path) = self.get().catalog_path else {
+            return false;
+        };
+        match catalog.import_blocking(crate::catalog::ImportParams {
+            path: Some(path.clone()),
+            text: None,
+        }) {
+            Ok(_) => {
+                s_log(
+                    crate::log::Level::Info,
+                    "network description restored",
+                    serde_json::json!({ "path": path }),
+                );
+                true
+            }
+            Err(e) => {
+                self.note(format!(
+                    "The last network description ({path}) could not be imported: {e}"
+                ));
+                true
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ presets
+
+    fn presets_dir(&self) -> Result<PathBuf, String> {
+        self.dir()
+            .map(|d| d.join(PRESETS_DIR))
+            .ok_or_else(|| "settings directory unavailable".into())
+    }
+
+    /// RB-024: the saved presets, by name.
+    pub fn presets(&self) -> Result<Vec<PresetInfo>, String> {
+        let dir = self.presets_dir()?;
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return Ok(Vec::new());
+        };
+        let mut out: Vec<PresetInfo> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .filter_map(|p| preset_info(&p))
+            .collect();
+        out.sort_by_key(|p| p.name.to_lowercase());
+        Ok(out)
+    }
+
+    pub fn preset_path(&self, name: &str) -> Result<PathBuf, String> {
+        let name = preset_name(name)?;
+        Ok(self.presets_dir()?.join(format!("{name}.json")))
+    }
+
+    /// RB-024: saves the rest-bus as edited (live edits and added messages).
+    pub fn save_preset(
+        &self,
+        restbus: &RestbusState,
+        name: &str,
+        overwrite: bool,
+    ) -> Result<PresetInfo, String> {
+        let path = self.preset_path(name)?;
+        if path.exists() && !overwrite {
+            return Err(format!("a preset named '{}' exists", name.trim()));
+        }
+        let text = restbus.export()?;
+        write_atomic(&path, &text)?;
+        preset_info(&path).ok_or_else(|| "preset written but unreadable".into())
+    }
+
+    /// RB-024: loads a preset; it then is the last config (by its file).
+    pub fn load_preset(
+        &self,
+        restbus: &RestbusState,
+        name: &str,
+    ) -> Result<crate::restbus::RestbusStatus, String> {
+        let path = self.preset_path(name)?;
+        if !path.is_file() {
+            return Err(format!("no preset named '{}'", name.trim()));
+        }
+        let status = crate::restbus::load_from(
+            restbus,
+            crate::restbus::RestbusLoadParams {
+                path: Some(path.display().to_string()),
+                text: None,
+                example: false,
+            },
+        )?;
+        self.remember_restbus(restbus);
+        Ok(status)
+    }
+
+    pub fn delete_preset(&self, name: &str) -> Result<(), String> {
+        let path = self.preset_path(name)?;
+        std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+fn problems_text(problems: &[radeau_restbus::Problem]) -> String {
+    problems
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Preset names become file names: letters, digits, space, `-`, `_`, `.`;
+/// no leading dot; at most 64 characters.
+fn preset_name(name: &str) -> Result<&str, String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err("give the preset a name".into());
+    }
+    if n.chars().count() > MAX_PRESET_NAME {
+        return Err(format!(
+            "a preset name has at most {MAX_PRESET_NAME} characters"
+        ));
+    }
+    if n.starts_with('.')
+        || !n
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    {
+        return Err("a preset name uses letters, digits, spaces, '-', '_' and '.'".into());
+    }
+    Ok(n)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetInfo {
+    pub name: String,
+    pub path: String,
+    /// The config's own `name`.
+    pub title: Option<String>,
+    pub messages: usize,
+    pub nodes: usize,
+    /// Milliseconds since the Unix epoch.
+    pub modified_ms: Option<u64>,
+    /// Why the file does not load, when it does not.
+    pub error: Option<String>,
+}
+
+fn preset_info(path: &Path) -> Option<PresetInfo> {
+    let name = path.file_stem()?.to_string_lossy().into_owned();
+    let modified_ms = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| u64::try_from(d.as_millis()).ok());
+    let parsed = std::fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| radeau_restbus::parse(&t).map_err(|p| problems_text(&p)));
+    let (title, messages, nodes, error) = match parsed {
+        Ok(c) => (c.name, c.messages.len(), c.nodes.len(), None),
+        Err(e) => (None, 0, 0, Some(e)),
+    };
+    Some(PresetInfo {
+        name,
+        path: path.display().to_string(),
+        title,
+        messages,
+        nodes,
+        modified_ms,
+        error,
+    })
+}
+
+/// VU-031: restore at start. The rest-bus config comes back at once; the
+/// network description is parsed off the startup path and announced with
+/// `catalog:state` when done.
+pub fn restore_at_start(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let settings = app.state::<SettingsState>();
+    settings.restore_restbus(app.state::<RestbusState>().inner());
+    if settings.get().catalog_path.is_some() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let settings = app.state::<SettingsState>();
+            let catalog = app.state::<crate::catalog::CatalogState>();
+            if settings.restore_catalog(catalog.inner()) {
+                crate::catalog::emit_state(catalog.inner(), &app);
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------- commands
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PresetParams {
+    pub name: String,
+    #[serde(default)]
+    pub overwrite: bool,
+}
+
+#[tauri::command]
+pub fn settings_get(state: tauri::State<'_, SettingsState>) -> SettingsView {
+    state.view()
+}
+
+#[tauri::command]
+pub fn settings_set_capture(
+    state: tauri::State<'_, SettingsState>,
+    capture: serde_json::Value,
+) -> Result<(), String> {
+    state.remember_capture(capture)
+}
+
+#[tauri::command]
+pub fn restbus_presets(state: tauri::State<'_, SettingsState>) -> Result<Vec<PresetInfo>, String> {
+    state.presets()
+}
+
+#[tauri::command]
+pub fn restbus_preset_save(
+    state: tauri::State<'_, SettingsState>,
+    restbus: tauri::State<'_, RestbusState>,
+    params: PresetParams,
+) -> Result<PresetInfo, String> {
+    state.save_preset(&restbus, &params.name, params.overwrite)
+}
+
+#[tauri::command]
+pub fn restbus_preset_load(
+    state: tauri::State<'_, SettingsState>,
+    restbus: tauri::State<'_, RestbusState>,
+    params: PresetParams,
+) -> Result<crate::restbus::RestbusStatus, String> {
+    state.load_preset(&restbus, &params.name)
+}
+
+#[tauri::command]
+pub fn restbus_preset_delete(
+    state: tauri::State<'_, SettingsState>,
+    params: PresetParams,
+) -> Result<(), String> {
+    state.delete_preset(&params.name)
+}
+
+/// RB-025: writes the rest-bus as edited to a file the user picked.
+#[tauri::command]
+pub fn restbus_export_file(
+    restbus: tauri::State<'_, RestbusState>,
+    path: String,
+) -> Result<String, String> {
+    let text = restbus.export()?;
+    write_atomic(Path::new(&path), &text)?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::restbus::{CatalogAddParams, SenderParams, SetSignalParams};
+    use radeau_restbus::SignalInput;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("radeau-settings-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn catalog() -> radeau_catalog::Catalog {
+        radeau_catalog::from_arxml_bytes(include_bytes!("../../catalog/sensor-fusion.arxml"))
+            .unwrap()
+            .0
+    }
+
+    /// A working rest-bus as a user builds it: a catalog event with its own
+    /// sender and destination, one signal edited and one cycle changed.
+    fn built(state: &RestbusState, catalog: &radeau_catalog::Catalog) -> String {
+        let service = &catalog.services[0];
+        let event = service
+            .events
+            .iter()
+            .find(|e| !e.signals.is_empty())
+            .unwrap();
+        let added = state
+            .catalog_add(
+                Some(catalog),
+                &CatalogAddParams {
+                    service: serde_json::json!(service.service_id),
+                    event: serde_json::json!(event.event_id),
+                    name: None,
+                    node: None,
+                    cycle_ms: Some(10.0),
+                    dst: Some(radeau_restbus::config::Destination {
+                        mac: Some("02:00:00:00:00:42".into()),
+                        ip: Some("10.0.0.42".into()),
+                        port: Some(30777),
+                    }),
+                    src_port: Some(30555),
+                    enabled: None,
+                    sender: Some(SenderParams {
+                        mac: "02:00:00:00:00:07".into(),
+                        ip: "10.0.0.7".into(),
+                        name: Some("Radar".into()),
+                    }),
+                },
+            )
+            .unwrap();
+        let signals = state.signals(Some(&added.message)).unwrap();
+        let sig = signals[0]
+            .signals
+            .iter()
+            .find(|s| s.source == "signal")
+            .unwrap();
+        state
+            .set_signal(&SetSignalParams {
+                name: added.message.clone(),
+                signal: sig.name.clone(),
+                value: SignalInput::Number(sig.max),
+                pdu: None,
+            })
+            .unwrap();
+        state
+            .update(&crate::restbus::RestbusUpdate {
+                name: added.message.clone(),
+                enabled: None,
+                cycle_ms: Some(20.0),
+                payload: None,
+                pdu: None,
+            })
+            .unwrap();
+        added.message
+    }
+
+    #[test]
+    fn restart_restores_target_and_catalog_built_config_vu_031() {
+        // VU-031, RB-026: everything comes back after a restart; same frames.
+        // Loads set the process-wide decode hints: one test at a time.
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("restart");
+        let cat = catalog();
+        // First run.
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let restbus = RestbusState::default();
+        built(&restbus, &cat);
+        settings.restbus_edited(&restbus);
+        let target = RestbusTarget::Remote {
+            address: "127.0.0.1:47801".into(),
+        };
+        settings.remember_target(&target);
+        settings
+            .remember_capture(
+                serde_json::json!({ "sourceKind": "live", "liveInterfaceId": "eth1" }),
+            )
+            .unwrap();
+        settings.remember_catalog("/data/net.arxml");
+        let before = restbus.simulate(500_000_000);
+        // Restart: new state from the same folder.
+        let settings2 = SettingsState::default();
+        settings2.init(dir.clone());
+        let s = settings2.get();
+        assert_eq!(s.restbus.target, Some(target));
+        assert_eq!(s.capture.unwrap()["liveInterfaceId"], "eth1");
+        assert_eq!(s.catalog_path.as_deref(), Some("/data/net.arxml"));
+        assert_eq!(s.restbus.last.as_ref().unwrap().kind, LastKind::Snapshot);
+        let restbus2 = RestbusState::default();
+        settings2.restore_restbus(&restbus2);
+        assert!(settings2.view().restore_notes.is_empty());
+        let status = restbus2.status();
+        assert!(status.loaded);
+        assert_eq!(status.source.as_deref(), Some("catalog"));
+        assert_eq!(status.messages[0].cycle_ms, 20.0);
+        let after = restbus2.simulate(500_000_000);
+        assert_eq!(before.len(), 26, "20 ms cycle over 500 ms");
+        assert_eq!(before, after, "the same frames, byte for byte");
+        // The sender and destination reach the wire.
+        let f = &after[0];
+        assert_eq!(&f[0..6], &[2, 0, 0, 0, 0, 0x42]);
+        assert_eq!(&f[6..12], &[2, 0, 0, 0, 0, 7]);
+        assert_eq!(&f[26..30], &[10, 0, 0, 7]);
+        assert_eq!(&f[30..34], &[10, 0, 0, 42]);
+        assert_eq!(u16::from_be_bytes([f[34], f[35]]), 30555);
+        assert_eq!(u16::from_be_bytes([f[36], f[37]]), 30777);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_and_example_configs_come_back_and_failures_are_noted_vu_031() {
+        // VU-031: file, example, edited and failed restores.
+        // Loads set the process-wide decode hints: one test at a time.
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("file");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let file = dir.join("bench.json");
+        std::fs::write(&file, radeau_restbus::EXAMPLE_CONFIG).unwrap();
+        let restbus = RestbusState::default();
+        crate::restbus::load_from(
+            &restbus,
+            crate::restbus::RestbusLoadParams {
+                path: Some(file.display().to_string()),
+                text: None,
+                example: false,
+            },
+        )
+        .unwrap();
+        settings.remember_restbus(&restbus);
+        let last = settings.get().restbus.last.unwrap();
+        assert_eq!(last.kind, LastKind::Path);
+        // Restored from its file.
+        let again = RestbusState::default();
+        settings.restore_restbus(&again);
+        assert_eq!(again.status().source, Some(file.display().to_string()));
+        // An edit makes it a snapshot (the file no longer matches).
+        settings.restbus_edited(&restbus);
+        assert_eq!(
+            settings.get().restbus.last.unwrap().kind,
+            LastKind::Snapshot
+        );
+        // Example.
+        crate::restbus::load_from(
+            &restbus,
+            crate::restbus::RestbusLoadParams {
+                path: None,
+                text: None,
+                example: true,
+            },
+        )
+        .unwrap();
+        settings.remember_restbus(&restbus);
+        assert_eq!(settings.get().restbus.last.unwrap().kind, LastKind::Example);
+        // A file that went away is a note, not a crash.
+        settings
+            .update(|s| {
+                s.restbus.last = Some(LastRestbus {
+                    kind: LastKind::Path,
+                    source: dir.join("gone.json").display().to_string(),
+                })
+            })
+            .unwrap();
+        let empty = RestbusState::default();
+        settings.restore_restbus(&empty);
+        assert!(!empty.status().loaded);
+        assert!(settings.view().restore_notes[0].contains("gone.json"));
+        // Unload forgets it.
+        restbus.unload().unwrap();
+        settings.remember_restbus(&restbus);
+        assert!(settings.get().restbus.last.is_none());
+        // A corrupt settings file starts from defaults.
+        std::fs::write(dir.join(SETTINGS_FILE), "{ not json").unwrap();
+        let fresh = SettingsState::default();
+        fresh.init(dir.clone());
+        assert_eq!(fresh.get(), Settings::default());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_save_list_reload_and_send_the_same_frames_rb_024() {
+        // RB-024, RB-025, AU-014: the preset round trip the UI and automation share.
+        // Loads set the process-wide decode hints: one test at a time.
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("presets");
+        let cat = catalog();
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        assert!(settings.presets().unwrap().is_empty());
+        let restbus = RestbusState::default();
+        assert!(
+            settings.save_preset(&restbus, "Empty", false).is_err(),
+            "nothing loaded"
+        );
+        let message = built(&restbus, &cat);
+        let before = restbus.simulate(300_000_000);
+        let info = settings
+            .save_preset(&restbus, "Radar bench", false)
+            .unwrap();
+        assert_eq!((info.messages, info.nodes), (1, 2));
+        assert!(info.error.is_none());
+        assert!(
+            settings
+                .save_preset(&restbus, "Radar bench", false)
+                .is_err(),
+            "exists"
+        );
+        settings.save_preset(&restbus, "Radar bench", true).unwrap();
+        for bad in ["", "  ", "../up", ".hidden", "a/b", &"x".repeat(65)] {
+            assert!(
+                settings.save_preset(&restbus, bad, false).is_err(),
+                "{bad:?}"
+            );
+        }
+        std::fs::write(settings.preset_path("broken").unwrap(), "{").unwrap();
+        let list = settings.presets().unwrap();
+        let names: Vec<_> = list.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["broken", "Radar bench"]);
+        assert!(list[0].error.is_some());
+        // Restart, then load the preset.
+        let settings2 = SettingsState::default();
+        settings2.init(dir.clone());
+        let restbus2 = RestbusState::default();
+        let status = settings2.load_preset(&restbus2, "Radar bench").unwrap();
+        assert_eq!(status.messages[0].name, message);
+        assert_eq!(settings2.get().restbus.last.unwrap().kind, LastKind::Path);
+        assert_eq!(restbus2.simulate(300_000_000), before, "byte for byte");
+        assert!(settings2.load_preset(&restbus2, "nope").is_err());
+        settings2.delete_preset("broken").unwrap();
+        assert_eq!(settings2.presets().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sender_reuses_a_node_by_ip_and_refuses_a_mac_clash_rb_026() {
+        // RB-026: sender station rules.
+        // Loads set the process-wide decode hints: one test at a time.
+        let _bus = crate::restbus::test_bus_lock();
+        let cat = catalog();
+        let restbus = RestbusState::default();
+        built(&restbus, &cat);
+        let service = &cat.services[0];
+        let event = service
+            .events
+            .iter()
+            .find(|e| !e.signals.is_empty())
+            .unwrap();
+        let mut p = CatalogAddParams {
+            service: serde_json::json!(service.service_id),
+            event: serde_json::json!(event.event_id),
+            name: Some("Again".into()),
+            node: None,
+            cycle_ms: None,
+            dst: None,
+            src_port: None,
+            enabled: None,
+            sender: Some(SenderParams {
+                mac: "02-00-00-00-00-07".into(),
+                ip: "10.0.0.7".into(),
+                name: None,
+            }),
+        };
+        restbus.catalog_add(Some(&cat), &p).unwrap();
+        assert_eq!(restbus.status().nodes.len(), 2, "Radar reused");
+        p.name = Some("Clash".into());
+        p.sender = Some(SenderParams {
+            mac: "02:00:00:00:00:99".into(),
+            ip: "10.0.0.7".into(),
+            name: None,
+        });
+        let err = restbus.catalog_add(Some(&cat), &p).unwrap_err();
+        assert!(err.contains("already has IP 10.0.0.7"), "{err}");
+        p.sender = Some(SenderParams {
+            mac: "02:00:00:00:00:99".into(),
+            ip: "10.0.0.9".into(),
+            name: None,
+        });
+        restbus.catalog_add(Some(&cat), &p).unwrap();
+        let nodes = restbus.status().nodes;
+        assert_eq!(nodes.last().unwrap().name, "Node_10_0_0_9");
+    }
+}

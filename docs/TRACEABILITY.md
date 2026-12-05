@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**226 requirements** — Implemented 40 · Planned 28 · Superseded 7 · Verified 151
+**232 requirements** — Implemented 41 · Planned 28 · Superseded 7 · Verified 156
 
 ## SRS_analysis.md
 
@@ -40,6 +40,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-011 | Implemented | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, … | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameRate.test.ts` |
 | AU-012 | Verified | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catal… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
+| AU-014 | Verified | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture sourc… | `src-tauri/src/automation/methods.rs` | `src-tauri/src/settings.rs` |
 
 ## SRS_capture.md
 
@@ -199,6 +200,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-021 | Verified | UdpNm layout (§1): node id and CBV at byte 0, byte 1 or off; named signals `NodeId`, `ControlBitVector` and… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/hints.rs`<br>`src-tauri/src/dissect_auto.rs` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/dissect_auto.rs` |
 | RB-022 | Verified | `restbus_catalog_add {service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` binds a catalog (N… | `crates/radeau-restbus/src/catalog_bind.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/restbus.rs` |
 | RB-023 | Implemented | Rest-bus page signal editor: a message with signals expands into one row per signal — slider plus numeric f… | `crates/radeau-restbus/src/signals.rs`<br>`src/runtime/restbusDisplay.ts`<br>`src/views/RestbusCatalogAdd.tsx`<br>`src/views/RestbusSignals.tsx` | `src/runtime/restbusDisplay.test.ts` |
+| RB-024 | Verified | **Presets** (Simulation → Presets): the rest-bus as currently edited (messages, nodes, cycles, payloads, si… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/simulationDisplay.test.ts` |
+| RB-025 | Implemented | **Export**: the current rest-bus, as edited, is written to a file the user picks (Rest-bus page **Export…**… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
+| RB-026 | Verified | **Add from catalog** has sender and destination fields: the sending station (one of the loaded config's nod… | `src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/restbusDisplay.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
 | RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 | RB-030 | Verified | Relay stream: one TCP connection of records (magic, version, kind, seq, length, CRC-32 over header and body… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/session.rs` |
 | RB-031 | Verified | The relay runs the schedule on its own clock: RadEAU sends the config (live edits so far included) once, th… | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/tests/session.rs` |
@@ -279,6 +283,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-028 | Verified | While the session source is a replay file, a replay time bar (§5.9) shows position / duration, play/pause, … | `src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/shell/ReplayTimeBar.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
 | VU-029 | Implemented | While a capture or replay session runs, the app bar shows the renderer frame rate (`NN fps`, mono, `text-se… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts`<br>`src/shell/AppTopBar.tsx` | `src/runtime/frameRate.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | VU-030 | Implemented | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep r… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
+| VU-031 | Verified | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last st… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/restbus.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RestbusPage.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/sessionStore.test.ts` |
+| VU-032 | Verified | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the exec… | `src-tauri/src/desktop_entry.rs`<br>`src-tauri/src/main.rs` | `src-tauri/src/desktop_entry.rs` |
 
 ## Verification gap
 

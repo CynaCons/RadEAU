@@ -2,7 +2,7 @@
 use radeau_catalog::{Catalog, Diagnostic, Severity};
 use serde::Serialize;
 use std::{path::PathBuf, sync::RwLock};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const SOURCE: &str = "embedded:catalog/sensor-fusion.arxml";
 const EMBEDDED: &[u8] = include_bytes!("../../catalog/sensor-fusion.arxml");
@@ -448,8 +448,13 @@ pub async fn catalog_import(
     app: AppHandle,
 ) -> Result<CatalogImport, String> {
     let result = import_path(PathBuf::from(&path)).await;
-    let out = state.install(path, "file", result);
+    let out = state.install(path.clone(), "file", result);
     state.emit(&app);
+    if out.is_ok() {
+        // VU-031: imported again at the next start.
+        app.state::<crate::settings::SettingsState>()
+            .remember_catalog(&path);
+    }
     out
 }
 #[tauri::command]

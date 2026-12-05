@@ -5,6 +5,14 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Settings stick between starts.** RadEAU now keeps the capture source, the rest-bus target of the last start and the last rest-bus config in `settings.json` in its config folder, and brings them back at start: after a restart, Start works without setting anything again. A config opened from a file is reloaded from that file; one built from the catalog, sent inline or edited comes back as it was left. The last network description imported from a file is imported again. Anything that cannot come back (a moved file, an interface that is gone) is named on the Rest-bus page instead of failing silently (VU-031).
+- **Rest-bus presets.** Simulation → Presets lists saved rest-bus configurations with their message and node counts and save time; save the current rest-bus (edits, signal values and catalog-added messages included), load one back, delete one. **Save as preset…** and **Export…** are also on the Rest-bus page; Export writes the current rest-bus to a config file of your choice. A saved rest-bus, reloaded after a restart, sends the same frames byte for byte (RB-024, RB-025).
+- **Add from catalog: sender and destination.** The form now sets the sending station (a node of the loaded rest-bus, or a new one by MAC, IP and name), the source port, and the destination IP, port and MAC (required for a unicast IP). `restbus_catalog_add` takes the same `sender` (RB-026).
+- **Dock icon on Linux.** At its first start, the AppImage installs `radeau.desktop` and the RadEAU icon (32 to 512 px) in `~/.local/share` when they are missing, so docks show the right icon. A moved AppImage is followed; a user's own entry or a package's entry is never touched. `RADEAU_DESKTOP_ENTRY=0` turns it off (VU-032).
+- Automation and MCP: `settings_get`, `restbus_presets`, `restbus_preset_save`, `restbus_preset_load` (AU-014).
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published

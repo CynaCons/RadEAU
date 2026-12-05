@@ -284,6 +284,17 @@ pub struct RestbusStatus {
     /// RB-037: relay session details while the target is remote.
     pub remote: Option<RemoteStatus>,
     pub messages: Vec<MessageStatus>,
+    /// RB-026: the simulated stations (name, MAC, IP) the add-from-catalog
+    /// form offers as senders.
+    pub nodes: Vec<NodeInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeInfo {
+    pub name: String,
+    pub mac: String,
+    pub ip: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -708,9 +719,10 @@ impl RestbusState {
             },
             |l| l.config.clone(),
         );
-        let node = match &p.node {
-            Some(n) => n.clone(),
-            None => config
+        let node = match (&p.sender, &p.node) {
+            (Some(sender), _) => sender_node(&mut config, sender)?,
+            (None, Some(n)) => n.clone(),
+            (None, None) => config
                 .nodes
                 .iter()
                 .find(|n| n.ip.is_some())
@@ -929,6 +941,43 @@ impl RestbusState {
             virtual_observed: virtual_observed(),
             remote,
             messages,
+            nodes: self.nodes(),
+        }
+    }
+
+    /// Test aid: the frames the loaded engine sends over `[0, until_ns]` on a
+    /// fresh schedule, stepped every millisecond (no sink, no thread).
+    #[cfg(test)]
+    pub(crate) fn simulate(&self, until_ns: u64) -> Vec<Vec<u8>> {
+        let engine = self.engine().expect("a loaded rest-bus");
+        let mut e = engine.lock().unwrap();
+        let mut frames = Vec::new();
+        e.start(0);
+        let mut now = 0;
+        while now <= until_ns {
+            e.poll(now, |f| {
+                frames.push(f.to_vec());
+                Ok(())
+            });
+            now += 1_000_000;
+        }
+        e.stop();
+        frames
+    }
+
+    fn nodes(&self) -> Vec<NodeInfo> {
+        match self.loaded.lock().ok().as_deref() {
+            Some(Some(l)) => l
+                .config
+                .nodes
+                .iter()
+                .map(|n| NodeInfo {
+                    name: n.name.clone(),
+                    mac: n.mac.clone(),
+                    ip: n.ip.clone(),
+                })
+                .collect(),
+            _ => Vec::new(),
         }
     }
 }
@@ -1018,6 +1067,62 @@ pub struct CatalogAddParams {
     pub src_port: Option<u16>,
     #[serde(default)]
     pub enabled: Option<bool>,
+    /// RB-026: the sending station by MAC and IP; the node of the config with
+    /// that IP, else a new node. Takes precedence over `node`.
+    #[serde(default)]
+    pub sender: Option<SenderParams>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SenderParams {
+    pub mac: String,
+    pub ip: String,
+    /// Name of a new node; default `Node_<ip>`.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+fn same_mac(a: &str, b: &str) -> bool {
+    let norm = |m: &str| m.trim().to_ascii_lowercase().replace('-', ":");
+    norm(a) == norm(b)
+}
+
+/// RB-026: the config node that sends from `sender`, added when none has its IP.
+fn sender_node(config: &mut RestbusConfig, sender: &SenderParams) -> Result<String, String> {
+    let ip = sender.ip.trim();
+    let mac = sender.mac.trim();
+    if let Some(n) = config.nodes.iter().find(|n| n.ip.as_deref() == Some(ip)) {
+        if !same_mac(&n.mac, mac) {
+            return Err(format!(
+                "node {} already has IP {ip} with MAC {}; use that MAC or another IP",
+                n.name, n.mac
+            ));
+        }
+        return Ok(n.name.clone());
+    }
+    let base = sender
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map_or_else(
+            || format!("Node_{}", ip.replace(['.', ':'], "_")),
+            str::to_string,
+        );
+    let mut name = base.clone();
+    let mut i = 2;
+    while config.nodes.iter().any(|n| n.name == name) {
+        name = format!("{base}_{i}");
+        i += 1;
+    }
+    config.nodes.push(radeau_restbus::config::NodeConfig {
+        name: name.clone(),
+        mac: mac.to_string(),
+        ip: Some(ip.to_string()),
+        vlan: None,
+    });
+    Ok(name)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1112,7 +1217,11 @@ pub fn start_with_capture(app: &AppHandle, target: RestbusTarget) -> Result<Rest
             )?;
         }
     }
-    state.start(target)
+    let status = state.start(target.clone())?;
+    // VU-031: the next start offers the same target.
+    app.state::<crate::settings::SettingsState>()
+        .remember_target(&target);
+    Ok(status)
 }
 
 // ---------------------------------------------------------------- commands
@@ -1120,23 +1229,32 @@ pub fn start_with_capture(app: &AppHandle, target: RestbusTarget) -> Result<Rest
 #[tauri::command]
 pub fn restbus_load(
     state: tauri::State<'_, RestbusState>,
+    settings: tauri::State<'_, crate::settings::SettingsState>,
     path: Option<String>,
     text: Option<String>,
     example: Option<bool>,
 ) -> Result<RestbusStatus, String> {
-    load_from(
+    let status = load_from(
         &state,
         RestbusLoadParams {
             path,
             text,
             example: example.unwrap_or(false),
         },
-    )
+    )?;
+    // VU-031: this config comes back at the next start.
+    settings.remember_restbus(&state);
+    Ok(status)
 }
 
 #[tauri::command]
-pub fn restbus_unload(state: tauri::State<'_, RestbusState>) -> Result<(), String> {
-    state.unload()
+pub fn restbus_unload(
+    state: tauri::State<'_, RestbusState>,
+    settings: tauri::State<'_, crate::settings::SettingsState>,
+) -> Result<(), String> {
+    state.unload()?;
+    settings.remember_restbus(&state);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1157,9 +1275,12 @@ pub fn restbus_status(state: tauri::State<'_, RestbusState>) -> RestbusStatus {
 #[tauri::command]
 pub fn restbus_update(
     state: tauri::State<'_, RestbusState>,
+    settings: tauri::State<'_, crate::settings::SettingsState>,
     update: RestbusUpdate,
 ) -> Result<RestbusStatus, String> {
-    state.update(&update)
+    let status = state.update(&update)?;
+    settings.restbus_edited(&state);
+    Ok(status)
 }
 
 #[tauri::command]
@@ -1181,18 +1302,24 @@ pub fn restbus_signals(
 #[tauri::command]
 pub fn restbus_set_signal(
     state: tauri::State<'_, RestbusState>,
+    settings: tauri::State<'_, crate::settings::SettingsState>,
     params: SetSignalParams,
 ) -> Result<Vec<MessageSignals>, String> {
-    state.set_signal(&params)
+    let signals = state.set_signal(&params)?;
+    settings.restbus_edited(&state);
+    Ok(signals)
 }
 
 #[tauri::command]
 pub fn restbus_catalog_add(
     state: tauri::State<'_, RestbusState>,
     catalog: tauri::State<'_, crate::catalog::CatalogState>,
+    settings: tauri::State<'_, crate::settings::SettingsState>,
     params: CatalogAddParams,
 ) -> Result<CatalogAddResult, String> {
-    catalog.with_active(|c| state.catalog_add(c, &params))
+    let added = catalog.with_active(|c| state.catalog_add(c, &params))?;
+    settings.restbus_edited(&state);
+    Ok(added)
 }
 
 #[tauri::command]
@@ -1205,19 +1332,23 @@ pub fn restbus_example() -> String {
     radeau_restbus::EXAMPLE_CONFIG.to_string()
 }
 
+/// The virtual bus and the decode hints are process-wide: tests that load
+/// configs or attach a reader run one at a time.
+#[cfg(test)]
+static GLOBAL_BUS: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub(crate) fn test_bus_lock() -> std::sync::MutexGuard<'static, ()> {
+    GLOBAL_BUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The virtual bus and the decode hints are process-wide: tests that load
-    /// configs or attach a reader run one at a time.
-    static GLOBAL_BUS: Mutex<()> = Mutex::new(());
-
-    fn bus_lock() -> std::sync::MutexGuard<'static, ()> {
-        GLOBAL_BUS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
+    use super::test_bus_lock as bus_lock;
 
     fn spawn_relay(policy: radeau_relay::net::Policy) -> (String, Arc<Mutex<Vec<Vec<u8>>>>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1392,6 +1523,7 @@ mod tests {
                     dst: None,
                     src_port: None,
                     enabled: None,
+                    sender: None,
                 },
             )
             .unwrap_err();
@@ -1563,6 +1695,7 @@ mod tests {
             dst: None,
             src_port: None,
             enabled: None,
+            sender: None,
         };
         assert!(state.catalog_add(None, &params).is_err(), "needs a catalog");
         let added = state.catalog_add(Some(&catalog), &params).unwrap();

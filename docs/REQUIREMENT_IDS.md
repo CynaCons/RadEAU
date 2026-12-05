@@ -10,7 +10,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
-| VU- | Visual and UI | SRS_visual_ui.md | 001–030 | 031 |
+| VU- | Visual and UI | SRS_visual_ui.md | 001–032 | 033 |
 | GR- | Graphing / engines | SRS_graphing.md | 001–009 | 010 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
@@ -25,9 +25,9 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–020 | 021 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–025 | 026 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–013 | 014 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–014 | 015 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
-| RB- | Rest-bus simulation | SRS_restbus.md | 001–023, 030–038 (relay) | 024 |
+| RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 030–038 (relay) | 027 |
 
 ## E2E test numbers
 
