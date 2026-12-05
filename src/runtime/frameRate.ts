@@ -8,9 +8,15 @@
  * the 1-second window it falls in. The first cut compared against the
  * shortest interval ever seen, and WebKitGTK's timestamp jitter made almost
  * every frame count as long; the window median is robust to that jitter.
+ *
+ * LM-005: `fps` counts the frames the app draws, i.e. the animation frames
+ * the maximum-frame-rate gate admits; `displayHz` is the raw animation-frame
+ * rate (the display's refresh rate while the WebView is visible), so a
+ * 144 Hz panel capped at 60 reads fps ≈ 60, displayHz ≈ 144.
  */
 
 import { onFrameBatch, reportUiStats } from "./desktop";
+import { createFrameGate, frameLimitStore, type FrameLimit } from "./frameLimit";
 import { sessionStore } from "./sessionStore";
 
 /** Sliding window the readout covers. */
@@ -34,6 +40,10 @@ export interface FrameWindowStats {
 export interface FrameRateSnapshot extends FrameWindowStats {
   /** True while the clock runs (a capture or replay session is running). */
   active: boolean;
+  /** Raw animation frames per second (display refresh) over the window. */
+  displayHz: number;
+  /** The maximum frame rate in force; 0 = unlimited (LM-005). */
+  maxFps: FrameLimit;
   /** Frame batches received from the core per second over the window. */
   batchesPerSec: number;
   /** Milliseconds since the last frame batch arrived; null before the first. */
@@ -96,10 +106,14 @@ const IDLE: FrameRateSnapshot = {
   maxMs: 0,
   batchesPerSec: 0,
   batchAgeMs: null,
+  displayHz: 0,
+  maxFps: 0,
 };
 
 export class FrameRateMonitor {
   private frames: number[] = [];
+  private ticks: number[] = [];
+  private gate = createFrameGate(() => this.limit());
   private batches: number[] = [];
   private lastBatchAt: number | null = null;
   private raf = 0;
@@ -112,6 +126,7 @@ export class FrameRateMonitor {
     private readonly now: () => number = () => performance.now(),
     private readonly report: (s: FrameRateSnapshot) => void = reportUiStats,
     private readonly batchSource: (cb: () => void) => () => void = (cb) => onFrameBatch(cb),
+    private readonly limit: () => FrameLimit = () => frameLimitStore.getSnapshot(),
   ) {}
 
   subscribe = (cb: () => void): (() => void) => {
@@ -129,8 +144,14 @@ export class FrameRateMonitor {
     if (this.batches.length > 4096) prune(this.batches, t, FRAME_WINDOW_MS);
   }
 
-  /** Records one animation frame at `t` (exposed for tests). */
+  /**
+   * Records one animation-frame callback at `t` (exposed for tests): always
+   * a display tick, and a drawn frame when the frame-rate gate admits it.
+   */
   noteFrame(t: number): void {
+    this.ticks.push(t);
+    if (this.ticks.length > 4096) prune(this.ticks, t, FRAME_WINDOW_MS);
+    if (!this.gate.admit(t)) return;
     this.frames.push(t);
     if (this.frames.length > 4096) prune(this.frames, t, FRAME_WINDOW_MS);
   }
@@ -138,6 +159,8 @@ export class FrameRateMonitor {
   start(): void {
     if (this.timer !== null) return;
     this.frames = [];
+    this.ticks = [];
+    this.gate.reset();
     this.batches = [];
     this.lastBatchAt = null;
     const loop = (t: number): void => {
@@ -158,6 +181,7 @@ export class FrameRateMonitor {
     this.unsubscribeBatches?.();
     this.unsubscribeBatches = null;
     this.frames = [];
+    this.ticks = [];
     this.batches = [];
     this.snapshot = IDLE;
     this.report(IDLE);
@@ -168,6 +192,7 @@ export class FrameRateMonitor {
   publish(): void {
     const now = this.now();
     prune(this.frames, now, FRAME_WINDOW_MS);
+    prune(this.ticks, now, FRAME_WINDOW_MS);
     prune(this.batches, now, FRAME_WINDOW_MS);
     const stats = frameWindowStats(this.frames);
     this.snapshot = {
@@ -175,6 +200,8 @@ export class FrameRateMonitor {
       ...stats,
       batchesPerSec: ratePerSecond(this.batches, now),
       batchAgeMs: this.lastBatchAt === null ? null : Math.max(0, now - this.lastBatchAt),
+      displayHz: frameWindowStats(this.ticks).fps,
+      maxFps: this.limit(),
     };
     this.report(this.snapshot);
     for (const cb of this.listeners) cb();
@@ -205,5 +232,6 @@ export function frameRateTooltip(s: FrameRateSnapshot): string {
   return [
     `${Math.round(s.fps)} frames/s · ${s.longFrames} long (> ${LONG_FRAME_FACTOR}× median ${s.medianMs.toFixed(1)} ms)`,
     `${Math.round(s.batchesPerSec)} batches/s · ${age}`,
+    `limit ${s.maxFps === 0 ? "unlimited" : `${s.maxFps} fps`} · display ${Math.round(s.displayHz)} Hz`,
   ].join("\n");
 }

@@ -7,6 +7,7 @@
  * A left press measures (GR-015: two time cursors and a readout, GR-016);
  * a middle-button or Shift+left drag pans.
  */
+import { createFrameGate } from "../runtime/frameLimit";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
@@ -19,6 +20,7 @@ import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./la
 import { MEASURE_DRAG_PX, measureReadout, measureStore } from "./measure";
 import { MeasureReadout } from "./MeasureReadout";
 import { cursorStore, plotStore } from "./plotState";
+import { dropEffectFor } from "./signalLists";
 import {
   clampRange,
   MIN_X_SPAN,
@@ -353,6 +355,8 @@ export function ChartPane(props: Props) {
     let lastStyleKey = "";
     let lastLayout: ChartLayout | null = null;
     let budgetMs = 16;
+    // LM-005: the user's maximum frame rate caps this loop on fast displays.
+    const gate = createFrameGate();
     const autoscaler = new WindowAutoscaler();
     let data: ChartData | null = null;
 
@@ -361,6 +365,7 @@ export function ChartPane(props: Props) {
       const engine = engineRef.current;
       if (!engine || !activeRef.current) return;
       if (now - lastFrame < budgetMs - 1) return;
+      if (!gate.admit(now)) return;
       const snap = plotStore.getSnapshot();
       const sigs = signalsRef.current;
       const styleKey = `${sigs.length}:` + sigs
@@ -646,7 +651,8 @@ export function ChartPane(props: Props) {
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(SIGNAL_DRAG_TYPE)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
+        // MG-005: a plotted-list row moves its signal here; a catalog row copies.
+        e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer.effectAllowed);
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}
