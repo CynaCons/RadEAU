@@ -435,21 +435,33 @@ mod tests {
         let _guard = test_guard();
         let dir = temp_dir("json");
         init(dir.clone());
-        log(
-            Level::Info,
-            "catalog",
-            "loaded",
-            serde_json::json!({"services": 3}),
-        );
-        wait_for_lines(&dir.join("radeau.log"), 1);
-        // Tests in other modules log through the same global writer while this
-        // one runs, so read this test's own line rather than the whole file.
-        let text = fs::read_to_string(dir.join("radeau.log")).unwrap();
-        let value: Value = text
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .find(|value| value["area"] == "catalog")
-            .expect("catalog line");
+        // log() drops a line when its locks are contended (CP-007), and tests in
+        // other modules log through the same global writer while this one runs,
+        // so log until this test's own line lands and read only that line.
+        let ours = || -> Option<Value> {
+            fs::read_to_string(dir.join("radeau.log"))
+                .ok()?
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .find(|value| value["area"] == "catalog")
+        };
+        let mut found = None;
+        'land: for _ in 0..10 {
+            log(
+                Level::Info,
+                "catalog",
+                "loaded",
+                serde_json::json!({"services": 3}),
+            );
+            for _ in 0..20 {
+                found = ours();
+                if found.is_some() {
+                    break 'land;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        let value = found.expect("catalog line");
         assert_eq!(value["level"], "info");
         assert_eq!(value["area"], "catalog");
         assert_eq!(value["msg"], "loaded");
