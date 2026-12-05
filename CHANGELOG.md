@@ -5,6 +5,11 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Resizable Trace columns.** Drag the right edge of any Trace column header to resize it (double-click restores the default, arrow keys step 10 px); widths are kept between starts. When the columns are wider than the window the table scrolls sideways, and an open frame detail stays pinned to the visible width. Resizing never redraws the table, so expanded frame details stay open while you drag (TR-022, TR-023).
+- **Maximum frame rate.** Settings › Performance has a **Maximum frame rate** setting: 30, 60 or 120 fps or unlimited, default 60, kept between starts. Plots and the frame-rate clock obey it, so on a 144 Hz or faster screen the window draws at about 60 fps instead of the panel rate. The app-bar fps tooltip and `ui_stats` add the display's own rate (`displayHz`) and the cap in force (`maxFps`). The capture feed is not slowed by the cap (LM-005).
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published

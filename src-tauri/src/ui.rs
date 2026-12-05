@@ -27,6 +27,12 @@ pub struct UiFrameStats {
     pub batches_per_sec: f64,
     /// Ms since the last frame batch reached the WebView; null before the first.
     pub batch_age_ms: Option<f64>,
+    /// Raw animation frames per second: the display's refresh rate (LM-005).
+    #[serde(default)]
+    pub display_hz: f64,
+    /// Maximum frame rate the user set; 0 = unlimited (LM-005).
+    #[serde(default)]
+    pub max_fps: u32,
 }
 
 /// `ui_stats` result: the last report plus how old it is. A stale report
@@ -227,6 +233,8 @@ mod tests {
             max_ms: 41.0,
             batches_per_sec: 30.0,
             batch_age_ms: Some(12.0),
+            display_hz: 143.9,
+            max_fps: 60,
         });
         let snap = state.snapshot();
         assert!(snap.report_age_ms.is_some_and(|ms| ms < 1_000));
@@ -236,5 +244,18 @@ mod tests {
         assert_eq!(json["batchesPerSec"], 30.0);
         assert_eq!(json["batchAgeMs"], 12.0);
         assert!(json["reportAgeMs"].is_u64());
+        assert_eq!(json["displayHz"], 143.9);
+        assert_eq!(json["maxFps"], 60);
+    }
+
+    #[test]
+    fn lm_005_an_older_report_without_limit_fields_still_parses() {
+        let old = serde_json::json!({
+            "active": true, "fps": 60.0, "longFrames": 0, "medianMs": 16.7,
+            "maxMs": 17.0, "batchesPerSec": 30.0, "batchAgeMs": null
+        });
+        let stats: UiFrameStats = serde_json::from_value(old).unwrap();
+        assert_eq!(stats.max_fps, 0);
+        assert_eq!(stats.display_hz, 0.0);
     }
 }

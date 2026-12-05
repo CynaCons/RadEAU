@@ -28,7 +28,13 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import StopIcon from "@mui/icons-material/Stop";
 import TuneIcon from "@mui/icons-material/Tune";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from "react";
 import { TableVirtuoso } from "react-virtuoso";
 import type { TableComponents } from "react-virtuoso";
 import { EmptyState } from "../components/EmptyState";
@@ -90,6 +96,15 @@ import {
   type TraceTimeMode,
 } from "../runtime/traceTime";
 import { traceStore } from "../runtime/traceStore";
+import {
+  clampColumnWidth,
+  columnVar,
+  columnWidthVars,
+  resetColumnWidth,
+  setColumnWidth,
+  TABLE_MIN_WIDTH_VAR,
+  traceColumnWidths,
+} from "../runtime/traceColumns";
 import { countRender } from "../runtime/perfProbe";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import type { TraceFrame } from "../runtime/frameModel";
@@ -104,12 +119,14 @@ interface ColumnDef {
   width: number;
   /** Absorbs the spare width when the window is wider than the columns (TR-018). */
   grow?: boolean;
+  /** False for the icon columns; every other header has a resize handle (TR-022). */
+  resizable?: boolean;
   align: "left" | "right" | "center";
   filter?: { testId: string; label: string; column: TraceFilterColumn };
 }
 
 const BASE_COLUMNS: ColumnDef[] = [
-  { id: "expand", label: "", width: 40, align: "center" },
+  { id: "expand", label: "", width: 40, align: "center", resizable: false },
   { id: "time", label: "Time", width: 120, align: "right" },
   {
     id: "dir",
@@ -157,7 +174,7 @@ const BASE_COLUMNS: ColumnDef[] = [
   { id: "channel", label: "Ch", width: 50, align: "right" },
 ];
 
-const PIN_COLUMN: ColumnDef = { id: "pin", label: "Pin", width: 44, align: "center" };
+const PIN_COLUMN: ColumnDef = { id: "pin", label: "Pin", width: 44, align: "center", resizable: false };
 
 export function columnsForMode(mode: TraceDisplayMode): ColumnDef[] {
   return mode === "fixed" ? [...BASE_COLUMNS, PIN_COLUMN] : BASE_COLUMNS;
@@ -187,6 +204,7 @@ const TABLE_WRAP_SX: SxProps = {
   height: "100%",
   contain: "strict",
   "& th": {
+    position: "relative",
     backgroundColor: "var(--surface-raised-2)",
     fontSize: 14,
     fontWeight: 500,
@@ -208,6 +226,31 @@ const TABLE_WRAP_SX: SxProps = {
   },
   // Hover wash only — no zebra, no transition (VU-019).
   "& tbody tr:hover td": { backgroundColor: "var(--fill-subtle)" },
+  // TR-022: a column header's right edge is its resize handle; the hairline
+  // shows on hover, focus and while dragging.
+  "& .trace-col-resize": {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 8,
+    cursor: "col-resize",
+    touchAction: "none",
+    zIndex: 1,
+    outline: "none",
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      top: 6,
+      bottom: 6,
+      right: 0,
+      width: 2,
+      backgroundColor: "transparent",
+    },
+  },
+  "& .trace-col-resize:hover::after, & .trace-col-resize:focus-visible::after, & .trace-col-resize[data-dragging]::after": {
+    backgroundColor: "var(--accent-primary)",
+  },
   // Expansion detail sits in a second <tr>; unlock height / wrapping.
   "& td.trace-detail-cell": {
     height: "auto",
@@ -267,6 +310,13 @@ const TABLE_INNER_SX: SxProps = { flex: 1, minHeight: 0, position: "relative" };
 const TABLE_HOST_SX: SxProps = { height: "100%", position: "relative", contain: "strict" };
 const VIRTUOSO_STYLE: CSSProperties = { height: "100%" };
 const ROW_CENTER_STYLE: CSSProperties = { textAlign: "center", padding: 0 };
+/** `--trace-view-width` is the table scroller's visible width, kept by a ResizeObserver. */
+const DETAIL_STICKY_STYLE: CSSProperties = {
+  position: "sticky",
+  left: 0,
+  width: "var(--trace-view-width, 100%)",
+  maxWidth: "100%",
+};
 
 // Material "ChevronRight" / "PushPin" glyphs inlined for the hot row cells.
 const CHEVRON_RIGHT_PATH = "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z";
@@ -316,6 +366,11 @@ export function traceItemSize(el: HTMLElement, field: "offsetHeight" | "offsetWi
  */
 export const TRACE_ITEM_SIZING = { defaultItemHeight: 32, itemSize: traceItemSize } as const;
 
+/**
+ * The table's widths come from custom properties on the wrapper (TR-022), with
+ * the nominal widths as fallbacks, so a resize never changes these component
+ * identities: Virtuoso keeps every row and open detail mounted (TR-023).
+ */
 export function makeTableComponents(columns: ColumnDef[]): TableComponents<TraceFrame, TraceTableContext> {
   const minWidth = columns.reduce((sum, c) => sum + c.width, 0);
   const colCount = columns.length;
@@ -330,12 +385,15 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
           borderSpacing: 0,
           // TR-018: fill the region at any window size; below minWidth it scrolls.
           width: "100%",
-          minWidth,
+          minWidth: `var(${TABLE_MIN_WIDTH_VAR}, ${minWidth}px)`,
         }}
       >
         <colgroup>
           {columns.map((c) => (
-            <col key={c.id} style={c.grow ? undefined : { width: c.width }} />
+            <col
+              key={c.id}
+              style={c.grow ? undefined : { width: `var(${columnVar(c.id)}, ${c.width}px)` }}
+            />
           ))}
         </colgroup>
         {children}
@@ -356,10 +414,14 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
           {expanded && context.expansion ? (
             <tr data-testid={`trace-detail-row-${context.expansion.idx}`} data-trace-detail="">
               <td colSpan={colCount} className="trace-detail-cell">
-                <TraceDetailPanel
-                  idx={context.expansion.idx}
-                  showCapturedIdx={context.expansion.showCapturedIdx}
-                />
+                {/* TR-022: when wide columns scroll the table sideways, the
+                    detail stays pinned to the visible width. */}
+                <div style={DETAIL_STICKY_STYLE}>
+                  <TraceDetailPanel
+                    idx={context.expansion.idx}
+                    showCapturedIdx={context.expansion.showCapturedIdx}
+                  />
+                </div>
               </td>
             </tr>
           ) : null}
@@ -377,7 +439,7 @@ function renderHeader(
   return (
     <tr>
       {columns.map((c) => (
-        <th key={c.id} style={{ textAlign: c.align }}>
+        <th key={c.id} style={{ textAlign: c.align }} data-testid={`trace-col-header-${c.id}`}>
           {c.filter ? (
             <Box
               component="span"
@@ -412,9 +474,99 @@ function renderHeader(
           ) : (
             c.label
           )}
+          {c.resizable === false ? null : <ColumnResizeHandle column={c} />}
         </th>
       ))}
     </tr>
+  );
+}
+
+const RESIZE_KEY_STEP = 10;
+
+/**
+ * TR-022: drag a header's right edge to resize its column (double-click
+ * restores the default, arrow keys step 10 px). During the drag only the
+ * wrapper's custom properties change — no React render — and the width is
+ * stored once on release (TR-023).
+ */
+export function ColumnResizeHandle({ column }: { column: ColumnDef }) {
+  const drag = useRef<{
+    wrap: HTMLElement;
+    startX: number;
+    startW: number;
+    others: number;
+    width: number;
+  } | null>(null);
+
+  const begin = (el: HTMLElement): { wrap: HTMLElement; startW: number; others: number } | null => {
+    const wrap = el.closest<HTMLElement>("[data-trace-columns]");
+    const th = el.closest("th");
+    if (!wrap || !th) return null;
+    const total = parseFloat(wrap.style.getPropertyValue(TABLE_MIN_WIDTH_VAR)) || 0;
+    const current = parseFloat(wrap.style.getPropertyValue(columnVar(column.id))) || column.width;
+    // The grow column (Payload) may be wider than its stored width: start
+    // from what is on screen so the edge follows the pointer.
+    const startW = th.getBoundingClientRect().width || current;
+    return { wrap, startW, others: total - current };
+  };
+  const apply = (wrap: HTMLElement, others: number, width: number): void => {
+    wrap.style.setProperty(columnVar(column.id), `${width}px`);
+    wrap.style.setProperty(TABLE_MIN_WIDTH_VAR, `${others + width}px`);
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLSpanElement>): void => {
+    if (e.button !== 0) return;
+    const start = begin(e.currentTarget);
+    if (!start) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setAttribute("data-dragging", "");
+    drag.current = { ...start, startX: e.clientX, width: start.startW };
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLSpanElement>): void => {
+    const d = drag.current;
+    if (!d) return;
+    const width = clampColumnWidth(d.startW + e.clientX - d.startX);
+    if (width === d.width) return;
+    d.width = width;
+    apply(d.wrap, d.others, width);
+  };
+  const onPointerEnd = (e: ReactPointerEvent<HTMLSpanElement>): void => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    e.currentTarget.removeAttribute("data-dragging");
+    setColumnWidth(column.id, d.width);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLSpanElement>): void => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const start = begin(e.currentTarget);
+    if (!start) return;
+    e.preventDefault();
+    const width = clampColumnWidth(start.startW + (e.key === "ArrowRight" ? RESIZE_KEY_STEP : -RESIZE_KEY_STEP));
+    apply(start.wrap, start.others, width);
+    setColumnWidth(column.id, width);
+  };
+
+  return (
+    <span
+      className="trace-col-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${column.label} column`}
+      tabIndex={0}
+      title="Drag to resize · double-click for the default width"
+      data-testid={`trace-col-resize-${column.id}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onLostPointerCapture={onPointerEnd}
+      onDoubleClick={() => resetColumnWidth(column.id)}
+      onKeyDown={onKeyDown}
+      onClick={(e) => e.stopPropagation()}
+    />
   );
 }
 
@@ -658,6 +810,28 @@ function TraceTableRegion(
 ) {
   const { rows: displayRows } = useProjectedRows(props);
   const { filterActive, mode, tableBase, tableComponents, fixedHeaderContent } = props;
+  // TR-022: stored widths reach the table as custom properties; a commit
+  // here changes only this wrapper's style, never the row components.
+  const widths = useStoreSelector(traceColumnWidths, (v) => v);
+  const widthVars = useMemo(
+    () => columnWidthVars(tableBase.columns, widths) as CSSProperties,
+    [tableBase.columns, widths],
+  );
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver !== "function") return undefined;
+    // The scroller's client width excludes its vertical scrollbar, so the
+    // pinned detail ends at the visible edge instead of under the bar.
+    const ro = new ResizeObserver(() => {
+      const scroller = el.querySelector<HTMLElement>("[data-virtuoso-scroller]");
+      el.style.setProperty("--trace-view-width", `${scroller?.clientWidth ?? el.clientWidth}px`);
+    });
+    ro.observe(el);
+    const scroller = el.querySelector<HTMLElement>("[data-virtuoso-scroller]");
+    if (scroller) ro.observe(scroller);
+    return () => ro.disconnect();
+  }, []);
   const tableContext = useMemo<TraceTableContext>(
     () => ({ ...tableBase, rows: displayRows }),
     [tableBase, displayRows],
@@ -675,7 +849,10 @@ function TraceTableRegion(
                 </Box>
               ) : null}
               <Box
+                ref={wrapRef}
                 sx={TABLE_WRAP_SX}
+                style={widthVars}
+                data-trace-columns=""
                 data-testid="trace-table"
                 data-trace-mode={mode}
                 data-row-total={displayRows.length}

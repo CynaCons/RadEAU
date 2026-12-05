@@ -96,6 +96,35 @@ describe("FrameRateMonitor", () => {
     expect(reports.at(-1)).toEqual(s);
   });
 
+  it("LM-005 on a 144 Hz display capped at 60 reads ~60 fps drawn and ~144 Hz display", () => {
+    let now = 0;
+    let limit: 0 | 30 | 60 | 120 = 60;
+    const m = new FrameRateMonitor(
+      () => now,
+      () => undefined,
+      () => () => undefined,
+      () => limit,
+    );
+    const next = jitter(3, 0.5);
+    let t = 0;
+    for (; t <= 2000; t += 1000 / 144) m.noteFrame(t + next());
+    now = t;
+    m.publish();
+    let s = m.getSnapshot();
+    expect(s.maxFps).toBe(60);
+    expect(s.fps).toBeGreaterThan(58);
+    expect(s.fps).toBeLessThan(62);
+    expect(s.displayHz).toBeGreaterThan(140);
+    // Unlimited draws on every display tick.
+    limit = 0;
+    for (; t <= 4000; t += 1000 / 144) m.noteFrame(t + next());
+    now = t;
+    m.publish();
+    s = m.getSnapshot();
+    expect(s.maxFps).toBe(0);
+    expect(s.fps).toBeGreaterThan(140);
+  });
+
   it("VU-029 the readout goes idle on stop", () => {
     const reports: { active: boolean }[] = [];
     const m = new FrameRateMonitor(
@@ -122,8 +151,11 @@ describe("formatting", () => {
       maxMs: 61,
       batchesPerSec: 30,
       batchAgeMs: 12,
+      displayHz: 143.8,
+      maxFps: 60,
     });
     expect(tip).toContain("2 long (> 1.5× median 16.7 ms)");
     expect(tip).toContain("30 batches/s · last batch 12 ms ago");
+    expect(tip).toContain("limit 60 fps · display 144 Hz");
   });
 });

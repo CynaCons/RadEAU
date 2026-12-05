@@ -14,7 +14,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | GR- | Graphing / engines | SRS_graphing.md | 001–009 | 010 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
-| LM- | Live mode / render loop | SRS_graphing.md | 001–004 | 005 |
+| LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
 | MG- | Multi-pane graphing | SRS_graphing.md | 001–004 | 005 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
@@ -23,7 +23,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
-| TR- | Trace view | SRS_trace_view.md | 001–020 | 021 |
+| TR- | Trace view | SRS_trace_view.md | 001–020, 022–023 (021 reserved for v0.1.24) | 024 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–025 | 026 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–013 | 014 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
