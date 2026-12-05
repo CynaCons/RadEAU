@@ -108,8 +108,45 @@ function vert(
   return o + FLOATS_PER_VERTEX;
 }
 
-/** Marker diameter in CSS px for a density, or 0 when markers are off (§3.5). */
+/**
+ * Marker diameter in CSS px for a density (§3.5, GR-014): 8 px when sparse,
+ * shrinking to 4 px, and never zero — a dot is drawn at every captured sample
+ * at every zoom level, twice the 2 px stroke so it stays visible on the line.
+ */
 export function markerDiameter(samplesPerPx: number): number {
-  if (!(samplesPerPx < 2)) return 0;
+  if (!Number.isFinite(samplesPerPx)) return 4;
   return Math.min(8, Math.max(4, 10 - 4 * samplesPerPx));
+}
+
+/** Whether row `i` is a captured sample: finite, and set in the mask if any. */
+export function isSample(y: ArrayLike<number>, mask: ArrayLike<number> | null | undefined, i: number): boolean {
+  const v = y[i] as number;
+  if (!Number.isFinite(v)) return false;
+  return !mask || (mask[i] as number) !== 0;
+}
+
+/**
+ * Writes one point vertex per captured sample in [start, end) into `out`
+ * (GR-014), in the line vertex layout with the point as its own "other"
+ * endpoint and a zero side, so the line shader projects it unchanged. Held
+ * rows (mask 0) and gaps get no point. Returns the number of floats written;
+ * `out` must hold (end - start) × FLOATS_PER_VERTEX floats.
+ */
+export function packMarkers(
+  x: ArrayLike<number>,
+  y: ArrayLike<number>,
+  mask: ArrayLike<number> | null | undefined,
+  start: number,
+  end: number,
+  xOrigin: number,
+  out: Float32Array,
+): number {
+  let o = 0;
+  for (let i = start; i < end; i++) {
+    if (!isSample(y, mask, i)) continue;
+    const px = (x[i] as number) - xOrigin;
+    if (!Number.isFinite(px)) continue;
+    o = vert(out, o, px, y[i] as number, px, y[i] as number, 0);
+  }
+  return o;
 }

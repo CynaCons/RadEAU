@@ -10,12 +10,12 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
-| VU- | Visual and UI | SRS_visual_ui.md | 001–030 | 031 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–009 | 010 |
+| VU- | Visual and UI | SRS_visual_ui.md | 001–032 | 033 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–016 | 017 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
-| MG- | Multi-pane graphing | SRS_graphing.md | 001–004 | 005 |
+| MG- | Multi-pane graphing | SRS_graphing.md | 001–005 | 006 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
 | SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032 | 033 |
@@ -25,9 +25,9 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023 | 024 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–032 | 033 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–013, 015 | 014 (reserved by v0.1.28), then 016 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–015 | 016 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
-| RB- | Rest-bus simulation | SRS_restbus.md | 001–023, 030–038 (relay) | 024 |
+| RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 030–038 (relay) | 027 |
 
 ## E2E test numbers
 

@@ -34,6 +34,7 @@ dissection is [SRS_protocols.md](SRS_protocols.md).
 | AU-012 | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catalog_status` (counts, diagnostics, per-service events with E2E and payload length) and `catalog_signals` (layout filtered by service, event and name, capped by `limit`) over JSON-RPC and MCP | Must | Verified | Unit: an inline adaptive import, its status and filtered signal queries; the running app answers the same through radeau-mcp |
 | AU-015 | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, filter?, rules?}` (MCP schema with the rule syntax), `capture_list_sources` lists `remote`, and `capture_status.stats.remote` returns the relay's counters (captured, forwarded, dropped by rule, cut, link/kernel/interface losses, per-rule counts) | Must | Verified | Unit: the source spec deserializes and an empty address, empty interface or bad rule is refused before connecting; the MCP schema lists the remote kind |
 | AU-013 | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog; `catalog_status.lastError` records it | Must | Verified | Unit: a zero-service and a missing file leave the previous catalog active |
+| AU-014 | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture source, rest-bus target and last config, last network description, restore notes), `restbus_presets`, `restbus_preset_save {name, overwrite?}` and `restbus_preset_load {name}` over JSON-RPC and MCP, through the same functions as the UI; automation loads, edits and catalog imports are remembered like the UI's | Must | Verified | Unit: the MCP method table matches this document; the preset save / list / load round trip in `settings.rs`. Running app (Linux, Xvfb): `settings_get` returned the stored source, target and last config, `restbus_preset_save` and `restbus_presets` listed the saved presets |
 
 ## 2. Method catalog (AU-004)
 
@@ -71,8 +72,12 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
 | `restbus_update` | `{name, enabled?, cycleMs?, payload?, pdu?}` | `RestbusStatus` | `RestbusState::update` |
 | `restbus_send` | `{name}` | `RestbusStatus` | `RestbusState::send_once` |
-| `restbus_catalog_add` | `{service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` (SRS_restbus RB-022) | `{message, notes, status}` | `RestbusState::catalog_add` |
+| `restbus_catalog_add` | `{service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?, sender?: {mac, ip, name?}}` (SRS_restbus RB-022, RB-026) | `{message, notes, status}` | `RestbusState::catalog_add` |
 | `restbus_signals` | `{name?}` (RB-020) | `MessageSignals[]` | `RestbusState::signals` |
 | `restbus_set_signal` | `{name, signal, value: number \| label, pdu?}` (RB-020) | `MessageSignals[]` | `RestbusState::set_signal` |
 | `restbus_export` | — (RB-022) | `{text}` | `RestbusState::export` |
+| `settings_get` | — (AU-014, SRS_visual_ui VU-031) | `{capture, restbus: {target, last: {kind, source}}, catalogPath, dir, restoreNotes}` | `SettingsState::view` |
+| `restbus_presets` | — (AU-014, RB-024) | `[{name, path, title, messages, nodes, modifiedMs, error}]` | `SettingsState::presets` |
+| `restbus_preset_save` | `{name, overwrite?}` (AU-014, RB-024) | the preset's entry | `SettingsState::save_preset` |
+| `restbus_preset_load` | `{name}` (AU-014, RB-024) | `RestbusStatus` | `SettingsState::load_preset` |
 | `ui_stats` | — | AU-011 | WebView frame-rate report |

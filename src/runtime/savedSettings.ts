@@ -1,0 +1,170 @@
+/**
+ * Settings that stick between starts (SRS_visual_ui VU-031) and rest-bus
+ * presets (SRS_restbus RB-024..026): the shapes the core's `settings_get` and
+ * `restbus_presets` return, and the pure rules that read them. The core owns
+ * the file (settings.json in the app config folder); the WebView only reads
+ * it at start and reports the capture source when it changes.
+ */
+
+import type { PcapPace, SourceKind } from "./captureSource";
+import type { RestbusTarget } from "./restbusDisplay";
+
+/** The capture source fields as sessionStore keeps them. */
+export interface CaptureSettings {
+  sourceKind: SourceKind;
+  simAddr: string;
+  pcapPath: string;
+  pcapPace: PcapPace;
+  pcapStreamAddr: string;
+  liveInterfaceId: string;
+  liveFilter: string;
+  /** CP-030: the remote relay source, kept like the others. */
+  relayAddr: string;
+  relayInterface: string;
+  relayFilter: string;
+  relayRules: string;
+}
+
+export interface LastRestbus {
+  kind: "path" | "example" | "snapshot";
+  source: string;
+}
+
+export interface SavedSettings {
+  capture: unknown;
+  restbus: { target: RestbusTarget | null; last: LastRestbus | null };
+  catalogPath: string | null;
+  dir: string | null;
+  /** What could not be brought back at this start. */
+  restoreNotes: string[];
+}
+
+export interface RestbusPreset {
+  name: string;
+  path: string;
+  title: string | null;
+  messages: number;
+  nodes: number;
+  modifiedMs: number | null;
+  error: string | null;
+}
+
+const SOURCE_KINDS: readonly SourceKind[] = ["devgen", "sim", "pcap", "pcapStream", "live", "remote", "virtual"];
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/**
+ * VU-031: a stored capture source, or null when absent or not one. Unknown
+ * fields are ignored and missing strings read as empty, so an older or newer
+ * file never breaks the start.
+ */
+export function parseCaptureSettings(v: unknown): CaptureSettings | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Partial<Record<keyof CaptureSettings, unknown>>;
+  const kind = o.sourceKind;
+  if (typeof kind !== "string" || !SOURCE_KINDS.includes(kind as SourceKind)) return null;
+  return {
+    sourceKind: kind as SourceKind,
+    simAddr: str(o.simAddr),
+    pcapPath: str(o.pcapPath),
+    pcapPace: o.pcapPace === "fast" ? "fast" : "realtime",
+    pcapStreamAddr: str(o.pcapStreamAddr),
+    liveInterfaceId: str(o.liveInterfaceId),
+    liveFilter: str(o.liveFilter),
+    relayAddr: str(o.relayAddr),
+    relayInterface: str(o.relayInterface),
+    relayFilter: str(o.relayFilter),
+    relayRules: str(o.relayRules),
+  };
+}
+
+/** Stable key: the store saves only when the source really changed. */
+export function captureSettingsKey(c: CaptureSettings): string {
+  return JSON.stringify([
+    c.sourceKind,
+    c.simAddr,
+    c.pcapPath,
+    c.pcapPace,
+    c.pcapStreamAddr,
+    c.liveInterfaceId,
+    c.liveFilter,
+    c.relayAddr,
+    c.relayInterface,
+    c.relayFilter,
+    c.relayRules,
+  ]);
+}
+
+/**
+ * VU-031: the target the Rest-bus page starts with. A running rest-bus shows
+ * its own target; otherwise the target of the last start, when that
+ * interface still exists.
+ */
+export function initialRestbusTarget(
+  saved: RestbusTarget | null,
+  interfaceIds: readonly string[] | null,
+): RestbusTarget | null {
+  if (!saved) return null;
+  if (saved.kind === "interface" && interfaceIds !== null && !interfaceIds.includes(saved.interfaceId)) {
+    return null;
+  }
+  return saved;
+}
+
+/** RB-024: a valid preset name (the core checks the same rule). */
+export function presetNameError(name: string): string | null {
+  const n = name.trim();
+  if (n.length === 0) return "give the preset a name";
+  if ([...n].length > 64) return "at most 64 characters";
+  if (n.startsWith(".") || !/^[\p{L}\p{N} ._-]+$/u.test(n)) {
+    return "letters, digits, spaces, '-', '_' and '.'";
+  }
+  return null;
+}
+
+/** RB-024: "3 messages · 2 nodes · 5 Dec 2026 06:14". */
+export function presetSummary(p: RestbusPreset, locale = "en-GB"): string {
+  if (p.error) return "does not load";
+  const parts = [
+    `${p.messages} message${p.messages === 1 ? "" : "s"}`,
+    `${p.nodes} node${p.nodes === 1 ? "" : "s"}`,
+  ];
+  if (p.modifiedMs !== null) {
+    parts.push(
+      new Date(p.modifiedMs).toLocaleString(locale, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    );
+  }
+  return parts.join(" · ");
+}
+
+/** Default file name for an export of the current rest-bus. */
+export function exportFileName(configName: string | null): string {
+  const base = (configName ?? "rest-bus").trim().replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "");
+  return `${base || "rest-bus"}.json`;
+}
+
+/** RB-026: the add-from-catalog sender fields are a MAC and an IPv4 address. */
+export function isMac(text: string): boolean {
+  return /^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(text.trim());
+}
+
+export function isIpv4(text: string): boolean {
+  const parts = text.trim().split(".");
+  return (
+    parts.length === 4 &&
+    parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+  );
+}
+
+/** Multicast and broadcast destinations need no MAC; a unicast one does (no ARP). */
+export function destinationNeedsMac(ip: string): boolean {
+  if (!isIpv4(ip)) return false;
+  const first = Number(ip.trim().split(".")[0]);
+  return !(first >= 224 && first <= 239) && ip.trim() !== "255.255.255.255";
+}

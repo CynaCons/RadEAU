@@ -18,6 +18,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SIM_EMPTY, type SimPageId } from "../runtime/simulationDisplay";
 import { useViewLifecycle } from "../shell/viewLifecycle";
 import { RestbusPage } from "./RestbusPage";
+import { PresetsPage } from "./RestbusPresets";
 
 // Secondary rail geometry mirrors the primary rail (SRS_visual_ui.md §5.4/§4.4).
 const RAIL_COLLAPSED = 65;
@@ -153,6 +154,8 @@ export function SimulationView() {
         <Box sx={{ height: "100%" }}>
           {activePage === "restbus" ? (
             <RestbusPage />
+          ) : activePage === "presets" ? (
+            <PresetsPage />
           ) : (
             <EmptyState
               text={SIM_EMPTY[activePage]}

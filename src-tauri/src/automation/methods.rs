@@ -307,8 +307,14 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
         "catalog_import" => {
             let params: crate::catalog::ImportParams = parse(params)?;
             let state = app.state::<crate::catalog::CatalogState>();
+            let path = params.path.clone();
             let result = state.import_blocking(params);
             crate::catalog::emit_state(state.inner(), app);
+            if let (Ok(_), Some(path)) = (&result, path) {
+                // VU-031: imported again at the next start.
+                app.state::<crate::settings::SettingsState>()
+                    .remember_catalog(&path);
+            }
             serde_json::to_value(result.map_err(domain)?).map_err(encode)
         }
         "catalog_status" => {
@@ -327,14 +333,11 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
         // RB-016: the rest-bus through automation, same paths as the commands.
         "restbus_load" => {
             let params: crate::restbus::RestbusLoadParams = parse(params)?;
-            serde_json::to_value(
-                crate::restbus::load_from(
-                    app.state::<crate::restbus::RestbusState>().inner(),
-                    params,
-                )
-                .map_err(domain)?,
-            )
-            .map_err(encode)
+            let state = app.state::<crate::restbus::RestbusState>();
+            let status = crate::restbus::load_from(state.inner(), params).map_err(domain)?;
+            app.state::<crate::settings::SettingsState>()
+                .remember_restbus(state.inner());
+            serde_json::to_value(status).map_err(encode)
         }
         "restbus_start" => {
             let params: RestbusStartParams = parse(params)?;
@@ -355,12 +358,11 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
         }
         "restbus_update" => {
             let update: crate::restbus::RestbusUpdate = parse(params)?;
-            serde_json::to_value(
-                app.state::<crate::restbus::RestbusState>()
-                    .update(&update)
-                    .map_err(domain)?,
-            )
-            .map_err(encode)
+            let state = app.state::<crate::restbus::RestbusState>();
+            let status = state.update(&update).map_err(domain)?;
+            app.state::<crate::settings::SettingsState>()
+                .restbus_edited(state.inner());
+            serde_json::to_value(status).map_err(encode)
         }
         "restbus_send" => {
             let params: RestbusSendParams = parse(params)?;
@@ -376,12 +378,12 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             let params: crate::restbus::CatalogAddParams = parse(params)?;
             let catalog = app.state::<crate::catalog::CatalogState>();
             let state = app.state::<crate::restbus::RestbusState>();
-            serde_json::to_value(
-                catalog
-                    .with_active(|c| state.catalog_add(c, &params))
-                    .map_err(domain)?,
-            )
-            .map_err(encode)
+            let added = catalog
+                .with_active(|c| state.catalog_add(c, &params))
+                .map_err(domain)?;
+            app.state::<crate::settings::SettingsState>()
+                .restbus_edited(state.inner());
+            serde_json::to_value(added).map_err(encode)
         }
         "restbus_signals" => {
             let params: crate::restbus::SignalsParams = parse(params)?;
@@ -394,18 +396,53 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
         }
         "restbus_set_signal" => {
             let params: crate::restbus::SetSignalParams = parse(params)?;
-            serde_json::to_value(
-                app.state::<crate::restbus::RestbusState>()
-                    .set_signal(&params)
-                    .map_err(domain)?,
-            )
-            .map_err(encode)
+            let state = app.state::<crate::restbus::RestbusState>();
+            let signals = state.set_signal(&params).map_err(domain)?;
+            app.state::<crate::settings::SettingsState>()
+                .restbus_edited(state.inner());
+            serde_json::to_value(signals).map_err(encode)
         }
         "restbus_export" => app
             .state::<crate::restbus::RestbusState>()
             .export()
             .map(|text| json!({ "text": text }))
             .map_err(domain),
+        // AU-014: remembered settings and rest-bus presets.
+        "settings_get" => {
+            serde_json::to_value(app.state::<crate::settings::SettingsState>().view())
+                .map_err(encode)
+        }
+        "restbus_presets" => serde_json::to_value(
+            app.state::<crate::settings::SettingsState>()
+                .presets()
+                .map_err(domain)?,
+        )
+        .map_err(encode),
+        "restbus_preset_save" => {
+            let params: crate::settings::PresetParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::settings::SettingsState>()
+                    .save_preset(
+                        app.state::<crate::restbus::RestbusState>().inner(),
+                        &params.name,
+                        params.overwrite,
+                    )
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_preset_load" => {
+            let params: crate::settings::PresetParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::settings::SettingsState>()
+                    .load_preset(
+                        app.state::<crate::restbus::RestbusState>().inner(),
+                        &params.name,
+                    )
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
         "ui_stats" => {
             serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
         }

@@ -15,6 +15,7 @@ import {
   GUARD_BAND,
   markerDiameter,
   nextCapacity,
+  packMarkers,
   packSegments,
   sampledSignature,
 } from "./pack";
@@ -77,6 +78,13 @@ interface SeriesGpu {
   sliceMin: number;
   sliceMax: number;
   signature: string;
+  /** Point vertices, one per captured sample in the slice (GR-014). */
+  markerBuffer: WebGLBuffer | null;
+  markerGpuBytes: number;
+  markerStaging: Float32Array;
+  markerFloats: number;
+  /** The slice above was packed with markers on. */
+  markersPacked: boolean;
 }
 
 /** Throwaway-context probe (§2.2). */
@@ -191,6 +199,9 @@ export class WebGL2Engine extends EngineBase {
     for (const s of this.series) {
       s.buffer = null;
       s.gpuBytes = 0;
+      s.markerBuffer = null;
+      s.markerGpuBytes = 0;
+      s.markersPacked = false;
       s.signature = "";
     }
     this.program = null;
@@ -243,8 +254,32 @@ export class WebGL2Engine extends EngineBase {
     }
   }
 
-  private syncSeries(index: number, y: ArrayLike<number>, signature: string): SeriesGpu | null {
+  /** Size-guarded upload (§3.4): reallocates only when the byte size changes. */
+  private upload(
+    buffer: WebGLBuffer | null,
+    staging: Float32Array,
+    floats: number,
+    gpuBytes: number,
+  ): { buffer: WebGLBuffer | null; gpuBytes: number } {
     const { gl } = this;
+    const buf = buffer ?? gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    const bytes = staging.byteLength;
+    if (bytes !== gpuBytes) {
+      gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
+      this.diag.count("reallocations");
+    }
+    if (floats > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, staging, 0, floats);
+    this.diag.count("uploads");
+    return { buffer: buf, gpuBytes: bytes };
+  }
+
+  private syncSeries(
+    index: number,
+    y: ArrayLike<number>,
+    mask: ArrayLike<number> | null,
+    signature: string,
+  ): SeriesGpu | null {
     const { x, length } = this.data;
     const { xRange } = this.layout;
     let s = this.series[index];
@@ -258,11 +293,18 @@ export class WebGL2Engine extends EngineBase {
         sliceMin: Infinity,
         sliceMax: -Infinity,
         signature: "",
+        markerBuffer: null,
+        markerGpuBytes: 0,
+        markerStaging: new Float32Array(64),
+        markerFloats: 0,
+        markersPacked: false,
       };
       this.series[index] = s;
     }
     const contained = xRange.min >= s.sliceMin && xRange.max <= s.sliceMax;
-    if (s.buffer !== null && s.signature === signature && contained && this.data.dirty !== true) {
+    const markers = this.options.markers;
+    const markersReady = !markers || (s.markersPacked && s.markerBuffer !== null);
+    if (s.buffer !== null && s.signature === signature && contained && markersReady && this.data.dirty !== true) {
       this.diag.count("cacheHits");
       return s;
     }
@@ -282,20 +324,29 @@ export class WebGL2Engine extends EngineBase {
     s.sliceMin = start > 0 ? xRange.min - pad : -Infinity;
     s.sliceMax = end < length ? xRange.max + pad : Infinity;
     s.signature = signature;
+    s.markersPacked = false;
+    s.markerFloats = 0;
+    if (markers) {
+      const mcap = nextCapacity(s.markerStaging.length, Math.max(0, end - start) * FLOATS_PER_VERTEX);
+      if (mcap !== null) {
+        if (mcap !== s.markerStaging.length) s.markerStaging = new Float32Array(mcap);
+        s.markerFloats = packMarkers(x, y, mask, start, end, origin, s.markerStaging);
+        s.markersPacked = true;
+      } else {
+        this.diag.log("error", "alloc", `series ${index} markers above the 50M cap`);
+      }
+    }
     this.diag.time("pack", performance.now() - t0);
 
     const t1 = performance.now();
-    if (s.buffer === null) s.buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, s.buffer);
-    const bytes = s.staging.byteLength;
-    if (bytes !== s.gpuBytes) {
-      // Full reallocation only when the size actually changes (§3.4).
-      gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
-      s.gpuBytes = bytes;
-      this.diag.count("reallocations");
+    const line = this.upload(s.buffer, s.staging, s.floats, s.gpuBytes);
+    s.buffer = line.buffer;
+    s.gpuBytes = line.gpuBytes;
+    if (s.markersPacked) {
+      const dots = this.upload(s.markerBuffer, s.markerStaging, s.markerFloats, s.markerGpuBytes);
+      s.markerBuffer = dots.buffer;
+      s.markerGpuBytes = dots.gpuBytes;
     }
-    if (s.floats > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.staging, 0, s.floats);
-    this.diag.count("uploads");
     this.diag.time("upload", performance.now() - t1);
     return s;
   }
@@ -309,7 +360,7 @@ export class WebGL2Engine extends EngineBase {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const { x, ys, length, series } = this.data;
+    const { x, ys, length, series, marks } = this.data;
     if (rect.w <= 0 || rect.h <= 0 || length <= 0) {
       this.dataChanged = false;
       return;
@@ -336,12 +387,13 @@ export class WebGL2Engine extends EngineBase {
     const diameter = this.options.markers ? markerDiameter(this.samplesPerPx(exactStart, exactEnd)) : 0;
     const stride = FLOATS_PER_VERTEX * 4;
     let vertices = 0;
+    let dots = 0;
     for (let i = 0; i < ys.length; i++) {
       const y = ys[i];
       const style = series[i];
       if (!y || !style || !style.visible) continue;
-      const s = this.syncSeries(i, y, signature);
-      if (s === null || s.floats === 0 || s.buffer === null) continue;
+      const s = this.syncSeries(i, y, marks?.[i] ?? null, signature);
+      if (s === null || (s.floats === 0 && s.markerFloats === 0)) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, s.buffer);
       gl.uniform4f(
         this.loc["uBounds"] ?? null,
@@ -363,19 +415,20 @@ export class WebGL2Engine extends EngineBase {
       const count = s.floats / FLOATS_PER_VERTEX;
       gl.drawArrays(gl.TRIANGLES, 0, count);
       vertices += count;
-      if (diameter > 0) {
-        // Markers reuse the line buffer: vertex 0 of each segment is sample
-        // A, vertex 2 is sample B, so two strided passes cover every sample.
-        const segStride = FLOATS_PER_SEGMENT * 4;
-        const segments = s.floats / FLOATS_PER_SEGMENT;
+      if (diameter > 0 && s.markersPacked && s.markerFloats > 0 && s.markerBuffer !== null) {
+        // GR-014: one point per captured sample, from the series' own point
+        // buffer (the line buffer has no vertex for an isolated sample and
+        // cannot tell a captured row from a held one).
+        gl.bindBuffer(gl.ARRAY_BUFFER, s.markerBuffer);
+        gl.vertexAttribPointer(this.attr.pos, 2, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribPointer(this.attr.other, 2, gl.FLOAT, false, stride, 8);
+        if (this.attr.side >= 0) gl.vertexAttribPointer(this.attr.side, 1, gl.FLOAT, false, stride, 16);
         gl.uniform1i(this.loc["uPoint"] ?? null, 1);
         gl.uniform1f(this.loc["uHalf"] ?? null, 0);
         gl.uniform1f(this.loc["uPointSize"] ?? null, diameter * dpr);
-        for (const offset of [0, 2 * stride]) {
-          gl.vertexAttribPointer(this.attr.pos, 2, gl.FLOAT, false, segStride, offset);
-          gl.vertexAttribPointer(this.attr.other, 2, gl.FLOAT, false, segStride, offset + 8);
-          gl.drawArrays(gl.POINTS, 0, segments);
-        }
+        const points = s.markerFloats / FLOATS_PER_VERTEX;
+        gl.drawArrays(gl.POINTS, 0, points);
+        dots += points;
         gl.uniform1f(this.loc["uHalf"] ?? null, (this.options.lineWidth * dpr) / 2);
       }
     }
@@ -384,6 +437,7 @@ export class WebGL2Engine extends EngineBase {
     this.draws += 1;
     this.diag.count("draws");
     this.diag.counters["lastDrawnVertices"] = vertices;
+    this.diag.counters["lastDrawnMarkers"] = dots;
     if (this.draws % ERROR_SAMPLE_EVERY === 0) this.sampleError();
     this.diag.time("draw", performance.now() - t0);
   }
@@ -410,7 +464,10 @@ export class WebGL2Engine extends EngineBase {
     if (this.watchdog !== null) clearInterval(this.watchdog);
     if (this.decayTimer !== null) clearInterval(this.decayTimer);
     if (this.available) {
-      for (const s of this.series) if (s.buffer) this.gl.deleteBuffer(s.buffer);
+      for (const s of this.series) {
+        if (s.buffer) this.gl.deleteBuffer(s.buffer);
+        if (s.markerBuffer) this.gl.deleteBuffer(s.markerBuffer);
+      }
       if (this.program) this.gl.deleteProgram(this.program);
     }
     this.series = [];
