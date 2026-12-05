@@ -23,6 +23,12 @@ export interface ChartData {
   readonly ys: readonly (ArrayLike<number> | null)[];
   readonly length: number;
   readonly series: readonly SeriesStyle[];
+  /**
+   * Per series, 1 where the row is a captured sample and 0 where the value is
+   * held from an earlier row (GR-014). Absent or null: every finite row is a
+   * sample. Markers are drawn only on captured samples.
+   */
+  readonly marks?: readonly (ArrayLike<number> | null)[];
   /** Set by the owner on structural change; bypasses the sampled signature. */
   readonly dirty?: boolean;
 }
@@ -30,7 +36,7 @@ export interface ChartData {
 export interface ChartOptions {
   /** Stroke width in CSS px (VU §6.1: 2.0). */
   readonly lineWidth: number;
-  /** Draw point markers where density is below 2 samples/px. */
+  /** Draw a dot at every captured sample in the window (GR-014). */
   readonly markers: boolean;
 }
 

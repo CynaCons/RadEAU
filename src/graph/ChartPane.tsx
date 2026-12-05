@@ -4,6 +4,8 @@
  * refs — LM-001/LM-004), resolves and mounts the engine with automatic
  * fallback (GR-003), draws the SVG axis layer and the crosshair canvas, and
  * turns wheel/drag/double-click into viewport changes (ZM-001/002).
+ * A left press measures (GR-015: two time cursors and a readout, GR-016);
+ * a middle-button or Shift+left drag pans.
  */
 import { createFrameGate } from "../runtime/frameLimit";
 import { Box, Button, Stack, Typography } from "@mui/material";
@@ -15,6 +17,8 @@ import { diagnosticsText } from "./engine/diagnostics";
 import type { ChartData, ChartEngine, RendererKind } from "./engine/types";
 import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
 import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
+import { MEASURE_DRAG_PX, measureReadout, measureStore } from "./measure";
+import { MeasureReadout } from "./MeasureReadout";
 import { cursorStore, plotStore } from "./plotState";
 import { dropEffectFor } from "./signalLists";
 import {
@@ -116,6 +120,7 @@ export function ChartPane(props: Props) {
   const [dragOver, setDragOver] = useState(false);
   const [samples, setSamples] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
+  const [plotOrigin, setPlotOrigin] = useState({ left: 0, top: 0 });
 
   // Preference change, reset request: re-resolve the renderer.
   useEffect(() => {
@@ -196,7 +201,8 @@ export function ChartPane(props: Props) {
     return () => ro.disconnect();
   }, []);
 
-  // ── Crosshair layer: redrawn from the shared cursor, never the series.
+  // ── Crosshair layer: redrawn from the shared cursor and the measurement
+  // cursors, never the series.
   const drawCursorRef = useRef<() => void>(() => {});
   drawCursorRef.current = () => {
     const c = cursorRef.current;
@@ -206,25 +212,35 @@ export function ChartPane(props: Props) {
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, c.width, c.height);
-    const { t, origin } = cursorStore.getSnapshot();
-    const snap = plotStore.getSnapshot();
-    if (!engine || t === null || (origin !== paneId && !snap.sharedCursor)) return;
+    if (!engine) return;
     const layout = engine.getLayout();
     const { rect } = layout;
+    if (rect.w <= 0) return;
     const len = signalSeries.length;
     const x = signalSeries.x;
-    const idx = nearestIndex(x, len, t);
-    if (idx < 0 || rect.w <= 0) return;
-    const tx = x[idx] as number;
-    if (tx < layout.xRange.min || tx > layout.xRange.max) return;
     const dpr = window.devicePixelRatio || 1;
+    const css = getComputedStyle(c);
     ctx.scale(dpr, dpr);
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
     ctx.clip();
+    drawMeasure(ctx, engine, layout, css);
+    const { t, origin } = cursorStore.getSnapshot();
+    const snap = plotStore.getSnapshot();
+    const idx = t === null ? -1 : nearestIndex(x, len, t);
+    const tx = idx < 0 ? NaN : (x[idx] as number);
+    if (
+      t === null ||
+      (origin !== paneId && !snap.sharedCursor) ||
+      idx < 0 ||
+      tx < layout.xRange.min ||
+      tx > layout.xRange.max
+    ) {
+      ctx.restore();
+      return;
+    }
     const px = rect.x + engine.dataToScreen({ x: tx, y: 0 }).x;
-    const css = getComputedStyle(c);
     ctx.lineWidth = 1;
     ctx.strokeStyle = css.getPropertyValue("--cursor-primary");
     ctx.setLineDash([4, 3]);
@@ -258,7 +274,71 @@ export function ChartPane(props: Props) {
     }
     ctx.restore();
   };
+
+  /**
+   * GR-015: the two measurement cursors as solid lines numbered 1 and 2, the
+   * span between them shaded, and a ring on each visible signal at each
+   * cursor. Drawn in every pane: the panes share one time axis (MG-001).
+   */
+  const drawMeasure = (
+    ctx: CanvasRenderingContext2D,
+    engine: ChartEngine,
+    layout: ChartLayout,
+    css: CSSStyleDeclaration,
+  ): void => {
+    const sigs = signalsRef.current;
+    const readout = measureReadout(
+      signalSeries.x,
+      signalSeries.length,
+      sigs.map((s) => signalSeries.column(s.id)),
+      measureStore.getSnapshot(),
+    );
+    if (!readout) return;
+    const { rect, xRange } = layout;
+    const color = css.getPropertyValue("--accent-secondary");
+    const toPx = (t: number) => rect.x + engine.dataToScreen({ x: t, y: 0 }).x;
+    const cursors: [number, number | null, string][] = [[readout.t1, readout.i1, "1"]];
+    if (readout.t2 !== null) cursors.push([readout.t2, readout.i2, "2"]);
+    if (readout.t2 !== null) {
+      const a = Math.max(rect.x, Math.min(toPx(readout.t1), toPx(readout.t2)));
+      const b = Math.min(rect.x + rect.w, Math.max(toPx(readout.t1), toPx(readout.t2)));
+      if (b > a) {
+        ctx.globalAlpha = 0.12;
+        ctx.fillStyle = color;
+        ctx.fillRect(a, rect.y, b - a, rect.h);
+        ctx.globalAlpha = 1;
+      }
+    }
+    const { colors, hidden } = plotStore.getSnapshot();
+    ctx.font = `600 ${TICK_FONT_PX}px var(--font-mono, monospace)`;
+    for (const [t, , label] of cursors) {
+      if (t < xRange.min || t > xRange.max) continue;
+      const px = Math.round(toPx(t)) + 0.5;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(px, rect.y);
+      ctx.lineTo(px, rect.y + rect.h);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillRect(px - 0.5, rect.y, 14, 14);
+      ctx.fillStyle = css.getPropertyValue("--text-on-plot");
+      ctx.fillText(label, px + 3.5, rect.y + 11);
+      sigs.forEach((s, k) => {
+        if (hidden.has(s.id)) return;
+        const v = label === "1" ? readout.values[k]?.v1 : readout.values[k]?.v2;
+        if (v === null || v === undefined) return;
+        const p = engine.dataToScreen({ x: t, y: v });
+        ctx.beginPath();
+        ctx.arc(rect.x + p.x, rect.y + p.y, 4.5, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = colors.get(s.id) ?? color;
+        ctx.stroke();
+      });
+    }
+  };
   useEffect(() => cursorStore.subscribe(() => drawCursorRef.current()), []);
+  useEffect(() => measureStore.subscribe(() => drawCursorRef.current()), []);
 
   // ── The render loop. Depends on the engine identity only, never on the
   // viewport (LM-004): every input is read from a ref or a store each frame.
@@ -305,6 +385,7 @@ export function ChartPane(props: Props) {
             x,
             length: x.length,
             ys: sigs.map((s) => signalSeries.column(s.id)),
+            marks: sigs.map((s) => signalSeries.sampled(s.id)),
             series: sigs.map((s) => ({
               color: snap.colors.get(s.id) ?? "",
               visible: !snap.hidden.has(s.id),
@@ -363,6 +444,8 @@ export function ChartPane(props: Props) {
           // The axis layer redraws only when the viewport or size changed;
           // with nothing to plot it stays empty rather than inventing a 0..1 scale.
           lastLayout = layout;
+          const { x: left, y: top } = layout.rect;
+          setPlotOrigin((o) => (o.left === left && o.top === top ? o : { left, top }));
           if (axesRef.current) axesRef.current.innerHTML = len > 0 && sigs.length > 0 ? axesSvg(layout) : "";
           drawCursorRef.current();
         }
@@ -434,14 +517,65 @@ export function ChartPane(props: Props) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+    // GR-015: a left press sets cursor 1 where it lands; moving past a few
+    // pixels sets cursor 2 at the pointer, kept where the button is released.
+    // Times snap to the nearest row of the shared axis, like the hover cursor.
+    let measure: { startX: number; t1: number; moved: boolean } | null = null;
+    const snapAt = (e: PointerEvent): number | null => {
       const p = local(e);
-      const range = p?.engine.getViewport().xRange;
-      if (!p || !p.inside || !range) return;
-      drag = { startX: e.clientX, range, w: Math.max(1, p.rect.w) };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      if (!p || signalSeries.length === 0) return null;
+      const px = Math.min(Math.max(p.px, 0), p.rect.w);
+      const t = p.engine.screenToData({ x: px, y: 0 }).x;
+      const idx = nearestIndex(signalSeries.x, signalSeries.length, t);
+      return idx < 0 ? null : (signalSeries.x[idx] as number);
+    };
+    const onMeasureMove = (e: PointerEvent) => {
+      if (!measure) return;
+      if (!measure.moved && Math.abs(e.clientX - measure.startX) < MEASURE_DRAG_PX) return;
+      measure.moved = true;
+      const t2 = snapAt(e);
+      if (t2 !== null) measureStore.set(measure.t1, t2);
+    };
+    const stopMeasure = () => {
+      measure = null;
+      window.removeEventListener("pointermove", onMeasureMove);
+      window.removeEventListener("pointerup", onMeasureUp);
+    };
+    const onMeasureUp = (e: PointerEvent) => {
+      if (measure?.moved) onMeasureMove(e);
+      stopMeasure();
+    };
+    const onDown = (e: PointerEvent) => {
+      const pan = e.button === 1 || (e.button === 0 && e.shiftKey);
+      if (!pan && e.button !== 0) return;
+      const p = local(e);
+      if (!p || !p.inside) return;
+      if (pan) {
+        // Middle-button or Shift+left drag pans (ZM-001); the middle button
+        // must not start the browser's autoscroll.
+        e.preventDefault();
+        const range = p.engine.getViewport().xRange;
+        if (!range) return;
+        drag = { startX: e.clientX, range, w: Math.max(1, p.rect.w) };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        return;
+      }
+      const t1 = snapAt(e);
+      if (t1 === null) return;
+      measure = { startX: e.clientX, t1, moved: false };
+      measureStore.set(t1, null);
+      window.addEventListener("pointermove", onMeasureMove);
+      window.addEventListener("pointerup", onMeasureUp);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || measureStore.getSnapshot().t1 === null) return;
+      const target = e.target as HTMLElement | null;
+      // Escape in a text field belongs to that field (e.g. clearing a search).
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      measureStore.clear();
     };
     // Hover: coalesced per frame, deduplicated by snapped index (ZM-003).
     let hoverRaf = 0;
@@ -477,13 +611,20 @@ export function ChartPane(props: Props) {
       pointerRef.current = null;
       cursorStore.set(null, paneId);
     };
-    const onDbl = () => plotStore.fitAll();
+    const onDbl = () => {
+      // The two presses of a double-click each set a lone cursor 1: drop it.
+      if (measureStore.getSnapshot().t2 === null) measureStore.clear();
+      plotStore.fitAll();
+    };
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("dblclick", onDbl);
+    window.addEventListener("keydown", onKey);
     return () => {
+      window.removeEventListener("keydown", onKey);
+      stopMeasure();
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onHover);
@@ -548,6 +689,9 @@ export function ChartPane(props: Props) {
           text="No samples yet — capture or replay traffic that carries these events"
           testId={`${testId}-waiting`}
         />
+      ) : null}
+      {signals.length > 0 && samples > 0 ? (
+        <MeasureReadout signals={signals} left={plotOrigin.left} top={plotOrigin.top} testId={`${testId}-measure`} />
       ) : null}
       {hint !== null ? (
         <Typography

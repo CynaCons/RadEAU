@@ -39,6 +39,19 @@ describe("signal series store (GR-009)", () => {
     expect(s.lastValue(b.id)).toBe(10);
   });
 
+  it("marks the rows a signal was captured in, not the held ones (GR-014)", () => {
+    const s = new SignalSeriesStore(() => Promise.reject(new Error("unused")));
+    const a = sig(1, "a");
+    const b = sig(2, "b");
+    s.setSignals([a, b]);
+    s.apply(batch([0, 1, 2], [[1, null, 3], [null, 10, null]]), [a.id, b.id]);
+    s.apply(batch([3], [[null], [11]]), [a.id, b.id]);
+    expect(Array.from(s.sampled(a.id) ?? [])).toEqual([1, 0, 1, 0]);
+    expect(Array.from(s.sampled(b.id) ?? [])).toEqual([0, 1, 0, 1]);
+    s.clear();
+    expect(s.sampled(a.id)?.length).toBe(0);
+  });
+
   it("drops history on a session reset and reports unknown signals", () => {
     const s = new SignalSeriesStore(() => Promise.reject(new Error("unused")));
     const a = sig(1, "a");

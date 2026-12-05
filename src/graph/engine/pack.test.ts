@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   FLOATS_PER_SEGMENT,
+  FLOATS_PER_VERTEX,
+  isSample,
   markerDiameter,
   MAX_FLOATS,
   nextCapacity,
+  packMarkers,
   packSegments,
   sampledSignature,
 } from "./pack";
@@ -56,9 +59,47 @@ describe("sampled signature and markers", () => {
     y[5] = 1;
     expect(sampledSignature(x, [y], [true], 6)).not.toBe(a);
   });
-  it("draws markers only below 2 samples per pixel", () => {
-    expect(markerDiameter(2)).toBe(0);
+});
+
+describe("sample markers (GR-014)", () => {
+  it("keeps a visible dot at every density: 8 px sparse down to 4 px dense, never 0", () => {
     expect(markerDiameter(0.1)).toBe(8);
     expect(markerDiameter(1.5)).toBe(4);
+    expect(markerDiameter(2)).toBe(4);
+    expect(markerDiameter(10_000)).toBe(4);
+    expect(markerDiameter(Infinity)).toBe(4);
+    // Twice the 2 px stroke, so a dot always stands out of the line.
+    expect(markerDiameter(10_000)).toBeGreaterThanOrEqual(2 * 2);
+  });
+
+  it("packs one point per captured sample, skipping held rows and gaps", () => {
+    const x = [0, 1, 2, 3, 4, 5];
+    const y = [NaN, 1, 1, 2, 2, 5];
+    const mask = [0, 1, 0, 1, 0, 1]; // rows 2 and 4 hold the previous value
+    const out = new Float32Array(x.length * FLOATS_PER_VERTEX);
+    const n = packMarkers(x, y, mask, 0, x.length, 0, out);
+    expect(n / FLOATS_PER_VERTEX).toBe(3);
+    const pts = [0, 1, 2].map((k) => [out[k * FLOATS_PER_VERTEX], out[k * FLOATS_PER_VERTEX + 1]]);
+    expect(pts).toEqual([[1, 1], [3, 2], [5, 5]]);
+    // A point is its own "other" endpoint with a zero side: the line shader
+    // projects it without offset.
+    expect(out[2]).toBe(1);
+    expect(out[3]).toBe(1);
+    expect(out[4]).toBe(0);
+  });
+
+  it("marks an isolated sample between gaps, which has no line segment", () => {
+    const x = [0, 1, 2];
+    const y = [NaN, 4, NaN];
+    const seg = new Float32Array(3 * FLOATS_PER_SEGMENT);
+    expect(packSegments(x, y, 0, 3, 0, seg)).toBe(0);
+    const pts = new Float32Array(3 * FLOATS_PER_VERTEX);
+    expect(packMarkers(x, y, null, 0, 3, 0, pts)).toBe(FLOATS_PER_VERTEX);
+  });
+
+  it("treats every finite row as a sample when there is no mask", () => {
+    expect(isSample([1, NaN], null, 0)).toBe(true);
+    expect(isSample([1, NaN], null, 1)).toBe(false);
+    expect(isSample([1, 2], [1, 0], 1)).toBe(false);
   });
 });

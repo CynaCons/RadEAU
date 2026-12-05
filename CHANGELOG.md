@@ -17,6 +17,8 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Drop a signal on the plotted signals list.** The list highlights while a signal from the catalog is dragged over it, and the drop plots the signal in the first pane. Drops on the plot work as before (GR-012).
 - **Move a signal between plot panes.** With the plot split in two, dragging a row of the plotted signals list onto the other pane moves the signal there. This did nothing before: the row offered only a move and the panes only accepted a copy, so the drop was refused (MG-005).
 - **No wrapping in a narrow signal list.** Ids, event counts and units keep their width; long service, event and signal names are shortened with an ellipsis and shown in full on hover, so every row stays one line high (GR-013).
+- **Sample markers show every captured sample.** With the Sample markers option on, both chart engines draw a dot at every captured sample at every zoom level (4 to 8 px, always wider than the line); before, dots disappeared above 2 samples per pixel, so with real traffic they were almost never visible. Rows where a signal only holds its previous value (another event's frame) get no dot, and an isolated sample between gaps now gets one (GR-014).
+- **Measurement cursors on the Signals plot.** Press on the plot to set cursor 1, drag and release to set cursor 2. Each pane shows both times, Δt, and every visible signal's value at both cursors with the difference; Escape clears them. Panning moves to the middle mouse button or Shift + left drag; wheel zoom, the hover cursor, double-click Fit All and drops are unchanged (GR-015, GR-016).
 
 ## v0.1.23 — 2026-12-04
 
