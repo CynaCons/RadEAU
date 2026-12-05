@@ -56,6 +56,8 @@ struct QueuedFrame {
     ts_ns: u64,
     dir: u8,
     wire: Vec<u8>,
+    /// CP-028: length on the wire, kept in the recording's EPB.
+    orig_len: u32,
 }
 
 struct Queue {
@@ -72,7 +74,15 @@ pub struct RecordingHandle {
 }
 
 impl RecordingHandle {
+    #[cfg(test)]
     pub fn push(&self, ts_ns: u64, dir: u8, wire: Vec<u8>) {
+        let orig_len = wire.len() as u32;
+        self.push_with_dir(ts_ns, dir, wire, orig_len);
+    }
+
+    /// Queues the captured bytes `wire` of a frame `orig_len` bytes long on
+    /// the wire (CP-028).
+    pub fn push_with_dir(&self, ts_ns: u64, dir: u8, wire: Vec<u8>, orig_len: u32) {
         let (lock, cv) = &*self.queue;
         if let Ok(mut q) = lock.lock() {
             if q.closed {
@@ -82,13 +92,14 @@ impl RecordingHandle {
                 q.entries.pop_front();
                 self.counters.dropped.fetch_add(1, Ordering::Relaxed);
             }
-            q.entries.push_back(QueuedFrame { ts_ns, dir, wire });
+            q.entries.push_back(QueuedFrame {
+                ts_ns,
+                dir,
+                wire,
+                orig_len,
+            });
             cv.notify_one();
         }
-    }
-
-    pub fn push_with_dir(&self, ts_ns: u64, dir: u8, wire: Vec<u8>) {
-        self.push(ts_ns, dir, wire);
     }
 
     fn close(&self) {
@@ -302,7 +313,9 @@ fn run_writer(run: WriterRun) {
                 };
                 part_frames = 0;
             }
-            if let Err(e) = writer.write_record(frame.ts_ns, frame.dir, &frame.wire) {
+            if let Err(e) =
+                writer.write_cut_record(frame.ts_ns, frame.dir, &frame.wire, frame.orig_len)
+            {
                 set_error(&run.error, format!("write pcapng record: {e}"));
                 return;
             }
@@ -893,10 +906,12 @@ mod tests {
             } else {
                 radeau_pcap::DIR_TX
             };
+            // CP-028: every other frame was cut by the capture from 1514.
             handle.push_with_dir(
                 1_700_000_000_000_000_000 + n * 1_000_000,
                 dir,
                 vec![n as u8; 60],
+                if n % 2 == 0 { 1514 } else { 60 },
             );
         }
         handle.close();
@@ -915,6 +930,9 @@ mod tests {
         assert_eq!(first.ts_ns, 1_700_000_000_000_000_000);
         assert_eq!(first.wire, vec![0u8; 60]);
         assert_eq!(first.dir, radeau_pcap::DIR_RX);
+        assert_eq!((first.orig_len, first.caplen_truncated), (1514, true));
+        let second = reader.next_record().unwrap().unwrap();
+        assert_eq!((second.orig_len, second.caplen_truncated), (60, false));
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -931,7 +949,7 @@ mod tests {
             .unwrap();
         let handle = state.handle().unwrap();
         for n in 0..8u64 {
-            handle.push_with_dir(n, radeau_pcap::DIR_RX, vec![n as u8; 160 * 1024]);
+            handle.push(n, radeau_pcap::DIR_RX, vec![n as u8; 160 * 1024]);
         }
         state.end_inner();
 

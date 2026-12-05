@@ -8,6 +8,7 @@ const SOMEIP_DETAIL: FrameDetail = {
   idx: 42,
   tS: 1.25,
   wireLen: 60,
+  origLen: 60,
   payloadOffset: 42,
   layers: [
     {

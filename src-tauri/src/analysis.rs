@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::{
     capture::CaptureState,
-    classify::classify_frame,
+    classify::classify_captured,
     codes::*,
     endpoints::EndpointTable,
     frame::GenFrame,
@@ -874,7 +874,14 @@ fn analyze_file(
             Ok(Some(record)) => {
                 let first = *first_ts.get_or_insert(record.ts_ns);
                 let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-                let frame = classify_frame(&record.wire, idx, t_s, record.dir, &mut endpoints);
+                let frame = classify_captured(
+                    &record.wire,
+                    record.orig_len,
+                    idx,
+                    t_s,
+                    record.dir,
+                    &mut endpoints,
+                );
                 analyzer.process(&frame, &record.wire);
                 idx += 1;
             }
@@ -1284,7 +1291,7 @@ mod tests {
 
     fn classified(wire: &[u8], idx: u64, t_ns: u64) -> GenFrame {
         let mut endpoints = EndpointTable::default();
-        classify_frame(
+        crate::classify::classify_frame(
             wire,
             idx,
             t_ns as f64 / 1_000_000_000.0,
@@ -1501,6 +1508,200 @@ mod tests {
         let bursts = report.bursts.expect("AN-006 bursts");
         assert_eq!(bursts.max_frames, 6);
         assert_eq!(bursts.top[0].frames, 6);
+    }
+
+    /// The fixture's records, and the same capture with every frame cut to
+    /// `snaplen` bytes, as a pcap file written with the original lengths.
+    fn fixture_cut_to(snaplen: usize, tag: &str) -> (Vec<radeau_pcap::Record>, std::path::PathBuf) {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+        );
+        let mut reader = radeau_pcap::PcapReader::new();
+        reader.push(&std::fs::read(path).unwrap());
+        reader.finish();
+        let mut records = Vec::new();
+        while let Ok(Some(r)) = reader.next_record() {
+            records.push(r);
+        }
+        let mut writer = radeau_pcap::PcapWriter::new(Vec::new()).unwrap();
+        for r in &records {
+            let cap = r.wire.len().min(snaplen);
+            writer
+                .write_cut_record(r.ts_ns, &r.wire[..cap], r.orig_len)
+                .unwrap();
+        }
+        let out = std::env::temp_dir().join(format!(
+            "radeau-{tag}-snaplen{snaplen}-{}.pcap",
+            std::process::id()
+        ));
+        std::fs::write(&out, writer.into_inner()).unwrap();
+        (records, out)
+    }
+
+    #[test]
+    fn cp_026_capture_cut_to_snaplen_keeps_true_data_rate() {
+        // CP-026: a capture cut to 64 bytes per frame reports the same frame
+        // sizes, byte counts and data rates as the full capture.
+        let (records, cut) = fixture_cut_to(64, "cp026");
+        assert!(records.iter().filter(|r| r.wire.len() > 64).count() > 100);
+        let full = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+        );
+        let capture = CaptureState::default();
+        let report = |path: &str| {
+            analyze(
+                &capture,
+                &AnalysisFrom::File { path: path.into() },
+                &Sections::default(),
+                None,
+            )
+            .unwrap()
+            .overview
+            .unwrap()
+        };
+        let want = report(full);
+        let got = report(cut.to_str().unwrap());
+        let _ = std::fs::remove_file(&cut);
+        let on_wire: u64 = records.iter().map(|r| u64::from(r.orig_len)).sum();
+        assert_eq!(want.bytes, on_wire);
+        assert_eq!(got.bytes, on_wire);
+        assert_eq!(got.duration_ns, want.duration_ns);
+        // Protocols named from their headers keep their frame and byte
+        // counts; ones named from content past the 64 bytes fall back to
+        // their transport, with the same bytes on the wire.
+        for name in ["SOME/IP", "SD", "AVTP", "gPTP", "ARP", "ICMPv6", "LLDP"] {
+            let find = |o: &OverviewReport| {
+                o.protocols
+                    .iter()
+                    .find(|p| p.protocol == name)
+                    .map(|p| (p.frames, p.bytes))
+            };
+            assert_eq!(find(&got), find(&want), "{name}");
+            assert!(find(&want).is_some(), "{name}");
+        }
+        let sum = |o: &OverviewReport| o.protocols.iter().map(|p| p.bytes).sum::<u64>();
+        assert_eq!(sum(&got), on_wire);
+        let senders = |o: &OverviewReport| {
+            o.endpoints
+                .iter()
+                .map(|e| (e.endpoint.clone(), e.frames_sent, e.bytes_sent))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(senders(&got), senders(&want));
+        let talks = |o: &OverviewReport| {
+            o.conversations
+                .iter()
+                .map(|c| {
+                    (
+                        c.a.clone(),
+                        c.b.clone(),
+                        c.frames,
+                        c.bytes,
+                        c.first_ns,
+                        c.last_ns,
+                    )
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(talks(&got), talks(&want));
+    }
+
+    #[test]
+    fn cp_027_cut_frames_keep_the_addresses_of_each_protocol() {
+        // CP-027, TR-021: every frame cut to 64 bytes classifies like the whole
+        // frame, and its detail shows the same addresses, ports and SOME/IP
+        // identifiers, after a Frame layer saying how much was captured.
+        let (records, cut) = fixture_cut_to(64, "cp027");
+        let _ = std::fs::remove_file(&cut);
+        let mut full_eps = crate::endpoints::EndpointTable::default();
+        let mut cut_eps = crate::endpoints::EndpointTable::default();
+        let mut someip = 0;
+        for (i, r) in records.iter().enumerate() {
+            let cap = r.wire.len().min(64);
+            let idx = i as u64;
+            let a = crate::classify::classify_frame(&r.wire, idx, 0.0, r.dir, &mut full_eps);
+            let b = classify_captured(&r.wire[..cap], r.orig_len, idx, 0.0, r.dir, &mut cut_eps);
+            // Addresses, endpoints and sizes always match. Protocols named
+            // from their headers match too; one named from content past the
+            // 64 bytes (an SD entry, a DoIP vehicle announcement, PTP over
+            // UDP) at least keeps its transport and ports.
+            let header_named = [PROTO_SOMEIP, PROTO_UDP, PROTO_TCP, PROTO_AVTP, PROTO_ARP];
+            if header_named.contains(&a.proto) {
+                assert_eq!(
+                    (
+                        a.proto,
+                        a.svc,
+                        a.method,
+                        a.msg_type,
+                        a.session,
+                        a.payload_off
+                    ),
+                    (
+                        b.proto,
+                        b.svc,
+                        b.method,
+                        b.msg_type,
+                        b.session,
+                        b.payload_off
+                    ),
+                    "frame {i}"
+                );
+            } else if a.proto != b.proto {
+                assert!(matches!(b.proto, PROTO_UDP | PROTO_TCP), "frame {i}");
+            }
+            assert_eq!(a.src_ep, b.src_ep, "frame {i}");
+            assert_eq!(
+                (a.src_ip, a.dst_ip, a.src_mac, a.vlan, a.wire_len),
+                (b.src_ip, b.dst_ip, b.src_mac, b.vlan, b.wire_len),
+                "frame {i}"
+            );
+            let whole =
+                crate::dissect::dissect_captured(idx, 0.0, &r.wire, r.orig_len as usize, None);
+            let part = crate::dissect::dissect_captured(
+                idx,
+                0.0,
+                &r.wire[..cap],
+                r.orig_len as usize,
+                None,
+            );
+            assert_eq!((part.wire_len, part.orig_len), (cap, r.wire.len()));
+            if cap == r.wire.len() {
+                assert_eq!(part.layers.len(), whole.layers.len());
+                continue;
+            }
+            assert_eq!(part.layers[0].protocol, "Frame");
+            assert_eq!(
+                part.layers[0].summary,
+                format!("64 of {} bytes captured", r.wire.len())
+            );
+            for layer in &whole.layers {
+                if !matches!(
+                    layer.protocol.as_str(),
+                    "Ethernet II" | "802.1Q" | "IPv4" | "IPv6" | "UDP" | "TCP" | "SOME/IP"
+                ) {
+                    continue;
+                }
+                let got = part
+                    .layers
+                    .iter()
+                    .find(|l| l.protocol == layer.protocol)
+                    .unwrap_or_else(|| panic!("frame {i}: no {} layer", layer.protocol));
+                if layer.protocol == "SOME/IP" {
+                    someip += 1;
+                }
+                for f in layer.fields.iter().filter(|f| f.offset + f.len <= cap) {
+                    let g = got
+                        .fields
+                        .iter()
+                        .find(|g| g.name == f.name)
+                        .unwrap_or_else(|| panic!("frame {i}: {} {}", layer.protocol, f.name));
+                    assert_eq!(g.value, f.value, "frame {i}: {} {}", layer.protocol, f.name);
+                }
+            }
+        }
+        assert!(someip > 100, "{someip} SOME/IP layers compared");
     }
 
     #[test]

@@ -18,18 +18,27 @@ impl<'a> UdpDatagram<'a> {
     /// `Truncated` when fewer than 8 bytes or fewer than the declared length;
     /// `Malformed` when the declared length is below the header size.
     pub fn parse(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, false)
+    }
+    /// CP-027: parses a datagram whose frame the capture cut to its snap
+    /// length. The header must be complete; a declared extent beyond the
+    /// buffer is accepted and the payload is the bytes that were captured.
+    pub fn parse_cut(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, true)
+    }
+    fn parse_with(buf: &'a [u8], cut: bool) -> Result<Self, ParseError> {
         let hdr = buf.get(..HEADER_LEN).ok_or(ParseError::Truncated)?;
         let length = u16::from_be_bytes([hdr[4], hdr[5]]) as usize;
         if length < HEADER_LEN {
             return Err(ParseError::Malformed);
         }
-        if buf.len() < length {
+        if buf.len() < length && !cut {
             return Err(ParseError::Truncated);
         }
         Ok(Self {
             src_port: u16::from_be_bytes([hdr[0], hdr[1]]),
             dst_port: u16::from_be_bytes([hdr[2], hdr[3]]),
-            payload: &buf[HEADER_LEN..length],
+            payload: &buf[HEADER_LEN..length.min(buf.len())],
         })
     }
 
@@ -140,5 +149,25 @@ mod tests {
         UdpDatagram::build(SRC_IP, DST_IP, 1, 2, &[], &mut v);
         let d = UdpDatagram::parse(&v).unwrap();
         assert_eq!(d.payload, []);
+    }
+
+    #[test]
+    fn cut_datagram_keeps_ports_and_captured_payload_cp_027() {
+        let mut wire = Vec::new();
+        UdpDatagram::build(
+            [10, 0, 0, 1],
+            [10, 0, 0, 2],
+            30490,
+            30501,
+            &[7; 40],
+            &mut wire,
+        );
+        let d = UdpDatagram::parse_cut(&wire[..20]).unwrap();
+        assert_eq!(
+            (d.src_port, d.dst_port, d.payload),
+            (30490, 30501, &wire[8..20])
+        );
+        assert!(UdpDatagram::parse(&wire[..20]).is_err());
+        assert!(UdpDatagram::parse_cut(&wire[..7]).is_err());
     }
 }
