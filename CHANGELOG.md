@@ -5,6 +5,12 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **C++ fixed-width types import without a base type.** An ARXML extract that declares `uint8_t`, `int16_t`, `uint32_t`, `int64_t` (and `bool`, `float`, `double`) as standard C++ implementation types with no `BASE-TYPE-REF`, or only references them under a path the file does not contain (`/AUTOSAR/StdTypes/uint16_t`), now imports with no errors and all its signals: size and sign come from the type name. Before, each such type was an error and the events using it lost their signals (SP-032). Checked with a synthetic extract, `fixtures/arxml/adaptive-fixed-width.arxml`, not with a real project extract.
+- **Cut frames keep their real length.** Every frame now carries both its captured length and its length on the wire, from pcap and pcapng files, TCP streams, live capture and replay. Frame sizes, byte counts and data rates (Trace length column, analysis, topology) use the length on the wire, so a capture taken with a short snap length shows the true data rate instead of the snap length's (CP-026). Recordings and pcap exports write the original length back out, so a recording of a cut capture stays cut but correct (CP-028).
+- **Cut frames still decode.** A frame cut by the capture is decoded from the bytes it has: Ethernet, VLAN, IPv4, IPv6, UDP, TCP, AVTP, SOME/IP and DoIP headers, addresses, ports and service/method ids are shown as for the whole frame, with the lengths the frame declares (CP-027). Its detail starts with a **Frame** layer, `64 of 1514 bytes captured` (TR-021). Content past the cut (SD entries, catalog signals beyond the captured bytes, PTP over UDP) is not invented: those frames keep their transport and ports.
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published

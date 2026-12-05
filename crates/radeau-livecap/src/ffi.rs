@@ -470,6 +470,7 @@ impl RawCapture {
                             fraction.saturating_mul(1_000)
                         }),
                     caplen_truncated: header.caplen < header.len,
+                    orig_len: header.len.max(header.caplen),
                     data: bytes.to_vec(),
                 }))
             }

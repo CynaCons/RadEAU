@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use crate::channel::SourceSpec;
 use crate::channel::{Capabilities, ChannelRead, ChannelStatus, Source};
-use crate::classify::classify_frame;
+use crate::classify::classify_captured;
 use crate::dissect::{FrameDetail, FrameRing};
 use crate::endpoints::{EndpointDto, EndpointTable};
 use crate::frame::{GenFrame, SNAP_LEN};
@@ -757,11 +757,17 @@ fn reader_loop_core(
         }
 
         match source.read(Duration::from_millis(TICK_MS)) {
-            ChannelRead::Frame { ts_ns, dir, wire } => {
+            ChannelRead::Frame {
+                ts_ns,
+                dir,
+                wire,
+                orig_len,
+            } => {
                 let first = *first_ts_ns.get_or_insert(ts_ns);
                 let idx = stats.received.load(Ordering::Relaxed);
                 let t_s = ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-                let frame = classify_frame(&wire, idx, t_s, dir, &mut endpoints);
+                // CP-026: sizes and rates use the length on the wire.
+                let frame = classify_captured(&wire, orig_len, idx, t_s, dir, &mut endpoints);
                 stats.observe(&frame);
                 if recording.is_active() {
                     if recording_handle.is_none() {
@@ -771,7 +777,7 @@ fn reader_loop_core(
                         // One copy, only while recording: the ring takes the
                         // frame by move (review R4a-4: an Arc for every frame
                         // would copy on the common, non-recording path).
-                        handle.push_with_dir(ts_ns, dir, wire.clone());
+                        handle.push_with_dir(ts_ns, dir, wire.clone(), orig_len);
                     }
                 } else if recording_handle.is_some() {
                     recording_handle = None;
@@ -1234,8 +1240,13 @@ pub fn export_ring(
                 }
                 for frame in &chunk {
                     let relative_ns = (frame.t_s.max(0.0) * 1_000_000_000.0) as u64;
+                    // CP-028: the export keeps each frame's length on the wire.
                     writer
-                        .write_record(epoch.saturating_add(relative_ns), frame.wire.as_ref())
+                        .write_cut_record(
+                            epoch.saturating_add(relative_ns),
+                            frame.wire.as_ref(),
+                            frame.frame.wire_len,
+                        )
                         .map_err(|error| format!("write pcap record: {error}"))?;
                     if done == 0 {
                         first_ts_ms = frame.t_s * 1_000.0;
