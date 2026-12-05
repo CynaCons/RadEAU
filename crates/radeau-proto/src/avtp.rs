@@ -27,6 +27,14 @@ pub struct AvtpHeader {
 }
 
 pub fn parse(buf: &[u8]) -> Result<AvtpHeader, ParseError> {
+    parse_with(buf, false)
+}
+/// CP-027: parses a stream whose frame the capture cut to its snap length:
+/// the 24-byte header must be there, the stream data need not be.
+pub fn parse_cut(buf: &[u8]) -> Result<AvtpHeader, ParseError> {
+    parse_with(buf, true)
+}
+fn parse_with(buf: &[u8], cut: bool) -> Result<AvtpHeader, ParseError> {
     let prefix = buf.get(..4).ok_or(ParseError::Truncated)?;
     let control = prefix[0] & 0x80 != 0;
     let subtype = prefix[0] & 0x7f;
@@ -47,8 +55,10 @@ pub fn parse(buf: &[u8]) -> Result<AvtpHeader, ParseError> {
 
     let header = buf.get(..STREAM_HEADER_LEN).ok_or(ParseError::Truncated)?;
     let stream_data_length = u16::from_be_bytes([header[20], header[21]]);
-    buf.get(..STREAM_HEADER_LEN + usize::from(stream_data_length))
-        .ok_or(ParseError::Truncated)?;
+    if !cut {
+        buf.get(..STREAM_HEADER_LEN + usize::from(stream_data_length))
+            .ok_or(ParseError::Truncated)?;
+    }
     let format = (subtype == AAF_SUBTYPE).then(|| AafFormat {
         format: header[16],
         nsr: header[17] >> 4,

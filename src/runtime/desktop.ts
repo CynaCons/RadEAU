@@ -139,6 +139,10 @@ export interface UiFrameStats {
   maxMs: number;
   batchesPerSec: number;
   batchAgeMs: number | null;
+  /** Raw animation frames per second (the display's refresh rate). */
+  displayHz: number;
+  /** Maximum frame rate in force; 0 = unlimited (LM-005). */
+  maxFps: number;
 }
 
 export function reportUiStats(stats: UiFrameStats): void {
@@ -469,7 +473,13 @@ export interface DecodedSignal {
 export interface FrameDetail {
   idx: number;
   tS: number;
+  /** Captured bytes (the length of `bytes`). */
   wireLen: number;
+  /**
+   * CP-026: length on the wire; above `wireLen` when the capture cut the
+   * frame, whose first layer is then "Frame · n of m bytes captured".
+   */
+  origLen: number;
   payloadOffset: number;
   /** Wire order: Ethernet II → IPv4 → UDP → SOME/IP → SOME/IP-SD, or Ethernet II → gPTP. */
   layers: FrameLayer[];

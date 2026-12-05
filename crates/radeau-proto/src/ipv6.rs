@@ -109,15 +109,25 @@ pub struct Ipv6Packet<'a> {
 }
 impl<'a> Ipv6Packet<'a> {
     pub fn parse(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, false)
+    }
+    /// CP-027: parses a packet whose frame the capture cut to its snap
+    /// length. The header must be complete; a declared extent beyond the
+    /// buffer is accepted and the payload is the bytes that were captured.
+    pub fn parse_cut(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, true)
+    }
+    fn parse_with(buf: &'a [u8], cut: bool) -> Result<Self, ParseError> {
         let h = buf.get(..HEADER_LEN).ok_or(ParseError::Truncated)?;
         if h[0] >> 4 != 6 {
             return Err(ParseError::Malformed);
         }
         let n = u16::from_be_bytes([h[4], h[5]]) as usize;
         let end = HEADER_LEN.checked_add(n).ok_or(ParseError::Malformed)?;
-        if buf.len() < end {
+        if buf.len() < end && !cut {
             return Err(ParseError::Truncated);
         }
+        let end = end.min(buf.len());
         Ok(Self {
             payload_length: n as u16,
             next_header: h[6],

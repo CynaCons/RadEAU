@@ -41,7 +41,11 @@ pub struct FrameDetail {
     pub idx: u64,
     #[serde(rename = "tS")]
     pub t_s: f64,
+    /// Captured bytes: the length of `bytes`.
     pub wire_len: usize,
+    /// CP-026: length on the wire; above `wire_len` when the capture cut the
+    /// frame.
+    pub orig_len: usize,
     pub payload_offset: usize,
     pub layers: Vec<FrameLayer>,
     pub bytes: String,
@@ -196,10 +200,11 @@ impl FrameRing {
         });
         let found = by_position.or_else(|| self.frames.iter().find(|frame| frame.idx == idx));
         if let Some(frame) = found {
-            return Ok(dissect_with_catalog(
+            return Ok(dissect_captured(
                 frame.idx,
                 frame.t_s,
                 &frame.wire,
+                frame.frame.wire_len as usize,
                 catalog,
             ));
         }
@@ -249,21 +254,87 @@ fn malformed(name: &str, error: ParseError) -> FrameLayer {
 pub fn dissect(idx: u64, t_s: f64, wire: &[u8]) -> FrameDetail {
     dissect_with_catalog(idx, t_s, wire, None)
 }
+#[cfg(test)]
 pub fn dissect_with_catalog(
     idx: u64,
     t_s: f64,
     wire: &[u8],
     catalog: Option<&radeau_catalog::Catalog>,
 ) -> FrameDetail {
+    dissect_captured(idx, t_s, wire, wire.len(), catalog)
+}
+
+/// Dissects the captured bytes `wire` of a frame `orig_len` bytes long on
+/// the wire (CP-027): a frame cut by the capture is decoded from the bytes it
+/// has, and its detail starts with a Frame layer saying how many were
+/// captured (TR-021).
+pub fn dissect_captured(
+    idx: u64,
+    t_s: f64,
+    wire: &[u8],
+    orig_len: usize,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> FrameDetail {
     let hints = crate::restbus::decode_hints();
-    dissect_with_hints(idx, t_s, wire, catalog, hints.as_deref())
+    dissect_cut(idx, t_s, wire, orig_len, catalog, hints.as_deref())
 }
 
 /// Dissection with explicit rest-bus decode hints (UdpNm, PDU containers, SecOC).
+#[cfg(test)]
 pub fn dissect_with_hints(
     idx: u64,
     t_s: f64,
     wire: &[u8],
+    catalog: Option<&radeau_catalog::Catalog>,
+    hints: Option<&radeau_restbus::DecodeHints>,
+) -> FrameDetail {
+    dissect_cut(idx, t_s, wire, wire.len(), catalog, hints)
+}
+
+/// TR-021: `n of m bytes captured`, the summary of a cut frame's first layer.
+pub fn captured_summary(captured: usize, orig_len: usize) -> String {
+    format!("{captured} of {orig_len} bytes captured")
+}
+
+fn dissect_cut(
+    idx: u64,
+    t_s: f64,
+    wire: &[u8],
+    orig_len: usize,
+    catalog: Option<&radeau_catalog::Catalog>,
+    hints: Option<&radeau_restbus::DecodeHints>,
+) -> FrameDetail {
+    let orig_len = orig_len.max(wire.len());
+    let cut = orig_len > wire.len();
+    let mut detail = dissect_layers(idx, t_s, wire, cut, catalog, hints);
+    detail.orig_len = orig_len;
+    if cut {
+        detail.layers.insert(
+            0,
+            FrameLayer {
+                protocol: "Frame".into(),
+                summary: captured_summary(wire.len(), orig_len),
+                fields: vec![
+                    field("Length on the wire", orig_len.to_string(), 0, 0),
+                    field("Captured length", wire.len().to_string(), 0, 0),
+                    field(
+                        "Not captured",
+                        format!("{} bytes", orig_len - wire.len()),
+                        wire.len(),
+                        0,
+                    ),
+                ],
+            },
+        );
+    }
+    detail
+}
+
+fn dissect_layers(
+    idx: u64,
+    t_s: f64,
+    wire: &[u8],
+    cut: bool,
     catalog: Option<&radeau_catalog::Catalog>,
     hints: Option<&radeau_restbus::DecodeHints>,
 ) -> FrameDetail {
@@ -350,11 +421,16 @@ pub fn dissect_with_hints(
         eth.ethertype,
         lldp::ETHERTYPE | avtp::ETHERTYPE | macsec::ETHERTYPE | eapol::ETHERTYPE
     ) {
-        add_l2_standard(&mut layers, eth.ethertype, eth.payload, l3_offset);
+        add_l2_standard(&mut layers, eth.ethertype, eth.payload, l3_offset, cut);
         return detail(idx, t_s, wire, l3_offset, layers);
     }
     if eth.ethertype == ethernet::ETHERTYPE_IPV6 {
-        match ipv6::Ipv6Packet::parse(eth.payload) {
+        let parsed = if cut {
+            ipv6::Ipv6Packet::parse_cut(eth.payload)
+        } else {
+            ipv6::Ipv6Packet::parse(eth.payload)
+        };
+        match parsed {
             Ok(p) => {
                 let src = std::net::Ipv6Addr::from(p.src).to_string();
                 let dst = std::net::Ipv6Addr::from(p.dst).to_string();
@@ -388,6 +464,7 @@ pub fn dissect_with_hints(
                                 walk.final_next_header,
                                 walk.payload,
                                 l4,
+                                cut,
                             );
                         }
                     }
@@ -401,7 +478,12 @@ pub fn dissect_with_hints(
     if eth.ethertype != ethernet::ETHERTYPE_IPV4 {
         return detail(idx, t_s, wire, l3_offset, layers);
     }
-    let ip_packet = match ipv4::Ipv4Packet::parse(eth.payload) {
+    let ip_parsed = if cut {
+        ipv4::Ipv4Packet::parse_cut(eth.payload)
+    } else {
+        ipv4::Ipv4Packet::parse(eth.payload)
+    };
+    let ip_packet = match ip_parsed {
         Ok(value) => value,
         Err(error) => {
             layers.push(malformed("IPv4", error));
@@ -455,7 +537,10 @@ pub fn dissect_with_hints(
                         field("Window", s.window.to_string(), l4_offset + 14, 2),
                         field(
                             "Payload length",
-                            s.payload.len().to_string(),
+                            // CP-027: the declared length, also when cut.
+                            usize::from(u16::from_be_bytes([eth.payload[2], eth.payload[3]]))
+                                .saturating_sub(ihl + s.data_offset as usize * 4)
+                                .to_string(),
                             l4_offset + s.data_offset as usize * 4,
                             0,
                         ),
@@ -508,7 +593,7 @@ pub fn dissect_with_hints(
         return detail(idx, t_s, wire, l4_offset, layers);
     }
     let udp_offset = l4_offset;
-    let datagram = match udp::UdpDatagram::parse(ip_packet.payload) {
+    let datagram = match crate::classify::parse_udp(ip_packet.payload, cut) {
         Ok(value) => value,
         Err(error) => {
             layers.push(malformed("UDP", error));
@@ -521,7 +606,7 @@ pub fn dissect_with_hints(
             "{} → {} · length {}",
             datagram.src_port,
             datagram.dst_port,
-            ip_packet.payload.len()
+            udp_length(ip_packet.payload)
         ),
         fields: vec![
             field("Source port", datagram.src_port.to_string(), udp_offset, 2),
@@ -533,7 +618,7 @@ pub fn dissect_with_hints(
             ),
             field(
                 "Length",
-                (datagram.payload.len() + udp::HEADER_LEN).to_string(),
+                udp_length(ip_packet.payload).to_string(),
                 udp_offset + 4,
                 2,
             ),
@@ -602,7 +687,7 @@ pub fn dissect_with_hints(
     ) {
         return detail(idx, t_s, wire, someip_offset, layers);
     }
-    if !crate::classify::someip_plausible(datagram.payload) {
+    if !crate::classify::someip_plausible_cut(datagram.payload, cut) {
         if add_udp_application(
             &mut layers,
             datagram.src_port,
@@ -619,7 +704,7 @@ pub fn dissect_with_hints(
         });
         return detail(idx, t_s, wire, someip_offset, layers);
     }
-    let (header, payload) = someip::parse(datagram.payload).expect("plausibility checked");
+    let (header, payload) = someip::parse_cut(datagram.payload).expect("plausibility checked");
     payload_offset = someip_offset + someip::HEADER_LEN;
     add_someip_layer(&mut layers, &header, someip_offset, 1);
     if header.service_id == someip::SD_SERVICE_ID && header.method_id == someip::SD_METHOD_ID {
@@ -634,8 +719,8 @@ pub fn dissect_with_hints(
     let mut remaining = datagram.payload.get(first_len..).unwrap_or_default();
     let mut offset = someip_offset + first_len;
     let mut number = 2;
-    while crate::classify::someip_plausible(remaining) {
-        let (next, _) = someip::parse(remaining).expect("plausibility checked");
+    while crate::classify::someip_plausible_cut(remaining, cut) {
+        let (next, _) = someip::parse_cut(remaining).expect("plausibility checked");
         add_someip_layer(&mut layers, &next, offset, number);
         let size = 8usize.saturating_add(next.length as usize);
         remaining = remaining.get(size..).unwrap_or_default();
@@ -1134,12 +1219,20 @@ fn add_ipv6_ext(layers: &mut Vec<FrameLayer>, ext: &ipv6::Ipv6Ext, bytes: &[u8],
     });
 }
 
+/// The UDP Length field as declared (the datagram may be cut by the capture);
+/// `bytes` starts at the UDP header, which a parsed datagram guarantees.
+fn udp_length(bytes: &[u8]) -> usize {
+    usize::from(u16::from_be_bytes([bytes[4], bytes[5]]))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn dissect_ip_transport(
     hints: Option<&radeau_restbus::DecodeHints>,
     layers: &mut Vec<FrameLayer>,
     protocol: u8,
     bytes: &[u8],
     offset: usize,
+    cut: bool,
 ) -> usize {
     // SP-015: IPv6 and IPv4 transport dissection converge here after extension/header parsing.
     match protocol {
@@ -1184,15 +1277,20 @@ fn dissect_ip_transport(
             });
             offset
         }
-        17 => match udp::UdpDatagram::parse(bytes) {
+        17 => match crate::classify::parse_udp(bytes, cut) {
             Ok(u) => {
                 layers.push(FrameLayer {
                     protocol: "UDP".into(),
-                    summary: format!("{} → {} · length {}", u.src_port, u.dst_port, bytes.len()),
+                    summary: format!(
+                        "{} → {} · length {}",
+                        u.src_port,
+                        u.dst_port,
+                        udp_length(bytes)
+                    ),
                     fields: vec![
                         field("Source port", u.src_port.to_string(), offset, 2),
                         field("Destination port", u.dst_port.to_string(), offset + 2, 2),
-                        field("Length", (u.payload.len() + 8).to_string(), offset + 4, 2),
+                        field("Length", udp_length(bytes).to_string(), offset + 4, 2),
                     ],
                 });
                 let app = offset + udp::HEADER_LEN;
@@ -1207,8 +1305,8 @@ fn dissect_ip_transport(
                 ) {
                     return app;
                 }
-                if crate::classify::someip_plausible(u.payload) {
-                    let (h, p) = someip::parse(u.payload).expect("plausible");
+                if crate::classify::someip_plausible_cut(u.payload, cut) {
+                    let (h, p) = someip::parse_cut(u.payload).expect("plausible");
                     add_someip_layer(layers, &h, app, 1);
                     let body = app + someip::HEADER_LEN;
                     if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID
@@ -2057,7 +2155,7 @@ fn add_tcp_application(
     false
 }
 
-fn add_l2_standard(layers: &mut Vec<FrameLayer>, ty: u16, b: &[u8], o: usize) {
+fn add_l2_standard(layers: &mut Vec<FrameLayer>, ty: u16, b: &[u8], o: usize, cut: bool) {
     // SP-017: EtherType-selected L2 standards get their own bounded dissectors.
     match ty {
         lldp::ETHERTYPE => match lldp::parse(b) {
@@ -2083,7 +2181,11 @@ fn add_l2_standard(layers: &mut Vec<FrameLayer>, ty: u16, b: &[u8], o: usize) {
             }
             Err(e) => layers.push(malformed("LLDP", e)),
         },
-        avtp::ETHERTYPE => match avtp::parse(b) {
+        avtp::ETHERTYPE => match if cut {
+            avtp::parse_cut(b)
+        } else {
+            avtp::parse(b)
+        } {
             Ok(p) => {
                 let mut f = vec![
                     field(
@@ -2378,6 +2480,7 @@ fn detail_with_decoded(
         idx,
         t_s,
         wire_len: wire.len(),
+        orig_len: wire.len(),
         payload_offset,
         layers,
         bytes: hex_compact(wire),

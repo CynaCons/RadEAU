@@ -225,6 +225,20 @@ transport control on top.
 | CP-024 | `export_jsonl(path, from)` writes one JSON object per frame — `{idx, tNs, dir, len, protocol, name, type, key, layers: [{protocol, summary, fields: [{name, value}]}], payloadHex}`, the same dissection as `frame_detail`, catalog-decoded signals when a catalog is loaded — from the core frame ring (`from: "ring"`) or a recording file (`from: {file}`); a streaming buffered writer with bounded memory and `export:progress` events | Must | Verified | Export of the 5 s fixture yields one valid JSON line per frame whose protocol/name match the Trace rows and whose layers match `frame_detail` |
 | CP-025 | Window close requested, window destroyed, exit requested, exit and panics are written to `radeau.log` before the call returns (wait for the writer's flush, at most 1 s), in order with the lines queued before them; the app-bar close button logs itself first. (The writer flushes every 2 s, so the reason for an exit was lost.) | Must | Implemented | Unit: a `log_now` line and the lines queued before it are on disk when it returns, in well under the 2 s flush; cloud run: closing the app leaves close/destroy/exit lines in the log |
 
+## 11. Original packet length (CP-026..028)
+
+A capture taken with a short snap length (or a remote capture that cuts bulk
+streams to their headers, PLAN v0.1.29) holds fewer bytes per frame than were
+sent. RadEAU keeps both lengths: `wire` is the captured bytes, `orig_len` the
+length on the wire (pcap `orig_len`, pcapng EPB original length, libpcap
+`pkthdr.len`).
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| CP-026 | Every frame keeps its captured length and its length on the wire, from pcap and pcapng files (EPB and SPB), TCP streams, live capture (also after the null/loopback header rewrite) and replay; frame sizes, byte counts and data rates (trace length, `capture:batch` `l`, analysis, topology) use the length on the wire | Must | Verified | Unit: pcap/pcapng readers return `orig_len`; the 5 s fixture rewritten with every frame cut to 64 bytes analyses to the same total bytes, per-sender bytes, conversations and duration as the full file |
+| CP-027 | A frame cut by the capture is decoded from the bytes it has: Ethernet, VLAN, IPv4, IPv6, UDP, TCP, AVTP, SOME/IP and DoIP headers parse when the header itself is complete although the declared length runs past the captured bytes; declared lengths are shown as declared. Strict parsing (Truncated on a short buffer) stays for frames captured whole | Must | Verified | Unit: `parse_cut` of IPv4, UDP, SOME/IP keeps header and captured payload; every frame of the fixture cut to 64 bytes keeps its addresses, endpoints and length, SOME/IP/UDP/TCP/AVTP/ARP frames classify identically, and Ethernet, IPv4, IPv6, UDP, TCP and SOME/IP fields inside the 64 bytes dissect to the same values |
+| CP-028 | Recordings (pcapng) and the buffered-frame export (pcap) write each frame's length on the wire next to its captured bytes, so reading them back gives the same two lengths | Must | Verified | Unit: both writers round-trip a cut record (`write_cut_record`); a recording of cut and whole frames reads back with their original lengths |
+
 Commands and events of §8–§10 are UI verbs and therefore also automation
 verbs (PRD §8.1): the MCP tools of PLAN v0.1.15 call exactly these.
 

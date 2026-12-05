@@ -12,6 +12,7 @@ const DETAIL: FrameDetail = {
   idx: 7,
   tS: 1,
   wireLen: 46,
+  origLen: 46,
   payloadOffset: 42,
   bytes: "00".repeat(46),
   decoded: null,

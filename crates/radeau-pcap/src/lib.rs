@@ -18,6 +18,10 @@ pub struct Record {
     pub dir: u8,
     pub interface: u16,
     pub caplen_truncated: bool,
+    /// CP-026: the frame's length on the wire (pcap `orig_len`). `wire` holds
+    /// the captured bytes, which are fewer when the capture cut the frame to
+    /// its snap length; sizes and data rates use this length.
+    pub orig_len: u32,
     /// True only for pcapng Simple Packet Blocks, which carry no timestamp.
     /// In that case `ts_ns` is the preceding packet timestamp (or zero when
     /// there is no preceding packet).
@@ -279,6 +283,7 @@ impl PcapReader {
                         dir: DIR_UNKNOWN,
                         interface: 0,
                         caplen_truncated: cap < orig || cap as u32 > snaplen,
+                        orig_len: orig.max(cap) as u32,
                         ts_reused: false,
                         wire,
                     }));
@@ -432,6 +437,7 @@ impl PcapReader {
                                 dir,
                                 interface: iface as u16,
                                 caplen_truncated: cap < orig || cap as u32 > snaplen,
+                                orig_len: orig.max(cap) as u32,
                                 ts_reused: false,
                                 wire,
                             }));
@@ -470,6 +476,7 @@ impl PcapReader {
                                 dir: DIR_UNKNOWN,
                                 interface: 0,
                                 caplen_truncated: cap < orig,
+                                orig_len: orig.max(cap) as u32,
                                 ts_reused: true,
                                 wire: block[12..12 + cap].to_vec(),
                             }));
@@ -520,6 +527,11 @@ impl<W: Write> PcapWriter<W> {
         Ok(Self { inner })
     }
     pub fn write_record(&mut self, ts_ns: u64, wire: &[u8]) -> io::Result<()> {
+        self.write_cut_record(ts_ns, wire, wire.len() as u32)
+    }
+    /// CP-028: writes `wire` (the captured bytes) with its original length on
+    /// the wire, which is larger when the capture cut the frame.
+    pub fn write_cut_record(&mut self, ts_ns: u64, wire: &[u8], orig_len: u32) -> io::Result<()> {
         if wire.len() > 65_535 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -535,7 +547,7 @@ impl<W: Write> PcapWriter<W> {
             .write_all(&((ts_ns % 1_000_000_000) as u32).to_le_bytes())?;
         let len = wire.len() as u32;
         self.inner.write_all(&len.to_le_bytes())?;
-        self.inner.write_all(&len.to_le_bytes())?;
+        self.inner.write_all(&orig_len.max(len).to_le_bytes())?;
         self.inner.write_all(wire)
     }
     pub fn flush(&mut self) -> io::Result<()> {
@@ -569,6 +581,17 @@ impl<W: Write> PcapngWriter<W> {
     }
 
     pub fn write_record(&mut self, ts_ns: u64, dir: u8, wire: &[u8]) -> io::Result<()> {
+        self.write_cut_record(ts_ns, dir, wire, wire.len() as u32)
+    }
+    /// CP-028: writes `wire` (the captured bytes) with its original length on
+    /// the wire, which is larger when the capture cut the frame.
+    pub fn write_cut_record(
+        &mut self,
+        ts_ns: u64,
+        dir: u8,
+        wire: &[u8],
+        orig_len: u32,
+    ) -> io::Result<()> {
         if wire.len() > MAX_RECORD_LEN {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -580,7 +603,7 @@ impl<W: Write> PcapngWriter<W> {
         pcapng_put32(&mut body, (ts_ns >> 32) as u32);
         pcapng_put32(&mut body, ts_ns as u32);
         pcapng_put32(&mut body, wire.len() as u32);
-        pcapng_put32(&mut body, wire.len() as u32);
+        pcapng_put32(&mut body, orig_len.max(wire.len() as u32));
         body.extend_from_slice(wire);
         pcapng_pad32(&mut body);
         match dir {
@@ -921,8 +944,37 @@ mod tests {
                     }
                 );
                 assert!(r[0].caplen_truncated);
+                assert_eq!(r[0].orig_len, 4);
+                assert_eq!(r[0].wire.len(), 3);
             }
         }
+    }
+
+    #[test]
+    fn cp_026_cut_records_keep_their_length_on_the_wire() {
+        // CP-028: both writers store the original length next to the
+        // captured bytes, and the readers return it.
+        let mut classic = PcapWriter::new(Vec::new()).unwrap();
+        classic.write_cut_record(1, b"abcd", 1514).unwrap();
+        classic.write_record(2, b"ef").unwrap();
+        let r = read_all(&classic.into_inner()).unwrap();
+        assert_eq!(
+            (r[0].wire.len(), r[0].orig_len, r[0].caplen_truncated),
+            (4, 1514, true)
+        );
+        assert_eq!(
+            (r[1].wire.len(), r[1].orig_len, r[1].caplen_truncated),
+            (2, 2, false)
+        );
+        let mut ng = PcapngWriter::new(Vec::new()).unwrap();
+        ng.write_cut_record(1, DIR_RX, b"abcde", 9000).unwrap();
+        // An original length below the captured length is not possible on
+        // the wire: the captured length wins.
+        ng.write_cut_record(2, DIR_TX, b"abc", 1).unwrap();
+        let r = read_all(&ng.into_inner()).unwrap();
+        assert_eq!((r[0].wire.as_slice(), r[0].orig_len), (&b"abcde"[..], 9000));
+        assert!(r[0].caplen_truncated);
+        assert_eq!((r[1].orig_len, r[1].caplen_truncated), (3, false));
     }
 
     #[test]

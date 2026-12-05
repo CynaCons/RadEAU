@@ -772,6 +772,35 @@ fn join(prefix: &str, name: &str) -> String {
         format!("{prefix}.{name}")
     }
 }
+/// SP-032: the base type a C++ fixed-width type name stands for
+/// (`uint8_t`, `std::int16_t`, ...; also `bool`, `float` and `double`).
+/// Adaptive extracts often declare these standard types, or only reference
+/// them, without a base type: the name alone fixes size and sign.
+pub fn fixed_width_type(name: &str) -> Option<BaseType> {
+    let name = name.trim();
+    let name = name.strip_prefix("std::").unwrap_or(name);
+    Some(match name {
+        "uint8_t" => BaseType::U8,
+        "uint16_t" => BaseType::U16,
+        "uint32_t" => BaseType::U32,
+        "uint64_t" => BaseType::U64,
+        "int8_t" => BaseType::I8,
+        "int16_t" => BaseType::S16,
+        "int32_t" => BaseType::I32,
+        "int64_t" => BaseType::I64,
+        "bool" => BaseType::Bool,
+        "float" => BaseType::F32,
+        "double" => BaseType::F64,
+        _ => return None,
+    })
+}
+/// A data type reference: a node of the extract, or a C++ fixed-width type
+/// known by name only (SP-032).
+#[derive(Clone, Copy)]
+enum TypeRef<'a> {
+    Node(&'a Node),
+    Std(BaseType),
+}
 fn base_len(len: usize) -> BaseType {
     match len {
         1 => BaseType::U8,
@@ -779,7 +808,36 @@ fn base_len(len: usize) -> BaseType {
         _ => BaseType::U32,
     }
 }
-impl Layout<'_, '_> {
+impl<'a> Layout<'a, '_> {
+    /// SP-032: resolves a data type reference. An exact path wins; a missing
+    /// target whose last path segment is a C++ fixed-width type name (for
+    /// example `/AUTOSAR/StdTypes/uint8_t` when the standard types are not
+    /// part of the file) stands for that type instead of an error.
+    fn type_ref(&mut self, r: &str, owner: &Node) -> Option<TypeRef<'a>> {
+        if let Some(n) = self.idx.abs.get(r) {
+            return Some(TypeRef::Node(n));
+        }
+        if let Some(b) = fixed_width_type(r.rsplit('/').next().unwrap_or(r)) {
+            return Some(TypeRef::Std(b));
+        }
+        self.idx
+            .resolve(r, "data type", owner, self.ds)
+            .map(TypeRef::Node)
+    }
+    fn lay_ref(&mut self, t: TypeRef<'a>, name: &str, compu: Option<Compu>, depth: usize) -> bool {
+        match t {
+            TypeRef::Node(n) => self.lay(n, name, compu, depth),
+            TypeRef::Std(b) => {
+                let label = if name.is_empty() {
+                    self.root_name.clone()
+                } else {
+                    name.to_string()
+                };
+                self.push(label, b, b.byte_len(), compu);
+                true
+            }
+        }
+    }
     fn base(&mut self, n: &Node) -> Option<BaseType> {
         if let Some(b) = self.bases.get(&n.path) {
             return *b;
@@ -811,7 +869,7 @@ impl Layout<'_, '_> {
     }
     /// Lays out `n` (a data type or a structure member) at `self.at`. Returns
     /// false when the layout cannot go on: later offsets are unknown.
-    fn lay(&mut self, n: &Node, name: &str, compu: Option<Compu>, depth: usize) -> bool {
+    fn lay(&mut self, n: &'a Node, name: &str, compu: Option<Compu>, depth: usize) -> bool {
         let label = if name.is_empty() {
             &self.root_name
         } else {
@@ -907,11 +965,19 @@ impl Layout<'_, '_> {
             "TYPE-TREF",
         ] {
             if let Some(r) = scoped_text(n, tag) {
-                let Some(t) = self.idx.resolve(&r, "data type", n, self.ds) else {
+                let Some(t) = self.type_ref(&r, n) else {
                     return false;
                 };
-                return self.lay(t, name, compu, depth + 1);
+                return self.lay_ref(t, name, compu, depth + 1);
             }
+        }
+        // SP-032: a C++ fixed-width type declared without a base type
+        // (`<STD-CPP-IMPLEMENTATION-DATA-TYPE><SHORT-NAME>uint8_t` with
+        // CATEGORY VALUE and nothing else) takes its size and sign from its
+        // name.
+        if let Some(b) = own_name(n).as_deref().and_then(fixed_width_type) {
+            self.push(label, b, b.byte_len(), compu);
+            return true;
         }
         let hint = if n.name.starts_with("APPLICATION") {
             " (application data types need a data type mapping; reference the implementation type)"
@@ -928,7 +994,7 @@ impl Layout<'_, '_> {
     }
     fn array(
         &mut self,
-        n: &Node,
+        n: &'a Node,
         label: &str,
         name: &str,
         compu: Option<Compu>,
@@ -949,12 +1015,12 @@ impl Layout<'_, '_> {
             return false;
         };
         let item = if let Some(r) = template {
-            match self.idx.resolve(&r, "data type", n, self.ds) {
+            match self.type_ref(&r, n) {
                 Some(t) => t,
                 None => return false,
             }
         } else if let Some(e) = item_el {
-            e
+            TypeRef::Node(e)
         } else {
             diag(
                 self.ds,
@@ -972,7 +1038,7 @@ impl Layout<'_, '_> {
     /// mapping names.
     fn application(
         &mut self,
-        n: &Node,
+        n: &'a Node,
         name: &str,
         label: &str,
         compu: Option<Compu>,
@@ -1030,7 +1096,15 @@ impl Layout<'_, '_> {
                     );
                     return false;
                 };
-                self.repeat(n, el, count, label, name, compu.clone(), depth)
+                self.repeat(
+                    n,
+                    TypeRef::Node(el),
+                    count,
+                    label,
+                    name,
+                    compu.clone(),
+                    depth,
+                )
             }),
             _ => None,
         };
@@ -1086,17 +1160,17 @@ impl Layout<'_, '_> {
             );
             return false;
         };
-        let Some(t) = self.idx.resolve(&mapped, "data type", n, self.ds) else {
+        let Some(t) = self.type_ref(&mapped, n) else {
             return false;
         };
-        self.lay(t, name, compu, depth + 1)
+        self.lay_ref(t, name, compu, depth + 1)
     }
     /// `count` items of `item` in a row, named `name[i]`.
     #[allow(clippy::too_many_arguments)]
     fn repeat(
         &mut self,
         n: &Node,
-        item: &Node,
+        item: TypeRef<'a>,
         count: u64,
         label: &str,
         name: &str,
@@ -1105,7 +1179,7 @@ impl Layout<'_, '_> {
     ) -> bool {
         if count > MAX_EXPANDED_ARRAY {
             let (start, mark) = (self.at, self.signals.len());
-            let ok = self.lay(item, &format!("{label}[0]"), compu, depth + 1);
+            let ok = self.lay_ref(item, &format!("{label}[0]"), compu, depth + 1);
             let size = self.at - start;
             self.signals.truncate(mark);
             if !ok {
@@ -1129,7 +1203,7 @@ impl Layout<'_, '_> {
             } else {
                 format!("{name}[{i}]")
             };
-            if !self.lay(item, &item_name, compu.clone(), depth + 1) {
+            if !self.lay_ref(item, &item_name, compu.clone(), depth + 1) {
                 return false;
             }
         }
@@ -1719,8 +1793,8 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 at: 0,
                 signals: Vec::new(),
             };
-            let complete = match layout.idx.resolve(&p.ty, "data type", d, layout.ds) {
-                Some(t) => layout.lay(t, "", None, 0),
+            let complete = match layout.type_ref(&p.ty, d) {
+                Some(t) => layout.lay_ref(t, "", None, 0),
                 None => false,
             };
             let mut signals = layout.signals;
@@ -2406,6 +2480,66 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
         let get = |n: &str| decoded.iter().find(|d| d.name == n).unwrap();
         assert_eq!(get("Header.Status").label.as_deref(), Some("Valid|Blocked"));
         assert_eq!(get("Objects[0].Class").label.as_deref(), Some("kCar"));
+    }
+
+    #[test]
+    fn fixed_width_cpp_types_without_base_type_import_sp_032() {
+        // SP-032: the same extract with no SW-BASE-TYPE, its standard types
+        // declared without a base type or only referenced, imports with no
+        // errors and every signal at the same offset, size and sign.
+        const FW: &str = include_str!("../../../fixtures/arxml/adaptive-fixed-width.arxml");
+        let (want, _) = from_arxml(XML).unwrap();
+        let (got, d) = from_arxml(FW).unwrap();
+        assert!(d.iter().all(|x| x.severity != Severity::Error), "{d:#?}");
+        assert_eq!(got.services.len(), want.services.len());
+        for (g, w) in got.services.iter().zip(&want.services) {
+            assert_eq!(g.events.len(), w.events.len());
+            for (ge, we) in g.events.iter().zip(&w.events) {
+                assert_eq!(layout(ge), layout(we), "{}", we.name);
+                assert_eq!(ge.payload_length, we.payload_length);
+                assert_eq!(ge.layout_complete, we.layout_complete);
+                assert_eq!(ge.signals, we.signals);
+            }
+        }
+        assert!(
+            got.services[0]
+                .events
+                .iter()
+                .map(|e| e.signals.len())
+                .sum::<usize>()
+                > 10
+        );
+    }
+
+    #[test]
+    fn fixed_width_type_names_give_size_and_sign_sp_032() {
+        use BaseType::*;
+        for (n, b) in [
+            ("uint8_t", U8),
+            ("std::uint16_t", U16),
+            ("uint32_t", U32),
+            ("uint64_t", U64),
+            ("int8_t", I8),
+            ("int16_t", S16),
+            ("std::int32_t", I32),
+            ("int64_t", I64),
+            ("bool", Bool),
+            ("float", F32),
+            ("double", F64),
+        ] {
+            assert_eq!(fixed_width_type(n), Some(b), "{n}");
+        }
+        for n in ["uint8", "UInt8", "uint24_t", "Count_t", ""] {
+            assert_eq!(fixed_width_type(n), None, "{n}");
+        }
+        // An event typed directly as a referenced, undeclared std type.
+        let xml = XML.replace(
+            "/AUTOSAR/StdTypes/uint8_t</TYPE-REFERENCE-REF></TYPE-REFERENCE></STD-CPP-IMPLEMENTATION-DATA-TYPE>\n            <STD-CPP-IMPLEMENTATION-DATA-TYPE><SHORT-NAME>ObjectCount_t",
+            "/Vendor/Std/uint32_t</TYPE-REFERENCE-REF></TYPE-REFERENCE></STD-CPP-IMPLEMENTATION-DATA-TYPE>\n            <STD-CPP-IMPLEMENTATION-DATA-TYPE><SHORT-NAME>ObjectCount_t",
+        );
+        assert_ne!(xml, XML);
+        let (_, d) = from_arxml(&xml).unwrap();
+        assert!(d.iter().all(|x| x.severity != Severity::Error), "{d:#?}");
     }
 
     #[test]
