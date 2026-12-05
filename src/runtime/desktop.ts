@@ -138,6 +138,10 @@ export interface UiFrameStats {
   maxMs: number;
   batchesPerSec: number;
   batchAgeMs: number | null;
+  /** Raw animation frames per second (the display's refresh rate). */
+  displayHz: number;
+  /** Maximum frame rate in force; 0 = unlimited (LM-005). */
+  maxFps: number;
 }
 
 export function reportUiStats(stats: UiFrameStats): void {

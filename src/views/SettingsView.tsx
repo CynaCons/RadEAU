@@ -62,6 +62,7 @@ import {
   type DependencyRow,
 } from "../runtime/dependencyDisplay";
 import { appInfoStore } from "../runtime/appInfoStore";
+import { FRAME_LIMITS, frameLimitLabel, frameLimitStore, setFrameLimit, type FrameLimit } from "../runtime/frameLimit";
 import {
   dependencyProbe,
   diagnosticsReport,
@@ -76,12 +77,6 @@ import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 
 // ── Local state for groups not yet wired to the core (PRD §6). ──
-
-const REFRESH_OPTIONS = [
-  { value: 16, label: "16 ms (60 Hz)" },
-  { value: 33, label: "33 ms (30 Hz)" },
-  { value: 100, label: "100 ms (10 Hz)" },
-];
 
 const MEMORY_POOLS = [
   { id: "ring", label: "Ring buffers — —" },
@@ -222,7 +217,7 @@ export function SettingsView() {
   const showDevgen = appInfo.devgenAvailable;
 
   const [transmitOnly, setTransmitOnly] = useState(false);
-  const [refreshMs] = useState(33);
+  const maxFps = useStoreSelector(frameLimitStore, (v) => v);
 
   const [deps, setDeps] = useState<DependencyRow[] | null>(null);
   const [depsLoading, setDepsLoading] = useState(false);
@@ -669,15 +664,15 @@ export function SettingsView() {
             select
             size="small"
             fullWidth
-            label="Refresh rate"
-            value={refreshMs}
-            disabled
-            helperText="arrives v0.8"
-            data-testid="settings-refresh-select"
+            label="Maximum frame rate"
+            value={maxFps}
+            onChange={(e) => setFrameLimit(Number(e.target.value) as FrameLimit)}
+            helperText="Caps how often plots and the frame-rate clock draw on fast displays. Kept between starts."
+            data-testid="settings-max-fps-select"
           >
-            {REFRESH_OPTIONS.map((o) => (
-              <MenuItem key={o.value} value={o.value} data-testid={`settings-refresh-option-${o.value}`}>
-                {o.label}
+            {FRAME_LIMITS.map((v) => (
+              <MenuItem key={v} value={v} data-testid={`settings-max-fps-option-${v === 0 ? "unlimited" : v}`}>
+                {frameLimitLabel(v)}
               </MenuItem>
             ))}
           </TextField>
