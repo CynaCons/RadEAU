@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**226 requirements** — Implemented 40 · Planned 28 · Superseded 7 · Verified 151
+**231 requirements** — Implemented 45 · Planned 28 · Superseded 7 · Verified 151
 
 ## SRS_analysis.md
 
@@ -166,7 +166,12 @@ trace. Implemented-without-test is the open verification gap listed below.
 | MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
 | MG-004 | Planned | Per-pane CSV export of the visible window with units | `src/views/SignalsView.tsx` | — |
+| MG-005 | Implemented | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the … | `src/graph/ChartPane.tsx`<br>`src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `src-tauri/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`src-tauri/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
+| GR-010 | Implemented | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–72… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| GR-011 | Implemented | A search box above the signal list: a signal matches when its name contains every typed word, in any order,… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| GR-012 | Implemented | The plotted signals list accepts a signal dragged from the signal list, highlights while the drag is over i… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| GR-013 | Implemented | Signal list rows never wrap: id, event count and unit cells keep their width and the name is shortened with… | `src/views/SignalsView.tsx` | `src/views/SignalsView.lists.test.tsx` |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |
 | FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |

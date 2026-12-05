@@ -5,6 +5,16 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+### v0.1.25 — Signals view lists
+
+- **Search the signal list.** A search box above the signal list keeps the signals whose name contains every typed word, in any order and ignoring case (`speed front` finds `VehicleSpeedFrontLeft` and `FrontRightWheelSpeed`). Matching events open, the header shows `n of N`, and Escape or the clear button restores the full list. Above 500 matches the first 500 rows show, with a note to type more (GR-011).
+- **Resizable side lists.** The signal list and the plotted signals list each have a drag handle on their right edge (220–720 px and 180–560 px; arrow keys step 16 px, double-click resets), so long names can be shown in full. The widths come back after a restart (GR-010).
+- **Drop a signal on the plotted signals list.** The list highlights while a signal from the catalog is dragged over it, and the drop plots the signal in the first pane. Drops on the plot work as before (GR-012).
+- **Move a signal between plot panes.** With the plot split in two, dragging a row of the plotted signals list onto the other pane moves the signal there. This did nothing before: the row offered only a move and the panes only accepted a copy, so the drop was refused (MG-005).
+- **No wrapping in a narrow signal list.** Ids, event counts and units keep their width; long service, event and signal names are shortened with an ellipsis and shown in full on hover, so every row stays one line high (GR-013).
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published

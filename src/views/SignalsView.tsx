@@ -31,17 +31,31 @@ import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import ScatterPlotIcon from "@mui/icons-material/ScatterPlot";
+import SearchIcon from "@mui/icons-material/Search";
 import SettingsIcon from "@mui/icons-material/Settings";
 import SplitscreenIcon from "@mui/icons-material/Splitscreen";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { DragEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ChartPane, SIGNAL_DRAG_TYPE, type RendererPref } from "../graph/ChartPane";
 import type { RendererKind } from "../graph/engine/types";
 import { cursorStore, plotStore } from "../graph/plotState";
+import {
+  PANEL_LIMITS,
+  PLOTTED_DRAG_TYPE,
+  SEARCH_RENDER_CAP,
+  capSignals,
+  clampWidth,
+  filterServices,
+  loadWidths,
+  queryWords,
+  saveWidths,
+  type PanelKey,
+  type PanelWidths,
+} from "../graph/signalLists";
 import { nearestIndex } from "../graph/viewport";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
@@ -89,6 +103,14 @@ const monoSx = {
 } as const;
 
 const ellipsisSx = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+
+/** Name cell: takes the room left and shortens with an ellipsis (GR-013). */
+const nameCellSx = { ...ellipsisSx, minWidth: 0, flex: "0 1 auto" } as const;
+
+/** Id, count and unit cells never wrap and never shrink (GR-013). */
+const fixedCellSx = { whiteSpace: "nowrap", flexShrink: 0 } as const;
+
+const iconFixedSx = { flexShrink: 0 } as const;
 
 // ── Small building blocks ────────────────────────────────────────────────────
 
@@ -138,6 +160,83 @@ function ClusterDivider() {
   return <Box sx={{ width: "1px", alignSelf: "stretch", bgcolor: "var(--border)", flexShrink: 0 }} />;
 }
 
+/**
+ * Drag handle on a side panel's right edge (GR-010): pointer drag within the
+ * panel's limits, arrow keys step 16 px, double-click restores the default.
+ * The width is saved when the gesture ends.
+ */
+function PanelResizeHandle(props: {
+  panel: PanelKey;
+  width: number;
+  onWidth: (w: number) => void;
+  /** Saves the panel's final width (passed, since state may not have settled). */
+  onCommit: (panel: PanelKey, w: number) => void;
+  label: string;
+}) {
+  const { panel, width, onWidth, onCommit, label } = props;
+  const drag = useRef<{ x: number; w: number; last: number } | null>(null);
+  const set = (w: number, commit: boolean) => {
+    onWidth(w);
+    if (commit) onCommit(panel, w);
+  };
+  const { min, max, def } = PANEL_LIMITS[panel];
+  return (
+    <Box
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={width}
+      tabIndex={0}
+      title={`${label} — drag to resize, double-click to reset`}
+      data-testid={`signals-${panel}-resize`}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, w: width, last: width };
+      }}
+      onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
+        const d = drag.current;
+        if (!d) return;
+        d.last = clampWidth(panel, d.w + e.clientX - d.x);
+        set(d.last, false);
+      }}
+      onPointerUp={(e: PointerEvent<HTMLDivElement>) => {
+        const d = drag.current;
+        if (!d) return;
+        drag.current = null;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        onCommit(panel, d.last);
+      }}
+      onPointerCancel={() => {
+        const d = drag.current;
+        drag.current = null;
+        if (d) onCommit(panel, d.last);
+      }}
+      onDoubleClick={() => set(def, true)}
+      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+        if (step === 0) return;
+        e.preventDefault();
+        set(clampWidth(panel, width + step), true);
+      }}
+      sx={{
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: 5,
+        zIndex: 2,
+        cursor: "col-resize",
+        touchAction: "none",
+        "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5, outline: "none" },
+      }}
+    />
+  );
+}
+
 // ── Explorer ─────────────────────────────────────────────────────────────────
 
 function toPlotSignal(
@@ -161,8 +260,10 @@ function SignalExplorer(props: {
   services: readonly CatalogService[];
   format: "hex" | "dec";
   plotted: ReadonlySet<string>;
+  /** While a search is active every matching service and event is open. */
+  searching: boolean;
 }) {
-  const { services, format, plotted } = props;
+  const { services, format, plotted, searching } = props;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const fmtId = (v: number) => (format === "hex" ? hex4(v) : String(v));
@@ -192,7 +293,7 @@ function SignalExplorer(props: {
       {services.map((svc) => {
         const svcHex = hexKey(svc.serviceId);
         const svcKey = `svc-${svcHex}`;
-        const svcOpen = expanded.has(svcKey);
+        const svcOpen = searching || expanded.has(svcKey);
         const events = svc.events.filter((e) => e.signals.length > 0);
         return (
           <Box key={svcKey}>
@@ -210,15 +311,20 @@ function SignalExplorer(props: {
               }}
             >
               {svcOpen ? (
-                <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)", ...iconFixedSx }} />
               ) : (
-                <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)", ...iconFixedSx }} />
               )}
-              <Typography sx={{ fontSize: 13, fontWeight: 500, ...ellipsisSx }}>{svc.name}</Typography>
-              <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 500, ...nameCellSx }} title={svc.name}>
+                {svc.name}
+              </Typography>
+              <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary", ...fixedCellSx }}>
                 {fmtId(svc.serviceId)}
               </Typography>
-              <Typography sx={{ ...monoSx, fontSize: 11, color: "var(--text-tertiary)" }}>
+              <Typography
+                data-testid={`signals-explorer-service-count-${svcHex}`}
+                sx={{ ...monoSx, fontSize: 11, color: "var(--text-tertiary)", ...fixedCellSx }}
+              >
                 {events.length} ev
               </Typography>
             </ButtonBase>
@@ -226,7 +332,7 @@ function SignalExplorer(props: {
               ? events.map((ev) => {
                   const evHex = hexKey(ev.eventId);
                   const evKey = `${svcKey}/ev-${evHex}`;
-                  const evOpen = expanded.has(evKey);
+                  const evOpen = searching || expanded.has(evKey);
                   return (
                     <Box key={evKey}>
                       <ButtonBase
@@ -244,12 +350,16 @@ function SignalExplorer(props: {
                         }}
                       >
                         {evOpen ? (
-                          <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                          <ExpandMoreIcon sx={{ fontSize: 16, color: "var(--text-secondary)", ...iconFixedSx }} />
                         ) : (
-                          <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)" }} />
+                          <ChevronRightIcon sx={{ fontSize: 16, color: "var(--text-secondary)", ...iconFixedSx }} />
                         )}
-                        <Typography sx={{ fontSize: 13, ...ellipsisSx }}>{ev.name}</Typography>
-                        <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary" }}>
+                        <Typography sx={{ fontSize: 13, ...nameCellSx }} title={ev.name}>
+                          {ev.name}
+                        </Typography>
+                        <Typography
+                          sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary", ...fixedCellSx }}
+                        >
                           {fmtId(ev.eventId)}
                         </Typography>
                       </ButtonBase>
@@ -284,11 +394,14 @@ function SignalExplorer(props: {
                                   "&:hover": { bgcolor: "var(--fill-subtle)" },
                                 }}
                               >
-                                <DragIndicatorIcon sx={{ fontSize: 14, color: "var(--text-tertiary)" }} />
+                                <DragIndicatorIcon
+                                  sx={{ fontSize: 14, color: "var(--text-tertiary)", ...iconFixedSx }}
+                                />
                                 <Typography
+                                  title={sig.name}
                                   sx={{
                                     fontSize: 13,
-                                    ...ellipsisSx,
+                                    ...nameCellSx,
                                     color: isPlotted ? plotStore.getSnapshot().colors.get(plot.id) : undefined,
                                     fontWeight: isPlotted ? 700 : 400,
                                   }}
@@ -297,7 +410,13 @@ function SignalExplorer(props: {
                                 </Typography>
                                 {sig.unit !== "" ? (
                                   <Typography
-                                    sx={{ ml: "auto", fontSize: 9.6, fontStyle: "italic", color: "text.secondary" }}
+                                    sx={{
+                                      ml: "auto",
+                                      fontSize: 9.6,
+                                      fontStyle: "italic",
+                                      color: "text.secondary",
+                                      ...fixedCellSx,
+                                    }}
                                   >
                                     {sig.unit}
                                   </Typography>
@@ -373,9 +492,13 @@ const LegendRow = memo(function LegendRow(props: {
   return (
     <Box
       data-testid={`signals-legend-row-${kebab(signal.name)}`}
+      data-pane={pane}
       draggable
       onDragStart={(e) => {
+        // MG-005: a plotted row moves its signal to the pane it is dropped on;
+        // the extra type lets the plotted list ignore its own rows (GR-012).
         e.dataTransfer.setData(SIGNAL_DRAG_TYPE, JSON.stringify(signal));
+        e.dataTransfer.setData(PLOTTED_DRAG_TYPE, signal.id);
         e.dataTransfer.effectAllowed = "move";
       }}
       sx={{ height: 48, px: "8px", display: "flex", flexDirection: "column", justifyContent: "center", cursor: "grab" }}
@@ -388,7 +511,7 @@ const LegendRow = memo(function LegendRow(props: {
           inputProps={{ "aria-label": `Show ${signal.name}` }}
           sx={{ ml: "-8px" }}
         />
-        <Tooltip title={`${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
+        <Tooltip title={`${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
           <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
             {signal.name}
           </Typography>
@@ -443,6 +566,20 @@ export function SignalsView() {
   const [resetToken, setResetToken] = useState(0);
   const [renderers, setRenderers] = useState<Record<string, RendererKind>>({});
   const [windowText, setWindowText] = useState(String(plot.windowS));
+  const [query, setQuery] = useState("");
+  const [legendDragOver, setLegendDragOver] = useState(false);
+  // GR-010: side panel widths, restored from the last start.
+  const [widths, setWidths] = useState<PanelWidths>(loadWidths);
+  const widthsRef = useRef(widths);
+  widthsRef.current = widths;
+  const setPanelWidth = useCallback(
+    (panel: PanelKey) => (w: number) => setWidths((prev) => (prev[panel] === w ? prev : { ...prev, [panel]: w })),
+    [],
+  );
+  const commitWidths = useCallback(
+    (panel: PanelKey, w: number) => saveWidths({ ...widthsRef.current, [panel]: w }),
+    [],
+  );
 
   const split = plot.panes.length > 1;
   const panes = plot.panes;
@@ -465,11 +602,40 @@ export function SignalsView() {
 
   const hasSignals = allSignals.length > 0;
   const desktop = isDesktop();
-  const servicesWithSignals = catalog.services.filter((s) => s.events.some((e) => e.signals.length > 0));
-  const signalTotal = servicesWithSignals.reduce(
-    (n, s) => n + s.events.reduce((m, e) => m + e.signals.length, 0),
-    0,
+  const servicesWithSignals = useMemo(
+    () => catalog.services.filter((s) => s.events.some((e) => e.signals.length > 0)),
+    [catalog.services],
   );
+  // GR-011: a signal matches when its name contains every typed word.
+  const words = useMemo(() => queryWords(query), [query]);
+  const searching = words.length > 0;
+  const search = useMemo(() => filterServices(servicesWithSignals, words), [servicesWithSignals, words]);
+  const signalTotal = useMemo(
+    () => (searching ? filterServices(servicesWithSignals, []).matches : search.matches),
+    [searching, servicesWithSignals, search.matches],
+  );
+  const shownServices = useMemo(
+    () => (searching && search.matches > SEARCH_RENDER_CAP ? capSignals(search.services, SEARCH_RENDER_CAP) : search.services),
+    [searching, search],
+  );
+
+  // GR-012: the plotted list accepts catalog drags, not its own rows.
+  const legendAccepts = (e: DragEvent<HTMLElement>) =>
+    e.dataTransfer.types.includes(SIGNAL_DRAG_TYPE) && !e.dataTransfer.types.includes(PLOTTED_DRAG_TYPE);
+  const onLegendDrop = (e: DragEvent<HTMLElement>) => {
+    setLegendDragOver(false);
+    if (!legendAccepts(e)) return;
+    const raw = e.dataTransfer.getData(SIGNAL_DRAG_TYPE);
+    if (!raw) return;
+    e.preventDefault();
+    try {
+      const sig = JSON.parse(raw) as PlotSignal;
+      // Already plotted: stays in its pane. New: the first pane.
+      if (!plotted.has(sig.id)) plotStore.assign(plot.panes[0]?.id ?? "pane-1", sig);
+    } catch {
+      // Not a signal payload: ignore the drop.
+    }
+  };
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
@@ -477,8 +643,9 @@ export function SignalsView() {
       <Box
         data-testid="signals-explorer"
         sx={{
-          width: explorerCollapsed ? 50 : 340,
+          width: explorerCollapsed ? 50 : widths.explorer,
           flexShrink: 0,
+          position: "relative",
           borderRight: "1px solid var(--border)",
           bgcolor: "var(--surface-raised)",
           display: "flex",
@@ -487,6 +654,15 @@ export function SignalsView() {
           overflow: "hidden",
         }}
       >
+        {!explorerCollapsed ? (
+          <PanelResizeHandle
+            panel="explorer"
+            width={widths.explorer}
+            onWidth={setPanelWidth("explorer")}
+            onCommit={commitWidths}
+            label="Resize signal list"
+          />
+        ) : null}
         {explorerCollapsed ? (
           <Stack alignItems="center" spacing={0.5} sx={{ pt: "8px" }}>
             <ToolIconButton
@@ -534,7 +710,7 @@ export function SignalsView() {
                 sx={{ fontSize: 11, color: "var(--text-tertiary)", flex: 1, minWidth: 0, ...ellipsisSx }}
                 title={catalog.source}
               >
-                {catalog.loaded ? `${signalTotal} signals` : ""}
+                {!catalog.loaded ? "" : searching ? `${search.matches} of ${signalTotal}` : `${signalTotal} signals`}
               </Typography>
               <ToolIconButton
                 title={split ? "Merge plot panes" : "Split plot panes"}
@@ -571,7 +747,70 @@ export function SignalsView() {
                 />
               </Box>
             ) : (
-              <SignalExplorer services={servicesWithSignals} format={format} plotted={plotted} />
+              <>
+                <Box sx={{ px: "8px", py: "6px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    placeholder="Search signals"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setQuery("");
+                      }
+                    }}
+                    inputProps={{
+                      "aria-label": "Search signals",
+                      "data-testid": "signals-search-input",
+                      spellCheck: false,
+                    }}
+                    InputProps={{
+                      startAdornment: <SearchIcon sx={{ fontSize: 16, color: "var(--text-tertiary)", mr: "6px" }} />,
+                      endAdornment: query !== "" ? (
+                        <IconButton
+                          size="small"
+                          aria-label="Clear search"
+                          data-testid="signals-search-clear"
+                          onClick={() => setQuery("")}
+                          sx={{ p: "2px", "& svg": { fontSize: 14 } }}
+                        >
+                          <CloseIcon />
+                        </IconButton>
+                      ) : null,
+                      sx: { fontSize: 13, height: 30 },
+                    }}
+                    data-testid="signals-search"
+                  />
+                </Box>
+                {searching && search.matches === 0 ? (
+                  <Box sx={{ flex: 1, position: "relative", px: "12px" }}>
+                    <EmptyState
+                      text="No signal name contains every word — Escape clears the search"
+                      testId="signals-search-empty"
+                    />
+                  </Box>
+                ) : (
+                  <SignalExplorer services={shownServices} format={format} plotted={plotted} searching={searching} />
+                )}
+                {searching && search.matches > SEARCH_RENDER_CAP ? (
+                  <Typography
+                    data-testid="signals-search-capped"
+                    sx={{
+                      px: "8px",
+                      py: "4px",
+                      fontSize: 11,
+                      color: "var(--text-tertiary)",
+                      borderTop: "1px solid var(--border)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    Showing the first {SEARCH_RENDER_CAP} of {search.matches} matches — type more words to narrow
+                  </Typography>
+                ) : null}
+              </>
             )}
           </>
         )}
@@ -580,9 +819,25 @@ export function SignalsView() {
       {/* ── Legend panel — exactly 180 px when empty (VU-011) ───────────── */}
       <Box
         data-testid="signals-legend-panel"
+        data-drag-over={legendDragOver}
+        onDragOver={(e) => {
+          if (!legendAccepts(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setLegendDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          // Leaving into a child row is not leaving the list.
+          if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+          setLegendDragOver(false);
+        }}
+        onDrop={onLegendDrop}
         sx={{
-          width: hasSignals ? 240 : 180,
+          width: hasSignals ? widths.legend : 180,
           flexShrink: 0,
+          position: "relative",
+          outline: legendDragOver ? "2px solid var(--accent-primary)" : "none",
+          outlineOffset: "-2px",
           borderRight: "1px solid var(--border)",
           bgcolor: "var(--surface-raised)",
           display: legendVisible ? "flex" : "none",
@@ -590,6 +845,15 @@ export function SignalsView() {
           minHeight: 0,
         }}
       >
+        {hasSignals ? (
+          <PanelResizeHandle
+            panel="legend"
+            width={widths.legend}
+            onWidth={setPanelWidth("legend")}
+            onCommit={commitWidths}
+            label="Resize plotted signals list"
+          />
+        ) : null}
         <Box sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
           <Stack direction="row" alignItems="center" spacing={1}>
             <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="signals-legend-count">
@@ -619,7 +883,16 @@ export function SignalsView() {
             </ToolIconButton>
           </Stack>
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, position: "relative", overflowY: "auto" }} data-testid="signals-legend-list">
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            position: "relative",
+            overflowY: "auto",
+            bgcolor: legendDragOver ? "var(--fill-subtle)" : undefined,
+          }}
+          data-testid="signals-legend-list"
+        >
           {hasSignals ? (
             plot.panes.flatMap((pane, pi) =>
               pane.signals.map((s) => (
@@ -634,7 +907,7 @@ export function SignalsView() {
               )),
             )
           ) : (
-            <EmptyState text="No signals plotted — drag from the explorer" testId="signals-legend-empty" />
+            <EmptyState text="No signals plotted — drag one here or onto the plot" testId="signals-legend-empty" />
           )}
         </Box>
       </Box>
