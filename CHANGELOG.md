@@ -5,6 +5,11 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Sample markers show every captured sample.** With the Sample markers option on, both chart engines draw a dot at every captured sample at every zoom level (4 to 8 px, always wider than the line); before, dots disappeared above 2 samples per pixel, so with real traffic they were almost never visible. Rows where a signal only holds its previous value (another event's frame) get no dot, and an isolated sample between gaps now gets one (GR-014).
+- **Measurement cursors on the Signals plot.** Press on the plot to set cursor 1, drag and release to set cursor 2. Each pane shows both times, Δt, and every visible signal's value at both cursors with the difference; Escape clears them. Panning moves to the middle mouse button or Shift + left drag; wheel zoom, the hover cursor, double-click Fit All and drops are unchanged (GR-015, GR-016).
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published

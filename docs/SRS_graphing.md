@@ -45,9 +45,13 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
   shrink only when packed > max(4×need, 4096) *and* need < half packed.
   `bufferData` only on byte-size change; `bufferSubData` with explicit length otherwise
   (per-frame same-size `bufferData` orphans allocations → gigabytes over hours).
-- Point markers only below 2 samples/pixel; diameter
-  `clamp(10 − 4 × samplesPerPixel, 4, 8)` CSS px; zero guard band for the
-  density probe; reuse the line buffer.
+- Sample markers (GR-014): when on, a dot at every captured sample at every
+  zoom level; diameter `clamp(10 − 4 × samplesPerPixel, 4, 8)` CSS px (never
+  below twice the stroke); zero guard band for the density probe. A row whose
+  value is held from an earlier frame (zero-order hold) gets no dot. The GPU
+  engine packs the points into a per-series point buffer next to the line
+  buffer; the Canvas2D engine skips a dot that lands on the previous dot's
+  device pixel.
 - `gl.getError` sampled every ~300 draws (never per frame — it drains the
   pipeline); ~50 consecutive errors or 3 consecutive draw exceptions → fallback.
 - Context loss: cancel default, mark unavailable, drop cached handles, **zero
@@ -85,10 +89,21 @@ notation at |v| ≥ 1e6 or 0 < |v| < 1e-3; else fixed with
 ## 5. Interaction
 
 All math in **plot-rectangle coordinates**. Wheel ×0.85 in / ×1.15 out anchored
-at the cursor (never window center); zoom modes X (default) / Y / XY; left-drag
-pans from the drag-start viewport + total delta (never accumulated increments);
+at the cursor (never window center); zoom modes X (default) / Y / XY;
+middle-button or Shift+left drag pans from the drag-start viewport + total
+delta (never accumulated increments); a plain left press measures (GR-015);
 double-click = Fit All (X to data, Y to window-auto); window-level move/release
-binding. Clamping: min X span 0.1 s, min Y span 1e-6; fixed order — substitute
+binding.
+
+Measurement cursors (GR-015, GR-016): a left press sets cursor 1 at the nearest
+row of the shared time axis; moving 3 px or more sets cursor 2 at the pointer,
+kept at the release point; Escape clears both (not while a text field has the
+focus). Cursors are stored as times, drawn in every pane as solid numbered
+lines with the span between them shaded, and read out per pane: both times,
+Δt, and for each visible signal its value at both cursors and the difference.
+The value at a cursor is the column value at that row, which is the signal's
+latest captured value at or before the cursor. A double-click (Fit All) drops
+a lone cursor 1 its own presses set. Clamping: min X span 0.1 s, min Y span 1e-6; fixed order — substitute
 data bounds for non-finite, expand sub-minimum spans about center, **translate**
 out-of-bounds windows (never compress mid-drag), hard-clamp, re-check span.
 A no-change gesture applies nothing and fires no callback (callbacks disable live
@@ -226,6 +241,9 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | MG-002 | Cursor sync via external store without echo | Must | Implemented | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
 | MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Implemented | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
 | MG-004 | Per-pane CSV export of the visible window with units | Should | Planned | Row count = visible samples; header has one column per visible signal with unit |
+| GR-014 | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at every zoom level; none on rows that only hold an earlier value; none when the option is off | Must | Implemented | Unit: diameter ≥ 4 px at any density; packed points = captured samples (held rows and gaps excluded, isolated sample included). Running app with traffic: dots visible zoomed in and fully zoomed out, gone when the option is off |
+| GR-015 | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to the shared axis; Escape clears; pan (middle or Shift+left drag), wheel zoom, hover cursor and drops keep working | Must | Implemented | Unit: press/drag/clear state and snapping. Running app: cursors set by a real mouse drag, cleared by Escape; pan, zoom, hover and a drop still work |
+| GR-016 | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors with the difference, in the signal's unit | Must | Implemented | Unit: Δt and values over a held two-signal axis. Running app: Δt and values equal the Trace's frame times and decoded values for a known signal |
 | GR-009 | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all messages of a datagram) into one columnar, incremental batch; the UI keeps one shared time axis with zero-order hold and resets on a new capture session | Must | Implemented | Signals across two events decode with correct values and nulls; a second read returns only new frames; a ring cleared by a new session returns `reset`; an undefined signal is reported, never invented |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |

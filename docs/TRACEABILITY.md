@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**226 requirements** — Implemented 40 · Planned 28 · Superseded 7 · Verified 151
+**229 requirements** — Implemented 43 · Planned 28 · Superseded 7 · Verified 151
 
 ## SRS_analysis.md
 
@@ -153,7 +153,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-008 | Implemented | Error boundary with retry / switch / log export | `src/graph/ChartPane.tsx` | — |
 | ZM-001 | Implemented | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | ZM-002 | Implemented | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| ZM-003 | Implemented | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | `src/graph/ChartPane.tsx` | — |
+| ZM-003 | Implemented | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | — |
 | AS-001 | Implemented | manual_locked and window_auto modes; explicit Y set switches to locked | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | AS-002 | Implemented | Window-auto scans only in-window samples via binary search, skipping hidden series | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | AS-003 | Implemented | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
@@ -162,10 +162,13 @@ trace. Implemented-without-test is the open verification gap listed below.
 | LM-002 | Implemented | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | — |
 | LM-003 | Planned | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx` | — |
 | LM-004 | Implemented | Loop inputs via refs; start effect independent of viewport | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | — |
-| MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
+| MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
-| MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
+| MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
 | MG-004 | Planned | Per-pane CSV export of the visible window with units | `src/views/SignalsView.tsx` | — |
+| GR-014 | Implemented | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
+| GR-015 | Implemented | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
+| GR-016 | Implemented | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `src-tauri/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`src-tauri/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |

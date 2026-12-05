@@ -5,7 +5,7 @@
  */
 import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
-import { markerDiameter } from "./pack";
+import { isSample, markerDiameter } from "./pack";
 
 export class Canvas2DEngine extends EngineBase {
   readonly kind = "canvas2d" as const;
@@ -44,7 +44,7 @@ export class Canvas2DEngine extends EngineBase {
     const { rect, xRange, yRange } = this.layout;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    const { x, ys, length, series } = this.data;
+    const { x, ys, length, series, marks } = this.data;
     if (rect.w > 0 && rect.h > 0 && length > 0) {
       ctx.save();
       ctx.beginPath();
@@ -63,6 +63,7 @@ export class Canvas2DEngine extends EngineBase {
       ctx.lineJoin = "miter";
       ctx.miterLimit = 4;
       let drawn = 0;
+      let dots = 0;
       for (let s = 0; s < ys.length; s++) {
         const y = ys[s];
         const style = series[s];
@@ -86,21 +87,33 @@ export class Canvas2DEngine extends EngineBase {
         }
         ctx.stroke();
         if (diameter > 0) {
+          // GR-014: one dot per captured sample. A dot landing on the same
+          // device pixel as the previous one adds nothing visible, so it is
+          // skipped: dense windows stay cheap without dropping any position.
           const r = (diameter * dpr) / 2;
+          const mask = marks?.[s] ?? null;
+          let lastX = NaN;
+          let lastY = NaN;
           ctx.beginPath();
           for (let i = exactStart; i < exactEnd; i++) {
-            const v = y[i] as number;
-            if (!Number.isFinite(v)) continue;
+            if (!isSample(y, mask, i)) continue;
             const px = ox + ((x[i] as number) - xRange.min) * sx;
-            const py = oy + (yRange.max - v) * sy;
+            const py = oy + (yRange.max - (y[i] as number)) * sy;
+            const rx = Math.round(px);
+            const ry = Math.round(py);
+            if (rx === lastX && ry === lastY) continue;
+            lastX = rx;
+            lastY = ry;
             ctx.moveTo(px + r, py);
             ctx.arc(px, py, r, 0, Math.PI * 2);
+            dots++;
           }
           ctx.fill();
         }
       }
       ctx.restore();
       this.diag.counters["lastDrawnVertices"] = drawn;
+      this.diag.counters["lastDrawnMarkers"] = dots;
     }
     this.dataChanged = false;
     this.lastLayout = this.layout;

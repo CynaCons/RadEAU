@@ -6,7 +6,9 @@
  * Every row is a decoded SOME/IP message carrying at least one plotted
  * signal. A column without a value in that row holds its previous value
  * (zero-order hold — a decoded signal holds its value between frames), or
- * NaN before its first sample, which the chart draws as a gap.
+ * NaN before its first sample, which the chart draws as a gap. A parallel
+ * mask per column marks the rows where the signal was actually captured, so
+ * sample markers fall on real samples and not on held values (GR-014).
  */
 import { fetchSignalSamples, isDesktop, type SignalBatch, type SignalKey } from "./desktop";
 
@@ -36,6 +38,8 @@ export type FetchSamples = (query: Parameters<typeof fetchSignalSamples>[0]) => 
 export class SignalSeriesStore {
   private t = new Float64Array(START_ROWS);
   private cols = new Map<string, Float64Array>();
+  /** 1 where the row carries a captured value of the column, 0 where held. */
+  private masks = new Map<string, Uint8Array>();
   private len = 0;
   private signals: PlotSignal[] = [];
   private cursor: number | null = null;
@@ -67,6 +71,12 @@ export class SignalSeriesStore {
   column(id: string): Float64Array | null {
     const c = this.cols.get(id);
     return c ? c.subarray(0, this.len) : null;
+  }
+
+  /** Captured-sample mask of a column, index-aligned with `x` (GR-014). */
+  sampled(id: string): Uint8Array | null {
+    const m = this.masks.get(id);
+    return m ? m.subarray(0, this.len) : null;
   }
 
   lastValue(id: string): number | null {
@@ -101,6 +111,7 @@ export class SignalSeriesStore {
   clear(): void {
     this.len = 0;
     for (const id of this.cols.keys()) this.cols.set(id, new Float64Array(this.t.length));
+    for (const id of this.masks.keys()) this.masks.set(id, new Uint8Array(this.t.length));
     this.version += 1;
     this.structure += 1;
     this.notify(true);
@@ -140,13 +151,16 @@ export class SignalSeriesStore {
     for (let r = 0; r < n; r++) t[at + r] = batch.t[from + r] as number;
     keys.forEach((id, k) => {
       const col = this.cols.get(id);
+      const mask = this.masks.get(id);
       const src = batch.values[k];
-      if (!col || !src) return;
+      if (!col || !mask || !src) return;
       let held = at > 0 ? (col[at - 1] as number) : NaN;
       for (let r = 0; r < n; r++) {
         const v = src[from + r];
-        if (v !== null && v !== undefined) held = v;
+        const captured = v !== null && v !== undefined;
+        if (captured) held = v;
         col[at + r] = held;
+        mask[at + r] = captured ? 1 : 0;
       }
     });
     at += n;
@@ -162,8 +176,13 @@ export class SignalSeriesStore {
     this.generation = null;
     this.unknown = new Set();
     const cols = new Map<string, Float64Array>();
-    for (const s of this.signals) cols.set(s.id, new Float64Array(this.t.length));
+    const masks = new Map<string, Uint8Array>();
+    for (const s of this.signals) {
+      cols.set(s.id, new Float64Array(this.t.length));
+      masks.set(s.id, new Uint8Array(this.t.length));
+    }
     this.cols = cols;
+    this.masks = masks;
     this.version += 1;
     this.structure += 1;
     this.notify(true);
@@ -176,6 +195,7 @@ export class SignalSeriesStore {
     const keep = this.len - drop;
     this.t.copyWithin(0, drop, this.len);
     for (const c of this.cols.values()) c.copyWithin(0, drop, this.len);
+    for (const m of this.masks.values()) m.copyWithin(0, drop, this.len);
     this.len = keep;
     this.structure += 1;
   }
@@ -192,6 +212,11 @@ export class SignalSeriesStore {
     };
     this.t = grow(this.t);
     for (const [id, c] of this.cols) this.cols.set(id, grow(c));
+    for (const [id, m] of this.masks) {
+      const b = new Uint8Array(cap);
+      b.set(m.subarray(0, this.len));
+      this.masks.set(id, b);
+    }
     this.structure += 1;
   }
 
