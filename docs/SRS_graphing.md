@@ -50,8 +50,10 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
   below twice the stroke); zero guard band for the density probe. A row whose
   value is held from an earlier frame (zero-order hold) gets no dot. The GPU
   engine packs the points into a per-series point buffer next to the line
-  buffer; the Canvas2D engine skips a dot that lands on the previous dot's
-  device pixel.
+  buffer; the Canvas2D engine stamps anti-aliased discs into one pixel buffer
+  per series and composites it once (per-sample arcs held a dense live pane
+  at 3 fps in a software canvas; stamping keeps it at 40), skipping a dot
+  whose centre pixel is already stamped.
 - `gl.getError` sampled every ~300 draws (never per frame — it drains the
   pipeline); ~50 consecutive errors or 3 consecutive draw exceptions → fallback.
 - Context loss: cancel default, mark unavailable, drop cached handles, **zero
@@ -241,9 +243,9 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | MG-002 | Cursor sync via external store without echo | Must | Implemented | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
 | MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Implemented | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
 | MG-004 | Per-pane CSV export of the visible window with units | Should | Planned | Row count = visible samples; header has one column per visible signal with unit |
-| GR-014 | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at every zoom level; none on rows that only hold an earlier value; none when the option is off | Must | Implemented | Unit: diameter ≥ 4 px at any density; packed points = captured samples (held rows and gaps excluded, isolated sample included). Running app with traffic: dots visible zoomed in and fully zoomed out, gone when the option is off |
-| GR-015 | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to the shared axis; Escape clears; pan (middle or Shift+left drag), wheel zoom, hover cursor and drops keep working | Must | Implemented | Unit: press/drag/clear state and snapping. Running app: cursors set by a real mouse drag, cleared by Escape; pan, zoom, hover and a drop still work |
-| GR-016 | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors with the difference, in the signal's unit | Must | Implemented | Unit: Δt and values over a held two-signal axis. Running app: Δt and values equal the Trace's frame times and decoded values for a known signal |
+| GR-014 | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at every zoom level; none on rows that only hold an earlier value; none when the option is off | Must | Verified | Unit: diameter ≥ 4 px at any density; packed points = captured samples (held rows and gaps excluded, isolated sample included). Running app with traffic: dots visible zoomed in and fully zoomed out, gone when the option is off |
+| GR-015 | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to the shared axis; Escape clears; pan (middle or Shift+left drag), wheel zoom, hover cursor and drops keep working | Must | Verified | Unit: press/drag/clear state and snapping. Running app: cursors set by a real mouse drag, cleared by Escape; pan, zoom, hover and a drop still work |
+| GR-016 | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors with the difference, in the signal's unit | Must | Verified | Unit: Δt and values over a held two-signal axis. Running app: Δt and values equal the Trace's frame times and decoded values for a known signal |
 | GR-009 | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all messages of a datagram) into one columnar, incremental batch; the UI keeps one shared time axis with zero-order hold and resets on a new capture session | Must | Implemented | Signals across two events decode with correct values and nulls; a second read returns only new frames; a ring cleared by a new session returns `reset`; an undefined signal is reported, never invented |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |

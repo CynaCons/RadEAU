@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**229 requirements** — Implemented 43 · Planned 28 · Superseded 7 · Verified 151
+**229 requirements** — Implemented 40 · Planned 28 · Superseded 7 · Verified 154
 
 ## SRS_analysis.md
 
@@ -166,9 +166,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
 | MG-004 | Planned | Per-pane CSV export of the visible window with units | `src/views/SignalsView.tsx` | — |
-| GR-014 | Implemented | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
-| GR-015 | Implemented | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
-| GR-016 | Implemented | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
+| GR-014 | Verified | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
+| GR-015 | Verified | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
+| GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `src-tauri/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`src-tauri/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |

@@ -7,6 +7,21 @@ import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
 import { isSample, markerDiameter } from "./pack";
 
+/** A CSS colour as 0–255 RGB, normalized by the 2D context itself. */
+function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
+  const prev = ctx.fillStyle;
+  ctx.fillStyle = color;
+  const norm = String(ctx.fillStyle);
+  ctx.fillStyle = prev;
+  const m = /^#([0-9a-f]{6})$/i.exec(norm);
+  if (m) {
+    const n = parseInt(m[1] as string, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const rgb = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(norm);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [88, 166, 255];
+}
+
 export class Canvas2DEngine extends EngineBase {
   readonly kind = "canvas2d" as const;
   private ctx: CanvasRenderingContext2D;
@@ -25,6 +40,119 @@ export class Canvas2DEngine extends EngineBase {
     this.canvas.width = Math.max(1, Math.round(this.width * dpr));
     this.canvas.height = Math.max(1, Math.round(this.height * dpr));
     this.lastLayout = null;
+  }
+
+  private seen: Uint8Array = new Uint8Array(0);
+  private dotLayer: HTMLCanvasElement | null = null;
+  private dotImage: ImageData | null = null;
+  private discs = new Map<number, Float32Array>();
+
+  /**
+   * GR-014: one dot per captured sample, stamped into a pixel buffer and
+   * composited once. Per-sample arcs or image blits cost ~40 µs each in
+   * software canvases and dropped a dense live pane to 3 fps; a stamp is a
+   * few array writes. One series is one colour, so overlapping dots combine
+   * by keeping the highest coverage, which keeps their anti-aliased edges.
+   * A dot centred on a pixel already stamped is skipped.
+   */
+  private drawMarkers(
+    ctx: CanvasRenderingContext2D,
+    y: ArrayLike<number>,
+    mask: ArrayLike<number> | null,
+    color: string,
+    d: number,
+    win: { exactStart: number; exactEnd: number; ox: number; oy: number; sx: number; sy: number },
+  ): number {
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    if (w <= 0 || h <= 0) return 0;
+    if (!this.dotLayer) this.dotLayer = document.createElement("canvas");
+    const layer = this.dotLayer;
+    if (layer.width !== w || layer.height !== h) {
+      layer.width = w;
+      layer.height = h;
+      this.dotImage = null;
+    }
+    const lctx = layer.getContext("2d");
+    if (!lctx) return 0;
+    if (!this.dotImage || this.dotImage.width !== w || this.dotImage.height !== h) {
+      this.dotImage = lctx.createImageData(w, h);
+    }
+    const px = this.dotImage.data;
+    px.fill(0);
+    if (this.seen.length !== w * h) this.seen = new Uint8Array(w * h);
+    else this.seen.fill(0);
+    const seen = this.seen;
+    const [r, g, b] = rgbOf(ctx, color);
+    const disc = this.disc(d);
+    const size = Math.round(Math.sqrt(disc.length));
+    const off = (size - 1) / 2;
+    const { x } = this.data;
+    const { xRange, yRange } = this.layout;
+    let dots = 0;
+    for (let i = win.exactStart; i < win.exactEnd; i++) {
+      if (!isSample(y, mask, i)) continue;
+      const cx = Math.round(win.ox + ((x[i] as number) - xRange.min) * win.sx);
+      const cy = Math.round(win.oy + (yRange.max - (y[i] as number)) * win.sy);
+      if (cx < -size || cy < -size || cx >= w + size || cy >= h + size) continue;
+      if (cx >= 0 && cy >= 0 && cx < w && cy < h) {
+        const k = cy * w + cx;
+        if (seen[k] === 1) continue;
+        seen[k] = 1;
+      }
+      dots++;
+      const x0 = Math.round(cx - off);
+      const y0 = Math.round(cy - off);
+      for (let dy = 0; dy < size; dy++) {
+        const yy = y0 + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = 0; dx < size; dx++) {
+          const xx = x0 + dx;
+          if (xx < 0 || xx >= w) continue;
+          const a = disc[dy * size + dx] as number;
+          if (a === 0) continue;
+          const o = (yy * w + xx) * 4;
+          if (a > (px[o + 3] as number)) {
+            px[o] = r;
+            px[o + 1] = g;
+            px[o + 2] = b;
+            px[o + 3] = a;
+          }
+        }
+      }
+    }
+    if (dots > 0) {
+      lctx.putImageData(this.dotImage, 0, 0);
+      ctx.drawImage(layer, 0, 0);
+    }
+    return dots;
+  }
+
+  /** Anti-aliased coverage (0–255) of a disc of diameter `d` device px. */
+  private disc(d: number): Float32Array {
+    const key = Math.round(d * 4) / 4;
+    const hit = this.discs.get(key);
+    if (hit) return hit;
+    const size = Math.ceil(key) + 1 + ((Math.ceil(key) + 1) % 2 === 0 ? 1 : 0);
+    const c = (size - 1) / 2;
+    const rad = key / 2;
+    const out = new Float32Array(size * size);
+    for (let yy = 0; yy < size; yy++) {
+      for (let xx = 0; xx < size; xx++) {
+        // 4×4 supersampling per pixel.
+        let n = 0;
+        for (let sy = 0; sy < 4; sy++) {
+          for (let sx = 0; sx < 4; sx++) {
+            const fx = xx - c + (sx + 0.5) / 4 - 0.5;
+            const fy = yy - c + (sy + 0.5) / 4 - 0.5;
+            if (fx * fx + fy * fy <= rad * rad) n++;
+          }
+        }
+        out[yy * size + xx] = Math.round((n / 16) * 255);
+      }
+    }
+    this.discs.set(key, out);
+    return out;
   }
 
   override redraw(): void {
@@ -86,30 +214,14 @@ export class Canvas2DEngine extends EngineBase {
           drawn++;
         }
         ctx.stroke();
-        if (diameter > 0) {
-          // GR-014: one dot per captured sample. A dot landing on the same
-          // device pixel as the previous one adds nothing visible, so it is
-          // skipped: dense windows stay cheap without dropping any position.
-          const r = (diameter * dpr) / 2;
-          const mask = marks?.[s] ?? null;
-          let lastX = NaN;
-          let lastY = NaN;
-          ctx.beginPath();
-          for (let i = exactStart; i < exactEnd; i++) {
-            if (!isSample(y, mask, i)) continue;
-            const px = ox + ((x[i] as number) - xRange.min) * sx;
-            const py = oy + (yRange.max - (y[i] as number)) * sy;
-            const rx = Math.round(px);
-            const ry = Math.round(py);
-            if (rx === lastX && ry === lastY) continue;
-            lastX = rx;
-            lastY = ry;
-            ctx.moveTo(px + r, py);
-            ctx.arc(px, py, r, 0, Math.PI * 2);
-            dots++;
-          }
-          ctx.fill();
-        }
+        if (diameter > 0) dots += this.drawMarkers(ctx, y, marks?.[s] ?? null, style.color, diameter * dpr, {
+          exactStart,
+          exactEnd,
+          ox,
+          oy,
+          sx,
+          sy,
+        });
       }
       ctx.restore();
       this.diag.counters["lastDrawnVertices"] = drawn;
