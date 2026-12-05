@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **The logo is in color.** The raft is wood (brown planks and logs), the wave is blue and the R stays near-black, in the app bar, the About dialog and every app, window and installer icon. `scripts/recolor-logo.py` paints it from the black ink master kept in `design/radeau-logo-ink.png`; `npx tauri icon app-icon.png -o src-tauri/icons` regenerates the icon set.
+
 ## v0.1.23 — 2026-12-04
 
 One build for PLAN iterations v0.1.18 to v0.1.22. v0.1.17 was never published
