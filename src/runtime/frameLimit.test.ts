@@ -55,6 +55,35 @@ describe("frame-rate limit (LM-005)", () => {
     expect(drawnRate(60, 60, 5, 3)).toBeGreaterThanOrEqual(57);
   });
 
+  it("stands aside when the display is at or just above the cap", () => {
+    // Found on a 60 Hz display under the default cap: jitter of several
+    // milliseconds made the gate drop about one frame in ten.
+    expect(drawnRate(60, 60, 5, 6)).toBeGreaterThanOrEqual(59.5);
+    expect(drawnRate(62, 60, 5, 6)).toBeGreaterThanOrEqual(61.5);
+    // A 75 Hz display is clearly faster than 60: the cap binds.
+    expect(Math.abs(drawnRate(75, 60) - 60)).toBeLessThanOrEqual(1.2);
+  });
+
+  it("does not drop the frame after a hitch", () => {
+    const gate = createFrameGate(() => 60);
+    // A 144 Hz display, so the cap binds; one callback arrives 40 ms late.
+    let t = 0;
+    for (let k = 0; k < 40; k += 1) {
+      gate.admit(t);
+      t += 1000 / 144;
+    }
+    t += 40;
+    const admitted: number[] = [];
+    for (let k = 0; k < 6; k += 1) {
+      if (gate.admit(t)) admitted.push(k);
+      t += 1000 / 144;
+    }
+    // The late frame draws, and the next draw is 2 or 3 display ticks on,
+    // not a whole extra interval later.
+    expect(admitted[0]).toBe(0);
+    expect(admitted[1]).toBeLessThanOrEqual(3);
+  });
+
   it("restarts the cadence after a stall instead of bursting", () => {
     const gate = createFrameGate(() => 60);
     expect(gate.admit(0)).toBe(true);

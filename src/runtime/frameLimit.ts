@@ -51,29 +51,59 @@ export interface FrameGate {
 }
 
 /**
+ * The cap only binds on a display that is clearly faster than it. At or near
+ * the cap (a 60 Hz panel under the default 60) every animation frame draws:
+ * gating there can only lose frames to timestamp jitter, never save work.
+ */
+const BINDING_RATIO = 0.9;
+/** Animation-frame gaps longer than this are stalls, not the display's rate. */
+const MAX_TICK_GAP_MS = 100;
+const TICKS_BEFORE_ESTIMATE = 8;
+
+/**
  * A gate for one render loop; `limit` is read on every frame so a change
- * applies at once. Slots are kept on an ideal grid of 1000/limit ms: each
- * admitted frame moves the next slot one interval on, so however the display
- * ticks fall the long-run rate equals the limit (or the display rate when
- * that is lower). A frame more than one interval late restarts the grid
- * instead of bursting to catch up.
+ * applies at once. The gate estimates the display's own interval from the
+ * callbacks it sees and stands aside while that is within 10 % of the cap's.
+ * Otherwise slots are kept on an ideal grid of 1000/limit ms: each admitted
+ * frame moves the next slot one interval on, so however the display ticks fall
+ * the long-run rate equals the limit. A frame more than one interval late
+ * skips the missed slots and keeps the grid's phase, so the frame after a
+ * hitch is not dropped as well and there is no burst to catch up.
  */
 export function createFrameGate(limit: () => FrameLimit = () => frameLimitStore.getSnapshot()): FrameGate {
   let next = Number.NEGATIVE_INFINITY;
+  let lastTick = Number.NEGATIVE_INFINITY;
+  let tickMs = 0;
+  let ticks = 0;
   return {
     admit(now: number): boolean {
+      const gap = now - lastTick;
+      lastTick = now;
+      if (gap > 0 && gap < MAX_TICK_GAP_MS) {
+        tickMs = ticks === 0 ? gap : tickMs * 0.9 + gap * 0.1;
+        ticks += 1;
+      }
       const cap = limit();
       if (cap === 0) {
         next = Number.NEGATIVE_INFINITY;
         return true;
       }
       const interval = 1000 / cap;
+      if (ticks >= TICKS_BEFORE_ESTIMATE && tickMs >= interval * BINDING_RATIO) {
+        next = Number.NEGATIVE_INFINITY;
+        return true;
+      }
       if (now < next - interval * EARLY_TOLERANCE) return false;
-      next = now - next > interval ? now + interval : next + interval;
+      if (!Number.isFinite(next)) next = now + interval;
+      else if (now - next > interval) next += (Math.round((now - next) / interval) + 1) * interval;
+      else next += interval;
       return true;
     },
     reset(): void {
       next = Number.NEGATIVE_INFINITY;
+      lastTick = Number.NEGATIVE_INFINITY;
+      tickMs = 0;
+      ticks = 0;
     },
   };
 }
