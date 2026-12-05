@@ -1,4 +1,4 @@
-"""Recolor the RadEAU logo: wooden raft, blue wave, near-black R.
+"""Recolor the RadEAU logo: wooden raft, dark red wave, near-black R.
 
 The logo is a raster illustration (black ink, white highlights, transparent
 background). design/radeau-logo-ink.png keeps that ink master; this script
@@ -8,7 +8,7 @@ splits it into three parts and paints each:
   plus the leg (bottom right). Near-black.
 - Raft: a hand-traced polygon around the raft. Ink becomes dark brown, the
   transparent gaps inside the raft are filled with wood, highlights go pale.
-- Wave: everything else (the curl and the ring it forms). Blue, with pale
+- Wave: everything else (the curl and the ring it forms). Dark red, with pale
   foam highlights.
 
 Anti-aliased edges are kept: each pixel's lightness picks a point between
@@ -31,7 +31,7 @@ SRC = "design/radeau-logo-ink.png"
 
 # (ink, highlight) per part
 R_INK, R_HI = (20, 16, 18), (248, 249, 250)
-WAVE_INK, WAVE_HI = (24, 104, 178), (214, 236, 250)
+WAVE_INK, WAVE_HI = (138, 22, 30), (246, 222, 222)
 WOOD_INK, WOOD_HI = (74, 43, 22), (236, 196, 138)
 WOOD_FILL = (184, 122, 66)
 # Rim around the R, in px at 1024 (0 = none), and its color.
