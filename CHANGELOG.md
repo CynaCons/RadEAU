@@ -5,7 +5,14 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## Unreleased
+## v0.1.30 — 2026-12-05
+
+One build for PLAN iterations v0.1.24 to v0.1.29, the 15 requests of
+2026-12-05. v0.1.17 to v0.1.23 were never published as a build (the last
+published build is v0.1.16), so this is also the first release with their
+changes: see the v0.1.23 and v0.1.17 sections below. `radeau-relay` speaks
+relay protocol version 2 from this release on: use the relay and the app from
+the same release.
 
 - **C++ fixed-width types import without a base type.** An ARXML extract that declares `uint8_t`, `int16_t`, `uint32_t`, `int64_t` (and `bool`, `float`, `double`) as standard C++ implementation types with no `BASE-TYPE-REF`, or only references them under a path the file does not contain (`/AUTOSAR/StdTypes/uint16_t`), now imports with no errors and all its signals: size and sign come from the type name. Before, each such type was an error and the events using it lost their signals (SP-032). Checked with a synthetic extract, `fixtures/arxml/adaptive-fixed-width.arxml`, not with a real project extract.
 - **Cut frames keep their real length.** Every frame now carries both its captured length and its length on the wire, from pcap and pcapng files, TCP streams, live capture and replay. Frame sizes, byte counts and data rates (Trace length column, analysis, topology) use the length on the wire, so a capture taken with a short snap length shows the true data rate instead of the snap length's (CP-026). Recordings and pcap exports write the original length back out, so a recording of a cut capture stays cut but correct (CP-028).
@@ -24,7 +31,6 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Add from catalog: sender and destination.** The form now sets the sending station (a node of the loaded rest-bus, or a new one by MAC, IP and name), the source port, and the destination IP, port and MAC (required for a unicast IP). `restbus_catalog_add` takes the same `sender` (RB-026).
 - **Dock icon on Linux.** At its first start, the AppImage installs `radeau.desktop` and the RadEAU icon (32 to 512 px) in `~/.local/share` when they are missing, so docks show the right icon. A moved AppImage is followed; a user's own entry or a package's entry is never touched. `RADEAU_DESKTOP_ENTRY=0` turns it off (VU-032).
 - Automation and MCP: `settings_get`, `restbus_presets`, `restbus_preset_save`, `restbus_preset_load` (AU-014).
-
 - **Capture another host's network through radeau-relay, reduced to fit the link.** Pick **Remote relay (another host)** as the capture source (Settings › Interface, or `capture_start {"kind":"remote"}`): the relay captures on its host's interface and streams the packets to RadEAU, where they show like any capture. Rules, one per line, run on the relay before sending: `drop udp dport 50000` leaves a stream out, `headers udp greater 1000` or `headers avtp` cuts bulk streams to their headers, `keep 128 host 10.0.0.7` keeps a fixed length. Cut packets keep their length on the wire, so sizes and data rates stay true. Counters under the source show what the relay captured and sent (now and peak Mbit/s), what the rules left out, and what was lost, by the link, the kernel or the interface; losses also count in the Trace **Dropped** chip. Measured in Linux namespaces: a 400 Mbit/s source followed over a 100 Mbit/s link with 0 lost packets once the camera stream was dropped and point clouds cut to headers. The relay protocol is now version 2, so RadEAU and radeau-relay must come from the same release; `--no-capture` turns capture off (CP-029..032, AU-015). See `docs/relay.md`.
 - **Stopping a live capture on a quiet interface no longer hangs.** On Linux the capture read waited for the next packet whatever its timeout, so Stop hung until traffic arrived. Reads now return within 100 ms (CP-029).
 
