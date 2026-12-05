@@ -52,11 +52,25 @@ pub enum SourceSpec {
 
 #[derive(Debug)]
 pub enum ChannelRead {
-    Frame { ts_ns: u64, dir: u8, wire: Vec<u8> },
-    Gap { dropped: u32, span_ns: u64 },
-    ReplaySeek { seek: crate::replay::ReplaySeek },
+    /// `wire` holds the captured bytes; `orig_len` is the frame's length on
+    /// the wire, larger when the capture cut the frame (CP-026).
+    Frame {
+        ts_ns: u64,
+        dir: u8,
+        wire: Vec<u8>,
+        orig_len: u32,
+    },
+    Gap {
+        dropped: u32,
+        span_ns: u64,
+    },
+    ReplaySeek {
+        seek: crate::replay::ReplaySeek,
+    },
     Idle,
-    Ended { detail: String },
+    Ended {
+        detail: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -331,6 +345,7 @@ impl DevgenSource {
             return ChannelRead::Frame {
                 ts_ns: self.epoch_ns.saturating_add((frame.t_s * 1e9) as u64),
                 dir: frame.dir,
+                orig_len: wire.len() as u32,
                 wire,
             };
         }
@@ -445,6 +460,7 @@ impl SimSource {
                             .epoch_ns
                             .saturating_add(switch_time_ns.saturating_sub(first)),
                         dir: crate::classify::sim_direction(direction),
+                        orig_len: frame.len() as u32,
                         wire: frame,
                     };
                 }
@@ -654,6 +670,7 @@ impl PcapSource {
             ts_ns: record.ts_ns,
             dir: record.dir,
             wire: record.wire,
+            orig_len: record.orig_len,
         }
     }
 
@@ -716,6 +733,7 @@ impl PcapStreamSource {
                         ts_ns: record.ts_ns,
                         dir: record.dir,
                         wire: record.wire,
+                        orig_len: record.orig_len,
                     };
                 }
                 Ok(None) => {}
@@ -790,6 +808,7 @@ impl VirtualSource {
             Ok((ts_ns, wire)) => ChannelRead::Frame {
                 ts_ns,
                 dir: crate::codes::DIR_TX,
+                orig_len: wire.len() as u32,
                 wire,
             },
             Err(_) => ChannelRead::Idle,
@@ -854,6 +873,7 @@ impl LiveSource {
         }
         match self.capture.next_packet() {
             Ok(Some(packet)) => {
+                let captured = packet.data.len() as u32;
                 let wire = match self.link_type {
                     radeau_livecap::LinkType::Ethernet => packet.data,
                     radeau_livecap::LinkType::NullLoopback => {
@@ -869,10 +889,15 @@ impl LiveSource {
                 } else {
                     crate::codes::DIR_RX
                 };
+                // The loopback header rewrite changes the captured length;
+                // the bytes cut off by the snap length stay the same.
+                let orig_len =
+                    (wire.len() as u32).saturating_add(packet.orig_len.saturating_sub(captured));
                 ChannelRead::Frame {
                     ts_ns: packet.ts_ns,
                     dir,
                     wire,
+                    orig_len,
                 }
             }
             Ok(None) => ChannelRead::Idle,
@@ -1047,7 +1072,9 @@ mod tests {
         let mut frames = Vec::new();
         loop {
             match source.read(Duration::from_millis(1)) {
-                ChannelRead::Frame { ts_ns, dir, wire } => frames.push((ts_ns, dir, wire)),
+                ChannelRead::Frame {
+                    ts_ns, dir, wire, ..
+                } => frames.push((ts_ns, dir, wire)),
                 ChannelRead::Idle => continue,
                 ChannelRead::Ended { detail } => {
                     assert_eq!(detail, "end of file · 3 frames");
@@ -1198,7 +1225,9 @@ mod tests {
         assert!(!source.metadata_ready());
 
         match read_until_non_idle(&mut source) {
-            ChannelRead::Frame { ts_ns, dir, wire } => {
+            ChannelRead::Frame {
+                ts_ns, dir, wire, ..
+            } => {
                 assert_eq!(ts_ns, source.session_epoch_ns().unwrap());
                 assert_eq!(dir, crate::codes::DIR_RX);
                 assert_eq!(wire.len(), 60);

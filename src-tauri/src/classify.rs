@@ -128,14 +128,16 @@ fn sd_ty(payload: &[u8]) -> u8 {
     }
 }
 // SP-008: SOME/IP plausibility is payload-based; UDP port 30490 is not a gate.
-pub fn someip_plausible(payload: &[u8]) -> bool {
+/// CP-027: in a frame cut by the capture (`cut`), the Length field may claim
+/// more bytes than were captured; the 16-byte header must still be there.
+pub fn someip_plausible_cut(payload: &[u8], cut: bool) -> bool {
     if payload.len() < 16 {
         return false;
     }
     let length = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]) as usize;
     payload[12] == 1
         && length >= 8
-        && length <= payload.len() - 8
+        && (cut || length <= payload.len() - 8)
         && matches!(payload[14], 0x00 | 0x01 | 0x02 | 0x80 | 0x81)
 }
 pub fn sim_direction(_record_direction: u8) -> u8 {
@@ -143,6 +145,8 @@ pub fn sim_direction(_record_direction: u8) -> u8 {
     DIR_RX
 }
 
+/// CP-026: [`classify_captured`] for a frame captured whole.
+#[cfg(test)]
 pub fn classify_frame(
     frame: &[u8],
     idx: u64,
@@ -150,7 +154,23 @@ pub fn classify_frame(
     dir: u8,
     endpoints: &mut EndpointTable,
 ) -> GenFrame {
-    let wire_len = frame.len() as u32;
+    classify_captured(frame, frame.len() as u32, idx, t_s, dir, endpoints)
+}
+
+/// Classifies the captured bytes `frame` of a frame `orig_len` bytes long on
+/// the wire. CP-026: `wire_len` of the result is the length on the wire, so
+/// sizes and data rates count what was sent, not what was captured. CP-027:
+/// a cut frame is classified from the headers it still has.
+pub fn classify_captured(
+    frame: &[u8],
+    orig_len: u32,
+    idx: u64,
+    t_s: f64,
+    dir: u8,
+    endpoints: &mut EndpointTable,
+) -> GenFrame {
+    let wire_len = orig_len.max(frame.len() as u32);
+    let cut = orig_len as usize > frame.len();
     let fallback_mac = if frame.len() >= 12 {
         mac_u64(frame[6..12].try_into().expect("exact"))
     } else {
@@ -242,9 +262,11 @@ pub fn classify_frame(
         }
         ethernet::ETHERTYPE_IPV6 => {
             base.src_ep = endpoints.assign(EndpointKey::Mac(src_mac)).0 as usize;
-            classify_ipv6(&mut base, frame, eth.payload, l2off);
+            classify_ipv6(&mut base, frame, eth.payload, l2off, cut);
         }
-        ethernet::ETHERTYPE_IPV4 => classify_ipv4(&mut base, frame, eth.payload, l2off, endpoints),
+        ethernet::ETHERTYPE_IPV4 => {
+            classify_ipv4(&mut base, frame, eth.payload, l2off, endpoints, cut)
+        }
         lldp::ETHERTYPE => {
             base.proto = PROTO_LLDP;
             base.svc = 0;
@@ -253,7 +275,12 @@ pub fn classify_frame(
         }
         avtp::ETHERTYPE => {
             base.proto = PROTO_AVTP;
-            if let Ok(h) = avtp::parse(eth.payload) {
+            let parsed = if cut {
+                avtp::parse_cut(eth.payload)
+            } else {
+                avtp::parse(eth.payload)
+            };
+            if let Ok(h) = parsed {
                 base.msg_type = h.subtype;
             }
             base.src_ep = endpoints.assign(EndpointKey::Mac(src_mac)).0 as usize;
@@ -282,8 +309,14 @@ fn classify_ipv4(
     payload: &[u8],
     l2off: usize,
     endpoints: &mut EndpointTable,
+    cut: bool,
 ) {
-    let ip = match Ipv4Packet::parse(payload) {
+    let parsed = if cut {
+        Ipv4Packet::parse_cut(payload)
+    } else {
+        Ipv4Packet::parse(payload)
+    };
+    let ip = match parsed {
         Ok(p) => p,
         Err(_) => {
             base.proto = PROTO_IPV4_OTHER;
@@ -301,7 +334,7 @@ fn classify_ipv4(
         ipv4::PROTOCOL_UDP => {
             base.proto = PROTO_UDP;
             base.payload_off = (l4off + udp::HEADER_LEN) as u16;
-            if let Ok(u) = UdpDatagram::parse(ip.payload) {
+            if let Ok(u) = parse_udp(ip.payload, cut) {
                 classify_udp(
                     base,
                     frame,
@@ -309,6 +342,7 @@ fn classify_ipv4(
                     u.dst_port,
                     u.payload,
                     l4off + udp::HEADER_LEN,
+                    cut,
                 );
             }
         }
@@ -357,10 +391,26 @@ fn classify_ipv4(
     }
 }
 
-fn classify_ipv6(base: &mut GenFrame, frame: &[u8], payload: &[u8], l2off: usize) {
+pub(crate) fn parse_udp(
+    bytes: &[u8],
+    cut: bool,
+) -> Result<UdpDatagram<'_>, radeau_proto::ParseError> {
+    if cut {
+        UdpDatagram::parse_cut(bytes)
+    } else {
+        UdpDatagram::parse(bytes)
+    }
+}
+
+fn classify_ipv6(base: &mut GenFrame, frame: &[u8], payload: &[u8], l2off: usize, cut: bool) {
     // SP-015: IPv6 extension walking dispatches to the same transport/app classifiers as IPv4.
     base.proto = PROTO_IPV6;
-    let Ok(ip) = Ipv6Packet::parse(payload) else {
+    let parsed = if cut {
+        Ipv6Packet::parse_cut(payload)
+    } else {
+        Ipv6Packet::parse(payload)
+    };
+    let Ok(ip) = parsed else {
         return;
     };
     let Ok(walk) = ipv6::walk_extensions(ip.next_header, ip.payload) else {
@@ -380,7 +430,7 @@ fn classify_ipv6(base: &mut GenFrame, frame: &[u8], payload: &[u8], l2off: usize
     }
     match walk.final_next_header {
         17 => {
-            if let Ok(u) = UdpDatagram::parse(walk.payload) {
+            if let Ok(u) = parse_udp(walk.payload, cut) {
                 classify_udp(
                     base,
                     frame,
@@ -388,6 +438,7 @@ fn classify_ipv6(base: &mut GenFrame, frame: &[u8], payload: &[u8], l2off: usize
                     u.dst_port,
                     u.payload,
                     l4off + udp::HEADER_LEN,
+                    cut,
                 )
             }
         }
@@ -430,6 +481,7 @@ fn classify_udp(
     dst: u16,
     payload: &[u8],
     payload_off: usize,
+    cut: bool,
 ) {
     // SP-016: UDP application classes are promoted only after bounded format checks pass.
     base.proto = PROTO_UDP;
@@ -438,9 +490,9 @@ fn classify_udp(
     base.session = -1;
     base.payload_off = payload_off as u16;
     base.snap = snap(frame, payload_off);
-    if someip_plausible(payload) && !crate::restbus::is_autosar_udp_port(src, dst) {
+    if someip_plausible_cut(payload, cut) && !crate::restbus::is_autosar_udp_port(src, dst) {
         let (h, p): (SomeIpHeader, &[u8]) =
-            someip::parse(payload).expect("plausibility bounds header");
+            someip::parse_cut(payload).expect("plausibility bounds header");
         base.svc = h.service_id;
         base.method = h.method_id;
         base.session = h.session_id as i32;
@@ -453,7 +505,15 @@ fn classify_udp(
         }
     } else if ports_match(src, dst, &[doip::DOIP_PORT]) {
         // SP-012: UDP 13400 DoIP classification projects logical addresses into columns.
-        if let Ok((h, body)) = doip::parse_header(payload) {
+        // CP-027: a cut frame keeps the DoIP header even when the body is
+        // not all there.
+        let parsed = match doip::parse_header(payload) {
+            Err(radeau_proto::ParseError::Truncated) if cut => {
+                doip::parse_header_prefix(payload).map(|h| (h, &payload[doip::HEADER_LEN..]))
+            }
+            other => other,
+        };
+        if let Ok((h, body)) = parsed {
             base.payload_off = (payload_off + doip::HEADER_LEN) as u16;
             base.snap = snap(frame, base.payload_off as usize);
             set_doip_columns(base, h, body);

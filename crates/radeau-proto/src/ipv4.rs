@@ -28,6 +28,15 @@ impl<'a> Ipv4Packet<'a> {
     /// IHL < 5. The payload is sliced to `total_length` when the buffer holds
     /// trailing padding.
     pub fn parse(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, false)
+    }
+    /// CP-027: parses a packet whose frame the capture cut to its snap
+    /// length. The header must be complete; a declared extent beyond the
+    /// buffer is accepted and the payload is the bytes that were captured.
+    pub fn parse_cut(buf: &'a [u8]) -> Result<Self, ParseError> {
+        Self::parse_with(buf, true)
+    }
+    fn parse_with(buf: &'a [u8], cut: bool) -> Result<Self, ParseError> {
         let hdr = buf.get(..MIN_HEADER_LEN).ok_or(ParseError::Truncated)?;
         let version = hdr[0] >> 4;
         let ihl = (hdr[0] & 0x0f) as usize;
@@ -42,10 +51,10 @@ impl<'a> Ipv4Packet<'a> {
         if total_len < hdr_len {
             return Err(ParseError::Malformed);
         }
-        if buf.len() < total_len {
+        if buf.len() < total_len && !cut {
             return Err(ParseError::Truncated);
         }
-        let end = hdr_len.min(total_len) + (total_len - hdr_len);
+        let end = total_len.min(buf.len());
         Ok(Self {
             dscp_ecn: hdr[1],
             identification: u16::from_be_bytes([hdr[4], hdr[5]]),
@@ -185,5 +194,19 @@ mod tests {
         let mut wire = sample();
         wire[2..4].copy_from_slice(&18u16.to_be_bytes()); // < 20-byte header
         assert_eq!(Ipv4Packet::parse(&wire).unwrap_err(), ParseError::Malformed);
+    }
+
+    #[test]
+    fn cut_packet_keeps_header_and_captured_payload_cp_027() {
+        let wire = sample();
+        for n in MIN_HEADER_LEN..wire.len() {
+            assert_eq!(Ipv4Packet::parse(&wire[..n]), Err(ParseError::Truncated));
+            let p = Ipv4Packet::parse_cut(&wire[..n]).unwrap();
+            assert_eq!(p.payload, &wire[MIN_HEADER_LEN..n]);
+        }
+        assert_eq!(
+            Ipv4Packet::parse_cut(&wire[..19]),
+            Err(ParseError::Truncated)
+        );
     }
 }

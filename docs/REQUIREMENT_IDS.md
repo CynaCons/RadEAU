@@ -14,17 +14,17 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | GR- | Graphing / engines | SRS_graphing.md | 001–013 | 014 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
-| LM- | Live mode / render loop | SRS_graphing.md | 001–004 | 005 |
+| LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
 | MG- | Multi-pane graphing | SRS_graphing.md | 001–005 | 006 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
-| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–031 | 032 |
+| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032 | 033 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
-| TR- | Trace view | SRS_trace_view.md | 001–020 | 021 |
-| CP- | Capture sources and backends | SRS_capture.md | 001–025 | 026 |
+| TR- | Trace view | SRS_trace_view.md | 001–023 | 024 |
+| CP- | Capture sources and backends | SRS_capture.md | 001–028 | 029 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–013 | 014 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–023, 030–038 (relay) | 024 |

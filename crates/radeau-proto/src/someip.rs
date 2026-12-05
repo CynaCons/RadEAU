@@ -51,6 +51,15 @@ impl SomeIpHeader {
 /// the payload extent; `Malformed` if Length is shorter than the covered
 /// header fields.
 pub fn parse(bytes: &[u8]) -> Result<(SomeIpHeader, &[u8]), ParseError> {
+    parse_with(bytes, false)
+}
+/// CP-027: parses a message whose frame the capture cut to its snap length.
+/// The 16-byte header must be complete; the payload is the bytes that were
+/// captured, possibly fewer than Length claims.
+pub fn parse_cut(bytes: &[u8]) -> Result<(SomeIpHeader, &[u8]), ParseError> {
+    parse_with(bytes, true)
+}
+fn parse_with(bytes: &[u8], cut: bool) -> Result<(SomeIpHeader, &[u8]), ParseError> {
     if bytes.len() < HEADER_LEN {
         return Err(ParseError::Truncated);
     }
@@ -72,10 +81,10 @@ pub fn parse(bytes: &[u8]) -> Result<(SomeIpHeader, &[u8]), ParseError> {
     let end = HEADER_LEN
         .checked_add(payload_len)
         .ok_or(ParseError::Malformed)?;
-    if bytes.len() < end {
+    if bytes.len() < end && !cut {
         return Err(ParseError::Truncated);
     }
-    Ok((h, &bytes[HEADER_LEN..end]))
+    Ok((h, &bytes[HEADER_LEN..end.min(bytes.len())]))
 }
 
 /// Serialize header + payload. The header's `length` field is ignored and
@@ -157,6 +166,17 @@ mod tests {
         for cut in 0..wire.len() {
             assert_eq!(parse(&wire[..cut]).unwrap_err(), ParseError::Truncated);
         }
+    }
+
+    #[test]
+    fn cut_message_keeps_header_and_captured_payload_cp_027() {
+        let mut wire = Vec::new();
+        build(&header(), &[1, 2, 3, 4], &mut wire);
+        for cut in HEADER_LEN..wire.len() {
+            let (h, p) = parse_cut(&wire[..cut]).unwrap();
+            assert_eq!((h.length, p), (12, &wire[HEADER_LEN..cut]));
+        }
+        assert_eq!(parse_cut(&wire[..15]).unwrap_err(), ParseError::Truncated);
     }
 
     #[test]

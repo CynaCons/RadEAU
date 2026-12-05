@@ -5,6 +5,7 @@
  * fallback (GR-003), draws the SVG axis layer and the crosshair canvas, and
  * turns wheel/drag/double-click into viewport changes (ZM-001/002).
  */
+import { createFrameGate } from "../runtime/frameLimit";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
@@ -274,6 +275,8 @@ export function ChartPane(props: Props) {
     let lastStyleKey = "";
     let lastLayout: ChartLayout | null = null;
     let budgetMs = 16;
+    // LM-005: the user's maximum frame rate caps this loop on fast displays.
+    const gate = createFrameGate();
     const autoscaler = new WindowAutoscaler();
     let data: ChartData | null = null;
 
@@ -282,6 +285,7 @@ export function ChartPane(props: Props) {
       const engine = engineRef.current;
       if (!engine || !activeRef.current) return;
       if (now - lastFrame < budgetMs - 1) return;
+      if (!gate.admit(now)) return;
       const snap = plotStore.getSnapshot();
       const sigs = signalsRef.current;
       const styleKey = `${sigs.length}:` + sigs

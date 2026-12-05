@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
-    classify::classify_frame,
-    dissect::{dissect_with_catalog, FrameLayer},
+    classify::classify_captured,
+    dissect::{dissect_captured, FrameLayer},
     endpoints::EndpointTable,
     frame::GenFrame,
     rows,
@@ -184,7 +184,14 @@ fn export_file_jsonl(
             Ok(Some(record)) => {
                 let first = *first_ts.get_or_insert(record.ts_ns);
                 let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-                let frame = classify_frame(&record.wire, frames, t_s, record.dir, &mut endpoints);
+                let frame = classify_captured(
+                    &record.wire,
+                    record.orig_len,
+                    frames,
+                    t_s,
+                    record.dir,
+                    &mut endpoints,
+                );
                 out.write_line(&line_from_frame(&frame, &record.wire, catalog))?;
                 frames += 1;
             }
@@ -254,7 +261,7 @@ fn line_from_frame(
     wire: &[u8],
     catalog: Option<&radeau_catalog::Catalog>,
 ) -> ExportJsonlLine {
-    let detail = dissect_with_catalog(frame.idx, frame.t_s, wire, catalog);
+    let detail = dissect_captured(frame.idx, frame.t_s, wire, frame.wire_len as usize, catalog);
     let payload_start = detail
         .payload_offset
         .saturating_mul(2)
@@ -356,8 +363,13 @@ mod tests {
             let value: Value = serde_json::from_str(lines[sample]).expect("line parses");
             let record = &records[sample];
             let t_s = record.ts_ns.saturating_sub(first_ts) as f64 / 1_000_000_000.0;
-            let frame =
-                classify_frame(&record.wire, sample as u64, t_s, record.dir, &mut endpoints);
+            let frame = crate::classify::classify_frame(
+                &record.wire,
+                sample as u64,
+                t_s,
+                record.dir,
+                &mut endpoints,
+            );
             let expected = line_from_frame(&frame, &record.wire, None);
             assert_eq!(value["idx"], expected.idx);
             assert_eq!(value["protocol"], expected.protocol);

@@ -37,6 +37,9 @@ pub struct Device {
 pub struct Packet {
     pub ts_ns: u64,
     pub caplen_truncated: bool,
+    /// CP-026: length on the wire (`pcap_pkthdr.len`); `data` holds only the
+    /// captured bytes when the snap length cut the frame.
+    pub orig_len: u32,
     pub data: Vec<u8>,
 }
 

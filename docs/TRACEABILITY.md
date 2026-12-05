@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**231 requirements** — Implemented 45 · Planned 28 · Superseded 7 · Verified 151
+**239 requirements** — Implemented 48 · Planned 28 · Superseded 7 · Verified 156
 
 ## SRS_analysis.md
 
@@ -70,6 +70,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-023 | Verified | `replay:position {state: playing \| paused \| ended, tNs, frame, frames, durationNs, speed}` is emitted at ≈1… | `src-tauri/src/capture.rs` | `scripts/e2e-smoke.mjs` |
 | CP-024 | Verified | `export_jsonl(path, from)` writes one JSON object per frame — `{idx, tNs, dir, len, protocol, name, type, k… | `src-tauri/src/export.rs`<br>`src/runtime/desktop.ts` | `scripts/e2e-smoke.mjs`<br>`src-tauri/src/export.rs` |
 | CP-025 | Implemented | Window close requested, window destroyed, exit requested, exit and panics are written to `radeau.log` befor… | `src-tauri/src/log.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts` | `src/runtime/desktop.window.test.ts` |
+| CP-026 | Verified | Every frame keeps its captured length and its length on the wire, from pcap and pcapng files (EPB and SPB),… | `crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src-tauri/src/classify.rs`<br>`src-tauri/src/dissect.rs`<br>`src/runtime/desktop.ts` | `src-tauri/src/analysis.rs` |
+| CP-027 | Verified | A frame cut by the capture is decoded from the bytes it has: Ethernet, VLAN, IPv4, IPv6, UDP, TCP, AVTP, SO… | `crates/radeau-proto/src/avtp.rs`<br>`crates/radeau-proto/src/ipv4.rs`<br>`crates/radeau-proto/src/ipv6.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`crates/radeau-proto/src/udp.rs`<br>`src-tauri/src/classify.rs`<br>`src-tauri/src/dissect.rs` | `src-tauri/src/analysis.rs` |
+| CP-028 | Verified | Recordings (pcapng) and the buffered-frame export (pcap) write each frame's length on the wire next to its … | `crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/recording.rs` | `crates/radeau-pcap/src/lib.rs`<br>`src-tauri/src/recording.rs` |
 
 ## SRS_ecu_netsim.md
 
@@ -106,6 +109,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-029 | Verified | Per-event SOME/IP serialization from the mapped SOME/IP transformation props: byte order and struct length … | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-restbus/src/lib.rs` |
 | SP-031 | Verified | Catalog decode honours each signal's byte order and labels bitfield values | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-032 | Verified | A C++ fixed-width type (`uint8_t`…`uint64_t`, `int8_t`…`int64_t`, optionally `std::`; also `bool`, `float`,… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
 | SD-002 | Planned | TTL bookkeeping: no re-offer within TTL → service down | — | — |
 | SD-003 | Planned | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | — | — |
@@ -162,6 +166,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | LM-002 | Implemented | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | — |
 | LM-003 | Planned | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx` | — |
 | LM-004 | Implemented | Loop inputs via refs; start effect independent of viewport | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | — |
+| LM-005 | Implemented | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 f… | `src-tauri/src/ui.rs`<br>`src/graph/ChartPane.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameLimit.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameLimit.test.ts`<br>`src/runtime/frameRate.test.ts` |
 | MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
@@ -249,6 +254,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-018 | Verified | The trace table fills the full width and height of its region at any window size; columns keep their nomina… | `src/views/TraceView.tsx` | `src/views/TraceView.layout.test.tsx` |
 | TR-019 | Implemented | An expanded row shows each protocol layer as one collapsed line (protocol + summary, malformed summaries in… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceDetailPanel.test.tsx` |
 | TR-020 | Implemented | An expanded row whose detail is taller than the table viewport scrolls smoothly: the row and its detail sta… | `src/components/TraceDetailPanel.tsx`<br>`src/views/TraceView.tsx` | `src/components/TraceDetailPanel.remount.test.tsx`<br>`src/views/TraceView.itemSize.test.tsx` |
+| TR-021 | Verified | The detail of a frame the capture cut (captured length below the length on the wire) starts with a Frame la… | `src-tauri/src/dissect.rs` | `src-tauri/src/analysis.rs` |
+| TR-022 | Implemented | Every data column header has a resize handle on its right edge (not the expand and pin icon columns): dragg… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/runtime/traceColumns.test.ts`<br>`src/views/TraceView.layout.test.tsx`<br>`src/views/TraceView.resize.test.tsx` |
+| TR-023 | Implemented | Resizing a column never re-renders or remounts the virtual table: an expanded frame detail stays open, with… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/views/TraceView.resize.test.tsx` |
 
 ## SRS_visual_ui.md
 
@@ -291,10 +299,9 @@ Implemented requirements with no test trace yet (14): NS-004, GR-003, GR-006, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (47). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
-- `crates/radeau-proto/src/avtp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
 - `crates/radeau-proto/src/dns.rs`
 - `crates/radeau-proto/src/eapol.rs`
@@ -302,8 +309,6 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `crates/radeau-proto/src/icmp.rs`
 - `crates/radeau-proto/src/icmpv6.rs`
 - `crates/radeau-proto/src/igmp.rs`
-- `crates/radeau-proto/src/ipv4.rs`
-- `crates/radeau-proto/src/ipv6.rs`
 - `crates/radeau-proto/src/lib.rs`
 - `crates/radeau-proto/src/lldp.rs`
 - `crates/radeau-proto/src/macsec.rs`
@@ -315,7 +320,6 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `crates/radeau-proto/src/tcp.rs`
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
-- `crates/radeau-proto/src/udp.rs`
 - `src-tauri/src/devgen.rs`
 - `src-tauri/src/endpoints.rs`
 - `src-tauri/src/frame.rs`
@@ -333,6 +337,7 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `src/runtime/devGenMirror.ts`
 - `src/runtime/frameDetail.ts`
 - `src/runtime/perfProbe.tsx`
+- `src/runtime/persistedValue.ts`
 - `src/runtime/recorderDisplay.ts`
 - `src/runtime/topologyFixture.ts`
 - `src/runtime/useStoreSelector.ts`
