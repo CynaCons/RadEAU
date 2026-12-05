@@ -16,6 +16,7 @@ import type { ChartData, ChartEngine, RendererKind } from "./engine/types";
 import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
 import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
 import { cursorStore, plotStore } from "./plotState";
+import { dropEffectFor } from "./signalLists";
 import {
   clampRange,
   MIN_X_SPAN,
@@ -509,7 +510,8 @@ export function ChartPane(props: Props) {
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(SIGNAL_DRAG_TYPE)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
+        // MG-005: a plotted-list row moves its signal here; a catalog row copies.
+        e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer.effectAllowed);
         setDragOver(true);
       }}
       onDragLeave={() => setDragOver(false)}

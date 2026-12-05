@@ -11,11 +11,11 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
 | VU- | Visual and UI | SRS_visual_ui.md | 001–030 | 031 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–009 | 010 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–013 | 014 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
-| MG- | Multi-pane graphing | SRS_graphing.md | 001–004 | 005 |
+| MG- | Multi-pane graphing | SRS_graphing.md | 001–005 | 006 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
 | SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032 | 033 |

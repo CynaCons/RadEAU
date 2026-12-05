@@ -195,8 +195,13 @@ throttle.
 
 **Panes.** Up to two panes share one X range and the cursor through
 `src/graph/plotState.ts`. Signals move between panes by dragging an explorer
-or legend row; collapsing merges. Not built yet: the draggable divider,
-layout persistence, legend virtualization and measured legend width, CSV
+or legend row; collapsing merges. A legend row is a move drag, so panes
+answer it with a move effect (MG-005; before v0.1.25 the panes only offered
+copy, which the browser refuses for a move-only drag, so the move never
+happened). The signal list has word search (GR-011) and no-wrap rows
+(GR-013); both side lists resize and keep their widths in localStorage
+`radeau.signals.panelWidths` (GR-010); the plotted list takes catalog drops
+(GR-012). Not built yet: the draggable pane divider, pane layout persistence, legend virtualization and measured legend width, CSV
 export (MG-004), and the FFT view (FF-001..005; the tab says so).
 
 ## 10. Requirements
@@ -227,7 +232,12 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | MG-002 | Cursor sync via external store without echo | Must | Implemented | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
 | MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Implemented | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
 | MG-004 | Per-pane CSV export of the visible window with units | Should | Planned | Row count = visible samples; header has one column per visible signal with unit |
+| MG-005 | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the pane accepts it as a move; a catalog drag stays a copy) (request 10) | Must | Implemented | After the drop the signal is gone from pane 1, plotted in pane 2, and its row says pane 2 |
 | GR-009 | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all messages of a datagram) into one columnar, incremental batch; the UI keeps one shared time axis with zero-order hold and resets on a new capture session | Must | Implemented | Signals across two events decode with correct values and nulls; a second read returns only new frames; a ring cleared by a new session returns `reset`; an undefined signal is reported, never invented |
+| GR-010 | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–720 px and 180–560 px; arrow keys step 16 px, double-click restores the default; the widths are kept between starts (Constantin's request 3, 2026-12-05) | Must | Implemented | Dragging the handle shows a long name in full; out-of-range widths clamp; after a restart both lists open at the saved widths; a corrupt saved value falls back to the defaults |
+| GR-011 | A search box above the signal list: a signal matches when its name contains every typed word, in any order, ignoring case; Escape or the clear button empties it; matching events open; above 500 matches only the first 500 rows render, with a note (request 6) | Must | Implemented | Two words narrow 4,002 signals to 2; the header reads "n of N"; Escape restores the full list |
+| GR-012 | The plotted signals list accepts a signal dragged from the signal list, highlights while the drag is over it, and plots the signal in the first pane (a signal already plotted stays where it is); it ignores its own rows; drops on a plot pane keep working (request 7) | Must | Implemented | A drop on the list plots the signal; dragover of a plotted row is not accepted; a drop on a pane still assigns to that pane |
+| GR-013 | Signal list rows never wrap: id, event count and unit cells keep their width and the name is shortened with an ellipsis, full name on hover (request 14) | Must | Implemented | At the default width every service, event and signal row is one line high, including names far longer than the list |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Planned | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
