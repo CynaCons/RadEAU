@@ -29,6 +29,8 @@ import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import LibraryAddIcon from "@mui/icons-material/LibraryAdd";
 import HubIcon from "@mui/icons-material/Hub";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import SaveIcon from "@mui/icons-material/Save";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import SendIcon from "@mui/icons-material/Send";
 import StopIcon from "@mui/icons-material/Stop";
 import { Fragment, useCallback, useEffect, useState } from "react";
@@ -43,9 +45,12 @@ import {
   restbusStart,
   restbusStatus,
   restbusStop,
+  restbusPresets,
   restbusUpdate,
+  settingsGet,
   type InterfaceInfo,
 } from "../runtime/desktop";
+import { initialRestbusTarget } from "../runtime/savedSettings";
 import {
   DEFAULT_RELAY_ADDRESS,
   EMPTY_RESTBUS_STATUS,
@@ -68,6 +73,7 @@ import {
 import { useViewActive } from "../shell/viewLifecycle";
 import { CatalogAddDialog } from "./RestbusCatalogAdd";
 import { SignalEditor } from "./RestbusSignals";
+import { exportCurrentRestbus, SavePresetDialog } from "./RestbusPresets";
 
 const MONO = { fontFamily: "var(--font-mono)", fontSize: 13 } as const;
 const POLL_MS = 500;
@@ -236,6 +242,10 @@ function RestbusPanel() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const [relayAddress, setRelayAddress] = useState(DEFAULT_RELAY_ADDRESS);
+  const [restoreNotes, setRestoreNotes] = useState<string[]>([]);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const [presetNames, setPresetNames] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     restbusStatus().then(setStatus, () => undefined);
@@ -249,7 +259,30 @@ function RestbusPanel() {
   }, [active, refresh]);
 
   useEffect(() => {
-    listInterfaces().then(setInterfaces, () => setInterfaces([]));
+    // VU-031: the target of the last start is preselected (an interface only
+    // while it still exists); what did not come back at start is said once.
+    let cancelled = false;
+    const ifs = listInterfaces().then(
+      (list) => list,
+      () => [] as InterfaceInfo[],
+    );
+    void Promise.all([settingsGet().catch(() => null), ifs]).then(([settings, list]) => {
+      if (cancelled) return;
+      setInterfaces(list);
+      if (!settings) return;
+      setRestoreNotes(settings.restoreNotes);
+      const t = initialRestbusTarget(
+        settings.restbus.target,
+        list.map((i) => i.id),
+      );
+      if (t) {
+        setTarget((cur) => (cur === "virtual" ? targetKey(t) : cur));
+        if (t.kind === "remote") setRelayAddress(t.address);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -308,6 +341,46 @@ function RestbusPanel() {
           >
             Add from catalog
           </Button>
+          <Tooltip title="Keep this rest-bus, with its edits, on the Presets page">
+            <span>
+              <Button
+                variant="text"
+                startIcon={<SaveIcon />}
+                disabled={!status.loaded}
+                onClick={() => {
+                  restbusPresets().then(
+                    (list) => setPresetNames(list.map((p) => p.name)),
+                    () => setPresetNames([]),
+                  );
+                  setPresetOpen(true);
+                }}
+                data-testid="restbus-save-preset"
+              >
+                Save as preset…
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip title="Write this rest-bus, with its edits, to a config file">
+            <span>
+              <Button
+                variant="text"
+                startIcon={<FileDownloadIcon />}
+                disabled={!status.loaded}
+                onClick={() => {
+                  setError(null);
+                  exportCurrentRestbus(status.name).then(
+                    (path) => {
+                      if (path) setSaved(`Exported to ${path}`);
+                    },
+                    (e: unknown) => setError(errorText(e)),
+                  );
+                }}
+                data-testid="restbus-export"
+              >
+                Export…
+              </Button>
+            </span>
+          </Tooltip>
           <TextField
             select
             size="small"
@@ -382,6 +455,21 @@ function RestbusPanel() {
             {error}
           </Alert>
         ) : null}
+        {restoreNotes.length > 0 ? (
+          <Alert
+            severity="warning"
+            sx={{ mt: 1.5, whiteSpace: "pre-wrap" }}
+            onClose={() => setRestoreNotes([])}
+            data-testid="restbus-restore-notes"
+          >
+            {restoreNotes.join("\n")}
+          </Alert>
+        ) : null}
+        {saved ? (
+          <Alert severity="success" sx={{ mt: 1.5 }} onClose={() => setSaved(null)} data-testid="restbus-saved">
+            {saved}
+          </Alert>
+        ) : null}
         {notes.length > 0 ? (
           <Alert severity="info" sx={{ mt: 1.5 }} onClose={() => setNotes([])} data-testid="restbus-notes">
             {notes.join(" ")}
@@ -438,7 +526,15 @@ function RestbusPanel() {
           testId="simulation-restbus-empty"
         />
       )}
+      <SavePresetDialog
+        open={presetOpen}
+        defaultName={status.name ?? ""}
+        existing={presetNames}
+        onClose={() => setPresetOpen(false)}
+        onSaved={(p) => setSaved(`Saved as preset "${p.name}" (Simulation → Presets).`)}
+      />
       <CatalogAddDialog
+        nodes={status.nodes ?? []}
         open={catalogOpen}
         onClose={() => setCatalogOpen(false)}
         onAdded={(r) => {

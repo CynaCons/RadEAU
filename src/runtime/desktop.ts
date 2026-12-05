@@ -22,6 +22,7 @@ import {
   type DependencyRow,
 } from "./dependencyDisplay";
 import { FrameBatchRaw, setSessionEndpoints } from "./frameModel";
+import type { CaptureSettings, RestbusPreset, SavedSettings } from "./savedSettings";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
 import type {
   CatalogAddResult,
@@ -1331,9 +1332,67 @@ export function restbusCatalogAdd(params: {
   name?: string;
   cycleMs?: number;
   dst?: { ip?: string; port?: number; mac?: string };
+  srcPort?: number;
+  /** RB-026: the sending station; a config node with this IP, else a new one. */
+  sender?: { mac: string; ip: string; name?: string };
 }): Promise<CatalogAddResult> {
   if (!isDesktop()) return desktopOnly();
   return invoke<CatalogAddResult>("restbus_catalog_add", { params });
+}
+
+// ---------------------------------------------------------------------------
+// Settings that stick (VU-031) and rest-bus presets (RB-024, RB-025).
+// Browser mode: no settings (null), presets reject like the rest-bus does.
+
+export function settingsGet(): Promise<SavedSettings | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<SavedSettings>("settings_get");
+}
+
+export function settingsSetCapture(capture: CaptureSettings): Promise<void> {
+  if (!isDesktop()) return Promise.resolve();
+  return invoke<void>("settings_set_capture", { capture });
+}
+
+export function restbusPresets(): Promise<RestbusPreset[]> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusPreset[]>("restbus_presets");
+}
+
+export function restbusPresetSave(name: string, overwrite = false): Promise<RestbusPreset> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusPreset>("restbus_preset_save", { params: { name, overwrite } });
+}
+
+export function restbusPresetLoad(name: string): Promise<RestbusStatus> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusStatus>("restbus_preset_load", { params: { name } });
+}
+
+export function restbusPresetDelete(name: string): Promise<void> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<void>("restbus_preset_delete", { params: { name } });
+}
+
+/** RB-025: writes the rest-bus as edited to `path`; resolves to the path. */
+export function restbusExportFile(path: string): Promise<string> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<string>("restbus_export_file", { path });
+}
+
+/** Native save dialog for a rest-bus export; null on cancel. */
+export async function pickRestbusSavePath(defaultName: string): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const selected = await save({
+      defaultPath: defaultName,
+      filters: [{ name: "Rest-bus config", extensions: ["json"] }],
+    });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Native open dialog for a rest-bus `.json` config; null on cancel. */

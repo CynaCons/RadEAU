@@ -6,9 +6,15 @@ const desktopState = vi.hoisted(() => ({
   statsCb: null as ((s: unknown) => void) | null,
   captureStateCb: null as ((s: unknown) => void) | null,
   mirrorRunning: false,
+  savedCapture: null as Record<string, unknown> | null,
+  saves: [] as unknown[],
 }));
 
 vi.mock("./desktop", () => ({
+  settingsGet: vi.fn(async () => ({ capture: desktopState.savedCapture })),
+  settingsSetCapture: vi.fn(async (c: unknown) => {
+    desktopState.saves.push(c);
+  }),
   startCapture: vi.fn(async (source: { kind: string; addr?: string }) => {
     if (source.kind === "sim") {
       throw new Error("simulator link is desktop-app only");
@@ -113,6 +119,8 @@ describe("SessionStore", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    desktopState.savedCapture = null;
+    desktopState.saves = [];
     store = new SessionStore();
   });
 
@@ -372,5 +380,57 @@ describe("SessionStore", () => {
     desktopState.captureStateCb?.({ running: false, source: null });
     expect(store.getSnapshot().running).toBe(false);
     expect(stopCapture).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionStore remembered source (VU-031)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    desktopState.saves = [];
+  });
+
+  it("VU-031: restores the saved capture source at start", async () => {
+    desktopState.savedCapture = {
+      sourceKind: "live",
+      liveInterfaceId: "eth1",
+      liveFilter: "udp",
+      simAddr: "",
+      somethingNewer: true,
+    };
+    const store = new SessionStore();
+    await settle();
+    await settle();
+    const snap = store.getSnapshot();
+    expect(snap.sourceKind).toBe("live");
+    expect(snap.liveInterfaceId).toBe("eth1");
+    expect(snap.liveFilter).toBe("udp");
+    expect(snap.simAddr).not.toBe("");
+    expect(desktopState.saves).toEqual([]);
+  });
+
+  it("VU-031: saves a changed source once, not the startup default", async () => {
+    vi.useFakeTimers();
+    try {
+      desktopState.savedCapture = null;
+      const store = new SessionStore();
+      await vi.runAllTimersAsync();
+      expect(desktopState.saves).toEqual([]);
+      store.setSourceKind("pcapStream");
+      store.setPcapStreamAddr("1");
+      store.setPcapStreamAddr("10.0.0.1:9");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(desktopState.saves).toHaveLength(1);
+      expect(desktopState.saves[0]).toMatchObject({
+        sourceKind: "pcapStream",
+        pcapStreamAddr: "10.0.0.1:9",
+      });
+      // Stats-only republishes save nothing.
+      desktopState.statsCb?.({ seq: 1 });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(desktopState.saves).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

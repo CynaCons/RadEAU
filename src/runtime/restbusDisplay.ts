@@ -65,6 +65,14 @@ export interface RestbusStatus {
   virtualObserved: boolean;
   remote?: RestbusRemoteStatus | null;
   messages: RestbusMessageStatus[];
+  /** RB-026: simulated stations of the loaded config. */
+  nodes?: RestbusNode[];
+}
+
+export interface RestbusNode {
+  name: string;
+  mac: string;
+  ip: string | null;
 }
 
 export const EMPTY_RESTBUS_STATUS: RestbusStatus = {
@@ -83,6 +91,7 @@ export const EMPTY_RESTBUS_STATUS: RestbusStatus = {
   virtualObserved: false,
   remote: null,
   messages: [],
+  nodes: [],
 };
 
 /** Value of the target picker: "virtual", "if:<interface id>" or "remote" (address kept apart). */

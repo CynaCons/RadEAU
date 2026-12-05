@@ -17,6 +17,7 @@ describe("SimulationView honesty (v0.1.6)", () => {
     expect(html).toContain('data-testid="simulation-restbus-desktop-only"');
     expect(html).not.toContain("restbus-start");
     expect(Object.keys(SIM_EMPTY)).not.toContain("restbus");
+    expect(Object.keys(SIM_EMPTY)).not.toContain("presets");
     expect(html).not.toContain("VehicleSpeed");
     expect(html).not.toContain("simulation-signal-vehicle-speed-slider");
   });

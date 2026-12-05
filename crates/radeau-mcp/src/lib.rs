@@ -642,7 +642,30 @@ fn restbus_catalog_add_schema() -> Value {
                 "additionalProperties": false
             },
             "srcPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
-            "enabled": { "type": "boolean" }
+            "enabled": { "type": "boolean" },
+            "sender": {
+                "type": "object",
+                "description": "Sending station: the node with this IP, else a new node (takes precedence over node)",
+                "required": ["mac", "ip"],
+                "properties": {
+                    "mac": { "type": "string" },
+                    "ip": { "type": "string" },
+                    "name": { "type": "string", "description": "Name of a new node; default Node_<ip>" }
+                },
+                "additionalProperties": false
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_preset_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": { "type": "string", "description": "Letters, digits, spaces, '-', '_' and '.'; at most 64 characters" },
+            "overwrite": { "type": "boolean", "description": "restbus_preset_save: replace a preset of that name" }
         },
         "additionalProperties": false
     })
@@ -917,6 +940,26 @@ const METHODS: &[MethodSpec] = &[
         schema: empty_object_schema,
     },
     MethodSpec {
+        name: "settings_get",
+        description: "Settings RadEAU keeps between starts: the capture source, the rest-bus target of the last start, how the last rest-bus config comes back (path, example or snapshot), the last imported network description file, the settings folder, and restoreNotes naming anything that could not be restored at this start.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "restbus_presets",
+        description: "List the saved rest-bus presets (Simulation > Presets): name, file path, config title, message and node counts, modified time (ms since epoch) and, for a file that does not load, the error.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "restbus_preset_save",
+        description: "Save the rest-bus as currently edited (live edits, signal values and catalog-added messages) as a preset. Refused when the name exists unless overwrite is true.",
+        schema: restbus_preset_schema,
+    },
+    MethodSpec {
+        name: "restbus_preset_load",
+        description: "Load a saved preset as the rest-bus config (replaces the loaded one; refused while running). It is also the config restored at the next start.",
+        schema: restbus_preset_schema,
+    },
+    MethodSpec {
         name: "ui_stats",
         description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
@@ -969,6 +1012,10 @@ mod tests {
         "restbus_signals",
         "restbus_set_signal",
         "restbus_export",
+        "settings_get",
+        "restbus_presets",
+        "restbus_preset_save",
+        "restbus_preset_load",
         "ui_stats",
     ];
 

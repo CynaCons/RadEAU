@@ -19,6 +19,8 @@ mod channel;
 mod classify;
 mod codes;
 mod deps;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 #[cfg(any(debug_assertions, test))]
 mod devgen;
 mod diag;
@@ -32,6 +34,7 @@ mod recording;
 mod replay;
 mod restbus;
 mod rows;
+mod settings;
 mod signals;
 mod simlink;
 mod topology;
@@ -52,6 +55,7 @@ fn main() {
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
         .manage(restbus::RestbusState::default())
+        .manage(settings::SettingsState::default())
         .manage(ui::UiState::default())
         .on_window_event(ui::on_window_event)
         .setup(|app| {
@@ -61,6 +65,14 @@ fn main() {
             }
             app.state::<recording::RecordingState>()
                 .init_dir(app.handle());
+            // VU-031: settings that stick between starts.
+            if let Ok(dir) = app.path().app_config_dir() {
+                app.state::<settings::SettingsState>().init(dir);
+            }
+            settings::restore_at_start(app.handle());
+            // VU-032: dock icon for an AppImage / tarball on Linux.
+            #[cfg(target_os = "linux")]
+            std::thread::spawn(desktop_entry::install_at_start);
             catalog::emit_initial(app.state::<catalog::CatalogState>().inner(), app.handle());
             automation::start(app.handle().clone());
             Ok(())
@@ -111,6 +123,13 @@ fn main() {
             restbus::restbus_set_signal,
             restbus::restbus_catalog_add,
             restbus::restbus_export,
+            settings::settings_get,
+            settings::settings_set_capture,
+            settings::restbus_presets,
+            settings::restbus_preset_save,
+            settings::restbus_preset_load,
+            settings::restbus_preset_delete,
+            settings::restbus_export_file,
             ui::ui_stats_report,
             ui::ui_close_clicked,
             ui::ui_close_confirmed,
