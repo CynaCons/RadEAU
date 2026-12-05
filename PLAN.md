@@ -173,6 +173,45 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Expanded row with a detail taller than the viewport scrolls without jumping or losing the open row (TR-020). Done when: unit test on the virtual item size and the running app scrolled through a large PDU [agent: claude]
 - [ ] Tag and push the release (from the user's machine, or GitHub web UI); release workflow attaches Windows and Linux bundles [agent: claude]
 
+### v0.1.24 — Import and capture fidelity — fixed-width types, original packet length
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Requests 1 and 2. Rust only: catalog importer, pcap/livecap readers, dissect, stats. IDs reserved: SP-032, CP-026..028, TR-021. Request 2 is a prerequisite of v0.1.29.
+- [ ] Request 1 — Import of fixed-width integer types. Do: when an ARXML file declares a C++ fixed-width type (uint8_t, int16_t, uint32_t, int64_t, …) without a base type, take the size and sign from the type name. Done when: a network description that uses such types imports with no errors and all its signals (fixture + importer test) [agent: claude]
+- [ ] Request 2 — Keep the original packet length. Do: keep both the captured length and the length on the wire for every frame (pcap, pcapng, live capture, recording, replay); use the length on the wire for sizes and data rates; decode a cut frame from the bytes it has and show 'n of m bytes captured' in its details. Done when: a capture cut to a short snap length shows the true data rate, and its frames still show the addresses of each protocol (fixture cut with snaplen, stats + detail tests) [agent: claude]
+
+### v0.1.25 — Signals view lists — resizable panels, catalog search, drag and drop, no wrapping
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Requests 3, 6, 7, 10 and 14. Frontend only: SignalsView side lists and drag and drop between lists and panes. IDs reserved: GR-010..013, MG-005.
+- [ ] Request 3 — Resizable side panels in the signals view. Do: add a drag handle to the signal list and to the plotted signals list, within set limits; keep the widths between starts. Done when: long names can be shown in full, and the widths are restored after a restart [agent: claude]
+- [ ] Request 6 — Search in the signal catalog. Do: add a search box above the signal list; a signal matches when its name contains every typed word, in any order; Escape clears the search. Done when: typing 2 words narrows thousands of signals to a few, and clearing restores the full list [agent: claude]
+- [ ] Request 7 — Drop a signal on the plotted signals list. Do: accept a signal dragged from the catalog onto the plotted signals list, highlight the list during the drag, and plot the signal. Done when: a drop on the list plots the signal, and a drop on the plot still works [agent: claude]
+- [ ] Request 10 — Move a signal between plot panes. Do: with the plot split in 2 panes, dragging a row from the plotted signals list onto the other pane moves the signal there. Done when: the signal leaves the first pane and appears in the second [agent: claude]
+- [ ] Request 14 — No wrapping in a narrow signal list. Do: the id and count cells never wrap; the name is shortened (ellipsis, full name on hover) instead. Done when: every row is 1 line high at the default width [agent: claude]
+
+### v0.1.26 — Plot interaction — visible sample markers, measurement cursors
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Requests 8 and 9. Frontend only: chart engines (WebGL2 + Canvas2D) and ChartPane. On main, markers only draw below 2 samples/px and one shared hover cursor exists (MG-002). IDs reserved: GR-014..016.
+- [ ] Request 8 — Visible sample markers. Do: when the sample markers option is on, draw a dot at every captured sample, in both engines. Done when: with real traffic the dots are visible at every zoom level, and gone when the option is off [agent: claude]
+- [ ] Request 9 — Measurement cursors. Do: pressing on the plot sets a first cursor and dragging to the release point sets a second; show the time difference and each signal's value at both cursors; Escape clears them. Done when: the time and values match the trace for a known signal, and pan, zoom, hover cursor and drops on the plot still work [agent: claude]
+
+### v0.1.27 — Trace columns and frame-rate limit
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Requests 4 and 5. Frontend: TraceView header and virtual table, render loop, Settings view. IDs reserved: TR-022..023, LM-005.
+- [ ] Request 4 — Resizable columns in the trace view. Do: add a drag handle to each column header, scroll the table sideways when it is wider than the window, and keep the widths between starts. Done when: the longest frame names can be shown in full, and expanded frame details stay open while you resize [agent: claude]
+- [ ] Request 5 — Frame rate limit. Do: add a setting for the maximum frame rate (30, 60, 120 or unlimited, default 60), kept between starts, applied to every render loop. Done when: on a screen faster than 60 Hz the window draws at about 60 frames per second (ui_stats fps readout) [agent: claude]
+
+### v0.1.28 — Settings that stick — remembered start state, rest-bus presets, Linux dock icon
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Requests 11, 12 and 13. Backend settings store + Rest-bus page + Linux first start. IDs reserved: VU-031..032, RB-024..026, AU-014.
+- [ ] Request 11 — Remember settings between starts. Do: save the rest-bus target, the capture source and the last loaded configuration, and restore them at start. Done when: after a restart, Start works without setting anything again [agent: claude]
+- [ ] Request 12 — Rest-bus presets. Do: list saved rest-bus configurations on the presets page; allow export of the current one; give the add-from-catalog form the destination and sender fields. Done when: a working rest-bus can be saved, reloaded after a restart, and sends the same frames (byte-compared in the trace) [agent: claude]
+- [ ] Request 13 — Dock icon on Linux. Do: at the first start, install the application's desktop entry and icon in the user's folder (~/.local/share/applications, ~/.local/share/icons) when they are missing. Done when: a fresh user account shows the right icon on the dock at the first start (AppImage and tarball) [agent: claude]
+
+### v0.1.29 — Remote capture through radeau-relay with reduced forwarding
+**Goal:** Requested 2026-12-05 (Constantin's list, request numbers kept). Request 15. Main has no remote capture yet: radeau-relay (v0.1.21) only runs the rest-bus, so this iteration first adds capture forwarding from the relay host, then the reduction. Needs request 2 (v0.1.24) for the original length. IDs reserved: CP-029..032, AU-015.
+- [ ] Request 15a — Remote capture source: radeau-relay captures on its host's interface and streams packets to RadEAU as a capture source, with drop counters on both ends. Done when: a capture through a local relay shows the same frames in the Trace as a direct capture [agent: claude]
+- [ ] Request 15b — Reduced capture forwarding. Do: let the remote capture drop chosen streams and cut chosen bulk streams to their headers before sending, keeping each packet's original length. Done when: a 400 Mbit/s source can be followed over a 100 Mbit/s link with no lost packets (netns test with a shaped link, counters at 0 lost) [agent: claude]
+
+### v0.1.30 — Integration and release
+**Goal:** Close the 2026-12-05 request list: verify main end to end after v0.1.24–v0.1.29 merge and release one build covering them.
+- [ ] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix all green; running-app check of requests 1–15; record real numbers including failures [agent: claude]
+- [ ] Version bump and CHANGELOG section; tag and release (bundles for Windows and Linux) [agent: claude]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against
@@ -466,6 +505,8 @@ release.
 > Released 2026-10-13: v0.1.16 tagged (covers v0.1.13-v0.1.16: render discipline, pcapng recording, replay, JSONL export, automation server + radeau-mcp bridge, trace analysis). The release workflow attached `RadEAU-0.1.16-win64.zip` (radeau.exe, radeau-mcp.exe, ecu-netsim.exe), `RadEAU_0.1.16_amd64.AppImage` and `RadEAU-0.1.16-linux-x64.tar.gz`. CI moved to clippy 1.99 before the tag; new lints (chunks_exact_to_as_chunks, assert_is_empty, manual_checked_ops, Linux-only dead code / unused imports) fixed in 8153428, 76a71b5, 3c64028.
 
 > Planned 2026-12-04 from the user's feedback of the day: v0.1.18 adaptive NCD import + catalog over MCP → v0.1.19 trace detail, frame-rate readout, exit logging → v0.1.20 rest-bus from the catalog (the Simulation panel of the original spec) → v0.1.21 radeau-relay remote target → v0.1.22 network topology → v0.1.23 integration and release. v0.1.19, v0.1.21 and v0.1.22 do not depend on the others and run in parallel; v0.1.20 needs v0.1.18. The open v0.1.17 task 'E2E (Windows)' stays open and out of this release on user decision. In-flight PRs #3 (CI), #4 (trace full width) and #5 (Signals view) land before v0.1.23.
+
+> Planned 2026-12-05 from Constantin's list of 15 requests (one task per request, numbers kept, each with its Done-when). Checked against main at 2cdc490: none of the 15 is on main or in an open PR (main has markers below 2 samples/px only, a single shared hover cursor, a caplen-truncated flag without the wire length, and no remote capture). Iterations: v0.1.24 import + capture fidelity (1, 2) → v0.1.25 Signals lists (3, 6, 7, 10, 14) → v0.1.26 plot interaction (8, 9) → v0.1.27 trace columns + frame-rate limit (4, 5) → v0.1.28 settings, presets, Linux dock icon (11, 12, 13) → v0.1.29 remote capture with reduced forwarding (15, needs 2) → v0.1.30 integration and one release. v0.1.24–v0.1.28 run in parallel; each reserves its requirement IDs in its goal to avoid merge collisions.
 
 ## Backlog
 - [ ] CAN / CAN FD backend behind the channel abstraction + DBC schema pipeline (dual bit-walk decoders, shared vectors)
