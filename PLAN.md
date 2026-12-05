@@ -212,8 +212,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.30 — Integration and release
 **Goal:** Close the 2026-12-05 request list: verify main end to end after v0.1.24–v0.1.29 merge and release one build covering them.
-- [ ] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix all green; running-app check of requests 1–15; record real numbers including failures [agent: claude]
-- [ ] Version bump and CHANGELOG section; tag and release (bundles for Windows and Linux) [agent: claude]
+- [x] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix all green; running-app check of requests 1–15; record real numbers including failures [agent: claude] *(2026-12-05 on Rust 1.100.1: cargo test 431 passed, 0 failed; vitest 414 passed in 62 files; clippy, fmt, trace matrix clean; CI green on every merged PR. Linux debug build under Xvfb over the automation port: netsim capture, topology, catalog import, rest-bus from catalog with E2E P6, a capture cut to 64 bytes, settings and a preset back after a restart, remote capture through a local relay with a headers rule (200 of 200 packets, each cut to 42 of 542 bytes), Stop on a quiet interface in 0.16 s, 60 fps at the 60 cap. Bench: 400 Mbit/s followed over a 100 Mbit/s link at 56 Mbit/s with 0 lost; without rules 1,039,143 of 1,389,338 dropped, as expected. Not checked here: the Windows build and WebView2 E2E smoke, pointer-driven UI of requests 3 to 10 beyond the feature threads' own checks, a real project extract.)*
+- [x] Version bump and CHANGELOG section [agent: claude]
+- [ ] Tag v0.1.30 on main and publish (bundles for Windows and Linux are built by the release workflow) [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
 
