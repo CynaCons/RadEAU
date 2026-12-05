@@ -442,7 +442,8 @@ mod tests {
             fs::read_to_string(dir.join("radeau.log"))
                 .ok()?
                 .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                // A line still being written is not valid JSON yet; skip it.
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
                 .find(|value| value["area"] == "catalog")
         };
         let mut found = None;
