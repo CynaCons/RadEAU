@@ -45,6 +45,7 @@ import {
   pcapPaceCaption,
   pcapSourceAvailable,
   showLiveInterfaceFields,
+  showRemoteFields,
   showPcapPathField,
   showPcapStreamAddrField,
   showSimAddressField,
@@ -73,6 +74,7 @@ import {
   pickPcapFile,
 } from "../runtime/desktop";
 import { sessionStore } from "../runtime/sessionStore";
+import { RemoteCaptureFields } from "./RemoteCaptureFields";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 
@@ -204,8 +206,8 @@ export function SettingsView() {
   const desktop = isDesktop();
   const session = useStoreSelector(
     sessionStore,
-    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, lastError }) =>
-      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, lastError }),
+    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, stats, lastError }) =>
+      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, remoteCounters: stats?.remote, lastError }),
     shallowEqual,
     active,
   );
@@ -328,6 +330,7 @@ export function SettingsView() {
                 if (next === "sim" && !simOk) return;
                 if ((next === "pcap" || next === "pcapStream") && !pcapOk) return;
                 if (next === "live" && !liveOk) return;
+                if (next === "remote" && !simOk) return;
                 sessionStore.setSourceKind(next);
               }}
               data-testid="settings-source-select"
@@ -368,6 +371,14 @@ export function SettingsView() {
                 data-testid="settings-source-option-live"
               >
                 Physical interface
+              </MenuItem>
+              <MenuItem
+                value="remote"
+                disabled={!simOk}
+                title={simOk ? undefined : "desktop app only"}
+                data-testid="settings-source-option-remote"
+              >
+                Remote relay (another host)
               </MenuItem>
               <MenuItem
                 value="virtual"
@@ -600,6 +611,16 @@ export function SettingsView() {
                 />
               </DisabledReason>
             </Stack>
+          ) : null}
+          {showRemoteFields(session.sourceKind) ? (
+            <RemoteCaptureFields
+              locked={controlsLocked}
+              relayAddr={session.relayAddr}
+              relayInterface={session.relayInterface}
+              relayFilter={session.relayFilter}
+              relayRules={session.relayRules}
+              counters={session.remoteCounters}
+            />
           ) : null}
           <SwitchRow
             label="Transmit-only mode"

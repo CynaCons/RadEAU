@@ -9,7 +9,14 @@ import type { DependencyStatus } from "./dependencyDisplay";
 import type { SessionEndpoint } from "./frameModel";
 import { PROTO_CLASS_COUNT } from "./wireCodes";
 
-export type SourceKind = "devgen" | "sim" | "pcap" | "pcapStream" | "live" | "virtual";
+export type SourceKind =
+  | "devgen"
+  | "sim"
+  | "pcap"
+  | "pcapStream"
+  | "live"
+  | "remote"
+  | "virtual";
 
 export type PcapPace = "realtime" | "fast";
 
@@ -19,6 +26,17 @@ export type CaptureSource =
   | { kind: "pcap"; path: string; pace: PcapPace }
   | { kind: "pcapStream"; addr: string }
   | { kind: "live"; interfaceId: string; filter: string | null }
+  /**
+   * CP-030: capture on a radeau-relay host's interface; `rules` drop or cut
+   * streams on the relay before they cross the link (CP-031).
+   */
+  | {
+      kind: "remote";
+      address: string;
+      interface: string;
+      filter: string | null;
+      rules: string[];
+    }
   /** The rest-bus virtual bus (RB-013); started by the Simulation view. */
   | { kind: "virtual" };
 
@@ -76,7 +94,98 @@ export interface CaptureStats {
   recordingBytes: number;
   /** Frames dropped by the recording writer queue (CP-014). */
   recordingDropped: number;
+  /** CP-032: the relay's counters, remote capture only. */
+  remote?: RemoteCaptureCounters;
 }
+
+/** Counters for one reduction rule (CP-031). */
+export interface RemoteRuleCounters {
+  rule: string;
+  packets: number;
+  /** Length on the wire of the packets it matched. */
+  wireBytes: number;
+}
+
+/** `radeau_relay::capture::CaptureCounters` (CP-032). */
+export interface RemoteCaptureCounters {
+  elapsedS: number;
+  captured: number;
+  capturedBytes: number;
+  forwarded: number;
+  forwardedBytes: number;
+  droppedByRule: number;
+  cut: number;
+  queueDropped: number;
+  kernelDropped: number;
+  ifDropped: number;
+  linkBytes: number;
+  /** Mbit/s over the last second, and the highest so far. */
+  wireMbps: number;
+  wireMbpsPeak: number;
+  linkMbps: number;
+  linkMbpsPeak: number;
+  rules: RemoteRuleCounters[];
+  error?: string;
+}
+
+/** Packets the relay lost (link too slow, kernel buffer, interface). */
+export function remoteLost(c: RemoteCaptureCounters): number {
+  return c.queueDropped + c.kernelDropped + c.ifDropped;
+}
+
+function rate(now: number, peak: number): string {
+  return `${now.toFixed(1)} Mbit/s now · peak ${peak.toFixed(1)}`;
+}
+
+/**
+ * One line per figure for the relay panel: what the relay saw, what it sent
+ * and what it lost (CP-032). Rates are over the last second, with the peak.
+ */
+export function remoteCountersLines(c: RemoteCaptureCounters): {
+  id: "captured" | "sent" | "rules" | "lost";
+  label: string;
+  value: string;
+  fault?: boolean;
+}[] {
+  const n = (v: number) => v.toLocaleString("en-US");
+  const lost = remoteLost(c);
+  return [
+    {
+      id: "captured",
+      label: "Captured on the relay",
+      value: `${n(c.captured)} packets · ${rate(c.wireMbps, c.wireMbpsPeak)} on the wire`,
+    },
+    {
+      id: "sent",
+      label: "Sent over the link",
+      value: `${n(c.forwarded)} packets · ${rate(c.linkMbps, c.linkMbpsPeak)} on the link`,
+    },
+    {
+      id: "rules",
+      label: "Left out by rules",
+      value: `${n(c.droppedByRule)} dropped · ${n(c.cut)} cut to headers`,
+    },
+    {
+      id: "lost",
+      label: "Lost",
+      value:
+        lost === 0
+          ? "0"
+          : `${n(lost)} (link ${n(c.queueDropped)} · kernel ${n(c.kernelDropped)} · interface ${n(c.ifDropped)})`,
+      fault: lost > 0,
+    },
+  ];
+}
+
+/** Rules as typed in the text box: one per line, blanks and comments kept out. */
+export function parseRuleLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+}
+
+export const DEFAULT_RELAY_ADDR = "127.0.0.1:47800";
 
 /** Sum of loss counters that drive the Trace `Dropped · n` chip. */
 export function lossTotal(stats: CaptureStats): number {
@@ -112,6 +221,7 @@ const DEGRADED_LINK_KINDS: ReadonlySet<SourceKind> = new Set([
   "sim",
   "pcapStream",
   "live",
+  "remote",
 ]);
 
 /** Simulator link is a desktop-only source; browser mode keeps it disabled. */
@@ -164,8 +274,22 @@ export function buildCaptureSource(
     streamAddr?: string;
     interfaceId?: string;
     filter?: string | null;
+    relayAddr?: string;
+    relayInterface?: string;
+    relayFilter?: string;
+    relayRules?: string;
   } = {},
 ): CaptureSource {
+  if (kind === "remote") {
+    const filter = (opts.relayFilter ?? "").trim();
+    return {
+      kind: "remote",
+      address: (opts.relayAddr ?? DEFAULT_RELAY_ADDR).trim() || DEFAULT_RELAY_ADDR,
+      interface: (opts.relayInterface ?? "").trim(),
+      filter: filter.length > 0 ? filter : null,
+      rules: parseRuleLines(opts.relayRules ?? ""),
+    };
+  }
   if (kind === "sim") {
     return { kind: "sim", addr: (opts.addr ?? DEFAULT_SIM_ADDR).trim() || DEFAULT_SIM_ADDR };
   }
@@ -213,6 +337,10 @@ export function showLiveInterfaceFields(kind: SourceKind): boolean {
   return kind === "live";
 }
 
+export function showRemoteFields(kind: SourceKind): boolean {
+  return kind === "remote";
+}
+
 /**
  * Trace shows a link chip only while a session runs on a degraded sim,
  * pcap-stream, or live link (connecting / reconnecting / error). Closed is
@@ -248,6 +376,8 @@ export function sourceKindLabel(kind: SourceKind): string {
       return "pcap stream";
     case "live":
       return "Physical interface";
+    case "remote":
+      return "Remote relay";
     case "devgen":
       return "Dev generator";
     case "virtual":
@@ -309,6 +439,8 @@ export function captureButtonLabel(capturing: boolean, kind: SourceKind): string
       return "Start capture · pcap stream";
     case "live":
       return "Start capture · physical interface";
+    case "remote":
+      return "Start capture · remote relay";
     case "devgen":
       return "Start capture · dev generator";
     case "virtual":

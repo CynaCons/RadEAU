@@ -1,5 +1,6 @@
 //! `radeau-relay`: runs a RadEAU rest-bus on this host and puts its frames on
-//! this host's network (docs/relay.md, SRS_restbus.md RB-030..RB-038).
+//! this host's network, and captures this host's network for RadEAU
+//! (docs/relay.md, SRS_restbus.md RB-030..RB-038, SRS_capture.md CP-030..CP-032).
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::process::ExitCode;
@@ -9,7 +10,7 @@ use radeau_relay::server::Relay;
 use radeau_relay::wire::DEFAULT_PORT;
 
 const USAGE: &str = "\
-radeau-relay — run a RadEAU rest-bus on this host's network
+radeau-relay — run a RadEAU rest-bus on this host's network, and capture it for RadEAU
 
 USAGE:
     radeau-relay [OPTIONS]
@@ -35,7 +36,13 @@ OPTIONS:
                           multicast interface) [default: 0.0.0.0].
     --allow-multicast     Permit configs that send to multicast destinations.
     --allow-broadcast     Permit configs that send to broadcast destinations.
-    --list-interfaces     List interfaces usable with --raw and exit.
+    --no-capture          Refuse remote capture. Otherwise RadEAU can capture
+                          on any interface of this host the relay may open
+                          (needs cap_net_raw,cap_net_admin on Linux:
+                            sudo setcap cap_net_raw,cap_net_admin+ep $(command -v radeau-relay)
+                          ), with rules that drop or cut streams before they
+                          are sent (see docs/relay.md).
+    --list-interfaces     List interfaces usable with --raw or capture and exit.
     -h, --help            Show this help.
     -V, --version         Show the version.
 ";
@@ -46,6 +53,7 @@ struct Args {
     raw: Option<String>,
     bind: Ipv4Addr,
     policy: Policy,
+    capture: bool,
 }
 
 fn parse_args(cli: impl IntoIterator<Item = String>) -> Result<Option<Args>, String> {
@@ -55,6 +63,7 @@ fn parse_args(cli: impl IntoIterator<Item = String>) -> Result<Option<Args>, Str
         raw: None,
         bind: Ipv4Addr::UNSPECIFIED,
         policy: Policy::default(),
+        capture: true,
     };
     let mut it = cli.into_iter();
     let mut udp = false;
@@ -94,6 +103,7 @@ fn parse_args(cli: impl IntoIterator<Item = String>) -> Result<Option<Args>, Str
             }
             "--allow-multicast" => args.policy.allow_multicast = true,
             "--allow-broadcast" => args.policy.allow_broadcast = true,
+            "--no-capture" => args.capture = false,
             other => return Err(format!("unknown option '{other}' (see --help)")),
         }
     }
@@ -153,14 +163,15 @@ fn main() -> ExitCode {
         (true, true) => "multicast and broadcast allowed",
     };
     log(&format!(
-        "radeau-relay {} listening on {} — {description}; {groups}",
+        "radeau-relay {} listening on {} — {description}; {groups}; remote capture {}",
         env!("CARGO_PKG_VERSION"),
-        args.listen
+        args.listen,
+        if args.capture { "allowed" } else { "off" }
     ));
     if !args.listen.ip().is_loopback() {
         log("WARNING: listening on a non-loopback address; the stream is not authenticated");
     }
-    let relay = Relay::new(output, args.policy, description, log);
+    let relay = Relay::with_capture(output, args.policy, description, log, args.capture);
     match relay.serve(&listener) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -199,5 +210,7 @@ mod tests {
             .unwrap();
         assert_eq!(p.raw.as_deref(), Some("eth1"));
         assert!(p.policy.allow_multicast && !p.policy.allow_broadcast);
+        assert!(p.capture);
+        assert!(!parse(&["--no-capture"]).unwrap().unwrap().capture);
     }
 }

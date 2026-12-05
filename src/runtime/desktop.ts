@@ -367,6 +367,9 @@ export function startCapture(source: CaptureSource): Promise<boolean> {
     if (source.kind === "virtual") {
       return Promise.reject(new Error("virtual bus is desktop-app only"));
     }
+    if (source.kind === "remote") {
+      return Promise.reject(new Error("remote relay is desktop-app only"));
+    }
     mirror.start(source.profile);
     return Promise.resolve(true);
   }

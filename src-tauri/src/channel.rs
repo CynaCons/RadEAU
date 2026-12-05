@@ -43,6 +43,19 @@ pub enum SourceSpec {
         interface_id: String,
         filter: Option<String>,
     },
+    /// CP-030: capture on a `radeau-relay` host's interface, reduced by
+    /// `rules` (CP-031) before it crosses the link.
+    #[serde(rename = "remote")]
+    Remote {
+        /// `host:port` of the relay, usually an SSH tunnel on 127.0.0.1:47800.
+        address: String,
+        /// Interface on the relay host.
+        interface: String,
+        #[serde(default)]
+        filter: Option<String>,
+        #[serde(default)]
+        rules: Vec<String>,
+    },
     /// RB-013: the in-process virtual bus the rest-bus transmits into.
     #[serde(rename = "virtual")]
     Virtual,
@@ -99,6 +112,7 @@ pub enum Source {
     Pcap(PcapSource),
     PcapStream(PcapStreamSource),
     Live(LiveSource),
+    Remote(RemoteSource),
     Virtual(VirtualSource),
 }
 
@@ -152,6 +166,25 @@ impl Source {
                 interface_id,
                 filter.as_deref(),
             )?)),
+            SourceSpec::Remote { address, .. } if address.trim().is_empty() => {
+                Err("remote relay address must not be empty".into())
+            }
+            SourceSpec::Remote { interface, .. } if interface.trim().is_empty() => {
+                Err("remote interface must not be empty".into())
+            }
+            SourceSpec::Remote {
+                address,
+                interface,
+                filter,
+                rules,
+            } => Ok(Self::Remote(RemoteSource::open(
+                address,
+                &radeau_relay::capture::CaptureRequest {
+                    interface: interface.trim().to_string(),
+                    filter: filter.clone().filter(|f| !f.trim().is_empty()),
+                    rules: rules.clone(),
+                },
+            )?)),
             SourceSpec::Virtual => Ok(Self::Virtual(VirtualSource::open())),
             SourceSpec::Stub => Err("no link available".into()),
         }
@@ -165,6 +198,7 @@ impl Source {
             Self::Pcap(source) => source.read(timeout),
             Self::PcapStream(source) => source.read(timeout),
             Self::Live(source) => source.read(timeout),
+            Self::Remote(source) => source.read(),
             Self::Virtual(source) => source.read(timeout),
         }
     }
@@ -177,6 +211,7 @@ impl Source {
             Self::Pcap(source) => source.status.clone(),
             Self::PcapStream(source) => source.status.clone(),
             Self::Live(source) => source.status.clone(),
+            Self::Remote(source) => source.status.clone(),
             Self::Virtual(_) => ChannelStatus::Up,
         }
     }
@@ -200,7 +235,7 @@ impl Source {
                 timestamp_source: "file",
                 transmit: false,
             },
-            Self::Live(_) => Capabilities {
+            Self::Live(_) | Self::Remote(_) => Capabilities {
                 direction: false,
                 timestamp_source: "host",
                 transmit: false,
@@ -221,6 +256,7 @@ impl Source {
             Self::Pcap(_) => "pcap",
             Self::PcapStream(_) => "pcapStream",
             Self::Live(_) => "live",
+            Self::Remote(_) => "remote",
             Self::Virtual(_) => "virtual",
         }
     }
@@ -257,6 +293,7 @@ impl Source {
             Self::Pcap(source) => source.first_ts,
             Self::PcapStream(source) => source.first_ts,
             Self::Live(source) => Some(source.epoch_ns),
+            Self::Remote(source) => Some(source.epoch_ns),
             Self::Virtual(source) => Some(source.epoch_ns),
         }
     }
@@ -281,10 +318,29 @@ impl Source {
         }
     }
 
+    /// Packets lost before they reached this app: the live capture's kernel
+    /// drops, or everything the relay lost (CP-032).
     pub fn kernel_drops(&mut self) -> Option<u64> {
         match self {
             Self::Live(source) => source.kernel_drops(),
+            Self::Remote(source) => source.client.counters().map(|c| c.lost()),
             _ => None,
+        }
+    }
+
+    /// The relay's latest counters, for a remote capture (CP-032).
+    pub fn remote_counters(&self) -> Option<radeau_relay::capture::CaptureCounters> {
+        match self {
+            Self::Remote(source) => source.client.counters().cloned(),
+            _ => None,
+        }
+    }
+
+    /// Ends the source cleanly; a remote capture asks the relay to stop and
+    /// waits briefly for its final counters.
+    pub fn close(&mut self) {
+        if let Self::Remote(source) = self {
+            source.client.stop(Duration::from_millis(500));
         }
     }
 }
@@ -922,6 +978,82 @@ impl LiveSource {
     }
 }
 
+/// CP-030: packets captured on a `radeau-relay` host.
+pub struct RemoteSource {
+    client: radeau_relay::capture::CaptureClient,
+    epoch_ns: u64,
+    status: ChannelStatus,
+}
+
+impl RemoteSource {
+    fn open(
+        address: &str,
+        request: &radeau_relay::capture::CaptureRequest,
+    ) -> Result<Self, String> {
+        let client = radeau_relay::capture::CaptureClient::start(
+            address.trim(),
+            &format!("RadEAU {}", env!("CARGO_PKG_VERSION")),
+            request,
+            Duration::from_secs(3),
+        )?;
+        crate::log::log(
+            crate::log::Level::Info,
+            "link",
+            "remote capture opened",
+            serde_json::json!({
+                "address": address,
+                "interface": request.interface,
+                "filter": request.filter,
+                "rules": request.rules,
+                "linkType": client.started().link_type,
+                "warnings": client.started().warnings,
+            }),
+        );
+        Ok(Self {
+            client,
+            epoch_ns: now_ns(),
+            status: ChannelStatus::Up,
+        })
+    }
+
+    fn read(&mut self) -> ChannelRead {
+        if matches!(self.status, ChannelStatus::Down(_)) {
+            std::thread::sleep(READ_TIMEOUT);
+            return ChannelRead::Idle;
+        }
+        match self.client.next_event() {
+            radeau_relay::capture::CaptureEvent::Packet {
+                ts_ns,
+                orig_len,
+                data,
+            } => {
+                let dir = if crate::restbus::take_tx_signature(&data) {
+                    crate::codes::DIR_TX
+                } else {
+                    crate::codes::DIR_RX
+                };
+                ChannelRead::Frame {
+                    ts_ns,
+                    dir,
+                    orig_len,
+                    wire: data,
+                }
+            }
+            radeau_relay::capture::CaptureEvent::Idle => ChannelRead::Idle,
+            radeau_relay::capture::CaptureEvent::Ended(reason) => {
+                crate::log::log(
+                    crate::log::Level::Error,
+                    "link",
+                    "remote capture lost",
+                    serde_json::json!({ "address": self.client.address(), "reason": reason }),
+                );
+                self.status = ChannelStatus::Down(reason);
+                ChannelRead::Idle
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1330,5 +1462,145 @@ mod tests {
             Some(Duration::from_millis(50))
         );
         assert!(crate::replay::schedule_sleep(anchor, 0, 0, 1.0, anchor).is_none());
+    }
+
+    fn loopback_id() -> Option<String> {
+        radeau_livecap::list_devices()
+            .ok()?
+            .into_iter()
+            .find(|d| d.loopback)
+            .map(|d| d.id)
+    }
+
+    fn collect(source: &mut Source, want: usize) -> Vec<(Vec<u8>, u32)> {
+        let mut got = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while got.len() < want && Instant::now() < deadline {
+            if let ChannelRead::Frame { wire, orig_len, .. } = source.read(READ_TIMEOUT) {
+                got.push((wire, orig_len));
+            }
+        }
+        got
+    }
+
+    // CP-030: a capture through a local relay yields the same frames as a
+    // direct capture of the same interface; with a headers rule (CP-031) the
+    // frames are cut but keep their length on the wire.
+    #[test]
+    fn cp030_remote_capture_matches_direct_capture() {
+        let Some(lo) = loopback_id() else {
+            eprintln!("capture library or loopback absent; remote capture test skipped");
+            return;
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let relay = radeau_relay::server::Relay::new(
+            radeau_relay::net::Output::udp(radeau_relay::net::UdpOptions {
+                bind: std::net::Ipv4Addr::LOCALHOST,
+            }),
+            radeau_relay::net::Policy::default(),
+            "test".into(),
+            |_| {},
+        );
+        thread::spawn(move || relay.serve(&listener));
+        let sink = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let port = sink.local_addr().unwrap().port();
+        let filter = format!("udp and dst port {port}");
+        let mut direct = match Source::open(&SourceSpec::Live {
+            interface_id: lo.clone(),
+            filter: Some(filter.clone()),
+        }) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("no capture privilege; remote capture test skipped: {e}");
+                return;
+            }
+        };
+        let mut remote = Source::open(&SourceSpec::Remote {
+            address: address.clone(),
+            interface: lo.clone(),
+            filter: Some(filter.clone()),
+            rules: vec![],
+        })
+        .unwrap();
+        let tx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let n = 50;
+        let mut a = Vec::new();
+        for i in 0..n {
+            // One at a time: a direct capture of loopback (64 KiB MTU) in
+            // immediate mode has a ring of only a few dozen slots.
+            tx.send_to(&vec![i as u8; 100 + i * 20], ("127.0.0.1", port))
+                .unwrap();
+            a.extend(collect(&mut direct, 1));
+        }
+        let b = collect(&mut remote, n);
+        assert_eq!(a.len(), n);
+        assert_eq!(
+            a, b,
+            "the relay forwards exactly what a direct capture sees"
+        );
+        assert_eq!(remote.source_kind(), "remote");
+        remote.close();
+        assert_eq!(
+            remote.remote_counters().map(|c| (c.forwarded, c.lost())),
+            Some((n as u64, 0))
+        );
+        drop(remote);
+        std::thread::sleep(Duration::from_millis(200));
+
+        // Reduced: every frame cut after its UDP header.
+        let mut reduced = Source::open(&SourceSpec::Remote {
+            address,
+            interface: lo,
+            filter: Some(filter),
+            rules: vec!["headers udp".into()],
+        })
+        .unwrap();
+        for i in 0..n {
+            tx.send_to(&vec![i as u8; 100 + i * 20], ("127.0.0.1", port))
+                .unwrap();
+        }
+        let c = collect(&mut reduced, n);
+        assert_eq!(c.len(), n);
+        for (i, (wire, orig_len)) in c.iter().enumerate() {
+            assert_eq!(wire.len(), 42);
+            assert_eq!(*orig_len as usize, 42 + 100 + i * 20);
+        }
+        reduced.close();
+        let counters = reduced.remote_counters().unwrap();
+        assert_eq!((counters.cut, counters.lost()), (n as u64, 0));
+    }
+
+    // CP-030, AU-015: the automation spec deserializes; an empty address or
+    // interface, or a bad rule, is refused before connecting.
+    #[test]
+    fn cp030_remote_source_needs_address_and_interface() {
+        let spec: SourceSpec = serde_json::from_str(
+            r#"{"kind":"remote","address":"127.0.0.1:47800","interface":"eth1","rules":["drop udp"]}"#,
+        )
+        .unwrap();
+        assert!(matches!(spec, SourceSpec::Remote { ref rules, .. } if rules.len() == 1));
+        for (address, interface, want) in
+            [("", "eth1", "address"), ("127.0.0.1:1", " ", "interface")]
+        {
+            let e = Source::open(&SourceSpec::Remote {
+                address: address.into(),
+                interface: interface.into(),
+                filter: None,
+                rules: vec![],
+            })
+            .err()
+            .unwrap();
+            assert!(e.contains(want), "{e}");
+        }
+        let e = Source::open(&SourceSpec::Remote {
+            address: "127.0.0.1:1".into(),
+            interface: "eth1".into(),
+            filter: None,
+            rules: vec!["headers".into()],
+        })
+        .err()
+        .unwrap();
+        assert!(e.contains("rule 1"), "{e}");
     }
 }

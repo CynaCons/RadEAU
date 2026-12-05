@@ -24,8 +24,8 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023 | 024 |
-| CP- | Capture sources and backends | SRS_capture.md | 001–028 | 029 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–014 | 015 |
+| CP- | Capture sources and backends | SRS_capture.md | 001–032 | 033 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–015 | 016 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 030–038 (relay) | 027 |
 

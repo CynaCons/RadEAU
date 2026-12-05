@@ -23,6 +23,10 @@ describe("saved capture source (VU-031)", () => {
       pcapStreamAddr: "",
       liveInterfaceId: "",
       liveFilter: "",
+      relayAddr: "",
+      relayInterface: "",
+      relayFilter: "",
+      relayRules: "",
     });
     expect(parseCaptureSettings({ sourceKind: "pcap", pcapPace: "warp" })?.pcapPace).toBe("realtime");
     expect(parseCaptureSettings(null)).toBeNull();
@@ -37,6 +41,20 @@ describe("saved capture source (VU-031)", () => {
     if (!a || !b) return;
     expect(captureSettingsKey(a)).toBe(captureSettingsKey({ ...a }));
     expect(captureSettingsKey(a)).not.toBe(captureSettingsKey(b));
+  });
+
+  it("CP-030: the remote relay source and its rules are kept too", () => {
+    const r = parseCaptureSettings({
+      sourceKind: "remote",
+      relayAddr: "127.0.0.1:47800",
+      relayInterface: "eth1",
+      relayRules: "drop udp dport 50000\nheaders avtp",
+    });
+    expect(r).toMatchObject({ sourceKind: "remote", relayInterface: "eth1", relayFilter: "" });
+    if (!r) return;
+    expect(captureSettingsKey(r)).not.toBe(
+      captureSettingsKey({ ...r, relayRules: "headers avtp" }),
+    );
   });
 
   it("VU-031: a saved rest-bus target comes back unless its interface is gone", () => {

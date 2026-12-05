@@ -156,8 +156,23 @@ pub struct LiveCapture {
 impl LiveCapture {
     pub fn open(id: &str, filter: Option<&str>) -> Result<Self, OpenError> {
         // CP-010 and CP-012: open the runtime-loaded capture library with live-session settings.
-        let (raw, precision_ns, datalink, warnings) = ffi::RawCapture::open(id, filter)
-            .map_err(|(message, status)| OpenError::new(message, status))?;
+        Self::open_bulk(id, filter, None, true)
+    }
+
+    /// Like [`open`](Self::open), for throughput rather than latency (CP-030):
+    /// a kernel buffer of `buffer_bytes`, and immediate mode off when
+    /// `immediate` is false, so Linux uses its block-based TPACKET_V3 ring,
+    /// which carries hundreds of Mbit/s with fewer wake-ups (packets then wait
+    /// up to 100 ms in the kernel).
+    pub fn open_bulk(
+        id: &str,
+        filter: Option<&str>,
+        buffer_bytes: Option<u32>,
+        immediate: bool,
+    ) -> Result<Self, OpenError> {
+        let (raw, precision_ns, datalink, warnings) =
+            ffi::RawCapture::open(id, filter, buffer_bytes, immediate)
+                .map_err(|(message, status)| OpenError::new(message, status))?;
         Ok(Self {
             raw,
             precision_ns,
@@ -172,6 +187,16 @@ impl LiveCapture {
 
     pub fn next_packet(&mut self) -> Result<Option<Packet>, String> {
         self.raw.next(self.precision_ns)
+    }
+
+    /// Reads one packet without copying it: `f` gets the timestamp (ns), the
+    /// length on the wire and the captured bytes. `None` after at most 100 ms
+    /// with no packet, so a reader can notice a stop request (CP-029).
+    pub fn next_with<R>(
+        &mut self,
+        f: impl FnOnce(u64, u32, &[u8]) -> R,
+    ) -> Result<Option<R>, String> {
+        self.raw.next_with(self.precision_ns, f)
     }
 
     pub fn stats(&mut self) -> Result<Stats, String> {
@@ -333,6 +358,38 @@ mod tests {
             }
         }
         panic!("injected frame was not captured");
+    }
+
+    #[test]
+    fn quiet_interface_read_returns_cp_029() {
+        // CP-029: a read on an interface with no traffic returns within its
+        // wait, so stopping a capture never hangs until the next packet.
+        use std::time::{Duration, Instant};
+        let Ok(devices) = list_devices() else {
+            eprintln!("capture library absent; quiet-read test skipped");
+            return;
+        };
+        let Some(lo) = devices.iter().find(|d| d.loopback) else {
+            eprintln!("loopback device absent; quiet-read test skipped");
+            return;
+        };
+        // A filter nothing matches makes any interface quiet.
+        let mut capture = match LiveCapture::open(&lo.id, Some("ether proto 0x88b6")) {
+            Ok(capture) => capture,
+            Err(error) => {
+                eprintln!("no capture privilege; quiet-read test skipped: {error}");
+                return;
+            }
+        };
+        for _ in 0..3 {
+            let t = Instant::now();
+            assert!(capture.next_with(|_, _, _| ()).unwrap().is_none());
+            assert!(
+                t.elapsed() < Duration::from_millis(600),
+                "quiet read blocked for {:?}",
+                t.elapsed()
+            );
+        }
     }
 
     #[test]

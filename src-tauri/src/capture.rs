@@ -350,6 +350,8 @@ struct CaptureStats {
     malformed: AtomicU64,
     kernel_dropped: AtomicU64,
     by_class: [AtomicU64; crate::codes::PROTO_CLASS_COUNT],
+    /// CP-032: the relay's counters during a remote capture.
+    remote: Mutex<Option<radeau_relay::capture::CaptureCounters>>,
 }
 impl Default for CaptureStats {
     fn default() -> Self {
@@ -362,6 +364,7 @@ impl Default for CaptureStats {
             malformed: 0.into(),
             kernel_dropped: 0.into(),
             by_class: std::array::from_fn(|_| AtomicU64::new(0)),
+            remote: Mutex::new(None),
         }
     }
 }
@@ -381,6 +384,9 @@ pub(crate) struct CaptureStatsEvent {
     recording_frames: u64,  // CP-016
     recording_bytes: u64,   // CP-016
     recording_dropped: u64, // CP-016
+    /// CP-032: relay counters, remote capture only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remote: Option<radeau_relay::capture::CaptureCounters>,
 }
 impl CaptureStats {
     fn observe(&self, f: &GenFrame) {
@@ -407,6 +413,17 @@ impl CaptureStats {
             recording_frames: 0,
             recording_bytes: 0,
             recording_dropped: 0,
+            remote: self.remote.lock().ok().and_then(|r| r.clone()),
+        }
+    }
+    fn update_source_losses(&self, source: &mut Source) {
+        if let Some(dropped) = source.kernel_drops() {
+            self.kernel_dropped.store(dropped, Ordering::Relaxed);
+        }
+        if let Some(counters) = source.remote_counters() {
+            if let Ok(mut r) = self.remote.lock() {
+                *r = Some(counters);
+            }
         }
     }
 }
@@ -876,17 +893,14 @@ fn reader_loop_core(
             &attached,
         );
         if last_stats.elapsed() >= Duration::from_secs(1) {
-            if let Some(dropped) = source.kernel_drops() {
-                stats.kernel_dropped.store(dropped, Ordering::Relaxed);
-            }
+            stats.update_source_losses(&mut source);
             recording.tick();
             emit_stats(events, &stats, start, &mut stats_seq);
             last_stats = Instant::now();
         }
     }
-    if let Some(dropped) = source.kernel_drops() {
-        stats.kernel_dropped.store(dropped, Ordering::Relaxed);
-    }
+    source.close();
+    stats.update_source_losses(&mut source);
     recording.end();
     emit_stats(events, &stats, start, &mut stats_seq);
     if let Some(control) = &replay_control {
@@ -940,6 +954,16 @@ fn recording_source_detail(source: &SourceSpec) -> String {
         } => format!(
             "interfaceId={interface_id}; filter={}",
             filter.as_deref().unwrap_or("")
+        ),
+        SourceSpec::Remote {
+            address,
+            interface,
+            filter,
+            rules,
+        } => format!(
+            "relay={address}; interface={interface}; filter={}; rules={}",
+            filter.as_deref().unwrap_or(""),
+            rules.join(" | ")
         ),
         SourceSpec::Virtual => "virtual bus".into(),
         SourceSpec::Stub => "stub".into(),

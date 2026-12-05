@@ -100,6 +100,24 @@ type GetErr = unsafe extern "C" fn(*mut Pcap) -> *mut c_char;
 type StatusToStr = unsafe extern "C" fn(c_int) -> *const c_char;
 type Close = unsafe extern "C" fn(*mut Pcap);
 type SendPacket = unsafe extern "C" fn(*mut Pcap, *const c_uchar, c_int) -> c_int;
+type SetNonblock = unsafe extern "C" fn(*mut Pcap, c_int, *mut c_char) -> c_int;
+type GetSelectableFd = unsafe extern "C" fn(*mut Pcap) -> c_int;
+
+#[cfg(unix)]
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: std::ffi::c_short,
+    revents: std::ffi::c_short,
+}
+
+#[cfg(unix)]
+const POLLIN: std::ffi::c_short = 1;
+
+#[cfg(unix)]
+extern "C" {
+    fn poll(fds: *mut PollFd, nfds: std::ffi::c_ulong, timeout: c_int) -> c_int;
+}
 
 struct Api {
     _library: Library,
@@ -123,6 +141,10 @@ struct Api {
     statustostr: StatusToStr,
     close: Close,
     sendpacket: SendPacket,
+    set_buffer_size: SetInt,
+    /// CP-029: Unix only; absent from Npcap, whose read timeout already returns.
+    setnonblock: Option<SetNonblock>,
+    get_selectable_fd: Option<GetSelectableFd>,
 }
 
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
@@ -175,6 +197,15 @@ fn load_api() -> Result<Api, String> {
                 statustostr: symbol!("pcap_statustostr", StatusToStr),
                 close: symbol!("pcap_close", Close),
                 sendpacket: symbol!("pcap_sendpacket", SendPacket),
+                set_buffer_size: symbol!("pcap_set_buffer_size", SetInt),
+                setnonblock: library
+                    .get::<SetNonblock>(b"pcap_setnonblock\0")
+                    .ok()
+                    .map(|s| *s),
+                get_selectable_fd: library
+                    .get::<GetSelectableFd>(b"pcap_get_selectable_fd\0")
+                    .ok()
+                    .map(|s| *s),
                 _library: library,
             };
             return Ok(api);
@@ -314,7 +345,12 @@ fn render_sockaddr(address: *mut SockAddr) -> Option<String> {
 pub struct RawCapture {
     api: &'static Api,
     handle: *mut Pcap,
+    /// CP-029: a pollable descriptor when the handle is non-blocking, else -1.
+    fd: c_int,
 }
+
+/// How long one read waits for a packet before it returns with none.
+const READ_WAIT_MS: c_int = 100;
 
 type OpenResult = Result<(RawCapture, bool, i32, Vec<String>), (String, Option<i32>)>;
 
@@ -323,7 +359,12 @@ type OpenResult = Result<(RawCapture, bool, i32, Vec<String>), (String, Option<i
 unsafe impl Send for RawCapture {}
 
 impl RawCapture {
-    pub fn open(id: &str, filter: Option<&str>) -> OpenResult {
+    pub fn open(
+        id: &str,
+        filter: Option<&str>,
+        buffer_bytes: Option<u32>,
+        immediate: bool,
+    ) -> OpenResult {
         // CP-012: snaplen 65535, promiscuous, immediate mode, 100 ms timeout, ns when available.
         let api = api().map_err(|error| (error, None))?;
         let id = CString::new(id).map_err(|_| ("interface id contains NUL".into(), None))?;
@@ -333,11 +374,23 @@ impl RawCapture {
         if handle.is_null() {
             return Err((errbuf_text(&error), None));
         }
-        let mut capture = Self { api, handle };
+        let mut capture = Self {
+            api,
+            handle,
+            fd: -1,
+        };
         capture.configure(api.set_snaplen, 65_535, "set snaplen")?;
+        if let Some(bytes) = buffer_bytes {
+            let bytes = c_int::try_from(bytes).unwrap_or(c_int::MAX);
+            capture.configure(api.set_buffer_size, bytes, "set buffer size")?;
+        }
         capture.configure(api.set_promisc, 1, "set promiscuous mode")?;
         capture.configure(api.set_timeout, 100, "set read timeout")?;
-        capture.configure(api.set_immediate_mode, 1, "set immediate mode")?;
+        capture.configure(
+            api.set_immediate_mode,
+            c_int::from(immediate),
+            "set immediate mode",
+        )?;
         // SAFETY: handle is open and not activated yet.
         let precision_ns =
             unsafe { (api.set_tstamp_precision)(capture.handle, PCAP_TSTAMP_PRECISION_NANO) == 0 };
@@ -350,6 +403,7 @@ impl RawCapture {
         if activation > 0 {
             warnings.push(capture.status_error(activation));
         }
+        capture.make_pollable();
         let datalink = capture.datalink();
         if let Some(filter) = filter {
             if let Err(error) = capture.apply_filter(filter) {
@@ -370,6 +424,46 @@ impl RawCapture {
             }
         }
         Ok((capture, precision_ns, datalink, warnings))
+    }
+
+    /// CP-029: on Linux, TPACKET_V3 lets `pcap_next_ex` block until a packet
+    /// arrives, whatever the read timeout, so stopping a capture on a quiet
+    /// interface hung until the next packet. A non-blocking handle polled with
+    /// a bounded wait returns every [`READ_WAIT_MS`] instead.
+    fn make_pollable(&mut self) {
+        let (Some(setnonblock), Some(get_fd)) = (self.api.setnonblock, self.api.get_selectable_fd)
+        else {
+            return;
+        };
+        if cfg!(not(unix)) {
+            return;
+        }
+        let mut error = [0 as c_char; PCAP_ERRBUF_SIZE];
+        // SAFETY: the handle is activated and the error buffer is PCAP_ERRBUF_SIZE bytes.
+        let fd = unsafe { get_fd(self.handle) };
+        if fd < 0 {
+            return;
+        }
+        // SAFETY: as above.
+        if unsafe { setnonblock(self.handle, 1, error.as_mut_ptr()) } == 0 {
+            self.fd = fd;
+        }
+    }
+
+    #[cfg(unix)]
+    fn wait_readable(&self) -> bool {
+        let mut pfd = PollFd {
+            fd: self.fd,
+            events: POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one valid pollfd for the duration of the call.
+        unsafe { poll(&mut pfd, 1, READ_WAIT_MS) > 0 }
+    }
+
+    #[cfg(not(unix))]
+    fn wait_readable(&self) -> bool {
+        true
     }
 
     pub fn datalink(&self) -> i32 {
@@ -446,38 +540,62 @@ impl RawCapture {
     }
 
     pub fn next(&mut self, precision_ns: bool) -> Result<Option<Packet>, String> {
-        let mut header = ptr::null();
-        let mut data = ptr::null();
-        // SAFETY: pcap_next_ex initializes both pointers; copied packet data is
-        // consumed before the next libpcap operation.
-        let status = unsafe { (self.api.next_ex)(self.handle, &mut header, &mut data) };
+        self.next_with(precision_ns, |ts_ns, orig_len, bytes| Packet {
+            ts_ns,
+            caplen_truncated: (bytes.len() as u32) < orig_len,
+            orig_len,
+            data: bytes.to_vec(),
+        })
+    }
+
+    /// Reads one packet and hands its timestamp, length on the wire and
+    /// captured bytes to `f` without copying them (CP-030). Returns `None`
+    /// after waiting at most [`READ_WAIT_MS`] with no packet.
+    pub fn next_with<R>(
+        &mut self,
+        precision_ns: bool,
+        f: impl FnOnce(u64, u32, &[u8]) -> R,
+    ) -> Result<Option<R>, String> {
+        let mut status = self.next_raw();
+        if status.0 == 0 && self.fd >= 0 {
+            if !self.wait_readable() {
+                return Ok(None);
+            }
+            status = self.next_raw();
+        }
+        let (status, header, data) = status;
         match status {
             1 => {
                 if header.is_null() || data.is_null() {
                     return Err("pcap returned a packet with null data".into());
                 }
-                // SAFETY: status 1 guarantees a valid header and caplen bytes.
+                // SAFETY: status 1 guarantees a valid header and caplen bytes,
+                // valid until the next libpcap call on this handle.
                 let header = unsafe { &*header };
                 let bytes = unsafe { std::slice::from_raw_parts(data, header.caplen as usize) };
                 let seconds = u64::try_from(header.ts.tv_sec).unwrap_or(0);
                 let fraction = u64::try_from(header.ts.tv_usec).unwrap_or(0);
-                Ok(Some(Packet {
-                    ts_ns: seconds
-                        .saturating_mul(1_000_000_000)
-                        .saturating_add(if precision_ns {
-                            fraction
-                        } else {
-                            fraction.saturating_mul(1_000)
-                        }),
-                    caplen_truncated: header.caplen < header.len,
-                    orig_len: header.len.max(header.caplen),
-                    data: bytes.to_vec(),
-                }))
+                let ts_ns = seconds
+                    .saturating_mul(1_000_000_000)
+                    .saturating_add(if precision_ns {
+                        fraction
+                    } else {
+                        fraction.saturating_mul(1_000)
+                    });
+                Ok(Some(f(ts_ns, header.len.max(header.caplen), bytes)))
             }
             0 | -2 => Ok(None),
             -1 => Err(self.error()),
             other => Err(self.status_error(other)),
         }
+    }
+
+    fn next_raw(&mut self) -> (c_int, *const PcapPkthdr, *const c_uchar) {
+        let mut header = ptr::null();
+        let mut data = ptr::null();
+        // SAFETY: pcap_next_ex initializes both pointers on success.
+        let status = unsafe { (self.api.next_ex)(self.handle, &mut header, &mut data) };
+        (status, header, data)
     }
 
     pub fn stats(&mut self) -> Result<Stats, String> {
@@ -537,7 +655,11 @@ impl RawInjector {
             return Err((errbuf_text(&error), None));
         }
         // Reuse RawCapture's configuration helpers; ownership moves back below.
-        let mut capture = RawCapture { api, handle };
+        let mut capture = RawCapture {
+            api,
+            handle,
+            fd: -1,
+        };
         capture.configure(api.set_snaplen, 64, "set snaplen")?;
         capture.configure(api.set_timeout, 100, "set read timeout")?;
         // SAFETY: activation is called exactly once after all pre-activation settings.

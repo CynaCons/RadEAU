@@ -228,11 +228,16 @@ fn rb036_group_destinations_need_explicit_permission() {
 #[test]
 fn rb030_busy_and_corrupt_streams_are_refused() {
     let addr = relay(Policy::default());
+    let (_rx, port) = receiver();
     let first = RelayClient::connect(&addr, "one", Duration::from_secs(2)).unwrap();
-    let e = RelayClient::connect(&addr, "two", Duration::from_secs(2))
-        .err()
-        .unwrap();
-    assert!(e.contains("another client holds the relay"), "{e}");
+    first.load(&config(port, "127.0.0.1")).unwrap();
+    let second = RelayClient::connect(&addr, "two", Duration::from_secs(2)).unwrap();
+    let e = second.load(&config(port, "127.0.0.1")).unwrap_err();
+    assert!(
+        e.contains("another client holds the relay's rest-bus"),
+        "{e}"
+    );
+    drop(second);
     drop(first);
     std::thread::sleep(Duration::from_millis(100));
 
@@ -274,7 +279,7 @@ fn rb030_version_mismatch_is_refused_clearly() {
     assert_eq!(e.code, Some(ErrorCode::Version));
     assert!(
         e.message
-            .contains("protocol version 2 not supported (this side speaks 1)"),
+            .contains("protocol version 3 not supported (this side speaks 2)"),
         "{e:?}"
     );
 }

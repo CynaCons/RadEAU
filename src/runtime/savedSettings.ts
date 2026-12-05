@@ -18,6 +18,11 @@ export interface CaptureSettings {
   pcapStreamAddr: string;
   liveInterfaceId: string;
   liveFilter: string;
+  /** CP-030: the remote relay source, kept like the others. */
+  relayAddr: string;
+  relayInterface: string;
+  relayFilter: string;
+  relayRules: string;
 }
 
 export interface LastRestbus {
@@ -44,7 +49,7 @@ export interface RestbusPreset {
   error: string | null;
 }
 
-const SOURCE_KINDS: readonly SourceKind[] = ["devgen", "sim", "pcap", "pcapStream", "live", "virtual"];
+const SOURCE_KINDS: readonly SourceKind[] = ["devgen", "sim", "pcap", "pcapStream", "live", "remote", "virtual"];
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -66,6 +71,10 @@ export function parseCaptureSettings(v: unknown): CaptureSettings | null {
     pcapStreamAddr: str(o.pcapStreamAddr),
     liveInterfaceId: str(o.liveInterfaceId),
     liveFilter: str(o.liveFilter),
+    relayAddr: str(o.relayAddr),
+    relayInterface: str(o.relayInterface),
+    relayFilter: str(o.relayFilter),
+    relayRules: str(o.relayRules),
   };
 }
 
@@ -79,6 +88,10 @@ export function captureSettingsKey(c: CaptureSettings): string {
     c.pcapStreamAddr,
     c.liveInterfaceId,
     c.liveFilter,
+    c.relayAddr,
+    c.relayInterface,
+    c.relayFilter,
+    c.relayRules,
   ]);
 }
 
