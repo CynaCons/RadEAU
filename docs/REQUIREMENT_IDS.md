@@ -28,7 +28,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–020 | 021 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |
-| DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–019, 034–036 used (v0.1.32); 020–033 planned (v0.1.33), 040–048 planned (v0.1.34) | 049 |
+| DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34) | 049 |
 
 ## E2E test numbers
 

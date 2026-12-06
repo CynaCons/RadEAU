@@ -15,6 +15,9 @@ pub struct Timings {
     pub p2_star_ms: u64,
     pub retry_ms: u64,
     pub give_up_ms: u64,
+    /// The entity's T_TCP_General_Inactivity (ISO 13400-2: 5 min). A clean
+    /// close after this much silence from us is `idleClosedByEntity` (DG-023).
+    pub entity_idle_ms: u64,
 }
 
 impl Default for Timings {
@@ -28,6 +31,7 @@ impl Default for Timings {
             p2_star_ms: 5200,
             retry_ms: 200,
             give_up_ms: 60_000,
+            entity_idle_ms: 300_000,
         }
     }
 }
@@ -106,6 +110,8 @@ impl TesterConfig {
             ("p2Ms", t.p2_ms, 1),
             ("p2StarMs", t.p2_star_ms, 1),
             ("retryMs", t.retry_ms, 10),
+            ("giveUpMs", t.give_up_ms, 10),
+            ("entityIdleMs", t.entity_idle_ms, 100),
         ] {
             if value < min || value > 3_600_000 {
                 return Err(format!("timings.{name} must be {min}..=3600000 ms"));

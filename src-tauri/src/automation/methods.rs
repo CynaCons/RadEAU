@@ -95,6 +95,7 @@ pub fn dispatch(
             app.state::<crate::doip::DoipState>().inner(),
             &settings,
             app.state::<crate::capture::CaptureState>().inner(),
+            app.state::<crate::diagdb::DiagDbState>().inner(),
         ) {
             Some(Ok(v)) => Ok(v),
             Some(Err(e)) if e.starts_with("invalid params") => Err((-32602, e)),
