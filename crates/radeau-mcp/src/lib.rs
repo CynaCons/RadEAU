@@ -688,6 +688,137 @@ fn restbus_preset_schema() -> Value {
     })
 }
 
+fn addr_schema(desc: &str) -> Value {
+    json!({ "type": ["string", "integer"], "description": desc })
+}
+
+fn conn_schema() -> Value {
+    json!({ "type": "string", "description": "Connection name; default \"default\"" })
+}
+
+fn doip_discover_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "address": { "type": "string", "description": "ip[:port] to ask; default broadcast 255.255.255.255:13400" },
+            "localIp": { "type": "string", "description": "Send from this local address (bench laptops have several NICs)" },
+            "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 10000, "description": "Collect announcements this long; default 2000" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn doip_connect_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "conn": conn_schema(),
+            "entity": { "type": ["string", "object"], "description": "DoIP entity (ECU or edge node): \"ip[:port]\" or {ip, port}; port default 13400. Omit everything but conn to reconnect with the saved config" },
+            "localIp": { "type": "string", "description": "Bind to this local address" },
+            "protocolVersion": { "type": "integer", "enum": [2, 3], "description": "Default 3 (ISO 13400-2:2019)" },
+            "testerAddress": addr_schema("Tester logical address, default 0x0E80"),
+            "targets": {
+                "type": "array",
+                "minItems": 1,
+                "description": "ECUs to talk to; the first is the default target",
+                "items": {
+                    "type": "object",
+                    "required": ["address"],
+                    "properties": {
+                        "name": { "type": "string" },
+                        "address": addr_schema("Logical address, e.g. \"0x1001\""),
+                        "p2Ms": { "type": "integer", "description": "Default 1000" },
+                        "p2StarMs": { "type": "integer", "description": "Default 5200" }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "functionalAddress": addr_schema("Default 0xE400"),
+            "activationType": { "type": "integer", "minimum": 0, "maximum": 255, "description": "0x00 default, 0x01 WWH-OBD, 0xE0 central security" },
+            "oemData": { "type": "string", "description": "4 bytes of hex sent with routing activation" },
+            "timings": {
+                "type": "object",
+                "properties": {
+                    "connectMs": { "type": "integer", "description": "TCP connect, default 2000" },
+                    "routingResponseMs": { "type": "integer", "description": "Wait for the routing activation response, default 3000" },
+                    "routingRetryMs": { "type": "integer", "description": "Keep retrying 0x01/0x03 refusals this long, default 10000" },
+                    "ackMs": { "type": "integer", "description": "Wait for the diagnostic ack; missing = connection lost; default 2000" },
+                    "p2Ms": { "type": "integer" },
+                    "p2StarMs": { "type": "integer" },
+                    "retryMs": { "type": "integer", "description": "Retry interval, default 200" },
+                    "giveUpMs": { "type": "integer", "description": "Reconnect gives up after this, default 60000" }
+                },
+                "additionalProperties": false
+            },
+            "maxMessageBytes": { "type": "integer", "description": "Largest UDS message, default 65536" },
+            "reconnect": { "type": "boolean", "description": "Reconnect after a loss, default true" },
+            "silent": { "type": "boolean", "description": "Write nothing on our own initiative, default false" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn doip_conn_only_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "conn": conn_schema() },
+        "additionalProperties": false
+    })
+}
+
+fn doip_events_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "conn": conn_schema(),
+            "afterSeq": { "type": "integer", "description": "Only entries after this seq (use the last answer's nextSeq)" },
+            "kinds": { "type": "array", "items": { "type": "string", "enum": ["tx", "rx", "connection", "connectionLost", "request", "unsolicited", "violation", "p2Exceeded"] } },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Default 200" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn uds_request_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "conn": conn_schema(),
+            "hex": { "type": "string", "description": "UDS request in hex, e.g. \"22 F1 90\" (spaces, 0x and : ignored)" },
+            "hexFile": { "type": "string", "description": "Read the request from a file instead (hex text, or raw bytes for a .bin file), e.g. a 0x29 certificate" },
+            "target": { "type": ["string", "integer"], "description": "Target name or logical address; default the first target" },
+            "addressing": { "type": "string", "enum": ["physical", "functional"], "description": "Default physical; functional goes to functionalAddress and collects every answer for P2" },
+            "p2Ms": { "type": "integer" },
+            "p2StarMs": { "type": "integer" },
+            "giveUpMs": { "type": "integer", "description": "End with outcome timeout if no final answer by then; default none (late answers are measured)" },
+            "wait": { "type": "boolean", "description": "Default true: wait for the end, at most waitMs" },
+            "waitMs": { "type": "integer", "minimum": 0, "maximum": 20000, "description": "Default 20000; still pending then = state pending + id for uds_result" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn uds_result_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+            "id": { "type": "integer" },
+            "waitMs": { "type": "integer", "minimum": 0, "maximum": 25000, "description": "Long-poll until the request ends, at most this; default 0" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn uds_cancel_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "integer" } },
+        "additionalProperties": false
+    })
+}
+
 fn restbus_signals_schema() -> Value {
     json!({
         "type": "object",
@@ -977,6 +1108,46 @@ const METHODS: &[MethodSpec] = &[
         schema: restbus_preset_schema,
     },
     MethodSpec {
+        name: "doip_discover",
+        description: "DoIP vehicle discovery: send one vehicle identification request over UDP 13400 (broadcast by default) and list the announcements: VIN, logical address, EID, GID, further action, source address.",
+        schema: doip_discover_schema,
+    },
+    MethodSpec {
+        name: "doip_connect",
+        description: "Open a named DoIP tester connection to an entity (ECU or edge node/gateway): non-blocking TCP connect, then routing activation (protocol version 3 by default) with the tester address and activation type. Refusals 0x01/0x03 are retried for routingRetryMs; others fail with the ISO name. Alive check requests are answered at once. The config is saved by name and restored at start (not connected): later, {conn} alone reconnects with it. Returns the connection status (state active/failed, routing code, entity address, last error).",
+        schema: doip_connect_schema,
+    },
+    MethodSpec {
+        name: "doip_disconnect",
+        description: "Close a DoIP connection (outstanding requests end connectionLost; never followed by a reconnect). Its log and request results stay readable.",
+        schema: doip_conn_only_schema,
+    },
+    MethodSpec {
+        name: "doip_status",
+        description: "DoIP connections: state (connecting/activating/active/retrying/failed/idle) and since, entity and routing code, last error, lastRxAgeMs, writes by kind, queued and outstanding requests, local/peer address, saved config, and captureClock (whether host stamps are on the capture's time axis, frames matched, host-minus-wire offset). With conn: that connection only.",
+        schema: doip_conn_only_schema,
+    },
+    MethodSpec {
+        name: "doip_events",
+        description: "The tester log of one connection, oldest first: every DoIP message sent (tx) and received (rx) with hex, ISO names, NRC names, request id, epochNs, tNs on the capture axis (local live capture only) and frameIdx when the frame was captured; connection state changes, losses, request ends, unsolicited and late answers, header violations. Page with afterSeq = nextSeq; filter with kinds.",
+        schema: doip_events_schema,
+    },
+    MethodSpec {
+        name: "uds_request",
+        description: "Send a raw UDS request in hex (or from hexFile) over a DoIP connection, physical to a target or functional. Requests queue per target (one outstanding per ECU; ECUs behind one gateway in parallel). Reports the diagnostic ack/NACK (by name), every 0x78 response pending with its stamp, the positive or negative response (NRC name), latency from the request's write, p2Exceeded/p2ExceededByMs for late answers (measured, not dropped). Suppress-positive-response (sub-function bit 7) only counts for services with a sub-function; then no answer within P2 = outcome noResponse (success). With wait (default) returns when done or after 20 s with state pending and the id: then long-poll uds_result. Service 0x29 authentication: send 29 01/29 03 (or 29 05..08) as raw frames; RadEAU does no crypto.",
+        schema: uds_request_schema,
+    },
+    MethodSpec {
+        name: "uds_result",
+        description: "The result of a uds_request by id; with waitMs (at most 25000) waits until it ends. Outcomes: positive, negative, noResponse, nack, connectionLost, cancelled, timeout (giveUpMs). latencySource is wire when request and answer were matched to captured frames.",
+        schema: uds_result_schema,
+    },
+    MethodSpec {
+        name: "uds_cancel",
+        description: "Stop waiting for a queued or pending request (nothing is sent to the ECU) and free its target's queue. A late answer to it is logged unsolicited and never credited to the next request.",
+        schema: uds_cancel_schema,
+    },
+    MethodSpec {
         name: "ui_stats",
         description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
@@ -1033,6 +1204,15 @@ mod tests {
         "restbus_presets",
         "restbus_preset_save",
         "restbus_preset_load",
+        // DG-001..019: the DoIP tester and raw UDS (SRS_diagnostics §11).
+        "doip_discover",
+        "doip_connect",
+        "doip_disconnect",
+        "doip_status",
+        "doip_events",
+        "uds_request",
+        "uds_result",
+        "uds_cancel",
         "ui_stats",
     ];
 

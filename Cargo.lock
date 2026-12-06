@@ -2513,6 +2513,7 @@ dependencies = [
  "chrono",
  "open",
  "radeau-catalog",
+ "radeau-doip",
  "radeau-livecap",
  "radeau-pcap",
  "radeau-proto",

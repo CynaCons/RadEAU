@@ -27,7 +27,12 @@ trait RpcHandler: Send + Sync {
     fn client_connected(&self);
     fn client_disconnected(&self);
     fn record_call(&self, method: &str, client: SocketAddr, ok: bool, elapsed: Duration);
-    fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)>;
+    fn dispatch(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        peer: SocketAddr,
+    ) -> Result<Value, (i64, String)>;
 }
 
 struct AppRpcHandler {
@@ -47,8 +52,13 @@ impl RpcHandler for AppRpcHandler {
         super::record_call(&self.app, method, client, ok, elapsed);
     }
 
-    fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)> {
-        methods::dispatch(&self.app, method, params)
+    fn dispatch(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        peer: SocketAddr,
+    ) -> Result<Value, (i64, String)> {
+        methods::dispatch(&self.app, method, params, peer.ip().is_loopback())
     }
 }
 
@@ -179,7 +189,7 @@ fn serve_client(
             continue;
         }
         let started = Instant::now();
-        let response = handler.dispatch(&method, request.params);
+        let response = handler.dispatch(&method, request.params, peer);
         let ok = response.is_ok();
         handler.record_call(&method, peer, ok, started.elapsed());
         match response {
@@ -293,7 +303,12 @@ mod tests {
             self.calls.lock().unwrap().push((method.to_string(), ok));
         }
 
-        fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)> {
+        fn dispatch(
+            &self,
+            method: &str,
+            params: Option<Value>,
+            _peer: SocketAddr,
+        ) -> Result<Value, (i64, String)> {
             match method {
                 "capture_status" => serde_json::to_value(self.capture.automation_status())
                     .map_err(|e| (-32000, e.to_string())),

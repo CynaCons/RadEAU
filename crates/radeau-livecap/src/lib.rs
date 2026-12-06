@@ -4,7 +4,9 @@ mod ffi;
 
 use std::fmt;
 
-pub const DEFAULT_FILTER: &str = "udp or ether proto 0x88f7 or arp or vlan";
+/// DG-034: DoIP on TCP 13400 is kept so tester messages can be matched to
+/// their captured frames.
+pub const DEFAULT_FILTER: &str = "udp or tcp port 13400 or ether proto 0x88f7 or arp or vlan";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkType {

@@ -67,11 +67,13 @@ import { FRAME_LIMITS, frameLimitLabel, frameLimitStore, setFrameLimit, type Fra
 import {
   dependencyProbe,
   diagnosticsReport,
+  doipSetAllowRemote,
   isDesktop,
   listInterfaces,
   logPath,
   openUrl,
   pickPcapFile,
+  settingsGet,
 } from "../runtime/desktop";
 import { sessionStore } from "../runtime/sessionStore";
 import { RemoteCaptureFields } from "./RemoteCaptureFields";
@@ -219,6 +221,13 @@ export function SettingsView() {
   const showDevgen = appInfo.devgenAvailable;
 
   const [transmitOnly, setTransmitOnly] = useState(false);
+  // DG-007: only the operator can let remote automation clients use DoIP.
+  const [allowRemoteDiag, setAllowRemoteDiag] = useState(false);
+  useEffect(() => {
+    void settingsGet()
+      .then((s) => setAllowRemoteDiag(Boolean(s?.doip?.allowRemoteClients)))
+      .catch(() => {});
+  }, []);
   const maxFps = useStoreSelector(frameLimitStore, (v) => v);
 
   const [deps, setDeps] = useState<DependencyRow[] | null>(null);
@@ -715,6 +724,17 @@ export function SettingsView() {
         testId="settings-automation-panel"
       >
         <Stack spacing={2}>
+          <SwitchRow
+            label="Allow diagnostics from remote clients"
+            caption="DoIP and UDS methods can reset or flash a vehicle. Off: only clients on this machine may use them."
+            checked={allowRemoteDiag}
+            onChange={(allow) => {
+              setAllowRemoteDiag(allow);
+              void doipSetAllowRemote(allow).catch(() => setAllowRemoteDiag(!allow));
+            }}
+            testId="settings-allow-remote-diagnostics"
+            disabled={!isDesktop()}
+          />
           <Typography sx={{ fontSize: 12, color: "text.secondary" }}>arrives v0.7</Typography>
           <Stack direction="row" spacing={2}>
             <TextField

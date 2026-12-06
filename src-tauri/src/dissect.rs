@@ -71,6 +71,9 @@ pub struct FrameRing {
     frame_cap: usize,
     byte_cap: usize,
     pub(crate) session_epoch_ns: Option<u64>,
+    /// Absolute timestamp (ns since the Unix epoch, on the source's clock)
+    /// of the first frame, i.e. of `t_s = 0` (DG-034, DG-035).
+    pub(crate) axis_zero_ns: Option<u64>,
     /// Bumped on every clear: a reader holding frame indexes from an earlier
     /// session sees the change and starts over instead of skipping frames
     /// whose indexes restarted below its cursor.
@@ -92,6 +95,7 @@ impl FrameRing {
             frame_cap,
             byte_cap,
             session_epoch_ns: None,
+            axis_zero_ns: None,
             generation: 0,
         }
     }
@@ -101,6 +105,7 @@ impl FrameRing {
         self.total_bytes = 0;
         self.greatest_seen = None;
         self.session_epoch_ns = None;
+        self.axis_zero_ns = None;
     }
 
     pub(crate) fn set_session_epoch_ns(&mut self, epoch: Option<u64>) {

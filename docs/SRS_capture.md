@@ -170,8 +170,9 @@ keeps the library handle for the process lifetime, and exposes a safe
 `Device` list and a `LiveCapture` reader. The channel variant `Live` feeds
 the generic reader loop with host timestamps (`ts_ns` from `pcap_pkthdr`,
 µs or ns per the achieved precision) and `DIR_RX`; the endpoint table keys by
-address as for every source. The default filter is `udp or ether proto
-0x88f7 or arp or vlan` (widen with a setting later); Windows NIC drivers may
+address as for every source. The default filter is `udp or tcp port 13400 or
+ether proto 0x88f7 or arp or vlan` (DoIP's TCP port since v0.1.32, so the DoIP
+tester's messages can be matched to captured frames, DG-034; widen with a setting later); Windows NIC drivers may
 strip 802.1Q tags before Npcap sees them — documented in the Dependencies
 row detail. `SourceSpec` gains `{kind:"live", interfaceId, filter?}`. The
 dependency probe may call `pcap_lib_version` through the same loader (it

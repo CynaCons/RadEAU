@@ -590,6 +590,11 @@ impl CaptureState {
         self.session.lock().map(|g| g.is_some()).unwrap_or(false)
     }
 
+    /// The source of the running (or last) session.
+    pub(crate) fn current_source(&self) -> Option<SourceSpec> {
+        self.current_source.lock().ok().and_then(|s| s.clone())
+    }
+
     pub(crate) fn automation_status(&self) -> CaptureStatusDto {
         CaptureStatusDto {
             running: self.is_running(),
@@ -780,6 +785,12 @@ fn reader_loop_core(
                 wire,
                 orig_len,
             } => {
+                if first_ts_ns.is_none() {
+                    // DG-035: t = 0 of the trace axis, in absolute ns.
+                    if let Ok(mut ring) = frame_ring.lock() {
+                        ring.axis_zero_ns = Some(ts_ns);
+                    }
+                }
                 let first = *first_ts_ns.get_or_insert(ts_ns);
                 let idx = stats.received.load(Ordering::Relaxed);
                 let t_s = ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;

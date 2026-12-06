@@ -24,6 +24,7 @@ mod desktop_entry;
 #[cfg(any(debug_assertions, test))]
 mod devgen;
 mod diag;
+mod doip;
 mod dissect;
 mod dissect_auto;
 mod endpoints;
@@ -55,6 +56,7 @@ fn main() {
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
         .manage(restbus::RestbusState::default())
+        .manage(doip::DoipState::default())
         .manage(settings::SettingsState::default())
         .manage(ui::UiState::default())
         .on_window_event(ui::on_window_event)
@@ -123,6 +125,8 @@ fn main() {
             restbus::restbus_set_signal,
             restbus::restbus_catalog_add,
             restbus::restbus_export,
+            doip::doip_call,
+            doip::doip_set_allow_remote,
             settings::settings_get,
             settings::settings_set_capture,
             settings::restbus_presets,
