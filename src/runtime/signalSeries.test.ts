@@ -52,6 +52,19 @@ describe("signal series store (GR-009)", () => {
     expect(s.sampled(a.id)?.length).toBe(0);
   });
 
+  it("reports the recording it reads and whether pages are pending (GR-017)", () => {
+    const s = new SignalSeriesStore(() => Promise.reject(new Error("unused")));
+    const a = sig(1, "a");
+    s.setSignals([a]);
+    expect(s.sourceFile).toBeNull();
+    s.apply(batch([0], [[1]], { file: "/r/radeau-1.pcapng", more: true }), [a.id]);
+    expect([s.sourceFile, s.reading]).toEqual(["/r/radeau-1.pcapng", true]);
+    s.apply(batch([1], [[2]], { file: "/r/radeau-1.pcapng" }), [a.id]);
+    expect(s.reading).toBe(false);
+    s.apply(batch([], [[]], { reset: true }), [a.id]);
+    expect(s.sourceFile).toBeNull();
+  });
+
   it("drops history on a session reset and reports unknown signals", () => {
     const s = new SignalSeriesStore(() => Promise.reject(new Error("unused")));
     const a = sig(1, "a");

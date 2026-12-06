@@ -1029,6 +1029,15 @@ pub(crate) fn start_session(
     if let Ok(mut current) = state.current_source.lock() {
         *current = Some(source_spec.clone());
     }
+    // GR-017: a replayed recording is analysed from its file; any other
+    // source from the frame ring.
+    {
+        let signals = app.state::<crate::signals::SignalSourceState>();
+        match &source_spec {
+            SourceSpec::Pcap { path, .. } => signals.set_file(path),
+            _ => signals.clear_file(),
+        }
+    }
     if let Ok(mut last) = state.last_stats.lock() {
         *last = None;
     }

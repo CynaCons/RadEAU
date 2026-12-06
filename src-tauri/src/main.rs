@@ -68,6 +68,7 @@ fn main() {
         .manage(restbus::RestbusState::default())
         .manage(doip::DoipState::default())
         .manage(settings::SettingsState::default())
+        .manage(signals::SignalSourceState::default())
         .manage(ui::UiState::default())
         .on_window_event(ui::on_window_event)
         .setup(|app| {

@@ -4,6 +4,8 @@ import {
   FLOATS_PER_VERTEX,
   isSample,
   markerDiameter,
+  markerInnerFraction,
+  MARKER_RING_PX,
   MAX_FLOATS,
   nextCapacity,
   packMarkers,
@@ -62,14 +64,23 @@ describe("sampled signature and markers", () => {
 });
 
 describe("sample markers (GR-014)", () => {
-  it("keeps a visible dot at every density: 8 px sparse down to 4 px dense, never 0", () => {
-    expect(markerDiameter(0.1)).toBe(8);
-    expect(markerDiameter(1.5)).toBe(4);
-    expect(markerDiameter(2)).toBe(4);
-    expect(markerDiameter(10_000)).toBe(4);
-    expect(markerDiameter(Infinity)).toBe(4);
-    // Twice the 2 px stroke, so a dot always stands out of the line.
-    expect(markerDiameter(10_000)).toBeGreaterThanOrEqual(2 * 2);
+  it("keeps a visible marker at every density: 10 px sparse down to 5 px dense, never 0", () => {
+    expect(markerDiameter(0.1)).toBe(10);
+    expect(markerDiameter(1.5)).toBe(6);
+    expect(markerDiameter(2)).toBe(5);
+    expect(markerDiameter(10_000)).toBe(5);
+    expect(markerDiameter(Infinity)).toBe(5);
+    // Wider than twice the 2 px stroke, so a marker always stands out of the line.
+    expect(markerDiameter(10_000)).toBeGreaterThan(2 * 2);
+  });
+
+  it("draws a ring where there is room, so a sample stands out from its own line (GR-018)", () => {
+    expect(markerInnerFraction(10)).toBeCloseTo(0.65, 5);
+    expect(markerInnerFraction(7)).toBeCloseTo(0.5, 5);
+    // The ring is never thinner than the 1.75 px stroke.
+    expect((10 / 2) * (1 - markerInnerFraction(10))).toBeCloseTo(MARKER_RING_PX, 5);
+    expect(markerInnerFraction(6)).toBe(0);
+    expect(markerInnerFraction(Number.NaN)).toBe(0);
   });
 
   it("packs one point per captured sample, skipping held rows and gaps", () => {

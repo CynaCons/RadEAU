@@ -61,6 +61,11 @@ pub struct SignalBatch {
     pub more: bool,
     /// Indexes of keys that the active catalog does not define.
     pub unknown: Vec<usize>,
+    /// GR-017: the recording the values come from, when the source is a
+    /// file (opened for replay or replaying) rather than the frame ring.
+    /// File mode reads the whole file, not only what the ring retains.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 struct Resolved {
@@ -92,6 +97,49 @@ fn resolve(keys: &[SignalKey], catalog: Option<&Catalog>) -> (Vec<Option<Resolve
     (resolved, unknown)
 }
 
+/// Appends one row per SOME/IP message of `frame` that carries a requested
+/// signal. Shared by the ring scan and the file scan so both decode alike.
+fn decode_frame(
+    frame: &crate::frame::GenFrame,
+    wire: &[u8],
+    resolved: &[Option<Resolved>],
+    t: &mut Vec<f64>,
+    values: &mut [Vec<Option<f64>>],
+) {
+    if frame.proto != crate::codes::PROTO_SOMEIP {
+        return;
+    }
+    let Some(mut rest) = wire.get(frame.payload_off as usize..) else {
+        return;
+    };
+    // A datagram may carry several SOME/IP messages back to back.
+    while let Ok((header, payload)) = someip::parse(rest) {
+        let mut row: Option<usize> = None;
+        for (col, r) in resolved.iter().enumerate() {
+            let Some(r) = r else { continue };
+            if r.service != header.service_id || r.event != header.method_id {
+                continue;
+            }
+            let Some(v) = radeau_catalog::decode_scaled(&r.signal, payload) else {
+                continue;
+            };
+            let at = *row.get_or_insert_with(|| {
+                t.push(frame.t_s);
+                for c in values.iter_mut() {
+                    c.push(None);
+                }
+                t.len() - 1
+            });
+            values[col][at] = v.is_finite().then_some(v);
+        }
+        let size = 8usize.saturating_add(header.length as usize);
+        match rest.get(size..) {
+            Some(next) if !next.is_empty() => rest = next,
+            _ => break,
+        }
+    }
+}
+
 /// Pure scan over a ring; the command wraps it with the locks.
 pub(crate) fn scan(
     ring: &FrameRing,
@@ -109,37 +157,8 @@ pub(crate) fn scan(
     let mut visited = 0usize;
     let last = ring.visit_after(after, SCAN_LIMIT, |frame| {
         visited += 1;
-        if !any || frame.frame.proto != crate::codes::PROTO_SOMEIP {
-            return;
-        }
-        let Some(mut rest) = frame.wire.get(frame.frame.payload_off as usize..) else {
-            return;
-        };
-        // A datagram may carry several SOME/IP messages back to back.
-        while let Ok((header, payload)) = someip::parse(rest) {
-            let mut row: Option<usize> = None;
-            for (col, r) in resolved.iter().enumerate() {
-                let Some(r) = r else { continue };
-                if r.service != header.service_id || r.event != header.method_id {
-                    continue;
-                }
-                let Some(v) = radeau_catalog::decode_scaled(&r.signal, payload) else {
-                    continue;
-                };
-                let at = *row.get_or_insert_with(|| {
-                    t.push(frame.t_s);
-                    for c in values.iter_mut() {
-                        c.push(None);
-                    }
-                    t.len() - 1
-                });
-                values[col][at] = v.is_finite().then_some(v);
-            }
-            let size = 8usize.saturating_add(header.length as usize);
-            match rest.get(size..) {
-                Some(next) if !next.is_empty() => rest = next,
-                _ => break,
-            }
+        if any {
+            decode_frame(&frame.frame, &frame.wire, &resolved, &mut t, &mut values);
         }
     });
     SignalBatch {
@@ -150,16 +169,222 @@ pub(crate) fn scan(
         reset,
         more: visited == SCAN_LIMIT,
         unknown,
+        file: None,
     }
+}
+
+// ---------------------------------------------------------------- file mode
+
+/// Frames read from a recording per call. The file is read outside every
+/// capture lock, so the batch can be larger than the ring's.
+const FILE_SCAN_LIMIT: usize = 50_000;
+/// File generations live far above ring generations (which count sessions
+/// from 0) and stay exact as JavaScript numbers.
+const FILE_GENERATION_BASE: u64 = 1 << 40;
+/// The reader holds at most one record plus a header; feed it in chunks
+/// well below that (a larger push is taken as a cut file).
+const READ_CHUNK: usize = 64 * 1024;
+
+/// GR-017: where the Signals view reads from. A recording opened for replay
+/// (or replaying) is read from its file, start to end, so every signal of a
+/// recording can be analysed whatever its length, without playing it. A
+/// capture from any other source clears it and the ring is used again.
+#[derive(Default)]
+pub struct SignalSourceState {
+    inner: std::sync::Mutex<SourceInner>,
+}
+
+#[derive(Default)]
+struct SourceInner {
+    file: Option<FileSource>,
+    generations: u64,
+}
+
+struct FileSource {
+    path: String,
+    generation: u64,
+    cursor: Option<FileCursor>,
+}
+
+/// A reader left where the previous call stopped, so successive calls
+/// stream the file once instead of re-reading it from the start.
+struct FileCursor {
+    file: std::fs::File,
+    reader: radeau_pcap::PcapReader,
+    /// Index of the next frame `next_record` returns.
+    next_frame: u64,
+    first_ts: Option<u64>,
+    endpoints: crate::endpoints::EndpointTable,
+    ended: bool,
+}
+
+impl FileCursor {
+    fn open(path: &str) -> Result<Self, String> {
+        Ok(Self {
+            file: std::fs::File::open(path).map_err(|e| format!("open {path}: {e}"))?,
+            reader: radeau_pcap::PcapReader::new(),
+            next_frame: 0,
+            first_ts: None,
+            endpoints: crate::endpoints::EndpointTable::default(),
+            ended: false,
+        })
+    }
+
+    fn next(&mut self, path: &str) -> Result<Option<radeau_pcap::Record>, String> {
+        use std::io::Read;
+        let mut buf = vec![0u8; READ_CHUNK];
+        loop {
+            match self.reader.next_record() {
+                Ok(Some(record)) => return Ok(Some(record)),
+                Ok(None) => {
+                    let n = self
+                        .file
+                        .read(&mut buf)
+                        .map_err(|e| format!("read {path}: {e}"))?;
+                    if n == 0 {
+                        self.reader.finish();
+                    } else {
+                        self.reader.push(&buf[..n]);
+                    }
+                }
+                // A cut file still yields every whole frame before the cut.
+                Err(radeau_pcap::PcapError::Ended { .. }) => {
+                    self.ended = true;
+                    return Ok(None);
+                }
+                Err(e) => return Err(format!("{path}: {e}")),
+            }
+        }
+    }
+}
+
+impl SignalSourceState {
+    /// A recording becomes the source: `replay_open`, or a capture session
+    /// replaying a file. Re-opening the same file keeps its generation, so
+    /// the plot is not read again for nothing.
+    pub fn set_file(&self, path: &str) {
+        let Ok(mut inner) = self.inner.lock() else {
+            return;
+        };
+        if inner.file.as_ref().is_some_and(|f| f.path == path) {
+            return;
+        }
+        inner.generations += 1;
+        let generation = FILE_GENERATION_BASE + inner.generations;
+        inner.file = Some(FileSource {
+            path: path.to_string(),
+            generation,
+            cursor: None,
+        });
+    }
+
+    /// Any other capture source: back to the frame ring.
+    pub fn clear_file(&self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.file = None;
+        }
+    }
+
+    /// `None` when no recording is the source (use the ring).
+    pub(crate) fn scan_file(
+        &self,
+        query: &SignalQuery,
+        catalog: Option<&Catalog>,
+    ) -> Option<Result<SignalBatch, String>> {
+        let mut inner = self.inner.lock().ok()?;
+        let source = inner.file.as_mut()?;
+        Some(scan_file(source, query, catalog))
+    }
+}
+
+fn scan_file(
+    source: &mut FileSource,
+    query: &SignalQuery,
+    catalog: Option<&Catalog>,
+) -> Result<SignalBatch, String> {
+    let keys = &query.keys[..query.keys.len().min(MAX_KEYS)];
+    let (resolved, unknown) = resolve(keys, catalog);
+    let generation = source.generation;
+    let reset = query.generation.is_some_and(|g| g != generation);
+    let after = if reset { None } else { query.after };
+    let start = after.map_or(0, |a| a + 1);
+    // Continue the open reader when the caller asks for the frame after the
+    // last one returned; anything else (a new plot, a reset) reads again.
+    if source.cursor.as_ref().map(|c| c.next_frame) != Some(start) {
+        let mut cursor = FileCursor::open(&source.path)?;
+        while cursor.next_frame < start {
+            let Some(record) = cursor.next(&source.path)? else {
+                break;
+            };
+            cursor.first_ts.get_or_insert(record.ts_ns);
+            cursor.next_frame += 1;
+        }
+        source.cursor = Some(cursor);
+    }
+    let cursor = source.cursor.as_mut().expect("set above");
+    let mut t = Vec::new();
+    let mut values: Vec<Vec<Option<f64>>> = vec![Vec::new(); keys.len()];
+    let any = resolved.iter().any(Option::is_some);
+    let mut visited = 0usize;
+    let mut last = None;
+    while visited < FILE_SCAN_LIMIT {
+        let Some(record) = cursor.next(&source.path)? else {
+            break;
+        };
+        let idx = cursor.next_frame;
+        cursor.next_frame += 1;
+        visited += 1;
+        last = Some(idx);
+        if !any {
+            continue;
+        }
+        // Same time base as a replay session: seconds since the first frame.
+        let first = *cursor.first_ts.get_or_insert(record.ts_ns);
+        let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
+        let frame = crate::classify::classify_captured(
+            &record.wire,
+            record.orig_len,
+            idx,
+            t_s,
+            record.dir,
+            &mut cursor.endpoints,
+        );
+        decode_frame(&frame, &record.wire, &resolved, &mut t, &mut values);
+    }
+    Ok(SignalBatch {
+        t,
+        values,
+        next: last.or(after),
+        generation,
+        reset,
+        more: visited == FILE_SCAN_LIMIT && !cursor.ended,
+        unknown,
+        file: Some(source.path.clone()),
+    })
+}
+
+/// GR-009 / GR-017: decoded values of catalog signals, from the recording
+/// when one is the source, else from the frame ring.
+pub(crate) fn samples(
+    capture: &CaptureState,
+    catalog: &CatalogState,
+    source: &SignalSourceState,
+    query: &SignalQuery,
+) -> Result<SignalBatch, String> {
+    catalog.with_active(|active| match source.scan_file(query, active) {
+        Some(batch) => batch,
+        None => capture.with_frame_ring(|ring| scan(ring, query, active)),
+    })
 }
 
 #[tauri::command]
 pub async fn signal_samples(
     capture: State<'_, CaptureState>,
     catalog: State<'_, CatalogState>,
+    source: State<'_, SignalSourceState>,
     query: SignalQuery,
 ) -> Result<SignalBatch, String> {
-    catalog.with_active(|active| capture.with_frame_ring(|ring| scan(ring, &query, active)))
+    samples(&capture, &catalog, &source, &query)
 }
 
 #[cfg(test)]
@@ -352,5 +577,143 @@ mod tests {
         assert!(b.t.is_empty());
         assert_eq!(b.unknown, vec![0]);
         assert_eq!(b.next, Some(0));
+    }
+
+    /// Ethernet + IPv4 + UDP (port 30501) around `udp_payload`.
+    fn udp_frame(udp_payload: &[u8]) -> Vec<u8> {
+        let mut f = vec![2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x08, 0x00];
+        let total = 20 + 8 + udp_payload.len();
+        f.extend_from_slice(&[
+            0x45,
+            0,
+            (total >> 8) as u8,
+            total as u8,
+            0,
+            1,
+            0,
+            0,
+            64,
+            17,
+            0,
+            0,
+        ]);
+        f.extend_from_slice(&[10, 0, 0, 1, 10, 0, 0, 2]);
+        let udp_len = 8 + udp_payload.len();
+        f.extend_from_slice(&30501u16.to_be_bytes());
+        f.extend_from_slice(&30501u16.to_be_bytes());
+        f.extend_from_slice(&[(udp_len >> 8) as u8, udp_len as u8, 0, 0]);
+        f.extend_from_slice(udp_payload);
+        f
+    }
+
+    /// `n` frames, 1 ms apart from t = 5 s, carrying angle = i mod 1000.
+    fn recording(name: &str, n: u64) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "radeau-signals-{name}-{}.pcapng",
+            std::process::id()
+        ));
+        let mut w = radeau_pcap::PcapngWriter::new(Vec::new()).unwrap();
+        for i in 0..n {
+            let angle = ((i % 1000) as u16).to_be_bytes();
+            let frame = udp_frame(&someip_msg(0x1104, 0x8002, &angle));
+            w.write_record(5_000_000_000 + i * 1_000_000, radeau_pcap::DIR_RX, &frame)
+                .unwrap();
+        }
+        std::fs::write(&path, w.into_inner()).unwrap();
+        path
+    }
+
+    fn read_all(state: &SignalSourceState, cat: &Catalog) -> (Vec<f64>, Vec<Option<f64>>, u32) {
+        let mut q = SignalQuery {
+            keys: vec![key(0x8002, "angle")],
+            after: None,
+            generation: None,
+        };
+        let (mut t, mut v, mut pages) = (Vec::new(), Vec::new(), 0);
+        loop {
+            let b = state.scan_file(&q, Some(cat)).unwrap().unwrap();
+            pages += 1;
+            t.extend(b.t);
+            v.extend(b.values[0].iter().copied());
+            q.after = b.next;
+            q.generation = Some(b.generation);
+            if !b.more {
+                return (t, v, pages);
+            }
+        }
+    }
+
+    #[test]
+    fn whole_recording_is_read_from_its_file_gr_017() {
+        // GR-017: more frames than the ring retains, all of them plotted,
+        // without playing the file; time from the first frame.
+        let n = crate::dissect::FRAME_RING_CAP as u64 + 4_465;
+        let path = recording("whole", n);
+        let state = SignalSourceState::default();
+        let cat = catalog();
+        assert!(state
+            .scan_file(
+                &SignalQuery {
+                    keys: vec![],
+                    after: None,
+                    generation: None
+                },
+                Some(&cat)
+            )
+            .is_none());
+        state.set_file(path.to_str().unwrap());
+        let (t, v, pages) = read_all(&state, &cat);
+        assert_eq!(t.len() as u64, n);
+        assert_eq!(pages, 2);
+        assert_eq!(t[0], 0.0);
+        assert!((t[t.len() - 1] - (n - 1) as f64 / 1000.0).abs() < 1e-9);
+        assert_eq!(v[1234], Some(234.0));
+        assert_eq!(v[v.len() - 1], Some(((n - 1) % 1000) as f64));
+
+        // Polling at the end returns nothing new and stays on the file.
+        let q = SignalQuery {
+            keys: vec![key(0x8002, "angle")],
+            after: Some(n - 1),
+            generation: Some(FILE_GENERATION_BASE + 1),
+        };
+        let b = state.scan_file(&q, Some(&cat)).unwrap().unwrap();
+        assert!(b.t.is_empty() && !b.more && !b.reset);
+        assert_eq!(b.file.as_deref(), path.to_str());
+
+        // Opening it again keeps the plot; another file resets it.
+        state.set_file(path.to_str().unwrap());
+        let b = state.scan_file(&q, Some(&cat)).unwrap().unwrap();
+        assert!(!b.reset);
+        let other = recording("other", 10);
+        state.set_file(other.to_str().unwrap());
+        let b = state.scan_file(&q, Some(&cat)).unwrap().unwrap();
+        assert!(b.reset);
+        assert_eq!(b.t.len(), 10);
+
+        // A live source goes back to the ring.
+        state.clear_file();
+        assert!(state.scan_file(&q, Some(&cat)).is_none());
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(other);
+    }
+
+    #[test]
+    fn file_cursor_resumes_from_any_frame_gr_017() {
+        // GR-017: a caller restarting mid-file (another key set) gets the
+        // frames after its cursor, read again from the file.
+        let path = recording("resume", 100);
+        let state = SignalSourceState::default();
+        state.set_file(path.to_str().unwrap());
+        let q = SignalQuery {
+            keys: vec![key(0x8002, "angle")],
+            after: Some(89),
+            generation: Some(FILE_GENERATION_BASE + 1),
+        };
+        let b = state.scan_file(&q, Some(&catalog())).unwrap().unwrap();
+        assert_eq!(b.values[0].len(), 10);
+        assert_eq!(b.values[0][0], Some(90.0));
+        assert!((b.t[0] - 0.090).abs() < 1e-9);
+        assert_eq!(b.next, Some(99));
+        let _ = std::fs::remove_file(path);
     }
 }

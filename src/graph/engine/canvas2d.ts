@@ -5,7 +5,7 @@
  */
 import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
-import { isSample, markerDiameter } from "./pack";
+import { isSample, markerDiameter, markerInnerFraction } from "./pack";
 
 /** A CSS colour as 0–255 RGB, normalized by the 2D context itself. */
 function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
@@ -84,7 +84,7 @@ export class Canvas2DEngine extends EngineBase {
     else this.seen.fill(0);
     const seen = this.seen;
     const [r, g, b] = rgbOf(ctx, color);
-    const disc = this.disc(d);
+    const disc = this.disc(d, markerInnerFraction(d / Math.max(1e-6, this.dpr)));
     const size = Math.round(Math.sqrt(disc.length));
     const off = (size - 1) / 2;
     const { x } = this.data;
@@ -128,11 +128,16 @@ export class Canvas2DEngine extends EngineBase {
     return dots;
   }
 
-  /** Anti-aliased coverage (0–255) of a disc of diameter `d` device px. */
-  private disc(d: number): Float32Array {
+  /**
+   * Anti-aliased coverage (0–255) of a disc of diameter `d` device px, or of
+   * a ring when `inner` (fraction of the radius, GR-018) is above 0.
+   */
+  private disc(d: number, inner = 0): Float32Array {
     const key = Math.round(d * 4) / 4;
-    const hit = this.discs.get(key);
+    const cacheKey = key * 1000 + Math.round(inner * 100);
+    const hit = this.discs.get(cacheKey);
     if (hit) return hit;
+    const innerRad = (key / 2) * inner;
     const size = Math.ceil(key) + 1 + ((Math.ceil(key) + 1) % 2 === 0 ? 1 : 0);
     const c = (size - 1) / 2;
     const rad = key / 2;
@@ -145,13 +150,14 @@ export class Canvas2DEngine extends EngineBase {
           for (let sx = 0; sx < 4; sx++) {
             const fx = xx - c + (sx + 0.5) / 4 - 0.5;
             const fy = yy - c + (sy + 0.5) / 4 - 0.5;
-            if (fx * fx + fy * fy <= rad * rad) n++;
+            const r2 = fx * fx + fy * fy;
+            if (r2 <= rad * rad && r2 >= innerRad * innerRad) n++;
           }
         }
         out[yy * size + xx] = Math.round((n / 16) * 255);
       }
     }
-    this.discs.set(key, out);
+    this.discs.set(cacheKey, out);
     return out;
   }
 

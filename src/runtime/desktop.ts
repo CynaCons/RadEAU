@@ -640,6 +640,8 @@ export interface SignalBatch {
   reset: boolean;
   more: boolean;
   unknown: number[];
+  /** GR-017: the recording read whole, when one is the source. */
+  file?: string;
 }
 
 export function fetchSignalSamples(query: SignalQuery): Promise<SignalBatch> {
