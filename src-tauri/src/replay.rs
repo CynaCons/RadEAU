@@ -88,6 +88,10 @@ pub struct ReplayState {
     /// session's source (the only strong owner) is dropped at session end.
     live: Mutex<Option<Weak<ReplayControl>>>,
     last_position: Mutex<Option<ReplayPosition>>,
+    /// CP-033: a speed chosen after `replay_open` but before the first
+    /// `replay_play` (no session yet). Applied when the session starts, so
+    /// an agent can open, set `max` and play without a 1x lead-in.
+    pending_speed: Mutex<Option<Option<f64>>>,
 }
 
 impl ReplayState {
@@ -108,6 +112,14 @@ impl ReplayState {
             }
         };
         let control = ReplayControl::new(index.info.clone(), pace_to_speed(pace)?);
+        if let Some(speed) = self
+            .pending_speed
+            .lock()
+            .map_err(|_| "replay state poisoned")?
+            .take()
+        {
+            control.set_speed(speed)?;
+        }
         *self.live.lock().map_err(|_| "replay state poisoned")? = Some(Arc::downgrade(&control));
         Ok((index, control))
     }
@@ -139,6 +151,29 @@ impl ReplayState {
             .map(|control| control.position())
             .or_else(|| self.last_position.lock().ok().and_then(|p| p.clone()));
         ReplayStatus { info, position }
+    }
+
+    /// CP-033: before the first play there is no session to change; the
+    /// speed is kept for the session `replay_play` starts. Refused when no
+    /// file is open, like every other transport command.
+    fn set_pending_speed(&self, speed: Option<f64>) -> Result<ReplayPosition, String> {
+        validate_speed(speed)?;
+        let info = self
+            .automation_status()
+            .info
+            .ok_or_else(|| "no replay file opened".to_string())?;
+        *self
+            .pending_speed
+            .lock()
+            .map_err(|_| "replay state poisoned")? = Some(speed);
+        Ok(ReplayPosition {
+            state: "paused",
+            t_ns: 0,
+            frame: 0,
+            frames: info.frames,
+            duration_ns: info.duration_ns,
+            speed,
+        })
     }
 
     /// Remembers the last emitted position so `replay_status` still answers
@@ -657,7 +692,10 @@ pub(crate) fn replay_set_speed_inner(
     app: &AppHandle,
     speed: Option<f64>,
 ) -> Result<ReplayPosition, String> {
-    let control = state.live()?;
+    let control = match state.live() {
+        Ok(control) => control,
+        Err(_) => return state.set_pending_speed(speed),
+    };
     control.set_speed(speed)?;
     emit_position(app, &control);
     Ok(control.position())
@@ -727,6 +765,34 @@ mod tests {
         assert_eq!(info.duration_ns, info.last_ts_ns - info.first_ts_ns);
         assert_eq!(index.checkpoints.first().unwrap().frame, 0);
         assert_eq!(info.interfaces, vec!["pcap"]);
+    }
+
+    #[test]
+    fn cp_033_speed_set_before_first_play_applies_to_the_session() {
+        // CP-033: open, set max, play: max from the first frame.
+        let state = ReplayState::default();
+        assert_eq!(
+            state.set_pending_speed(None).unwrap_err(),
+            "no replay file opened"
+        );
+        let path = temp_pcap("pending-speed", 3);
+        let path_text = path.to_str().unwrap().to_string();
+        let (_, index) = prepare(&path_text, None).unwrap();
+        state
+            .prepared
+            .lock()
+            .unwrap()
+            .insert(path_text.clone(), Arc::new(index));
+        *state.last_opened.lock().unwrap() = Some(path_text.clone());
+        assert!(state.set_pending_speed(Some(3.0)).is_err());
+        let position = state.set_pending_speed(None).unwrap();
+        assert_eq!((position.frames, position.speed), (3, None));
+        let (_, control) = state.prepared_for_path(&path_text, "realtime").unwrap();
+        assert_eq!(control.speed(), None, "max applies from the first frame");
+        // Consumed: the next session starts at its pace again.
+        let (_, control) = state.prepared_for_path(&path_text, "realtime").unwrap();
+        assert_eq!(control.speed(), Some(1.0));
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

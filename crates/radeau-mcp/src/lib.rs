@@ -530,7 +530,7 @@ fn replay_set_speed_schema() -> Value {
         json!({
             "type": ["number", "null"],
             "enum": [0.1, 0.25, 0.5, 1, 2, 5, 10, null],
-            "description": "Multiple of real time; null = as fast as possible"
+            "description": "Multiple of real time; null = as fast as possible. Accepted between replay_open and the first replay_play: the replay then starts at that speed"
         }),
     )])
 }
@@ -916,7 +916,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "replay_set_speed",
-        description: "Set the replay speed: 0.1, 0.25, 0.5, 1, 2, 5 or 10 times real time, or null for as fast as possible (no frame is ever dropped). Returns the replay position.",
+        description: "Set the replay speed: 0.1, 0.25, 0.5, 1, 2, 5 or 10 times real time, or null for as fast as possible (no frame is ever dropped). Can be set after replay_open and before replay_play. Returns the replay position.",
         schema: replay_set_speed_schema,
     },
     MethodSpec {
