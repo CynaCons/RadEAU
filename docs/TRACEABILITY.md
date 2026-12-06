@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 49 · Planned 88 · Superseded 7 · Verified 169
+**313 requirements** — Implemented 49 · Planned 87 · Superseded 7 · Verified 170
 
 ## SRS_analysis.md
 
@@ -83,7 +83,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-030 | Verified | Capture source `remote {address, interface, filter?, rules?}` in the app (Settings › Interface › **Remote r… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts`<br>`src/runtime/savedSettings.test.ts` |
 | CP-031 | Verified | Reduction rules, one per line, first match decides: `drop <terms>` leaves a stream out, `headers <terms>` k… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts` | `crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts` |
 | CP-032 | Verified | Losses are counted, never silent: the relay reports, four times a second and once at stop, packets and byte… | `crates/radeau-relay/examples/capture_bench.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src/runtime/remoteCapture.test.ts` |
-| CP-033 | Planned | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus… | — | — |
+| CP-033 | Verified | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus… | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/recording.rs`<br>`src-tauri/src/replay.rs`<br>`src-tauri/src/settings.rs` | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/recording.rs`<br>`src-tauri/src/replay.rs`<br>`src-tauri/src/settings.rs` |
 | CP-034 | Planned | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its… | — | — |
 | CP-035 | Planned | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` … | — | — |
 | CP-036 | Planned | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; coun… | — | — |

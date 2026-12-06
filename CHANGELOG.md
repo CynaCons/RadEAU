@@ -5,6 +5,13 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Live capture keeps DoIP and AVTP.** The default live capture filter (used when the filter field is empty) now also keeps TCP and AVTP: `udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan`. Before, DoIP, SOME/IP over TCP and every AVTP stream were missing from a live trace and from its recording, without any count of them, while a remote capture of the same interface showed them (CP-033). Enter a filter in Settings › Interface to narrow it again.
+- **Recordings folder.** When the system names no documents folder (Linux without XDG user folders), recordings now go to `~/RadEAU/recordings` instead of a `recordings` folder wherever RadEAU was started from. The folder and rotation size chosen in Settings › Recording are kept between starts (CP-033).
+- **Replay speed before play.** `replay_set_speed` is accepted between `replay_open` and the first `replay_play`, so an agent can replay a file at `null` (as fast as possible) from its first frame (CP-033).
+- **Recorder check.** `scripts/recorder-check.py` records a source in the running app (simulator, live, remote, virtual rest-bus), replays the file at max and 1× and compares the trace row for row; the max-speed replay is recorded again and compared block for block (CP-033).
+
 ## v0.1.30 — 2026-12-05
 
 One build for PLAN iterations v0.1.24 to v0.1.29, the 15 requests of

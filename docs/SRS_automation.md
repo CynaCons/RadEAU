@@ -55,7 +55,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `replay_open` | `{path}` | `ReplayInfo` | `replay::replay_open` (also selects the file as the session source, 1×) |
 | `replay_play` / `replay_pause` / `replay_step` | — | `ReplayPosition` | `replay::*` (play starts the replay session when none runs) |
 | `replay_seek` | `{tNs}` | `ReplayPosition` | `replay::replay_seek` |
-| `replay_set_speed` | `{speed: number \| null}` | `ReplayPosition` | `replay::replay_set_speed` |
+| `replay_set_speed` | `{speed: number \| null}` | `ReplayPosition` | `replay::replay_set_speed` (also between `replay_open` and the first play: the replay starts at that speed, CP-033) |
 | `replay_status` | — | `{info, position}` | replay state |
 | `trace_query` | AU-005 | AU-005 | core frame ring |
 | `trace_frame` | `{idx}` | `FrameDetail` | `dissect::frame_detail` |
