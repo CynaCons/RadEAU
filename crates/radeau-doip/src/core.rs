@@ -712,6 +712,16 @@ impl Tester {
     }
 
     fn attempt_failed(&mut self, now: Stamp, reason: String, retryable: bool) {
+        // DG-031: a TCP connection that came up and died before routing
+        // activation (e.g. accepted just before a rebooting entity closed
+        // its listener) gets its tcpDown, so every tcpUp is paired.
+        if matches!(self.phase, Phase::Activating { .. }) {
+            self.recovery_anchor_detail(
+                "tcpDown",
+                now,
+                &json!({ "reason": reason, "duringActivation": true }),
+            );
+        }
         let attempt = self.attempt;
         let retry_ns = self.cfg.timings.retry_ms * MS;
         // A reconnect starts an attempt every retryMs (DG-027).
