@@ -188,6 +188,16 @@ fn serve_client(
             handler.record_call(&method, peer, false, Duration::ZERO);
             continue;
         }
+        if !peer.ip().is_loopback() && writes_local_file(&method, request.params.as_ref()) {
+            let _ = write_error(
+                &mut writer,
+                id,
+                -32003,
+                "writing a file is only allowed for clients on this machine; omit `path` to get the text",
+            );
+            handler.record_call(&method, peer, false, Duration::ZERO);
+            continue;
+        }
         let started = Instant::now();
         let response = handler.dispatch(&method, request.params, peer);
         let ok = response.is_ok();
@@ -201,6 +211,15 @@ fn serve_client(
             }
         }
     }
+}
+
+/// RB-028: calls that write a file named by the client run only for clients
+/// on this machine, even when the server is opened to the network.
+fn writes_local_file(method: &str, params: Option<&Value>) -> bool {
+    method == "restbus_export"
+        && params
+            .and_then(|p| p.get("path"))
+            .is_some_and(|p| !p.is_null())
 }
 
 fn read_capped_line(reader: &mut BufReader<TcpStream>, out: &mut Vec<u8>) -> Result<usize, String> {
@@ -483,5 +502,27 @@ mod tests {
         assert_eq!(response["result"]["total"], 1);
         assert_eq!(response["result"]["rows"][0]["idx"], 7);
         assert_eq!(response["result"]["rows"][0]["protocol"], "SOME/IP");
+    }
+
+    #[test]
+    fn rb_028_file_writes_are_for_local_clients_only() {
+        use serde_json::json;
+        assert!(super::writes_local_file(
+            "restbus_export",
+            Some(&json!({ "path": "/tmp/a.json" }))
+        ));
+        assert!(!super::writes_local_file(
+            "restbus_export",
+            Some(&json!({}))
+        ));
+        assert!(!super::writes_local_file("restbus_export", None));
+        assert!(!super::writes_local_file(
+            "restbus_export",
+            Some(&json!({ "path": null }))
+        ));
+        assert!(!super::writes_local_file(
+            "restbus_load",
+            Some(&json!({ "path": "/tmp/a.json" }))
+        ));
     }
 }

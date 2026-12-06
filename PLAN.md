@@ -247,14 +247,14 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.35 — Rest-bus presets in JSON files
 **Goal:** Requested 2026-12-06 (priority 2): store the rest-bus configuration in a JSON file and restore it. v0.1.28 built presets (save, list, load, delete), Export… and Open config… (RB-024..025); this closes the gaps: import a file as a preset, save/restore through a file over MCP, prove a preset holds live signal edits, and run Export in the app (never exercised: native dialog). IDs reserved: RB-027..029.
-- [ ] Import a JSON file into the presets list (Presets page Import…, `restbus_preset_import`) (RB-027) [agent: claude]
-- [ ] `restbus_export {path}` for loopback clients; round trip with `restbus_load {path}` byte-identical in the trace (RB-028) [agent: claude]
-- [ ] Preset completeness: live signal edits, enabled flags, catalog-added messages, senders. Done when: edited, saved, restarted, loaded → same frames byte for byte; Export… and Open config… run in the running app (RB-029) [agent: claude]
+- [x] Import a JSON file into the presets list (Presets page Import…, `restbus_preset_import`) (RB-027) [agent: claude]
+- [x] `restbus_export {path}` for loopback clients; round trip with `restbus_load {path}` byte-identical in the trace (RB-028) [agent: claude]
+- [x] Preset completeness: live signal edits, enabled flags, catalog-added messages, senders. Done when: edited, saved, restarted, loaded → same frames byte for byte; Export… and Open config… run in the running app (RB-029) [agent: claude]
 
 ### v0.1.36 — Protocols view
 **Goal:** Requested 2026-12-06 (priority 3). The Protocols view the spec already had (SRS_visual_ui §5.6, hidden until it ships) is built, laid out like Simulation (collapsible secondary rail) instead of tabs: DoIP first, then SOME/IP, SOME/IP-SD and PTP, whose panels move here from the Network view. Shell and the moved panels can start at once; the DoIP page needs v0.1.32's commands. IDs reserved: VU-033..036.
-- [ ] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
-- [ ] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
+- [x] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
+- [x] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
 - [ ] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
 
 ### v0.1.37 — Recorder and replayer

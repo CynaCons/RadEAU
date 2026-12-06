@@ -389,6 +389,38 @@ impl SettingsState {
         Ok(status)
     }
 
+    /// RB-027: adds a rest-bus config file from anywhere on disk to the
+    /// presets. The file is checked like a load; a bad one adds nothing. The
+    /// name defaults to the file's name without `.json`. The text is copied
+    /// as it is, so the preset is the file the user picked.
+    pub fn import_preset(
+        &self,
+        path: &str,
+        name: Option<&str>,
+        overwrite: bool,
+    ) -> Result<PresetInfo, String> {
+        let src = Path::new(path);
+        let text = std::fs::read_to_string(src).map_err(|e| format!("{path}: {e}"))?;
+        radeau_restbus::parse(&text).map_err(|p| problems_text(&p))?;
+        let stem = src
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = name.map_or(stem.as_str(), str::trim);
+        let dest = self.preset_path(name).map_err(|e| {
+            if name.is_empty() {
+                e
+            } else {
+                format!("'{name}' cannot be a preset name: {e}; give one")
+            }
+        })?;
+        if dest.exists() && !overwrite {
+            return Err(format!("a preset named '{name}' exists"));
+        }
+        write_atomic(&dest, &text)?;
+        preset_info(&dest).ok_or_else(|| "preset written but unreadable".into())
+    }
+
     pub fn delete_preset(&self, name: &str) -> Result<(), String> {
         let path = self.preset_path(name)?;
         std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
@@ -494,6 +526,37 @@ pub struct PresetParams {
     pub overwrite: bool,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PresetImportParams {
+    /// The rest-bus config file to add.
+    pub path: String,
+    /// Preset name; default: the file name without `.json`.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub overwrite: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExportParams {
+    /// Write the config here instead of returning its text (RB-028).
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// RB-025, RB-028: writes the rest-bus as edited to `path` and says how many
+/// bytes went out.
+pub fn export_to(restbus: &RestbusState, path: &str) -> Result<serde_json::Value, String> {
+    if path.trim().is_empty() {
+        return Err("give the file to write".into());
+    }
+    let text = restbus.export()?;
+    write_atomic(Path::new(path), &text)?;
+    Ok(serde_json::json!({ "path": path, "bytes": text.len() }))
+}
+
 #[tauri::command]
 pub fn settings_get(state: tauri::State<'_, SettingsState>) -> SettingsView {
     state.view()
@@ -531,6 +594,14 @@ pub fn restbus_preset_load(
 }
 
 #[tauri::command]
+pub fn restbus_preset_import(
+    state: tauri::State<'_, SettingsState>,
+    params: PresetImportParams,
+) -> Result<PresetInfo, String> {
+    state.import_preset(&params.path, params.name.as_deref(), params.overwrite)
+}
+
+#[tauri::command]
 pub fn restbus_preset_delete(
     state: tauri::State<'_, SettingsState>,
     params: PresetParams,
@@ -544,8 +615,7 @@ pub fn restbus_export_file(
     restbus: tauri::State<'_, RestbusState>,
     path: String,
 ) -> Result<String, String> {
-    let text = restbus.export()?;
-    write_atomic(Path::new(&path), &text)?;
+    export_to(&restbus, &path)?;
     Ok(path)
 }
 
@@ -802,6 +872,172 @@ mod tests {
         settings2.delete_preset("broken").unwrap();
         assert_eq!(settings2.presets().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn load_example(state: &RestbusState) {
+        crate::restbus::load_from(
+            state,
+            crate::restbus::RestbusLoadParams {
+                path: None,
+                text: None,
+                example: true,
+            },
+        )
+        .unwrap();
+    }
+
+    fn set_enabled(state: &RestbusState, name: &str, enabled: bool) {
+        state
+            .update(&crate::restbus::RestbusUpdate {
+                name: name.into(),
+                enabled: Some(enabled),
+                cycle_ms: None,
+                payload: None,
+                pdu: None,
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_preset_holds_everything_the_rest_bus_sends_rb_029() {
+        // RB-029: edits before and after a catalog add, enabled flags, cycles,
+        // live signal values and senders all survive save, restart and load;
+        // the target is not part of the preset.
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("complete");
+        let cat = catalog();
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let restbus = RestbusState::default();
+        load_example(&restbus);
+        // An edit made before the catalog add must not be lost by it.
+        set_enabled(&restbus, "ZoneFL_DoorStatus", false);
+        let added = built(&restbus, &cat);
+        set_enabled(&restbus, "Adas_Heartbeat", false);
+        let before_status = restbus.status();
+        let before = restbus.simulate(1_000_000_000);
+        assert!(!before.is_empty());
+        settings.save_preset(&restbus, "Everything", false).unwrap();
+        let text = std::fs::read_to_string(settings.preset_path("Everything").unwrap()).unwrap();
+        assert!(!text.contains("\"target\""), "the target is a setting");
+        // Restart, load the preset.
+        let settings2 = SettingsState::default();
+        settings2.init(dir.clone());
+        let restbus2 = RestbusState::default();
+        let status = settings2.load_preset(&restbus2, "Everything").unwrap();
+        let flags = |s: &crate::restbus::RestbusStatus| {
+            s.messages
+                .iter()
+                .map(|m| (m.name.clone(), m.enabled, m.cycle_ms))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(flags(&status), flags(&before_status));
+        let by = |n: &str| {
+            status
+                .messages
+                .iter()
+                .find(|m| m.name == n)
+                .unwrap()
+                .enabled
+        };
+        assert!(!by("ZoneFL_DoorStatus"));
+        assert!(!by("Adas_Heartbeat"));
+        assert!(by(&added));
+        assert_eq!(restbus2.simulate(1_000_000_000), before, "byte for byte");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_a_file_as_a_preset_and_export_to_a_path_rb_027_rb_028() {
+        // RB-027: a file anywhere on disk joins the presets, checked like a
+        // load. RB-028: export to a path, load it back, same frames.
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("import");
+        let elsewhere = tmp("import-elsewhere");
+        let cat = catalog();
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let restbus = RestbusState::default();
+        built(&restbus, &cat);
+        let before = restbus.simulate(300_000_000);
+        // RB-028: export to a path.
+        let file = elsewhere.join("Bench radar.json");
+        let out = export_to(&restbus, &file.display().to_string()).unwrap();
+        assert_eq!(
+            out["bytes"].as_u64().unwrap() as usize,
+            std::fs::metadata(&file).unwrap().len() as usize
+        );
+        assert!(export_to(&restbus, " ").is_err());
+        let reloaded = RestbusState::default();
+        crate::restbus::load_from(
+            &reloaded,
+            crate::restbus::RestbusLoadParams {
+                path: Some(file.display().to_string()),
+                text: None,
+                example: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(reloaded.simulate(300_000_000), before, "export → load");
+        // RB-027: import under the file's own name, then under another.
+        let info = settings
+            .import_preset(&file.display().to_string(), None, false)
+            .unwrap();
+        assert_eq!(info.name, "Bench radar");
+        assert_eq!(
+            std::fs::read_to_string(&info.path).unwrap(),
+            std::fs::read_to_string(&file).unwrap(),
+            "copied as is"
+        );
+        assert!(settings
+            .import_preset(&file.display().to_string(), None, false)
+            .unwrap_err()
+            .contains("exists"));
+        settings
+            .import_preset(&file.display().to_string(), None, true)
+            .unwrap();
+        settings
+            .import_preset(&file.display().to_string(), Some(" Copy "), false)
+            .unwrap();
+        // A bad file, a missing file and a bad name add nothing.
+        let bad = elsewhere.join("bad.json");
+        std::fs::write(
+            &bad,
+            r#"{"version":1,"nodes":[],"messages":[{"name":"x"}]}"#,
+        )
+        .unwrap();
+        assert!(settings
+            .import_preset(&bad.display().to_string(), None, false)
+            .is_err());
+        assert!(settings
+            .import_preset(
+                &elsewhere.join("none.json").display().to_string(),
+                None,
+                false
+            )
+            .is_err());
+        let odd = elsewhere.join("a$b.json");
+        std::fs::copy(&file, &odd).unwrap();
+        let err = settings
+            .import_preset(&odd.display().to_string(), None, false)
+            .unwrap_err();
+        assert!(err.contains("give one"), "{err}");
+        settings
+            .import_preset(&odd.display().to_string(), Some("Odd"), false)
+            .unwrap();
+        let names: Vec<_> = settings
+            .presets()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(names, ["Bench radar", "Copy", "Odd"]);
+        // The imported preset loads and sends the same frames.
+        let again = RestbusState::default();
+        settings.load_preset(&again, "Copy").unwrap();
+        assert_eq!(again.simulate(300_000_000), before, "import → load");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&elsewhere);
     }
 
     #[test]
