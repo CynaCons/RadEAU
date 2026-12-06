@@ -6,12 +6,13 @@ import { NavRail } from "./shell/NavRail";
 import { ViewHost } from "./shell/ViewHost";
 import { AboutDialog } from "./shell/AboutDialog";
 import { ReplayTimeBar } from "./shell/ReplayTimeBar";
-import { DEFAULT_VIEW_ID } from "./shell/viewRegistry";
+import { navigationStore } from "./shell/navigationStore";
 import { PerfZone } from "./runtime/perfProbe";
+import { useStoreSelector } from "./runtime/useStoreSelector";
 
 export function App() {
   const [railExpanded, setRailExpanded] = useState(false);
-  const [activeViewId, setActiveViewId] = useState(DEFAULT_VIEW_ID);
+  const activeViewId = useStoreSelector(navigationStore, (v) => v);
   const [aboutOpen, setAboutOpen] = useState(false);
 
   return (
@@ -26,7 +27,7 @@ export function App() {
             <NavRail
               expanded={railExpanded}
               activeViewId={activeViewId}
-              onNavigate={setActiveViewId}
+              onNavigate={navigationStore.navigate}
               onAbout={() => setAboutOpen(true)}
             />
           </PerfZone>

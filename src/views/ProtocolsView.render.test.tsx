@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+// VU-033 / VU-035: the Protocols view, its rail and the panels moved from Network.
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const desktopMock = vi.hoisted(() => ({ traceAnalyze: vi.fn() }));
+
+vi.mock("../runtime/desktop", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../runtime/desktop")>();
+  return { ...actual, traceAnalyze: desktopMock.traceAnalyze };
+});
+
+import { analysisStore } from "../runtime/analysisStore";
+import {
+  parseProtocolPage,
+  parseRailExpanded,
+  PROTOCOLS_PAGE_KEY,
+  PROTOCOLS_RAIL_KEY,
+  protocolPageStore,
+  protocolsRailStore,
+} from "../runtime/protocolsDisplay";
+import { resumeView, suspendView } from "../shell/viewLifecycle";
+import { VIEWS } from "../shell/viewRegistry";
+import { fixtureReport } from "./analysisReport.fixture";
+import { ProtocolsView } from "./ProtocolsView";
+
+async function renderProtocols() {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    resumeView("protocols");
+    root.render(createElement(ProtocolsView));
+  });
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  return { container, root, q };
+}
+
+describe("ProtocolsView", () => {
+  beforeEach(() => {
+    desktopMock.traceAnalyze.mockReset();
+  });
+
+  afterEach(async () => {
+    analysisStore.resetForTest();
+    protocolPageStore.set("someip");
+    protocolsRailStore.set(true);
+  });
+
+  it("is in the main rail between Automation and Settings (VU-033)", () => {
+    const ids = VIEWS.map((v) => v.id);
+    expect(ids.indexOf("protocols")).toBe(ids.indexOf("automation") + 1);
+    expect(ids.indexOf("settings")).toBe(ids.indexOf("protocols") + 1);
+    expect(VIEWS.find((v) => v.id === "protocols")?.label).toBe("Protocols");
+  });
+
+  it("lists DoIP, SOME/IP, SOME/IP-SD and PTP; DoIP disabled with its caption (VU-033)", async () => {
+    const { container, root, q } = await renderProtocols();
+    const entries = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-testid^="protocols-nav-"]:not([data-testid$="-caption"])'),
+    ).map((el) => el.getAttribute("aria-label"));
+    expect(entries).toEqual(["DoIP", "SOME/IP", "SOME/IP-SD", "PTP"]);
+
+    const doip = q("protocols-nav-doip") as HTMLButtonElement;
+    expect(doip.disabled).toBe(true);
+    expect(q("protocols-nav-doip-caption")?.textContent).toMatch(/arrives v0\.1\.32/);
+    expect(q("protocols-nav-someip")?.getAttribute("aria-current")).toBe("page");
+    expect(q("protocols-page-someip")).not.toBeNull();
+
+    await act(async () => doip.click());
+    expect(protocolPageStore.getSnapshot()).toBe("someip");
+    await act(async () => {
+      suspendView("protocols");
+      root.unmount();
+    });
+  });
+
+  it("carries the SOME/IP, SD and PTP panels with their Network test ids (VU-035)", async () => {
+    desktopMock.traceAnalyze.mockResolvedValueOnce(fixtureReport);
+    const { root, q } = await renderProtocols();
+
+    expect(q("network-someip-panel")).not.toBeNull();
+    expect(q("network-someip-empty")).not.toBeNull();
+
+    await act(async () => {
+      q("protocols-analyze-btn")?.click();
+      await Promise.resolve();
+    });
+    expect(desktopMock.traceAnalyze).toHaveBeenCalledWith({ kind: "ring" }, undefined);
+    expect(q("protocols-analysis-caption")?.textContent).toMatch(/Snapshot of 4,200 frames/);
+    expect(q("network-someip-table")).not.toBeNull();
+    expect(q("network-someip-row-0x1101-0x8001")).not.toBeNull();
+    expect(q("network-sd-panel")).toBeNull();
+
+    await act(async () => q("protocols-nav-sd")?.click());
+    expect(q("network-sd-table")).not.toBeNull();
+    expect(q("network-someip-panel")).toBeNull();
+
+    await act(async () => q("protocols-nav-ptp")?.click());
+    expect(q("network-ptp-table")?.textContent).toContain("125.0000 ms");
+
+    await act(async () => {
+      suspendView("protocols");
+      root.unmount();
+    });
+  });
+
+  it("remembers the page and the rail state between starts (VU-033)", async () => {
+    const { root, q } = await renderProtocols();
+    await act(async () => q("protocols-nav-ptp")?.click());
+    expect(localStorage.getItem(PROTOCOLS_PAGE_KEY)).toBe('"ptp"');
+
+    expect(q("protocols-rail")?.dataset["expanded"]).toBe("true");
+    await act(async () => q("protocols-rail-toggle")?.click());
+    expect(q("protocols-rail")?.dataset["expanded"]).toBe("false");
+    expect(localStorage.getItem(PROTOCOLS_RAIL_KEY)).toBe("false");
+
+    // What a fresh start reads back
+    expect(parseProtocolPage(localStorage.getItem(PROTOCOLS_PAGE_KEY))).toBe("ptp");
+    expect(parseRailExpanded(localStorage.getItem(PROTOCOLS_RAIL_KEY))).toBe(false);
+    await act(async () => {
+      suspendView("protocols");
+      root.unmount();
+    });
+  });
+
+  it("falls back to SOME/IP for a missing, unknown or unbuilt saved page", () => {
+    expect(parseProtocolPage(null)).toBe("someip");
+    expect(parseProtocolPage('"x"')).toBe("someip");
+    expect(parseProtocolPage('"doip"')).toBe("someip");
+    expect(parseProtocolPage("garbage{")).toBe("someip");
+    expect(parseProtocolPage('"sd"')).toBe("sd");
+    expect(parseRailExpanded(null)).toBe(true);
+  });
+});

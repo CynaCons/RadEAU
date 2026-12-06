@@ -2,7 +2,8 @@
  * Simulation → Presets (SRS_restbus.md RB-024, RB-025): saved rest-bus
  * configurations, kept as files in the app's config folder. Save the
  * rest-bus as it is now (live edits and catalog-added messages included),
- * load one back, delete one, or export the current rest-bus to a file.
+ * load one back, delete one, export the current rest-bus to a file, or
+ * import a rest-bus JSON file from anywhere as a preset (RB-027).
  */
 
 import {
@@ -26,15 +27,18 @@ import {
 import BookmarksIcon from "@mui/icons-material/Bookmarks";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import FileUploadIcon from "@mui/icons-material/FileUpload";
 import SaveIcon from "@mui/icons-material/Save";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
 import {
   isDesktop,
+  pickRestbusFile,
   pickRestbusSavePath,
   restbusExportFile,
   restbusPresetDelete,
+  restbusPresetImport,
   restbusPresetLoad,
   restbusPresets,
   restbusPresetSave,
@@ -43,6 +47,7 @@ import {
 import { EMPTY_RESTBUS_STATUS, type RestbusStatus } from "../runtime/restbusDisplay";
 import {
   exportFileName,
+  importPresetName,
   presetNameError,
   presetSummary,
   type RestbusPreset,
@@ -73,8 +78,10 @@ export function SavePresetDialog(props: {
   existing: readonly string[];
   onClose: () => void;
   onSaved: (p: RestbusPreset) => void;
+  /** RB-027: name and add this file instead of saving the current rest-bus. */
+  importPath?: string | null;
 }) {
-  const { open, defaultName, existing, onClose, onSaved } = props;
+  const { open, defaultName, existing, onClose, onSaved, importPath } = props;
   const [name, setName] = useState(defaultName);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,7 +97,7 @@ export function SavePresetDialog(props: {
     if (invalid || busy) return;
     setBusy(true);
     setError(null);
-    restbusPresetSave(name.trim(), taken)
+    (importPath ? restbusPresetImport(importPath, name.trim(), taken) : restbusPresetSave(name.trim(), taken))
       .then(
         (p) => {
           onSaved(p);
@@ -102,11 +109,20 @@ export function SavePresetDialog(props: {
   };
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth data-testid="restbus-preset-dialog">
-      <DialogTitle sx={{ fontSize: 18 }}>Save as preset</DialogTitle>
+      <DialogTitle sx={{ fontSize: 18 }}>{importPath ? "Import as preset" : "Save as preset"}</DialogTitle>
       <DialogContent>
-        <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 2 }}>
-          Saves the rest-bus as it is now, with its edits and added messages.
-        </Typography>
+        {importPath ? (
+          <Typography
+            sx={{ ...MONO, fontSize: 12, color: "text.secondary", mb: 2, wordBreak: "break-all" }}
+            data-testid="restbus-preset-import-path"
+          >
+            {importPath}
+          </Typography>
+        ) : (
+          <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 2 }}>
+            Saves the rest-bus as it is now, with its edits and added messages.
+          </Typography>
+        )}
         <TextField
           autoFocus
           fullWidth
@@ -137,7 +153,7 @@ export function SavePresetDialog(props: {
           onClick={save}
           data-testid="restbus-preset-save"
         >
-          {taken ? "Replace" : "Save"}
+          {taken ? "Replace" : importPath ? "Import" : "Save"}
         </Button>
       </DialogActions>
     </Dialog>
@@ -164,6 +180,7 @@ function PresetsPanel() {
   const [info, setInfo] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [importPath, setImportPath] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     restbusPresets().then(setPresets, (e: unknown) => setError(errorText(e)));
@@ -199,6 +216,17 @@ function PresetsPanel() {
     );
   };
 
+  const importFile = () => {
+    setError(null);
+    setInfo(null);
+    pickRestbusFile().then((path) => {
+      if (path) {
+        setImportPath(path);
+        setSaveOpen(true);
+      }
+    }, (e: unknown) => setError(errorText(e)));
+  };
+
   const current = status.loaded
     ? `Current: ${status.name ?? "Unnamed rest-bus"} · ${status.messages.length} messages${status.running ? " · sending" : ""}`
     : "No rest-bus is loaded: open one on the Rest-bus page, or load a preset below.";
@@ -215,7 +243,10 @@ function PresetsPanel() {
             variant="contained"
             startIcon={<SaveIcon />}
             disabled={!status.loaded}
-            onClick={() => setSaveOpen(true)}
+            onClick={() => {
+              setImportPath(null);
+              setSaveOpen(true);
+            }}
             data-testid="restbus-presets-save-current"
           >
             Save current as preset…
@@ -228,6 +259,14 @@ function PresetsPanel() {
             data-testid="restbus-presets-export"
           >
             Export current…
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<FileUploadIcon />}
+            onClick={importFile}
+            data-testid="restbus-presets-import"
+          >
+            Import…
           </Button>
           <Typography sx={{ fontSize: 13, color: "text.secondary" }} data-testid="restbus-presets-current">
             {current}
@@ -321,11 +360,15 @@ function PresetsPanel() {
       )}
       <SavePresetDialog
         open={saveOpen}
-        defaultName={status.name ?? ""}
+        defaultName={importPath ? importPresetName(importPath) : (status.name ?? "")}
         existing={presets.map((p) => p.name)}
-        onClose={() => setSaveOpen(false)}
+        importPath={importPath}
+        onClose={() => {
+          setSaveOpen(false);
+          setImportPath(null);
+        }}
         onSaved={(p) => {
-          setInfo(`Saved "${p.name}".`);
+          setInfo(importPath ? `Imported "${p.name}" from ${importPath}.` : `Saved "${p.name}".`);
           refresh();
         }}
       />

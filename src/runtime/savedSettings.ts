@@ -149,6 +149,21 @@ export function exportFileName(configName: string | null): string {
   return `${base || "rest-bus"}.json`;
 }
 
+/**
+ * RB-027: the preset name offered for an imported file: its file name
+ * without `.json`, with characters a preset name cannot hold made spaces.
+ */
+export function importPresetName(path: string): string {
+  const file = path.split(/[\\/]/).pop() ?? "";
+  const stem = file.replace(/\.json$/i, "");
+  return stem
+    .replace(/[^\p{L}\p{N} ._-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.]+/, "")
+    .trim()
+    .slice(0, 64);
+}
+
 /** RB-026: the add-from-catalog sender fields are a MAC and an IPv4 address. */
 export function isMac(text: string): boolean {
   return /^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(text.trim());
