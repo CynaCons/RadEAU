@@ -134,6 +134,18 @@ does shows up in the UI — the run control, the record switch and the replay
 bar follow it, an **Agent** chip appears in the app bar while a client is
 connected, and every call is written to `radeau.log`.
 
+Large answers can be filtered before they reach the agent's context: every
+method takes an optional `view`, for example
+
+```json
+{"limit": 500, "view": {"jq": "[.rows[] | select(.name | test(\"speed\"; \"i\")) | {idx, name}]", "maxBytes": 20000, "dump": true}}
+```
+
+`jq` keeps what the program selects, `maxBytes` cuts the rest on whole array
+elements, and `dump` saves the full answer to a file in the app's
+`automation-dumps` folder. The answer says how much was left out
+([docs/SRS_automation.md](docs/SRS_automation.md) §3).
+
 ## Rest-bus simulation
 
 **Simulation → Rest-bus** sends the PDUs of the ECUs that are not on the

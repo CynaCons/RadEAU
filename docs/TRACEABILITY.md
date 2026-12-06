@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 49 · Planned 83 · Superseded 7 · Verified 174
+**313 requirements** — Implemented 49 · Planned 79 · Superseded 7 · Verified 178
 
 ## SRS_analysis.md
 
@@ -42,10 +42,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-015 | Verified | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, fi… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/channel.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 | AU-014 | Verified | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture sourc… | `src-tauri/src/automation/methods.rs` | `src-tauri/src/settings.rs` |
-| AU-016 | Planned | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | — | — |
-| AU-017 | Planned | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | — | — |
-| AU-018 | Planned | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; an invalid program i… | — | — |
-| AU-019 | Planned | `radeau-mcp` lists `view` with examples in every tool's input schema | — | — |
+| AU-016 | Verified | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/automation/server.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-017 | Verified | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | `crates/radeau-view/src/lib.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-018 | Verified | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid pro… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/automation/server.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-019 | Verified | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq … | `crates/radeau-mcp/src/lib.rs` | `crates/radeau-mcp/src/lib.rs` |
 
 ## SRS_capture.md
 
@@ -378,7 +378,7 @@ Implemented requirements with no test trace yet (14): NS-004, GR-003, GR-006, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (47). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (48). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
@@ -399,6 +399,7 @@ Implementation files that reference no requirement (47). Each is either covered 
 - `crates/radeau-proto/src/tcp.rs`
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
+- `crates/radeau-view/src/bin/worker.rs`
 - `src-tauri/src/devgen.rs`
 - `src-tauri/src/endpoints.rs`
 - `src-tauri/src/frame.rs`

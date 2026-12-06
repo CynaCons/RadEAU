@@ -101,33 +101,54 @@ instead of three, dumps confined to one folder.
 ```
 
 - `jq`: a jq program run by the `jaq` crates (pure Rust, maintained) on the
-  method's result; several outputs are collected into an array. The tool
-  description lists where jaq differs from jq and four examples (pick
-  fields, filter rows, count by key, regex with `test()`), so `grep`-style
-  matching is `select(.name | test("…"))`.
-- `maxBytes`: the answer is cut to this many bytes of JSON (whole array
-  elements kept) and says so.
+  method's result. One output is returned as is; zero or several are
+  returned as an array, and `view.outputs` gives the count. `grep`-style
+  matching is `select(.name | test("…"; "i"))`. Not available (jaq or
+  refused here): `env`/`$ENV` (would read the automation token), `input`,
+  `inputs`, `halt`, `@csv`/`@tsv`, `tostream`, `IN`/`INDEX`, `getpath/2`;
+  regexes have no look-around or back-references. Programs are at most
+  16 KiB.
+- `maxBytes` (1 B to 64 MiB): the answer is cut to this many bytes of
+  compact JSON after the program ran, dropping whole trailing elements of
+  the largest arrays first; `view.cut` lists each cut as `{path (JSON
+  pointer), kept, of}`. When nothing short of dropping everything fits,
+  `result` is `null` with a cut at path `""`.
 - `dump: true`: the **unfiltered** result is written to
   `<app data>/automation-dumps/<method>-<epoch ms>-<seq>.json`; the answer
   carries `{dumpPath, dumpBytes}`. No other path can be named (a client on
-  a remote bind must not write files where it likes). Dumps are capped at
-  1 GiB in total, oldest deleted first.
+  a remote bind must not write files where it likes); a non-boolean
+  `dump` or any unknown key in `view` is refused. Dumps are capped at
+  1 GiB in total, oldest deleted first; the newest is always kept.
 - Answer of a call with `view`: `{result: <filtered>, view: {fullBytes,
-  returnedBytes, outputs, truncated, dumpPath?}}` — the agent sees what it
-  did not see.
+  returnedBytes, outputs, truncated, cut?, dumpPath?, dumpBytes?}}` — the
+  agent sees what it did not see.
 - `view` is removed from the params in `server.rs` before dispatch (methods
-  deny unknown fields) and applied after the method ran. An invalid jq
-  program is refused with `-32602` **before** the method runs. jq runs on a
-  worker thread with a 2 s deadline checked between outputs and a 64 MiB
-  output cap; a program that overruns is abandoned and the call fails
-  `-32000 view: …` saying the method itself already ran.
+  deny unknown fields) and applied after the method ran. A method that
+  fails answers its own error; the view is not applied.
+- **jq runs in a separate process** (as built, v0.1.31; the reviewed design
+  said a worker thread). jaq has no step or depth limit: in the probe a
+  recursion such as `def f: 1 + f; f` overflowed the native stack and
+  aborted the whole process, and a thread running `def f: f; f` cannot be
+  stopped. So the app starts a copy of its own executable with
+  `--radeau-view-worker` per filtered call. The worker first compiles the
+  program and answers before the method runs: an invalid program is
+  refused with `-32602` and the method is not called. After the method,
+  the result goes to the worker; at 2 s the worker is killed, past 64 MiB
+  of output it stops, and the call fails `-32000 view: …` saying the method
+  itself already ran (and where its dump is, if one was asked). A crash of
+  the worker fails only that call.
 - The filter never raises a method's own limits: `trace_query` still
   returns at most 500 rows per call, and its dump holds those rows; agents
   page with `afterIdx`, or use `export_jsonl` for a whole ring or file.
+- `radeau-mcp`: every tool's input schema has `view` with one example; the
+  four examples (pick fields, filter rows, count by key, regex), the jaq
+  differences and the limits are in the MCP `initialize` instructions,
+  sent once per session rather than in each of the 41 tools (with the
+  short per-tool entry, `tools/list` grows from 24 KB to 42 KB).
 
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| AU-016 | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and applied after the method; without `view` answers are byte-identical | Must | Planned | Unit: every method in the table accepts `view`; answers without it unchanged |
-| AU-017 | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, oldest deleted first | Must | Planned | Unit: dump equals the unfiltered answer; cap; a path value is refused |
-| AU-018 | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; an invalid program is refused before the method runs; 2 s / 64 MiB limits | Must | Planned | Unit, including a non-terminating program |
-| AU-019 | `radeau-mcp` lists `view` with examples in every tool's input schema | Must | Planned | Unit: every tools/list schema has `view` |
+| AU-016 | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and applied after the method; without `view` answers are byte-identical | Must | Verified | Unit: `view` is stripped in the server before any method's dispatch and the method gets the same params; answers without it unchanged; the four documented examples; running app: `trace_query`, `catalog_signals`, `trace_frame` filtered |
+| AU-017 | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, oldest deleted first | Must | Verified | Unit: a 500-row `trace_query` dump equals the unfiltered answer while the agent gets 3 rows; cap deletes oldest, keeps newest; a path value is refused |
+| AU-018 | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid program is refused before the method runs; jq runs in a worker process with 2 s / 64 MiB limits | Must | Verified | Unit with the real worker: non-terminating programs stopped at the deadline, a stack-overflowing recursion fails only the call, runtime errors and `halt` reported, `maxBytes` cuts whole elements |
+| AU-019 | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq differences, limits) is in the `initialize` instructions | Must | Verified | Unit: every tools/list schema has `view`; instructions hold the examples; `view` reaches the app unchanged |
