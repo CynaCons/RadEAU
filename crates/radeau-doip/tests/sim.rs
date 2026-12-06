@@ -428,3 +428,349 @@ fn dg_006_discover_lists_the_announcement() {
     assert_eq!(found[0].logical_address, "0x1000");
     assert_eq!(found[0].eid, "02AABBCCDD01");
 }
+
+// ---------------------------------------------------------------- v0.1.33
+
+use doip_ecu_sim::{ResetSpec, TcpOnReset};
+use radeau_doip::runner::now;
+use radeau_doip::TesterPresentSpec;
+
+fn tester_cfg(sim: &Sim, targets: &[u16], f: impl FnOnce(&mut TesterConfig)) -> Connection {
+    let mut config = TesterConfig {
+        targets: targets
+            .iter()
+            .map(|a| TargetConfig {
+                name: None,
+                address: *a,
+                p2_ms: None,
+                p2_star_ms: None,
+            })
+            .collect(),
+        ..TesterConfig::default()
+    };
+    f(&mut config);
+    Connection::spawn(
+        "supervise",
+        ConnectSpec {
+            entity: sim.addr(),
+            local_ip: None,
+            config,
+        },
+    )
+    .unwrap()
+}
+
+fn tp_on(conn: &Connection, functional: bool, period_ms: u64) {
+    conn.exec(move |t, now| {
+        t.set_tester_present(
+            TesterPresentSpec {
+                enabled: true,
+                period_ms,
+                functional,
+                target: None,
+                suppress_response: true,
+            },
+            now,
+        )
+    })
+    .unwrap()
+    .unwrap();
+}
+
+/// Mono ns at which the off call returned.
+fn tp_off(conn: &Connection) -> u64 {
+    conn.exec(|t, now| t.set_tester_present(TesterPresentSpec::default(), now))
+        .unwrap()
+        .unwrap();
+    now().mono_ns
+}
+
+fn tp_frames(sim: &Sim) -> Vec<u64> {
+    sim.log()
+        .iter()
+        .filter(|e| e.dir == "rx" && e.kind == "diagnostic" && e.hex.ends_with("3E80"))
+        .map(|e| e.mono_ns)
+        .collect()
+}
+
+fn wait_for(
+    conn: &Connection,
+    secs: u64,
+    f: impl Fn(&radeau_doip::runner::Snapshot) -> bool,
+) -> bool {
+    let end = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < end {
+        if conn.snapshot().is_some_and(|s| f(&s)) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+fn events_of(conn: &Connection, kind: &str) -> Vec<radeau_doip::Event> {
+    conn.with_events(|ev| ev.iter().filter(|e| e.kind == kind).cloned().collect())
+        .unwrap()
+}
+
+#[test]
+// DG-020, DG-024
+fn dg_020_functional_cadence_holds_while_requests_flow_to_another_ecu() {
+    let sim = sim_with(vec![ecu(0x1001, vec![]), ecu(0x1002, vec![])], |_| {});
+    let conn = tester_cfg(&sim, &[0x1001, 0x1002], |c| c.reconnect = false);
+    assert_eq!(open(&conn), "active");
+    tp_on(&conn, true, 500);
+    let end = Instant::now() + Duration::from_millis(5200);
+    while Instant::now() < end {
+        let r = request(&conn, &[0x22, 0xF1, 0x90], Some(0x1002));
+        assert_eq!(r.outcome, Some(Outcome::Positive));
+    }
+    tp_off(&conn);
+    let frames = tp_frames(&sim);
+    assert!(frames.len() >= 10, "{}", frames.len());
+    for w in frames.windows(2) {
+        let gap_ms = (w[1] - w[0]) as f64 / 1e6;
+        assert!((gap_ms - 500.0).abs() <= 5.0, "gap {gap_ms} ms");
+    }
+    let st = conn.snapshot().unwrap().status.tester_present;
+    assert!(st.is_none(), "off");
+}
+
+#[test]
+// DG-021
+fn dg_021_no_tester_present_after_an_off_reply_over_10000_toggles() {
+    let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
+    let conn = tester_cfg(&sim, &[0x1001], |c| c.reconnect = false);
+    assert_eq!(open(&conn), "active");
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut offs = Vec::with_capacity(10_000);
+    let mut ons = Vec::with_capacity(10_000);
+    let mut written: Vec<u64> = Vec::new();
+    let mut cursor = 0;
+    let mut collect = |written: &mut Vec<u64>| loop {
+        let (batch, _) = conn.events_after(cursor, 2000);
+        if batch.is_empty() {
+            return;
+        }
+        for e in &batch {
+            cursor = e.seq;
+            if e.kind == "tx" && e.hex.as_deref().is_some_and(|h| h.ends_with("3E80")) {
+                written.push(e.t.mono_ns);
+            }
+        }
+    };
+    for i in 0..10_000 {
+        x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        ons.push(now().mono_ns);
+        tp_on(&conn, true, 100);
+        // Random phase: 0..300 µs, so offs land before, during and after sends.
+        std::thread::sleep(Duration::from_micros((x >> 33) % 300));
+        offs.push(tp_off(&conn));
+        if i % 500 == 499 {
+            collect(&mut written); // the log keeps the last 20000 events
+        }
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    collect(&mut written);
+    // Every TesterPresent the tester stamped as written lies inside an on
+    // window: after an on call, before that window's off reply.
+    let mut late = 0;
+    for t in &written {
+        let i = ons.partition_point(|on| on <= t);
+        assert!(i > 0);
+        if *t > offs[i - 1] {
+            late += 1;
+        }
+    }
+    assert_eq!(late, 0, "TesterPresent stamped after an off reply");
+    let st = conn.snapshot().unwrap().status;
+    assert_eq!(st.state, "active");
+    // What the sim received is what the tester wrote, minus none dropped.
+    let dropped = events_of(&conn, "writeDropped").len();
+    assert_eq!(tp_frames(&sim).len() as u64, st.writes.tester_present);
+    // A dropped one has a tx entry but never reached the socket.
+    assert_eq!((written.len() - dropped) as u64, st.writes.tester_present);
+    eprintln!(
+        "10000 toggles: {} TesterPresent written, {dropped} dropped before the socket",
+        st.writes.tester_present
+    );
+}
+
+#[test]
+// DG-022, DG-023
+fn dg_022_dg_023_silent_connection_writes_only_alive_answers_then_idle_close() {
+    let sim = sim_with(vec![ecu(0x1001, vec![])], |c| {
+        c.alive_check_every_ms = Some(500);
+        c.idle_close_ms = 3000;
+    });
+    let conn = tester_cfg(&sim, &[0x1001], |c| {
+        c.silent = true;
+        c.reconnect = true;
+        c.timings.entity_idle_ms = 3000;
+    });
+    assert_eq!(open(&conn), "active");
+    std::thread::sleep(Duration::from_millis(2500));
+    let w = conn.snapshot().unwrap().status.writes;
+    assert!(w.alive_check_response >= 4);
+    assert_eq!(w.diagnostic + w.tester_present + w.probe, 0);
+    assert_eq!(w.routing_activation, 1);
+    // The sim's alive checks stop: the entity's idle timer closes us.
+    sim.update(|c| c.alive_check_every_ms = None);
+    assert!(wait_for(&conn, 8, |s| s.status.state == "idle"));
+    assert_eq!(events_of(&conn, "idleClosedByEntity").len(), 1);
+    std::thread::sleep(Duration::from_millis(1000));
+    let st = conn.snapshot().unwrap().status;
+    assert_eq!(st.state, "idle");
+    assert_eq!(st.writes.routing_activation, 1, "never reconnected");
+    let rx: Vec<_> = sim
+        .log()
+        .into_iter()
+        .filter(|e| e.dir == "rx")
+        .map(|e| e.kind)
+        .collect();
+    assert!(rx
+        .iter()
+        .all(|k| k == "routingActivationRequest" || k == "aliveCheckResponse"));
+}
+
+#[test]
+// DG-026, DG-027
+fn dg_027_rst_and_half_open_reconnect() {
+    let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
+    let conn = tester_cfg(&sim, &[0x1001], |c| c.timings.ack_ms = 300);
+    assert_eq!(open(&conn), "active");
+    sim.close_all(true);
+    assert!(wait_for(&conn, 5, |s| s.status.connect_attempts >= 2
+        && s.status.state == "active"));
+    let lost = events_of(&conn, "connectionLost");
+    assert!(
+        lost[0].detail["reason"].as_str().unwrap().contains("RST"),
+        "{lost:?}"
+    );
+    // Half-open: the entity goes quiet without a RST. Functional
+    // TesterPresent finds out within periodMs + ackMs.
+    tp_on(&conn, true, 500);
+    std::thread::sleep(Duration::from_millis(600));
+    let t0 = Instant::now();
+    sim.half_open_all();
+    assert!(wait_for(&conn, 5, |s| s
+        .status
+        .last_error
+        .as_deref()
+        .is_some_and(|e| e.contains("acknowledgement"))));
+    assert!(
+        t0.elapsed() < Duration::from_millis(500 + 300 + 100),
+        "{:?}",
+        t0.elapsed()
+    );
+    // The old registration is freed by the sim's alive check (2 s), then we are back.
+    assert!(wait_for(&conn, 8, |s| s.status.state == "active"
+        && s.status.connect_attempts >= 3));
+    let r = request(&conn, &[0x22, 0xF1, 0x90], None);
+    assert_eq!(r.outcome, Some(Outcome::Positive));
+}
+
+#[test]
+// DG-027, DG-030, DG-031, DG-033
+fn dg_031_entity_reboot_3_s_reconnects_and_reports_recovery() {
+    let mut e = ecu(0x1001, vec![]);
+    e.reset = ResetSpec {
+        down_ms: 3000,
+        tcp: TcpOnReset::Drop,
+    };
+    let sim = sim_with(vec![e], |_| {});
+    let conn = tester_cfg(&sim, &[0x1001], |_| {});
+    assert_eq!(open(&conn), "active");
+    let r = request(&conn, &[0x11, 0x01], None);
+    assert_eq!(r.outcome, Some(Outcome::Positive));
+    assert!(wait_for(&conn, 10, |s| !s.status.last_recovery.is_empty()));
+    let st = conn.snapshot().unwrap().status;
+    let rep = &st.last_recovery["0x1001"];
+    assert_eq!(rep.outcome, "recovered");
+    assert!(rep.after_ecu_reset);
+    let total = rep.reset_to_first_positive_ms.unwrap();
+    assert!(
+        (3000.0..3000.0 + 2.0 * rep.resolution_ms as f64 + 200.0).contains(&total),
+        "{total}"
+    );
+    let names: Vec<&str> = rep.anchors.iter().map(|a| a.name).collect();
+    for n in [
+        "resetTx",
+        "resetRx",
+        "tcpDown",
+        "tcpUp",
+        "routingActive",
+        "firstPositive",
+    ] {
+        assert!(names.contains(&n), "{names:?}");
+    }
+    assert!(rep.connect_attempts >= 5, "{}", rep.connect_attempts);
+    let reasons: Vec<String> = events_of(&conn, "sessionLost")
+        .iter()
+        .map(|e| e.detail["reason"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(reasons, vec!["ecuReset", "newConnection"]);
+    let lost = events_of(&conn, "connectionLost");
+    assert_eq!(lost[0].detail["afterEcuReset"], true);
+}
+
+#[test]
+// DG-030, DG-031
+fn dg_030_ecu_behind_gateway_resets_with_tcp_up_then_busy_for_1_s() {
+    let mut e = ecu(0x1001, vec![]);
+    e.reset = ResetSpec {
+        down_ms: 800,
+        tcp: TcpOnReset::Keep,
+    };
+    e.boot_busy_ms = 1000;
+    e.boot_nrc = 0x22;
+    let sim = sim_with(vec![e], |_| {});
+    let conn = tester_cfg(&sim, &[0x1001], |_| {});
+    assert_eq!(open(&conn), "active");
+    let r = request(&conn, &[0x11, 0x01], None);
+    assert_eq!(r.outcome, Some(Outcome::Positive));
+    assert!(wait_for(&conn, 10, |s| !s.status.last_recovery.is_empty()));
+    let st = conn.snapshot().unwrap().status;
+    let rep = &st.last_recovery["0x1001"];
+    assert_eq!(rep.outcome, "recovered");
+    assert!(!rep.after_ecu_reset);
+    assert_eq!(st.connect_attempts, 1, "TCP stayed up");
+    assert!(rep.nacks.iter().any(|n| n.code == 0x06), "{:?}", rep.nacks);
+    assert!(rep.nrcs.iter().any(|n| n.code == 0x22), "{:?}", rep.nrcs);
+    let total = rep.reset_to_first_positive_ms.unwrap();
+    assert!(
+        (1800.0..1800.0 + 2.0 * rep.resolution_ms as f64 + 100.0).contains(&total),
+        "{total}"
+    );
+}
+
+#[test]
+// DG-025
+fn dg_025_tester_present_holds_the_authenticated_session_across_a_pause() {
+    let sim = sim_with(vec![ecu(0x1001, vec![])], |c| c.s3_ms = 1500);
+    let conn = tester_cfg(&sim, &[0x1001], |c| c.reconnect = false);
+    assert_eq!(open(&conn), "active");
+    let auth = |pause_ms: u64| {
+        assert_eq!(
+            request(&conn, &[0x10, 0x03], None).outcome,
+            Some(Outcome::Positive)
+        );
+        let mut cert = vec![0x29, 0x01, 0x00, 0x10, 0x00];
+        cert.extend(std::iter::repeat_n(0xC3, 64));
+        cert.extend_from_slice(&[0x00, 0x00]);
+        let r = request(&conn, &cert, None);
+        let resp = radeau_doip::codec::parse_hex(&r.responses[0].hex).unwrap();
+        let challenge = resp[5..21].to_vec();
+        std::thread::sleep(Duration::from_millis(pause_ms));
+        let mut proof = vec![0x29, 0x03, 0x00, 0x10];
+        proof.extend(challenge.iter().map(|b| b ^ 0xA5));
+        proof.extend_from_slice(&[0x00, 0x00]);
+        request(&conn, &proof, None)
+    };
+    tp_on(&conn, true, 500);
+    let held = auth(4000);
+    assert_eq!(held.outcome, Some(Outcome::Positive), "{held:?}");
+    tp_off(&conn);
+    let lost = auth(4000);
+    assert_eq!(lost.outcome, Some(Outcome::Negative), "{lost:?}");
+}
