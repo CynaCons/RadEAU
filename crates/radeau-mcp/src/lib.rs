@@ -693,6 +693,24 @@ fn restbus_export_schema() -> Value {
         "type": "object",
         "properties": {
             "path": { "type": "string", "description": "Write the config to this file instead of returning its text; the file is replaced" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn restbus_preset_import_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": { "type": "string", "description": "The rest-bus config .json file to add" },
+            "name": { "type": "string", "description": "Preset name (letters, digits, spaces, '-', '_' and '.'; at most 64 characters); default: the file name without .json" },
+            "overwrite": { "type": "boolean", "description": "Replace a preset of that name" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn addr_schema(desc: &str) -> Value {
     json!({ "type": ["string", "integer"], "description": desc })
 }
@@ -713,14 +731,6 @@ fn doip_discover_schema() -> Value {
     })
 }
 
-fn restbus_preset_import_schema() -> Value {
-    json!({
-        "type": "object",
-        "required": ["path"],
-        "properties": {
-            "path": { "type": "string", "description": "The rest-bus config .json file to add" },
-            "name": { "type": "string", "description": "Preset name (letters, digits, spaces, '-', '_' and '.'; at most 64 characters); default: the file name without .json" },
-            "overwrite": { "type": "boolean", "description": "Replace a preset of that name" }
 fn doip_connect_schema() -> Value {
     json!({
         "type": "object",
@@ -1124,6 +1134,8 @@ const METHODS: &[MethodSpec] = &[
         name: "restbus_preset_import",
         description: "Add a rest-bus config JSON file from anywhere on disk to the presets (Simulation > Presets > Import). The file is checked like restbus_load; a bad file is refused with the config errors and adds nothing. name defaults to the file name without .json; an existing preset is replaced only with overwrite true. Returns the preset's entry.",
         schema: restbus_preset_import_schema,
+    },
+    MethodSpec {
         name: "doip_discover",
         description: "DoIP vehicle discovery: send one vehicle identification request over UDP 13400 (broadcast by default) and list the announcements: VIN, logical address, EID, GID, further action, source address.",
         schema: doip_discover_schema,
