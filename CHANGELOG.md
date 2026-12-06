@@ -5,7 +5,18 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## Unreleased
+## v0.1.38 — 2026-12-06
+
+One build for PLAN iterations v0.1.31 to v0.1.37, the requests of 2026-12-06:
+RadEAU becomes a DoIP tester with raw UDS over MCP, agents can filter every
+answer, diagnostic databases (ODX-D, DEXT) can be loaded and searched, and a
+saved recording can be analysed in the Signals view without playing it.
+v0.1.17 to v0.1.30 were never published as a build (the last published build
+is v0.1.16), so this is also the first release with their changes: see the
+v0.1.30, v0.1.23 and v0.1.17 sections below. Use `radeau-relay` and
+`radeau-mcp` from the same release as the app. The Linux tarball also carries
+`doip-ecu-sim`, the scripted DoIP entity for trying the tester without a
+vehicle (`./doip-ecu-sim --listen 127.0.0.1:13400`).
 
 - **Analyse a saved recording without replaying it.** Open a recording (Recorder → Browse, or a recording in the list) and the Signals view plots any signal over the whole file at once, however long it is. Before, signals came only from the last 65,536 frames kept in memory, after a replay, so the start of a longer recording was missing. The Signals view shows where its data comes from (`Recording <file> · whole file`, or `Capture`). Agents get the same values with the new `signal_samples` MCP method (GR-017, AU-020).
 - **Sample markers stand out from the line.** With Sample markers on, each captured sample is now a small ring with a dark centre drawn over the line (9 px when samples are far apart, 6 px when dense), in both chart engines and at every zoom level. Before, the markers were dots of the line's own colour and only made the line look thicker (GR-018).
@@ -31,7 +42,6 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Replay speed before play.** `replay_set_speed` is accepted between `replay_open` and the first `replay_play`, so an agent can replay a file at `null` (as fast as possible) from its first frame (CP-033).
 - **Recorder check.** `scripts/recorder-check.py` records a source in the running app (simulator, live, remote, virtual rest-bus), replays the file at max and 1× and compares the trace row for row; the max-speed replay is recorded again and compared block for block (CP-033).
 - **DoIP page.** Protocols › DoIP connects to an ECU or gateway (entity address, tester, ECU and functional addresses, activation type, protocol version 2 or 3) and shows the connection state, routing activation result and time since the last received message. Type a UDS request in hex and Send: the history lists each request with outcome, NRC name, latency (from the wire when a live capture saw it, else host time), response-pending count and timing source, and a row opens to every stamped message with its capture time and frame number. Requests an agent sends over MCP show up in the same history as they end. Import an ODX-D, PDX or DEXT file, search its services and click one to put its request template in the input; a template with a value still to fill (`{Key:4}`) is not sent. Under the connection, switch TesterPresent on (period, functional or physical) and see how many went out and the min / mean / max gap, or switch Silent on. The Recovery panel shows, per ECU, the last recovery after a reset or a lost connection: every step (reset sent and answered, TCP down with its reason, TCP up, routing active, first positive) with its time, capture time and frame, then reset → first positive, TCP down → first positive, probes, NRCs and NACKs and the resolution; **Measure now** starts one with the probe you type (VU-034, VU-036).
-
 
 ## v0.1.30 — 2026-12-05
 
