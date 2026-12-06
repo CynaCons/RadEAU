@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Agents can filter any automation answer.** Every automation and MCP method takes an optional `view`: `jq` runs a jq program on the answer (for example `[.rows[] | select(.name | test("speed"; "i")) | {idx, name}]`), `maxBytes` cuts the answer on whole array elements, and `dump: true` writes the full unfiltered answer to a file in the app's `automation-dumps` folder (1 GiB kept, oldest deleted first) and returns its path. The answer then says what the agent did not see: full and returned size, number of outputs, what was cut. A bad program is refused before the method runs; programs run in a separate worker process stopped after 2 s, so a runaway or deeply recursive program fails only its own call and never the app. Without `view`, answers are unchanged (AU-016..AU-019).
+
 ## v0.1.30 — 2026-12-05
 
 One build for PLAN iterations v0.1.24 to v0.1.29, the 15 requests of

@@ -1,0 +1,29 @@
+[package]
+name = "radeau-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Optional response filter for RadEAU automation answers: jq program, byte cap, dump file (docs/SRS_automation.md AU-016..018)"
+
+[features]
+# Run jq in the calling process: for tests of code around the filter only.
+inline = []
+
+[[bin]]
+name = "radeau-view-worker"
+path = "src/bin/worker.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jaq-core = "3"
+jaq-std = "3"
+jaq-json = { version = "2", features = ["serde"] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+too_many_lines = "allow"
