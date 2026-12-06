@@ -4,6 +4,7 @@ import {
   captureSettingsKey,
   destinationNeedsMac,
   exportFileName,
+  importPresetName,
   initialRestbusTarget,
   isIpv4,
   isMac,
@@ -97,6 +98,14 @@ describe("rest-bus presets (RB-024, RB-025)", () => {
     expect(exportFileName("Catalog rest-bus")).toBe("Catalog-rest-bus.json");
     expect(exportFileName(null)).toBe("rest-bus.json");
     expect(exportFileName(" / ")).toBe("rest-bus.json");
+  });
+
+  it("RB-027: an imported file is offered under its own name, made valid", () => {
+    expect(importPresetName("/home/me/bench/Radar bench.json")).toBe("Radar bench");
+    expect(importPresetName("C:\\Users\\me\\zonal.v2.JSON")).toBe("zonal.v2");
+    expect(importPresetName("/tmp/a$b (copy).json")).toBe("a b copy");
+    expect(importPresetName("/tmp/.hidden.json")).toBe("hidden");
+    expect(presetNameError(importPresetName("/tmp/a$b (copy).json"))).toBeNull();
   });
 });
 

@@ -5,6 +5,12 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Import a rest-bus file as a preset.** Simulation → Presets has an **Import…** button: pick any rest-bus JSON file, name it (the file's name is offered) and it joins the presets list. The file is checked like a load; a bad file is refused with the config error and adds nothing. Automation and MCP: `restbus_preset_import {path, name?, overwrite?}` (RB-027).
+- **Save and restore a rest-bus through a file over MCP.** `restbus_export {path}` writes the rest-bus as edited to a file and returns `{path, bytes}`; `restbus_load {path}` brings it back. Writing a file is refused for automation clients on other machines; without `path` the text comes back as before (RB-028).
+- **Presets hold everything the rest-bus sends.** Checked end to end: live signal values, enabled flags, cycles, catalog-added messages and senders survive save, restart and load, frame for frame. The target stays a setting, not part of the preset. Export… and Open config… now also checked in the running app (RB-025, RB-029).
+
 ## v0.1.30 — 2026-12-05
 
 One build for PLAN iterations v0.1.24 to v0.1.29, the 15 requests of

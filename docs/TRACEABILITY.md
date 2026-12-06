@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 49 · Planned 88 · Superseded 7 · Verified 169
+**313 requirements** — Implemented 48 · Planned 85 · Superseded 7 · Verified 173
 
 ## SRS_analysis.md
 
@@ -277,11 +277,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-022 | Verified | `restbus_catalog_add {service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?}` binds a catalog (N… | `crates/radeau-restbus/src/catalog_bind.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `crates/radeau-restbus/src/lib.rs`<br>`src-tauri/src/restbus.rs` |
 | RB-023 | Implemented | Rest-bus page signal editor: a message with signals expands into one row per signal — slider plus numeric f… | `crates/radeau-restbus/src/signals.rs`<br>`src/runtime/restbusDisplay.ts`<br>`src/views/RestbusCatalogAdd.tsx`<br>`src/views/RestbusSignals.tsx` | `src/runtime/restbusDisplay.test.ts` |
 | RB-024 | Verified | **Presets** (Simulation → Presets): the rest-bus as currently edited (messages, nodes, cycles, payloads, si… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/simulationDisplay.test.ts` |
-| RB-025 | Implemented | **Export**: the current rest-bus, as edited, is written to a file the user picks (Rest-bus page **Export…**… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
+| RB-025 | Verified | **Export**: the current rest-bus, as edited, is written to a file the user picks (Rest-bus page **Export…**… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
 | RB-026 | Verified | **Add from catalog** has sender and destination fields: the sending station (one of the loaded config's nod… | `src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/restbusDisplay.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
-| RB-027 | Planned | **Import preset**: a rest-bus JSON file anywhere on disk can be added to the presets list (Presets page **I… | — | — |
-| RB-028 | Planned | Save and restore through a file without the UI: `restbus_export {path?}` writes the current rest-bus to `pa… | — | — |
-| RB-029 | Planned | A preset holds everything the rest-bus sends: live signal edits, enabled flags, cycles, catalog-added messa… | — | — |
+| RB-027 | Verified | **Import preset**: a rest-bus JSON file anywhere on disk can be added to the presets list (Presets page **I… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
+| RB-028 | Verified | Save and restore through a file without the UI: `restbus_export {path?}` writes the current rest-bus to `pa… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/automation/server.rs`<br>`src-tauri/src/settings.rs` | `src-tauri/src/settings.rs` |
+| RB-029 | Verified | A preset holds everything the rest-bus sends: live signal edits, enabled flags, cycles, catalog-added messa… | `src-tauri/src/restbus.rs` | `src-tauri/src/settings.rs` |
 | RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 | RB-030 | Verified | Relay stream: one TCP connection of records (magic, version, kind, seq, length, CRC-32 over header and body… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/session.rs` |
 | RB-031 | Verified | The relay runs the schedule on its own clock: RadEAU sends the config (live edits so far included) once, th… | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/tests/session.rs` |
