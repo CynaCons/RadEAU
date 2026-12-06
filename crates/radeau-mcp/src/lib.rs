@@ -876,7 +876,7 @@ fn doip_events_schema() -> Value {
         "properties": {
             "conn": conn_schema(),
             "afterSeq": { "type": "integer", "description": "Only entries after this seq (use the last answer's nextSeq)" },
-            "kinds": { "type": "array", "items": { "type": "string", "enum": ["tx", "rx", "connection", "connectionLost", "request", "unsolicited", "violation", "p2Exceeded"] } },
+            "kinds": { "type": "array", "items": { "type": "string", "enum": ["tx", "rx", "connection", "connectionLost", "idleClosedByEntity", "request", "unsolicited", "violation", "p2Exceeded", "testerPresent", "testerPresentAnswer", "writeDropped", "silent", "sessionLost", "recoveryArmed", "recoveryDisarmed", "recovery", "probe", "probeRefused"] } },
             "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Default 200" }
         },
         "additionalProperties": false
@@ -909,6 +909,46 @@ fn uds_result_schema() -> Value {
         "properties": {
             "id": { "type": "integer" },
             "waitMs": { "type": "integer", "minimum": 0, "maximum": 25000, "description": "Long-poll until the request ends, at most this; default 0" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn doip_tester_present_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["enabled"],
+        "properties": {
+            "conn": conn_schema(),
+            "enabled": { "type": "boolean", "description": "false returns only after the tester loop dropped the schedule: no TesterPresent leaves after the reply" },
+            "periodMs": { "type": "integer", "minimum": 100, "maximum": 4000, "description": "Default 2000" },
+            "addressing": { "type": "string", "enum": ["functional", "physical"], "description": "Default functional: fixed cadence to functionalAddress, holds every ECU's session. Physical: to one target, only after periodMs without a request to it" },
+            "target": { "type": ["string", "integer"], "description": "Physical target name or address; default the first target" },
+            "suppressResponse": { "type": "boolean", "description": "Default true (3E 80); false sends 3E 00 and counts the answers" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn doip_silent_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["silent"],
+        "properties": {
+            "conn": conn_schema(),
+            "silent": { "type": "boolean", "description": "true: TesterPresent off, no reconnect, no recovery probe; only alive-check answers and explicit requests are written" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn doip_recovery_arm_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "conn": conn_schema(),
+            "target": { "type": ["string", "integer"], "description": "Target name or address; default the first target" },
+            "probe": { "type": "string", "description": "Probe request in hex; default \"3E 00\". Sent one at a time every retryMs until the first positive answer" }
         },
         "additionalProperties": false
     })
@@ -1277,6 +1317,21 @@ const METHODS: &[MethodSpec] = &[
         schema: uds_cancel_schema,
     },
     MethodSpec {
+        name: "doip_tester_present",
+        description: "Cyclic TesterPresent on or off. Functional (default) runs on a fixed cadence whatever other traffic flows; physical goes to one target only after periodMs without a request to it. Switching off is applied inside the tester loop: when the call returns, no TesterPresent can leave. doip_status.testerPresent shows the cadence (min/mean/max of the last 100 periods). Refused in silent mode.",
+        schema: doip_tester_present_schema,
+    },
+    MethodSpec {
+        name: "doip_silent",
+        description: "Silent mode on or off. Silent: TesterPresent off, no reconnect, no recovery probe, no UDP; the tester writes only alive-check answers and the requests you send (doip_status.writes counts every write by kind). An entity's idle close is reported idleClosedByEntity and never reconnected in any mode.",
+        schema: doip_silent_schema,
+    },
+    MethodSpec {
+        name: "doip_recovery_arm",
+        description: "Measure how long a target takes to answer positively again: probes it one request at a time every retryMs until the first positive answer, then reports a recovery (doip_events kind recovery, doip_status.lastRecovery) with every anchor (resetTx, resetRx, tcpDown, tcpUp, routingActive, firstPositive; each with tNs/epochNs), the durations, NRC and NACK counts and the resolution. Armed automatically by an ECU reset (11 xx) and by a connection loss; use this for anything else.",
+        schema: doip_recovery_arm_schema,
+    },
+    MethodSpec {
         name: "ui_stats",
         description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
@@ -1347,6 +1402,9 @@ mod tests {
         "uds_request",
         "uds_result",
         "uds_cancel",
+        "doip_tester_present",
+        "doip_silent",
+        "doip_recovery_arm",
         "ui_stats",
     ];
 

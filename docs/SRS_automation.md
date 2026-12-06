@@ -88,11 +88,14 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `doip_discover` | `{address?, localIp?, timeoutMs?}` (SRS_diagnostics DG-006) | `{target, announcements: [{vin, logicalAddress, eid, gid, furtherAction, syncStatus, source, afterMs}]}` | `radeau_doip::discover` |
 | `doip_connect` | `{conn?, entity, localIp?, protocolVersion?, testerAddress?, targets, functionalAddress?, activationType?, oemData?, timings?, maxMessageBytes?, reconnect?, silent?}`; `{conn}` alone uses the saved config (DG-001..008) | connection status (as `doip_status {conn}`) | `DoipState::connect` |
 | `doip_disconnect` | `{conn?}` | connection status | `Tester::disconnect` |
-| `doip_status` | `{conn?}` | `{connections, saved, allowRemoteClients}` or one connection: `{conn, config, state, since, entityAddress, routingCode, routingCodeName, lastError, lastRxAgeMs, writes, queued, outstanding, connectAttempts, localAddr, peerAddr, captureClock}` | `DoipState::status` |
+| `doip_status` | `{conn?}` | `{connections, saved, allowRemoteClients}` or one connection: `{conn, config, state, since, entityAddress, routingCode, routingCodeName, lastError, lastRxAgeMs, writes, queued, outstanding, connectAttempts, silent, reconnect, testerPresent, recovering, lastRecovery, localAddr, peerAddr, captureClock}` | `DoipState::status` |
 | `doip_events` | `{conn?, afterSeq?, kinds?, limit?}` | `{conn, events, nextSeq, firstSeq}` | the tester log |
 | `uds_request` | `{conn?, hex \| hexFile, target?, addressing?, p2Ms?, p2StarMs?, giveUpMs?, wait?, waitMs?}` (DG-010..019) | request result (SRS_diagnostics §4) | `Tester::submit` |
 | `uds_result` | `{id, waitMs?}` (DG-016) | request result | per-connection results |
 | `uds_cancel` | `{id}` (DG-018) | request result | `Tester::cancel` |
+| `doip_tester_present` | `{conn?, enabled, periodMs?, addressing?, target?, suppressResponse?}` (DG-020, DG-021, DG-024) | `{conn, testerPresent}` (null when off) | `Tester::set_tester_present` |
+| `doip_silent` | `{conn?, silent}` (DG-022) | connection status | `Tester::set_silent` |
+| `doip_recovery_arm` | `{conn?, target?, probe?}` (DG-030) | `{conn, target, recovering}` | `Tester::recovery_arm` |
 | `ui_stats` | — | AU-011 | WebView frame-rate report |
 
 ## 3. Response filter for every method (AU-016..019)
