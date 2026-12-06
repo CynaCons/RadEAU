@@ -173,7 +173,7 @@ the generic reader loop with host timestamps (`ts_ns` from `pcap_pkthdr`,
 address as for every source. The default filter is `udp or tcp or ether
 proto 0x88f7 or ether proto 0x22f0 or arp or vlan` (TCP and AVTP added in
 v0.1.37, CP-033: DoIP, SOME/IP over TCP and AVTP streams were missing from
-live traces and their recordings); Windows NIC drivers may
+live traces and their recordings; the DoIP tester matches its messages to captured frames, DG-034); Windows NIC drivers may
 strip 802.1Q tags before Npcap sees them — documented in the Dependencies
 row detail. `SourceSpec` gains `{kind:"live", interfaceId, filter?}`. The
 dependency probe may call `pcap_lib_version` through the same loader (it

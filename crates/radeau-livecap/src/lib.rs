@@ -7,7 +7,8 @@ use std::fmt;
 /// CP-033: TCP (DoIP on 13400/3496, SOME/IP over TCP) and AVTP (0x22F0) were left
 /// out, so a live trace and its recording silently lacked them while a
 /// remote capture (no filter) had them. `vlan` stays last: BPF reads every
-/// term after it inside the tag.
+/// term after it inside the tag. DG-034: the DoIP tester needs TCP 13400 in
+/// the trace to match its messages to captured frames.
 pub const DEFAULT_FILTER: &str =
     "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan";
 

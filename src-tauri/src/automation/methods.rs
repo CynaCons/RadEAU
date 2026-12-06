@@ -74,7 +74,34 @@ struct TraceStatsResult {
     ring: crate::rows::RingStats,
 }
 
-pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResult {
+pub fn dispatch(
+    app: &AppHandle,
+    method: &str,
+    params: Option<Value>,
+    client_loopback: bool,
+) -> RpcResult {
+    // DG-007, SRS_diagnostics §11: the DoIP tester and raw UDS.
+    if crate::doip::is_doip_method(method) {
+        let settings = app.state::<crate::settings::SettingsState>();
+        if !crate::doip::remote_allowed(client_loopback, &settings) {
+            return Err((
+                -32003,
+                "diagnostics from remote automation clients are off (Settings > Automation > Allow diagnostics from remote clients)".into(),
+            ));
+        }
+        return match crate::doip::dispatch(
+            method,
+            params.unwrap_or(Value::Null),
+            app.state::<crate::doip::DoipState>().inner(),
+            &settings,
+            app.state::<crate::capture::CaptureState>().inner(),
+        ) {
+            Some(Ok(v)) => Ok(v),
+            Some(Err(e)) if e.starts_with("invalid params") => Err((-32602, e)),
+            Some(Err(e)) => Err(domain(e)),
+            None => Err((-32601, "unknown method".into())),
+        };
+    }
     match method {
         "capture_list_sources" => {
             let interfaces = crate::capture::list_interfaces().map_err(domain)?;

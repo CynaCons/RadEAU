@@ -146,6 +146,22 @@ elements, and `dump` saves the full answer to a file in the app's
 `automation-dumps` folder. The answer says how much was left out
 ([docs/SRS_automation.md](docs/SRS_automation.md) §3).
 
+## DoIP tester (diagnostics)
+
+RadEAU is also a DoIP tester, driven by agents over MCP (a Protocols › DoIP
+page follows). `doip_connect` opens a named connection to an ECU or gateway
+(routing activation, protocol version 3 by default, tester and ECU
+addresses), `uds_request {hex: "22 F1 90"}` sends raw UDS and reports the
+ack, every 0x78, the answer with NRC names, P2/P2\* overruns and latency;
+`uds_result` long-polls requests that run longer than 20 s. Service 0x29
+works with raw frames: the agent signs the challenge with its own backend.
+With a live capture of the same interface, every message is matched to its
+captured frame and timed from the wire. DoIP methods are refused to
+automation clients on other machines unless Settings › Automation › *Allow
+diagnostics from remote clients* is on. `doip-ecu-sim` (shipped in the
+workspace) is a scripted DoIP entity for trying it without a vehicle. Spec:
+[docs/SRS_diagnostics.md](docs/SRS_diagnostics.md).
+
 ## Rest-bus simulation
 
 **Simulation → Rest-bus** sends the PDUs of the ECUs that are not on the

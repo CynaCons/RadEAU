@@ -20,6 +20,11 @@ pub const PCAP_ERROR_PERM_DENIED: i32 = -8;
 const PCAP_IF_LOOPBACK: u32 = 1;
 const PCAP_IF_UP: u32 = 2;
 const PCAP_TSTAMP_PRECISION_NANO: c_int = 1;
+/// DG-035: on Windows, Npcap's default timestamps come from a performance
+/// counter that drifts from system time; host high-precision is synced to it,
+/// so DoIP tester stamps and captured frames share one clock.
+#[cfg(windows)]
+const PCAP_TSTAMP_HOST_HIPREC: c_int = 2;
 const PCAP_ERRBUF_SIZE: usize = 256;
 const PCAP_NETMASK_UNKNOWN: u32 = 0xffff_ffff;
 
@@ -145,6 +150,8 @@ struct Api {
     /// CP-029: Unix only; absent from Npcap, whose read timeout already returns.
     setnonblock: Option<SetNonblock>,
     get_selectable_fd: Option<GetSelectableFd>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    set_tstamp_type: Option<SetInt>,
 }
 
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
@@ -204,6 +211,10 @@ fn load_api() -> Result<Api, String> {
                     .map(|s| *s),
                 get_selectable_fd: library
                     .get::<GetSelectableFd>(b"pcap_get_selectable_fd\0")
+                    .ok()
+                    .map(|s| *s),
+                set_tstamp_type: library
+                    .get::<SetInt>(b"pcap_set_tstamp_type\0")
                     .ok()
                     .map(|s| *s),
                 _library: library,
@@ -391,6 +402,12 @@ impl RawCapture {
             c_int::from(immediate),
             "set immediate mode",
         )?;
+        #[cfg(windows)]
+        if let Some(set_type) = api.set_tstamp_type {
+            // SAFETY: handle is open and not activated yet. A refusal is a
+            // warning only: the default timestamps are used.
+            unsafe { set_type(capture.handle, PCAP_TSTAMP_HOST_HIPREC) };
+        }
         // SAFETY: handle is open and not activated yet.
         let precision_ns =
             unsafe { (api.set_tstamp_precision)(capture.handle, PCAP_TSTAMP_PRECISION_NANO) == 0 };

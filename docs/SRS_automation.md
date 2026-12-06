@@ -85,6 +85,14 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_preset_save` | `{name, overwrite?}` (AU-014, RB-024) | the preset's entry | `SettingsState::save_preset` |
 | `restbus_preset_load` | `{name}` (AU-014, RB-024) | `RestbusStatus` | `SettingsState::load_preset` |
 | `restbus_preset_import` | `{path, name?, overwrite?}` (RB-027) | the preset's entry | `SettingsState::import_preset` |
+| `doip_discover` | `{address?, localIp?, timeoutMs?}` (SRS_diagnostics DG-006) | `{target, announcements: [{vin, logicalAddress, eid, gid, furtherAction, syncStatus, source, afterMs}]}` | `radeau_doip::discover` |
+| `doip_connect` | `{conn?, entity, localIp?, protocolVersion?, testerAddress?, targets, functionalAddress?, activationType?, oemData?, timings?, maxMessageBytes?, reconnect?, silent?}`; `{conn}` alone uses the saved config (DG-001..008) | connection status (as `doip_status {conn}`) | `DoipState::connect` |
+| `doip_disconnect` | `{conn?}` | connection status | `Tester::disconnect` |
+| `doip_status` | `{conn?}` | `{connections, saved, allowRemoteClients}` or one connection: `{conn, config, state, since, entityAddress, routingCode, routingCodeName, lastError, lastRxAgeMs, writes, queued, outstanding, connectAttempts, localAddr, peerAddr, captureClock}` | `DoipState::status` |
+| `doip_events` | `{conn?, afterSeq?, kinds?, limit?}` | `{conn, events, nextSeq, firstSeq}` | the tester log |
+| `uds_request` | `{conn?, hex \| hexFile, target?, addressing?, p2Ms?, p2StarMs?, giveUpMs?, wait?, waitMs?}` (DG-010..019) | request result (SRS_diagnostics §4) | `Tester::submit` |
+| `uds_result` | `{id, waitMs?}` (DG-016) | request result | per-connection results |
+| `uds_cancel` | `{id}` (DG-018) | request result | `Tester::cancel` |
 | `ui_stats` | — | AU-011 | WebView frame-rate report |
 
 ## 3. Response filter for every method (AU-016..019)

@@ -27,7 +27,12 @@ trait RpcHandler: Send + Sync {
     fn client_connected(&self);
     fn client_disconnected(&self);
     fn record_call(&self, method: &str, client: SocketAddr, ok: bool, elapsed: Duration);
-    fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)>;
+    fn dispatch(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        peer: SocketAddr,
+    ) -> Result<Value, (i64, String)>;
     /// AU-016..AU-018: the response filter, `None` when it cannot run here.
     fn views(&self) -> Option<&radeau_view::ViewEngine>;
 }
@@ -50,8 +55,13 @@ impl RpcHandler for AppRpcHandler {
         super::record_call(&self.app, method, client, ok, elapsed);
     }
 
-    fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)> {
-        methods::dispatch(&self.app, method, params)
+    fn dispatch(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        peer: SocketAddr,
+    ) -> Result<Value, (i64, String)> {
+        methods::dispatch(&self.app, method, params, peer.ip().is_loopback())
     }
 
     fn views(&self) -> Option<&radeau_view::ViewEngine> {
@@ -230,7 +240,7 @@ fn serve_client(
                 continue;
             }
         };
-        let response = handler.dispatch(&method, params);
+        let response = handler.dispatch(&method, params, peer);
         let response = match (response, prepared, handler.views()) {
             (Ok(result), Some(prepared), Some(views)) => views
                 .finish(&method, prepared, &result)
@@ -397,7 +407,12 @@ mod tests {
             Some(&self.views)
         }
 
-        fn dispatch(&self, method: &str, params: Option<Value>) -> Result<Value, (i64, String)> {
+        fn dispatch(
+            &self,
+            method: &str,
+            params: Option<Value>,
+            _peer: SocketAddr,
+        ) -> Result<Value, (i64, String)> {
             self.dispatched.lock().unwrap().push(params.clone());
             match method {
                 "capture_status" => serde_json::to_value(self.capture.automation_status())

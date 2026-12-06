@@ -21,6 +21,7 @@ radeau-livecap = { path = "../crates/radeau-livecap" }
 radeau-relay = { path = "../crates/radeau-relay" }
 radeau-restbus = { path = "../crates/radeau-restbus" }
 radeau-view = { path = "../crates/radeau-view" }
+radeau-doip = { path = "../crates/radeau-doip" }
 tauri-plugin-dialog = "2"
 open = "5"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

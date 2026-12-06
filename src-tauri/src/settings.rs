@@ -67,6 +67,18 @@ pub struct Settings {
     /// Last network description imported from a file.
     pub catalog_path: Option<String>,
     pub recording: RecordingSettings,
+    /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
+    pub doip: DoipSettings,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DoipSettings {
+    /// DG-008: each named connection's config as `doip_connect` resolved it;
+    /// restored at start, never auto-connected.
+    pub connections: std::collections::BTreeMap<String, serde_json::Value>,
+    /// DG-007: Settings › Automation › "Allow diagnostics from remote clients".
+    pub allow_remote_clients: bool,
 }
 
 /// What `settings_get` returns: the stored settings plus what failed to come

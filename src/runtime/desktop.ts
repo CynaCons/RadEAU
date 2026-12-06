@@ -1352,6 +1352,23 @@ export function settingsGet(): Promise<SavedSettings | null> {
   return invoke<SavedSettings>("settings_get");
 }
 
+// ---------------------------------------------------------------------------
+// DoIP tester (SRS_diagnostics): the UI calls the same methods as automation
+// (doip_connect, doip_disconnect, doip_status, doip_events, doip_discover,
+// uds_request, uds_result, uds_cancel) with the same params and results.
+
+/** @public For the Protocols › DoIP page, which lands after this. */
+export function doipCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<T>("doip_call", { method, params });
+}
+
+/** Settings › Automation › "Allow diagnostics from remote clients" (DG-007). */
+export function doipSetAllowRemote(allow: boolean): Promise<boolean> {
+  if (!isDesktop()) return Promise.resolve(false);
+  return invoke<boolean>("doip_set_allow_remote", { allow });
+}
+
 export function settingsSetCapture(capture: CaptureSettings): Promise<void> {
   if (!isDesktop()) return Promise.resolve();
   return invoke<void>("settings_set_capture", { capture });

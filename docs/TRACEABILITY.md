@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 50 · Planned 69 · Superseded 7 · Verified 187
+**313 requirements** — Implemented 52 · Planned 48 · Superseded 7 · Verified 206
 
 ## SRS_analysis.md
 
@@ -93,41 +93,41 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
-| DG-001 | Planned | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures … | — | — |
-| DG-002 | Planned | Routing activation sent at once with tester address, activation type, optional OEM data, protocol version 3… | — | — |
-| DG-003 | Planned | Routing activation codes reported by ISO name; 0x01/0x03 retried up to `routingRetryMs`; others fail | — | — |
-| DG-004 | Planned | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the … | — | — |
-| DG-005 | Planned | Alive check answered with 0x0008 + tester address within 5 ms, also during a 0x78 chain and in silent mode | — | — |
-| DG-006 | Planned | `doip_discover` sends one vehicle identification request and lists the announcements | — | — |
-| DG-007 | Planned | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | — | — |
-| DG-008 | Planned | Connection configs stored per name and restored at start, not auto-connected | — | — |
-| DG-010 | Planned | One outstanding request per (connection, target); queue cap 64; targets behind one gateway run in parallel | — | — |
-| DG-011 | Planned | `uds_request` sends raw hex (or `hexFile`) as 0x8001 to a physical or functional target | — | — |
-| DG-012 | Planned | Diagnostic ack/nack: `ackMs` wait, NACK codes by name, ack latency reported; no ack → connection lost | — | — |
-| DG-013 | Planned | Responses matched by source and SID; positive / negative with NRC name; 0x78 restarts P2\*; each pending st… | — | — |
-| DG-014 | Planned | P2 from tx; late answers reported `p2Exceeded` with the overrun, never dropped; no total timeout by default… | — | — |
-| DG-015 | Planned | Suppress-positive-response only for sub-function services; `noResponse` = success; after 0x78 always wait f… | — | — |
-| DG-016 | Planned | `wait:true` returns within 20 s with `pending` + id; `uds_result` long-polls ≤ 25 s | — | — |
-| DG-017 | Planned | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | — | — |
-| DG-018 | Planned | `uds_cancel` frees the queue without sending anything | — | — |
-| DG-019 | Planned | Functional requests collect every response for P2, per-responder 0x78 extension | — | — |
+| DG-001 | Verified | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/runner.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs`<br>`crates/radeau-mcp/src/lib.rs` |
+| DG-002 | Verified | Routing activation sent at once with tester address, activation type, optional OEM data, protocol version 3… | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-003 | Verified | Routing activation codes reported by ISO name; 0x01/0x03 retried up to `routingRetryMs`; others fail | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/names.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-004 | Verified | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the … | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-005 | Verified | Alive check answered with 0x0008 + tester address within 5 ms, also during a 0x78 chain and in silent mode | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-006 | Verified | `doip_discover` sends one vehicle identification request and lists the announcements | `crates/radeau-doip/src/discover.rs` | `crates/radeau-doip/tests/sim.rs` |
+| DG-007 | Verified | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/doip.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SettingsView.tsx` | `src-tauri/src/doip.rs` |
+| DG-008 | Verified | Connection configs stored per name and restored at start, not auto-connected | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.ts` | `src-tauri/src/doip.rs` |
+| DG-010 | Verified | One outstanding request per (connection, target); queue cap 64; targets behind one gateway run in parallel | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-011 | Verified | `uds_request` sends raw hex (or `hexFile`) as 0x8001 to a physical or functional target | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/codec.rs` |
+| DG-012 | Verified | Diagnostic ack/nack: `ackMs` wait, NACK codes by name, ack latency reported; no ack → connection lost | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-013 | Verified | Responses matched by source and SID; positive / negative with NRC name; 0x78 restarts P2\*; each pending st… | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/names.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-014 | Verified | P2 from tx; late answers reported `p2Exceeded` with the overrun, never dropped; no total timeout by default… | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-015 | Verified | Suppress-positive-response only for sub-function services; `noResponse` = success; after 0x78 always wait f… | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/names.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs` |
+| DG-016 | Implemented | `wait:true` returns within 20 s with `pending` + id; `uds_result` long-polls ≤ 25 s | `src-tauri/src/doip.rs` | — |
+| DG-017 | Verified | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | `crates/radeau-doip/src/config.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/tests/sim.rs` |
+| DG-018 | Verified | `uds_cancel` frees the queue without sending anything | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
+| DG-019 | Verified | Functional requests collect every response for P2, per-responder 0x78 extension | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-020 | Planned | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | — | — |
 | DG-021 | Planned | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | — | — |
 | DG-022 | Planned | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit reque… | — | — |
 | DG-023 | Planned | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | — | — |
 | DG-024 | Planned | TesterPresent cadence statistics in `doip_status` | — | — |
-| DG-025 | Planned | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessio… | — | — |
-| DG-026 | Planned | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | — | — |
-| DG-027 | Planned | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, … | — | — |
-| DG-028 | Planned | Outstanding and queued requests end `connectionLost`, never re-sent | — | — |
-| DG-029 | Planned | Operator/agent disconnect and idle close never reconnect | — | — |
+| DG-025 | Planned | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessio… | — | `crates/radeau-doip/tests/sim.rs` |
+| DG-026 | Planned | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
+| DG-027 | Planned | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, … | `crates/radeau-doip/src/runner.rs` | — |
+| DG-028 | Planned | Outstanding and queued requests end `connectionLost`, never re-sent | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
+| DG-029 | Planned | Operator/agent disconnect and idle close never reconnect | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
 | DG-030 | Planned | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the … | — | — |
 | DG-031 | Planned | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positi… | — | — |
 | DG-032 | Planned | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | — | — |
 | DG-033 | Planned | `sessionLost` reported after an ECU reset or a new connection | — | — |
-| DG-034 | Planned | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | — | — |
-| DG-035 | Planned | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | — | — |
-| DG-036 | Planned | Measured host/wire clock offset in `doip_status` | — | — |
+| DG-034 | Verified | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
+| DG-035 | Verified | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | `crates/radeau-livecap/src/ffi.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
+| DG-036 | Implemented | Measured host/wire clock offset in `doip_status` | `src-tauri/src/doip.rs` | — |
 | DG-040 | Verified | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
 | DG-041 | Verified | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | `crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
 | DG-042 | Verified | ODX per-element diagnostics; size and parse budget | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
@@ -374,14 +374,17 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (14): NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, RB-016, RB-033, VU-007, VU-012, VU-023.
+Implemented requirements with no test trace yet (16): DG-016, DG-036, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, RB-016, RB-033, VU-007, VU-012, VU-023.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (52). Each is either covered by a requirement that should name it, or is infrastructure.
 
+- `crates/doip-ecu-sim/src/lib.rs`
+- `crates/doip-ecu-sim/src/main.rs`
 - `crates/radeau-diagdb/src/common.rs`
 - `crates/radeau-diagdb/src/zip.rs`
+- `crates/radeau-doip/src/lib.rs`
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
 - `crates/radeau-proto/src/dns.rs`
@@ -428,5 +431,4 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `src/shell/AboutDialog.tsx`
 - `src/shell/ViewHost.tsx`
 - `src/views/AutomationView.tsx`
-- `src/views/SettingsView.tsx`
 - `src/views/SimulationView.tsx`
