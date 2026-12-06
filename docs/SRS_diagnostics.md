@@ -496,20 +496,20 @@ remote automation clients need an explicit setting for diagnostics.
 | DG-017 | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | Must | Verified | Sim: 4 KiB certificate; over-cap refused |
 | DG-018 | `uds_cancel` frees the queue without sending anything | Must | Verified | Unit |
 | DG-019 | Functional requests collect every response for P2, per-responder 0x78 extension | Must | Verified | Sim: 2 responders, one pending |
-| DG-020 | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after `periodMs` idle on that target | Must | Planned | Fake clock unit; sim log: 2 s ±5 ms gaps while requests flow to another ECU |
-| DG-021 | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | Must | Planned | 10,000 on/off toggles at random phases: 0 TesterPresent stamped after an off reply |
-| DG-022 | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit requests are written | Must | Planned | Write counter over 6 min against the sim = alive answers only; capture agrees |
-| DG-023 | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | Must | Planned | Sim closes after its idle timer |
-| DG-024 | TesterPresent cadence statistics in `doip_status` | Should | Planned | Unit |
-| DG-025 | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessionLost` event on reset or loss | Must | Planned | Sim dummy authentication over MCP |
-| DG-026 | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | Must | Planned | Sim: kill, RST, half-open, link down on a veth |
-| DG-027 | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, give-up | Must | Planned | Sim reboot 3 s: reconnected; veth down/up; give-up |
-| DG-028 | Outstanding and queued requests end `connectionLost`, never re-sent | Must | Planned | Unit |
-| DG-029 | Operator/agent disconnect and idle close never reconnect | Must | Planned | Unit |
-| DG-030 | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the first positive; NRCs and NACK 0x06 logged | Must | Planned | Sim: ECU behind a gateway resets with TCP up; ECU answers 0x22 for 1 s |
-| DG-031 | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positive reset labelled `afterEcuReset` | Must | Planned | Sim reset at a known time: anchors within resolution of the sim's own log |
-| DG-032 | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | Must | Planned | Running app |
-| DG-033 | `sessionLost` reported after an ECU reset or a new connection | Should | Planned | Sim |
+| DG-020 | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after `periodMs` idle on that target | Must | Verified | Fake clock unit; sim log: 2 s ±5 ms gaps while requests flow to another ECU |
+| DG-021 | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | Must | Verified | 10,000 on/off toggles at random phases: 0 TesterPresent stamped after an off reply |
+| DG-022 | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit requests are written | Must | Verified | Write counter over 6 min against the sim = alive answers only; capture agrees |
+| DG-023 | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | Must | Verified | Sim closes after its idle timer |
+| DG-024 | TesterPresent cadence statistics in `doip_status` | Should | Verified | Unit |
+| DG-025 | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessionLost` event on reset or loss | Must | Verified | Sim dummy authentication over MCP |
+| DG-026 | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | Must | Verified | Sim: kill, RST, half-open, link down on a veth |
+| DG-027 | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, give-up | Must | Verified | Sim reboot 3 s: reconnected; veth down/up; give-up |
+| DG-028 | Outstanding and queued requests end `connectionLost`, never re-sent | Must | Verified | Unit |
+| DG-029 | Operator/agent disconnect and idle close never reconnect | Must | Verified | Unit |
+| DG-030 | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the first positive; NRCs and NACK 0x06 logged | Must | Verified | Sim: ECU behind a gateway resets with TCP up; ECU answers 0x22 for 1 s |
+| DG-031 | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positive reset labelled `afterEcuReset` | Must | Verified | Sim reset at a known time: anchors within resolution of the sim's own log |
+| DG-032 | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | Must | Implemented | Running app |
+| DG-033 | `sessionLost` reported after an ECU reset or a new connection | Should | Verified | Sim |
 | DG-034 | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | Must | Verified | Live capture of the sim's veth: every request and response matched |
 | DG-035 | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision timestamps | Must | Verified | Unit by source kind; Linux veth: host vs wire within ±2 ms |
 | DG-036 | Measured host/wire clock offset in `doip_status` | Should | Implemented | Same run |
@@ -521,7 +521,7 @@ remote automation clients need an explicit setting for diagnostics.
 | DG-045 | DEXT per-element diagnostics | Must | Verified | Broken-reference fixture. Unit (`dext_broken_references_are_reported_per_element`) |
 | DG-046 | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | Must | Verified | Unit (`failed_import_keeps_the_previous_database`); running app over radeau-mcp |
 | DG-047 | `diag_services` word search and `diag_service` detail | Must | Verified | Unit (`word_search_and_service_detail`); running app over radeau-mcp: `diag_services {query:"read VIN"}` after `diag_db_import` |
-| DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Implemented | Unit (`database_timings_by_target_address`); the tester applying it comes with v0.1.32 |
+| DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Verified | Unit (`database_timings_by_target_address`, `dg_048_database_timings_sit_between_target_config_and_defaults`); `uds_request` over MCP with a PDX loaded |
 
 ## 14. As built (v0.1.32)
 
@@ -571,3 +571,82 @@ remote automation clients need an explicit setting for diagnostics.
   returned `pending` at 20.1 s, three `uds_result` long polls of 25 s,
   final positive at 90.0 s. Not measured on Windows.
 
+## 15. As built (v0.1.33)
+
+- **Code:** `crates/radeau-doip/src/supervise.rs` (TesterPresent, silent
+  mode, recovery measurement; part of the same `Tester` state machine and
+  loop), reconnect and idle-close changes in `core.rs`/`runner.rs`. MCP:
+  `doip_tester_present`, `doip_silent`, `doip_recovery_arm`; `doip_status`
+  gained `silent`, `reconnect`, `testerPresent`, `recovering`,
+  `lastRecovery`.
+- **Off means off (DG-021):** the off call runs in the tester loop; it
+  clears the schedule and drops any TesterPresent still queued on the
+  socket (logged `writeDropped`). One already partly written must finish or
+  the stream would break; with 8..14-byte messages that never happened in
+  the runs below.
+- **First TesterPresent at once** when switched on (functional), then a
+  fixed cadence from that moment; after an outage the cadence restarts
+  from the reconnect. Physical: first at once when the target never had a
+  request, then `periodMs` after the last request or TesterPresent.
+- **Unsuppressed TesterPresent** (`suppressResponse:false`, `3E 00`): the
+  answers are counted (`positiveAnswers`, `negativeAnswers`, `lastNrc`) and
+  logged `testerPresentAnswer`, not as unsolicited.
+- **Silent mode** can be switched at run time (`doip_silent`) as well as in
+  the connection config. Switching it on cancels running recoveries and a
+  pending reconnect.
+- **Idle close (DG-023)** is recognised as a clean close (FIN) after at
+  least 90 % of `timings.entityIdleMs` (default 300000, ISO
+  T_TCP_General_Inactivity) without a write from us. The connection goes to
+  `idle`, `lastError: "idleClosedByEntity"`, event `idleClosedByEntity`;
+  `doip_connect {conn}` opens it again.
+- **Reconnect (DG-027):** each attempt is abandoned after `retryMs` and
+  attempts start `retryMs` apart (a refused attempt waits for the slot).
+  Any connect error counts as "not yet" until `giveUpMs`. The socket is
+  hard-closed (RST) on every loss, including after a FIN.
+- **Recovery (DG-030..033):** armed by a physical `11 xx` when it leaves
+  (probing starts `retryMs` after a positive answer, at once after a
+  suppressed one; a negative answer disarms), by `doip_recovery_arm`, and
+  for every configured target on a loss when reconnect is on. A 0x78 to a
+  probe ends that probe (counted as an NRC); a probe without an answer
+  ends at its P2 (`probeTimeouts`). Any positive answer from the target
+  ends the measurement, whichever request it answers, except the reset's
+  own answer. Anchors carry `epochNs` and `tNs`, and the tester event
+  `seq`, so wire stamps (`frameIdx`, `wireTNs`) appear where matched;
+  durations are from host stamps. `linkDown`/`linkUp` are not recorded (no
+  OS link events read). Probes are internal: they appear in `doip_events`
+  (`tx`/`rx`, kind `probe` when they end) but not in `uds_result`.
+- **DG-032:** the report is in `doip_events` and `doip_status.lastRecovery`;
+  the UI part is the Protocols › DoIP page (VU-034), not built here.
+- **DG-048:** `uds_request` takes P2/P2\* from the loaded diagnostic
+  database when neither the request nor the connection's entry for that
+  target sets them; order: request, connection target, database,
+  connection `timings`. The result then carries `timingSource:"database"`.
+- **Measured (cloud, debug build, real radeau-mcp):**
+  - Functional TesterPresent at 2000 ms while 117 requests went to another
+    ECU: gaps at the simulator 1999.71..2000.52 ms; `doip_status` 1999.72 ..
+    2000.59 ms.
+  - Off: 10,000 random-phase toggles in the runner test and 500 over MCP:
+    no TesterPresent written after an off reply (writes counter unchanged
+    5 s and 2 s later).
+  - 0x29 with a 10 s pause (simulator S3 5 s): positive with functional
+    TesterPresent on, `7F 29 24` with it off.
+  - ECU behind the gateway resets with TCP up (down 800 ms, then 0x22 for
+    1 s): recovered after 1807.6 ms, 3 NACK 0x06, 5 NRC 0x22, 9 probes,
+    1 TCP connection throughout.
+  - Entity reboot of 3 s: `afterEcuReset` loss, 16 attempts, recovered
+    3009.4 ms after the reset; simulator listener back at +3000.1 ms, tester
+    `tcpUp` +8.3 ms after it, first positive +0.7 ms after `tcpUp`;
+    `sessionLost` ecuReset then newConnection.
+  - RST: back in one attempt. Half-open with TesterPresent 500 ms: loss seen
+    after 2.50 s (bound 2.5 s), back after the simulator's 2 s alive check
+    of the old socket. veth link down 3 s: loss after 2.41 s, 16 refused
+    attempts, active 0.24 s after link up. `kill -9` of the simulator: loss
+    in 0.09 s, active 0.19 s after it was restarted.
+  - Silent mode + RST: `failed`, 0 attempts.
+  - Silent mode, 6.5 minutes against the simulator (alive check every
+    60 s): the tester wrote 1 routing activation and 6 alive-check answers,
+    nothing else; an independent raw capture of the loopback saw exactly
+    those DoIP messages (1 × 0x0005, 6 × 0x0008) and one SYN from the
+    tester. A second, non-silent connection with no traffic was closed by
+    the simulator after 300 s: `idleClosedByEntity` (quiet 300006 ms), no
+    reconnect in the following 90 s (one SYN in the capture).
