@@ -259,3 +259,23 @@ length on the wire (CP-026), so sizes and data rates in RadEAU stay true.
 Commands and events of §8–§10 are UI verbs and therefore also automation
 verbs (PRD §8.1): the MCP tools of PLAN v0.1.15 call exactly these.
 
+## 13. Recorder and replayer check, replay onto the network (CP-033..037)
+
+Requested 2026-12-06 (priority 4): "in case it's not done yet, I want the
+recorder to work". Recording (§7–8) and in-app replay (§9) exist since
+v0.1.14; this section re-verifies them on current main with the features
+added since (cut frames, remote capture, rest-bus and DoIP tester traffic)
+and adds **replay onto the network** — sending a recording back out on a
+NIC or through radeau-relay with its original timing, the usual meaning of
+a replayer on a bench. CP-034..037 (status Planned) are pending Constantin's answer on
+whether replay onto the network is wanted; without it they are dropped and
+CP-033 stands alone.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| CP-033 | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus) and keep original lengths of cut frames; DoIP tester traffic recorded and replayed like any frame | Must | Planned | Running app: record each source, replay at 1× and max, row-for-row equal to the live trace; a cut-frame recording keeps "n of m bytes" |
+| CP-034 | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its original inter-frame timing, at a speed factor, once or looped | Should | Planned | veth pair: replayed frames byte-identical, inter-frame error p99 < 1 ms on Linux |
+| CP-035 | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` / `keep`) | Should | Planned | Unit + veth |
+| CP-036 | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; counters for sent, skipped, late | Should | Planned | Unit |
+| CP-037 | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`, `replay_tx_status`) and from the Recorder view | Should | Planned | Running app over MCP |
+

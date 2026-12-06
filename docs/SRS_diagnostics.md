@@ -1,0 +1,471 @@
+# SRS — Diagnostics: DoIP tester, UDS, diagnostic databases
+
+RadEAU becomes a DoIP **tester**: it opens DoIP connections to ECUs or to a
+DoIP edge node (gateway), activates routing, and sends raw UDS requests that
+agents write in hex, reporting every acknowledgement, response, pending
+response and timeout with timestamps that line up with the capture. It keeps
+diagnostic sessions alive with a cyclic TesterPresent that can be switched
+off with a guarantee of silence, notices when a connection or an ECU goes
+away, reconnects by itself and measures how long the ECU took to answer
+positively again. It imports diagnostic databases (ODX-D, AUTOSAR Diagnostic
+Extract) so agents can list what an ECU supports. Everything is reachable
+over MCP first; the Protocols view (SRS_visual_ui §5.6) shows the same state.
+
+Requested by Constantin on 2026-12-06 (PLAN v0.1.32–v0.1.34). This narrows
+the PRD v1 non-goal "DoIP transmission / tester roles"; SRS_protocols §6
+stays the display side. Owns the `DG-` prefix
+([REQUIREMENT_IDS.md](REQUIREMENT_IDS.md)).
+
+**Design history:** round 1 written 2026-12-06, reviewed independently the
+same day (the user asked for a design round and a separate review round
+before building). §12 lists what the review changed. Values marked
+"(ISO)" come from ISO 13400-2:2019 / ISO 14229-1/-2 and must be checked
+against the standard text by the builder before they are frozen in tests.
+
+---
+
+## 1. Scope and non-goals
+
+In scope: DoIP over TCP (protocol version 3 by default, 2 selectable), one
+UDP vehicle discovery call, several named tester connections, physical and
+functional UDS requests as raw hex, UDS response handling (P2 / P2\* / NRC
+0x78), TesterPresent, connection supervision, reconnect, ECU recovery
+measurement, ODX-D and DEXT import with agent listing.
+
+Not in scope: producing or checking service 0x29 authentication material —
+the agent talks to its own backend and gives RadEAU raw bytes (§7). DoIP
+over TLS (port 3496; a 0x07 "TLS required" refusal is reported by name).
+Flashing as a feature (0x34/0x36/0x37 work as raw requests). Decoding
+responses with the database (later, see §10).
+
+**Safety:** RadEAU changes from a passive analyser into something that can
+reset or flash a vehicle. DoIP methods are allowed to loopback automation
+clients and the UI; a client on a non-loopback automation bind (AU-002) is
+refused unless Settings › Automation › "Allow diagnostics from remote
+clients" is on (DG-007).
+
+## 2. Architecture
+
+```
+agent ─MCP─ radeau-mcp ─JSON-RPC─ core: automation/methods.rs ─┐
+UI (Protocols › DoIP) ─Tauri commands──────────────────────────┤
+                                                                ▼
+     src-tauri/src/doip.rs   DoipState: named connections, settings, event log
+          │ one tester thread per connection (mio poll loop)
+          ▼
+     crates/radeau-doip      pure, sans-I/O: codec, routing activation, UDS
+                             client per target, TesterPresent, supervision,
+                             recovery measurement; driven by a fake clock in tests
+     crates/radeau-diagdb    ODX-D / PDX / DEXT importer → DiagDb
+     crates/doip-ecu-sim     scripted DoIP entity (gateway + ECUs) for tests
+```
+
+- `radeau-doip` takes bytes, deadlines and "now" in and gives bytes out and
+  events: every timing rule is unit-tested with a fake clock. Encoders reuse
+  the constants of `radeau-proto::doip`; header checks are applied to the
+  entity's messages too.
+- **Tester thread:** a non-blocking TCP socket polled with `mio`; the poll
+  timeout is the next deadline minus now (no fixed tick). Connects are
+  non-blocking too, so the loop never stalls. `TCP_NODELAY` on, every DoIP
+  message written with one write, TCP keepalive off. Windows: 1 ms timer
+  resolution (`timeBeginPeriod(1)`, as `restbus.rs` does). One thread per
+  connection owns the socket, so no two writers race and silence is a
+  property of one loop.
+- **Clocks:** durations are measured on the monotonic clock (`Instant`); the
+  wall clock is read alongside only to place events on the capture's time
+  axis (§9). An NTP step never changes a measured latency.
+- **doip-ecu-sim** listens on TCP/UDP 13400 as an edge node with ECUs behind
+  it and plays scripts: positive, negative, N×0x78 then answer, never
+  answer, ack late, drop the connection, reset after a positive 0x11
+  response and come back after N ms (TCP down, or TCP kept while the ECU
+  behind is gone), go half-open, send alive checks, refuse routing activation
+  with each code, hold an old socket, close after 5 min idle, NACK a target,
+  dummy 0x29 challenge/proof. It is the bench for every DG test in the cloud
+  and runs in a network namespace with a veth pair for link tests.
+
+## 3. Connections
+
+`doip_connect {conn?, …config}` opens a named connection (default name
+`"default"`); every DoIP method takes the optional `conn`. Config is stored
+in settings per name and restored at start (not auto-connected).
+
+| Field | Default | Note |
+|---|---|---|
+| `entity.ip`, `entity.port` | — , 13400 | IPv4 or IPv6 |
+| `localIp` | OS choice | bind to one NIC (bench laptops have several) |
+| `protocolVersion` | `3` | `2` allowed |
+| `testerAddress` | `0x0E80` | |
+| `targets` | — | named ECUs: `{name?, address, p2Ms?, p2StarMs?}`; first one is the default target |
+| `functionalAddress` | `0xE400` | |
+| `activationType` | `0x00` | `0x01` WWH-OBD, `0xE0` central security, any u8 |
+| `oemData` | none | optional 4 bytes |
+| `timings` | §5 | |
+| `testerPresent` | off | §6 |
+| `reconnect` | on | §8 |
+| `silent` | off | §6 |
+
+**Opening (DG-001..004):** non-blocking TCP connect (`connectMs`, default
+2000) → routing activation 0x0005 at once (well inside the entity's 2 s
+initial inactivity timer (ISO)) → wait for 0x0006 up to `routingResponseMs`
+(default 3000: an entity that already has this tester address registered
+first alive-checks the old socket and waits A_DoIP_Ctrl = 2 s (ISO) before
+answering).
+
+Routing activation response codes (ISO), with ISO names in every report:
+`0x10` active; `0x11` confirmation required (wait for the final response);
+`0x01` all sockets in use and `0x03` source address already active on
+another socket → **retry** (the entity is still holding a dead socket) at
+the reconnect interval until `routingRetryMs` (default 10 s); `0x00` unknown
+source address, `0x02` different source address on this socket, `0x04`
+missing authentication, `0x05` rejected confirmation, `0x06` unsupported
+activation type, `0x07` TLS required → **fail** with the name.
+
+**Header checks (DG-004):** generic header NACK codes (ISO) `0x00`
+incorrect pattern and `0x04` invalid payload length close the socket;
+`0x01` unknown payload type, `0x02` message too large, `0x03` out of memory
+discard the message. The tester applies the same checks to what it receives
+and reports violations as events. A diagnostic NACK `0x02` (invalid source
+address) closes the socket (ISO).
+
+**Alive check (DG-005):** an alive check request 0x0007 is answered with
+0x0008 + tester address by the tester thread immediately (the entity waits
+only ~500 ms, T_TCP_Alive_Check (ISO)), whatever is pending and whether or
+not TesterPresent or `silent` is on. Each answer is logged.
+
+**Discovery (DG-006):** `doip_discover {address?, timeoutMs?}` sends one
+vehicle identification request (0x0001, version 0xFF) to the broadcast or
+given address and returns the announcements (VIN, logical address, EID, GID,
+source IP).
+
+## 4. UDS requests (DG-010..018)
+
+`uds_request {conn?, hex | hexFile, target?, addressing?:
+"physical"|"functional", p2Ms?, p2StarMs?, giveUpMs?, wait?: true}`.
+
+**Per target queue (DG-010):** UDS allows one outstanding request per server,
+so requests queue per (connection, target address); different targets behind
+one gateway run in parallel. Queue cap 64 per target, refused beyond.
+Functional requests queue on the connection's functional address.
+
+**One request (DG-011..014):**
+1. One 0x8001 is written (source = tester, target); `tx` stamped.
+2. The DoIP diagnostic ack 0x8002 is awaited for `ackMs` (default 2000 — a
+   tolerant tester value; ISO's A_DoIP_Diagnostic_Message is far shorter,
+   and `ackLatencyMs` is reported so a slow gateway is visible). A 0x8003
+   NACK ends the request with the NACK name (invalid source, unknown target,
+   message too large, out of memory, target unreachable, unknown network,
+   transport protocol error). No ack within `ackMs` → the connection is
+   declared lost (§8).
+3. The UDS response is matched by **source address and SID**: `SID+0x40`
+   positive, `7F SID NRC` negative. P2 runs from `tx` (not from the ack —
+   behind a gateway the ack comes before the CAN transfer). Defaults per
+   target: `p2Ms` 1000, `p2StarMs` 5000 + 200 margin, taken from the
+   database when one is loaded (§10). `7F SID 78` restarts the wait with
+   P2\* and is logged with its own stamp.
+4. **Late answers are measured, not lost:** when P2/P2\* passes, the request
+   is reported `p2Exceeded` with `p2ExceededByMs` once the answer arrives,
+   and keeps waiting until `giveUpMs` (default none — the request ends when
+   answered, on connection loss, or on `uds_cancel`). The verdict
+   (`positive`/`negative`) and the timing measurement are separate fields.
+   A response that arrives after a request was given up is logged
+   `unsolicited` and never credited to the next request.
+5. **Suppress positive response** applies only to services that have a
+   sub-function (per-SID table: 0x10, 0x11, 0x19 (subfunction services),
+   0x27, 0x28, 0x29, 0x31, 0x3E, 0x83, 0x84, 0x85, 0x86, 0x87, …) with bit 7
+   of byte 2 set. Such a request waits P2 for a negative answer and ends
+   `noResponse` (success) if none comes; after a 0x78 it always waits for
+   the final response, positive or not.
+6. Functional requests collect every response for P2 (each responder that
+   sends 0x78 extends its own wait) and return them keyed by source.
+
+**Result (DG-015):** `{id, conn, target, state: "pending"|"done", outcome:
+"positive"|"negative"|"noResponse"|"nack"|"connectionLost"|"cancelled",
+request: {hex, tNs, epochNs}, ack: {tNs, code, latencyMs}?, pending: [{tNs}],
+responses: [{source, hex, positive, nrc?, nrcName?, tNs, frameIdx?}],
+latencyMs, latencySource: "wire"|"host", p2Exceeded, p2ExceededByMs?}`.
+NRC names from the ISO 14229-1 table. Large `hex` can be written to the dump
+directory with the AU filter's `dump` (§3 of SRS_automation).
+
+**Long requests vs MCP timeouts (DG-016):** `radeau-mcp` gives up on a call
+after 30 s. `uds_request` with `wait:true` returns when done **or after 20 s
+with `state:"pending"` and the `id`**; `uds_result {id, waitMs ≤ 25000}`
+long-polls. So a routine with minutes of 0x78 never makes the agent lose
+the request.
+
+**Sizes (DG-017):** requests and responses up to `maxMessageBytes` (default
+64 KiB, configurable), checked against the entity's max data size when the
+entity status (0x4001/0x4002) has been read; `hexFile` reads a request from
+a file so certificates do not pass through the agent's context.
+
+**Cancel (DG-018):** `uds_cancel {id}` stops waiting (nothing is sent to the
+ECU) and frees the target's queue.
+
+## 5. Timing defaults
+
+| Name | Default | Meaning |
+|---|---|---|
+| `connectMs` | 2000 | one TCP connect when opening |
+| `routingResponseMs` | 3000 | wait for 0x0006 (≥ A_DoIP_Ctrl + margin) |
+| `routingRetryMs` | 10000 | keep retrying 0x01/0x03 refusals |
+| `ackMs` | 2000 | wait for 0x8002/0x8003 |
+| `p2Ms` / `p2StarMs` | 1000 / 5200 per target | or from the database |
+| `retryMs` | 200 | reconnect attempt and probe interval |
+| `giveUpMs` | 60000 | reconnect gives up |
+
+## 6. TesterPresent and silence (DG-020..024)
+
+`doip_tester_present {conn?, enabled, periodMs (default 2000, 100..4000),
+addressing: "functional"|"physical", target?, suppressResponse (default
+true)}`.
+
+- **Functional** TesterPresent (`3E 80` to the functional address, the
+  usual way to hold every ECU's session) runs on a **fixed cadence**,
+  independent of other traffic: S3 is per ECU, so a stream of requests to
+  ECU A must not starve ECU B. Servers accept a functional TesterPresent
+  while busy with another request (ISO 14229-2).
+- **Physical** TesterPresent to one target is sent only when that target had
+  no request for `periodMs` and has none outstanding.
+- With `suppressResponse:false` the answer is checked like any request and
+  feeds supervision (§8).
+- Cadence accuracy: each send is stamped; `doip_status` reports the last
+  100 periods' min/mean/max.
+
+**Off means off (DG-021):** `enabled:false` is applied inside the tester
+loop and the call returns only after the loop has cancelled the deadline —
+no TesterPresent can leave after the reply.
+
+**Silent mode (DG-022..024):** `silent:true` on a connection means
+TesterPresent off, no reconnect, no recovery probe, no UDP. The tester then
+writes nothing except (a) alive-check answers, which the entity asks for
+and which keep the connection registered, and (b) requests an agent or the
+operator sends. TCP itself may still send ACKs, retransmissions and FIN.
+- The entity closes an idle connection after T_TCP_General_Inactivity, 5 min
+  (ISO). That close is reported as `idleClosedByEntity` — not a loss — and
+  is **never** followed by an automatic reconnect, in any mode.
+- Proof: the tester thread counts every `write()` by kind; a 6-minute run
+  against doip-ecu-sim asserts zero writes other than alive-check answers,
+  and a capture of the same interface shows no DoIP message from the
+  tester other than those.
+
+## 7. Service 0x29 authentication (DG-025)
+
+RadEAU does nothing 0x29-specific: the agent sends `29 01 …` / `29 03 …`
+(or `29 05/06/07/08` for the challenge/proof variants) as raw hex or
+`hexFile`, gets the challenge in the response, signs it with its backend
+and sends the proof. RadEAU guarantees: large messages (§4), no timeout while
+the ECU sends 0x78, functional TesterPresent holding the session while the
+agent is away (the ECU's own authentication timeout still applies — RadEAU
+cannot extend that), and an event when the session is lost (connection
+loss or ECU reset), so the agent knows to authenticate again. Test: the
+simulator's dummy authentication run end to end over MCP with a 10 s pause
+between challenge and proof.
+
+## 8. Supervision, reconnect and recovery measurement (DG-026..033)
+
+Two separate things: the **connection** (TCP + routing to the entity) and
+the **target** (an ECU answering UDS). Behind a gateway an ECU can reset
+while TCP stays up.
+
+**Connection loss (DG-026)** is declared on the first of: TCP close or reset
+(read returns 0 or error), a write error, no 0x8002/0x8003 within `ackMs`,
+a closing header NACK. Reason recorded. A half-open connection (entity gone
+without a RST) is only seen when something is sent: with functional
+TesterPresent on, within `periodMs + ackMs`; with nothing sent, at the next
+request. `doip_status` shows `lastRxAgeMs`, so an agent can tell.
+
+**Reconnect (DG-027..029)**, when `reconnect` is on and not `silent`:
+1. Hard-close the old socket first (`SO_LINGER 0` → RST) so the entity drops
+   it and the old socket can never answer an alive check for us.
+2. Attempt a non-blocking connect every `retryMs`; each attempt is abandoned
+   after `retryMs` and a fresh SYN is sent (no reliance on kernel SYN
+   back-off, which is ~1 s on Linux and longer on Windows). `ECONNREFUSED`,
+   `EHOSTUNREACH`, `ENETUNREACH`, `EADDRNOTAVAIL` (Windows removes the IP
+   while media is disconnected) mean "not yet", not failure.
+3. Routing activation as in §3, retrying 0x01/0x03.
+4. Give up after `giveUpMs`; queued and outstanding requests already ended
+   `connectionLost` at the loss (never re-sent: a repeated 0x11 or 0x31
+   repeats an action).
+5. An entity's idle close (§6) and an operator/agent disconnect never
+   trigger a reconnect.
+
+**Recovery measurement (DG-030..032)** — the time from an ECU going away to
+its first positive answer, whether or not TCP dropped:
+- Armed automatically when a request `11 xx` (ECU reset) is sent to a target
+  or answered positively, or explicitly by `doip_recovery_arm {target,
+  probe?}`; or automatically on a connection loss.
+- After arming, once the connection is up, the **probe** (default `3E 00`
+  physical to the target; any hex allowed, e.g. `22 F1 90`) is sent every
+  `retryMs`, **one at a time** (the next only after the previous ended
+  positive, negative or timed out at P2). NRC answers (0x21, 0x22, 0x78 from
+  a booting ECU) and NACK 0x06 (target unreachable, from a gateway) are
+  logged and the probing continues. The first positive answer ends it.
+- The connection drop that follows a positive ECU reset is labelled
+  `afterEcuReset`, not reported as a fault.
+- **Report (DG-031)** carries every anchor that happened, each with `tNs`
+  and `epochNs`: `resetTx`, `resetRx`, `tcpDown` (+ reason), `linkDown`,
+  `linkUp` (when the OS reports them), `tcpUp`, `routingActive`,
+  `firstPositive`, plus `attempts`, `probes`, and the durations
+  `resetToFirstPositiveMs`, `tcpDownToFirstPositiveMs`,
+  `tcpUpToFirstPositiveMs`. It states its **resolution** (the larger of
+  `retryMs` and the probe's P2) so nobody reads 200 ms of quantisation as
+  ECU behaviour. When wire matching is available (§9), the anchors that have
+  a frame use the wire stamp.
+- `doip_events` delivers the report; `doip_status.lastRecovery` keeps the
+  last one per target; the UI shows it.
+
+**Session state** (diagnostic session, security, authentication) is lost by
+an ECU reset or a new connection; RadEAU reports `sessionLost` and the agent
+re-establishes it (DG-033).
+
+## 9. Timestamps on the capture clock (DG-034..036)
+
+The user wants requests stamped on the same clock as capture frames.
+
+- **Wire matching is the primary source (DG-034):** when a capture runs on
+  the interface the tester uses, each tester message is matched to its
+  captured frame (connection 4-tuple + DoIP payload bytes, within ±1 s) and
+  gains `frameIdx` and that frame's `tNs`. Latencies are then computed from
+  wire stamps (`latencySource:"wire"`). This is also the proof of precision.
+- **Host stamps (DG-035)** otherwise: each event has `epochNs` (wall clock
+  read right after the write returns / the read completes, paired with an
+  `Instant` for durations). Its `tNs` on the session's axis is given only
+  when the capture source stamps from **this machine's** clock: local live
+  capture (libpcap software stamps are the system real-time clock; on
+  Windows the Npcap timestamp type is set to host high-precision so it
+  tracks system time instead of drifting). Remote (relay host clock),
+  virtual, simulator and replay sources get `tNs: null` with a reason.
+- **Clock offset (DG-036):** from matched pairs, `doip_status` reports the
+  measured offset and spread between host stamps and wire stamps.
+
+Accuracy target: wire latency as exact as the capture; host-stamp latency
+within ±2 ms on Linux and ±5 ms on Windows of the wire value, measured
+against doip-ecu-sim on a veth pair.
+
+## 10. Diagnostic databases (DG-040..048)
+
+One model, two importers, in `crates/radeau-diagdb`:
+
+`DiagDb { source, kind: "odx"|"dext", ecus: [{name, variant,
+logicalAddress?, functionalAddress?, timings: {p2Ms?, p2StarMs?, s3Ms?},
+sessions: [{name, id}], securityLevels: [{name, level}], services: [{name,
+sid, subfunction?, did?, rid?, requestTemplate (hex with named
+placeholders), params: [{name, bytePos, bitPos?, bitLength, type, unit?,
+compu?}], positiveResponse: [params], negativeResponses: [nrc], sessions?,
+security?}], dids: [{id, name, length, params}], routines: [...]}],
+diagnostics }`. Absent values are `null`, never guessed.
+
+- **ODX-D (DG-040..042):** ODX 2.2 and 2.0.1 (ASAM MCD-2D / ISO 22901-1).
+  Input a `.pdx` (zip with `index.xml`) or a bare `.odx-d`. Parsed:
+  DIAG-LAYER-CONTAINER → PROTOCOL, FUNCTIONAL-GROUP, BASE-VARIANT,
+  ECU-VARIANT with PARENT-REF inheritance (NOT-INHERITED-DIAG-COMMS
+  honoured); DIAG-SERVICE → REQUEST / POS-RESPONSE / NEG-RESPONSE; PARAMs
+  CODED-CONST, VALUE, PHYS-CONST, RESERVED, MATCHING-REQUEST-PARAM,
+  TABLE-KEY / TABLE-STRUCT (DID tables via TABLE / TABLE-ROW); DOPs with
+  STANDARD-LENGTH-TYPE, MIN-MAX-LENGTH-TYPE, LEADING-LENGTH-INFO-TYPE,
+  PARAM-LENGTH-INFO-TYPE; STRUCTUREs; COMPU-METHOD IDENTICAL, LINEAR,
+  TEXTTABLE (others kept raw, with a diagnostic); UNITs; sessions and
+  security from STATE-CHARTs and PRE-CONDITION-STATE-REFs. Timings and
+  addresses from the PDX's comparam refs (P2/P2\*/S3 and the DoIP logical
+  address comparams of the logical link) when present.
+- **AUTOSAR Diagnostic Extract (DG-043..045):** classic DEXT ARXML (R4.x):
+  DIAGNOSTIC-CONTRIBUTION-SET, DIAGNOSTIC-SERVICE-TABLE and its service
+  instances (session control, ECU reset, read/write DID, routine control,
+  security access, authentication, IO control, read/clear DTC,
+  communication control, control DTC setting, request download/upload),
+  DIAGNOSTIC-DATA-IDENTIFIER with DATA-ELEMENTs, DIAGNOSTIC-ROUTINE,
+  DIAGNOSTIC-SESSION / SECURITY-LEVEL / ACCESS-PERMISSION,
+  DIAGNOSTIC-CONNECTION. Timings and addresses are usually in ECUC/Dcm and
+  DoIP config, not in the DEXT: read when present, otherwise `null` —
+  expected, not an error. Element names are checked against the R4.x schema
+  by the builder. Reuses the quick-xml DOM and reference index of
+  `radeau-catalog`.
+- Per-element import diagnostics, never a silent skip; size and parse-time
+  budgets like the catalog's. No real ODX or DEXT from the bench can be
+  shared: fixtures are synthetic, generated by scripts and shaped like tool
+  output.
+- **Agent access (DG-046..048):** `diag_db_import {path}` (a failed import
+  keeps the previous database), `diag_db_status`, `diag_services {ecu?,
+  query?, sid?, limit}` (a service matches when every query word is in its
+  name, short name, description or DID/RID hex), `diag_service {ecu, name}`
+  (request template, params, response layout, sessions and security needed,
+  addressing, timings). When loaded, per-target `p2Ms`/`p2StarMs` default to
+  the database's values. Decoding responses with the database is planned
+  later, not in this batch.
+
+## 11. MCP methods (listed in SRS_automation §2)
+
+`doip_discover`, `doip_connect`, `doip_disconnect`, `doip_status`,
+`doip_tester_present`, `doip_recovery_arm`, `doip_events {conn?, afterSeq?,
+kinds?, limit?}` (the tester log: every message in and out, state changes,
+recovery reports), `uds_request`, `uds_result`, `uds_cancel`,
+`diag_db_import`, `diag_db_status`, `diag_services`, `diag_service`. All take
+the response filter `view` of SRS_automation §3.
+
+## 12. Review record (2026-12-06)
+
+An independent review of round 1 changed: suppress bit applied only to
+services with a sub-function, and always wait after 0x78; routing activation
+codes corrected (retry 0x01/0x03, fail the rest by name), old socket
+hard-closed before reconnecting, 3 s routing response wait; entity idle
+close (5 min) never triggers a reconnect, a `silent` switch, silence proven
+by a write counter over 6 minutes; functional TesterPresent on a fixed
+cadence (S3 is per ECU); queues per target, responses matched by source and
+SID, late answers measured instead of dropped, no total timeout, long-poll
+under the 30 s MCP timeout; recovery of an ECU behind a gateway measured
+separately from TCP, with every anchor and a stated resolution; repeated
+fresh SYNs instead of kernel back-off; mio poll loop, TCP_NODELAY, monotonic
+durations; wire matching as the primary timing source, Npcap host
+timestamps, remote/virtual sources excluded from "same clock"; header NACK
+close rules named; `hexFile` and a configurable size cap for 0x29; ODX
+tables, length kinds and 2.0.1 added, DEXT timings expected absent, decode
+deferred; maxPending, link polling and passive announcement listing cut;
+remote automation clients need an explicit setting for diagnostics.
+
+## 13. Requirements
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| DG-001 | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures name the OS error | Must | Planned | Sim: connect ok; closed port refused by name; unroutable times out at `connectMs` ±20 ms |
+| DG-002 | Routing activation sent at once with tester address, activation type, optional OEM data, protocol version 3 or 2; waits `routingResponseMs`; 0x11 waits for the final answer | Must | Planned | Unit: encoded bytes; sim: success and confirmation required |
+| DG-003 | Routing activation codes reported by ISO name; 0x01/0x03 retried up to `routingRetryMs`; others fail | Must | Planned | Sim refuses with each code |
+| DG-004 | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the others discard | Must | Planned | Sim sends each NACK and a bad header |
+| DG-005 | Alive check answered with 0x0008 + tester address within 5 ms, also during a 0x78 chain and in silent mode | Must | Planned | Sim measures answer latency |
+| DG-006 | `doip_discover` sends one vehicle identification request and lists the announcements | Should | Planned | Sim announces; VIN, address, EID listed |
+| DG-007 | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | Must | Planned | Unit |
+| DG-008 | Connection configs stored per name and restored at start, not auto-connected | Must | Planned | Running app restart |
+| DG-010 | One outstanding request per (connection, target); queue cap 64; targets behind one gateway run in parallel | Must | Planned | Sim: two ECUs answer interleaved requests |
+| DG-011 | `uds_request` sends raw hex (or `hexFile`) as 0x8001 to a physical or functional target | Must | Planned | Unit: bytes |
+| DG-012 | Diagnostic ack/nack: `ackMs` wait, NACK codes by name, ack latency reported; no ack → connection lost | Must | Planned | Sim NACKs each code; withheld ack |
+| DG-013 | Responses matched by source and SID; positive / negative with NRC name; 0x78 restarts P2\*; each pending stamped | Must | Planned | Sim: each NRC class; 3×0x78 then positive |
+| DG-014 | P2 from tx; late answers reported `p2Exceeded` with the overrun, never dropped; no total timeout by default; late answers after give-up logged `unsolicited`, never credited to the next request | Must | Planned | Sim answers at P2−10 and P2+10 ms; answer after cancel |
+| DG-015 | Suppress-positive-response only for sub-function services; `noResponse` = success; after 0x78 always wait for the final answer | Must | Planned | `22 F1 90` gets its answer; `3E 80` ends `noResponse`; `31 81 …` + 0x78 + final |
+| DG-016 | `wait:true` returns within 20 s with `pending` + id; `uds_result` long-polls ≤ 25 s | Must | Planned | A 90 s 0x78 chain over MCP |
+| DG-017 | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | Must | Planned | Sim: 4 KiB certificate; over-cap refused |
+| DG-018 | `uds_cancel` frees the queue without sending anything | Must | Planned | Unit |
+| DG-019 | Functional requests collect every response for P2, per-responder 0x78 extension | Must | Planned | Sim: 2 responders, one pending |
+| DG-020 | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after `periodMs` idle on that target | Must | Planned | Fake clock unit; sim log: 2 s ±5 ms gaps while requests flow to another ECU |
+| DG-021 | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | Must | Planned | 10,000 on/off toggles at random phases: 0 TesterPresent stamped after an off reply |
+| DG-022 | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit requests are written | Must | Planned | Write counter over 6 min against the sim = alive answers only; capture agrees |
+| DG-023 | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | Must | Planned | Sim closes after its idle timer |
+| DG-024 | TesterPresent cadence statistics in `doip_status` | Should | Planned | Unit |
+| DG-025 | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessionLost` event on reset or loss | Must | Planned | Sim dummy authentication over MCP |
+| DG-026 | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | Must | Planned | Sim: kill, RST, half-open, link down on a veth |
+| DG-027 | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, give-up | Must | Planned | Sim reboot 3 s: reconnected; veth down/up; give-up |
+| DG-028 | Outstanding and queued requests end `connectionLost`, never re-sent | Must | Planned | Unit |
+| DG-029 | Operator/agent disconnect and idle close never reconnect | Must | Planned | Unit |
+| DG-030 | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the first positive; NRCs and NACK 0x06 logged | Must | Planned | Sim: ECU behind a gateway resets with TCP up; ECU answers 0x22 for 1 s |
+| DG-031 | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positive reset labelled `afterEcuReset` | Must | Planned | Sim reset at a known time: anchors within resolution of the sim's own log |
+| DG-032 | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | Must | Planned | Running app |
+| DG-033 | `sessionLost` reported after an ECU reset or a new connection | Should | Planned | Sim |
+| DG-034 | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | Must | Planned | Live capture of the sim's veth: every request and response matched |
+| DG-035 | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision timestamps | Must | Planned | Unit by source kind; Linux veth: host vs wire within ±2 ms |
+| DG-036 | Measured host/wire clock offset in `doip_status` | Should | Planned | Same run |
+| DG-040 | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables, structures, length kinds, units | Must | Planned | Synthetic PDX: counts and one service checked byte for byte |
+| DG-041 | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` otherwise | Should | Planned | Fixtures with and without comparams |
+| DG-042 | ODX per-element diagnostics; size and parse budget | Must | Planned | Broken-reference fixture; 50 MB PDX under 5 s (release) |
+| DG-043 | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | Must | Planned | Synthetic DEXT fixture |
+| DG-044 | DEXT connections and timings when present, `null` otherwise | Should | Planned | Fixture |
+| DG-045 | DEXT per-element diagnostics | Must | Planned | Broken-reference fixture |
+| DG-046 | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | Must | Planned | Unit |
+| DG-047 | `diag_services` word search and `diag_service` detail | Must | Planned | Unit + running app over MCP |
+| DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Planned | Unit |

@@ -81,3 +81,52 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_preset_save` | `{name, overwrite?}` (AU-014, RB-024) | the preset's entry | `SettingsState::save_preset` |
 | `restbus_preset_load` | `{name}` (AU-014, RB-024) | `RestbusStatus` | `SettingsState::load_preset` |
 | `ui_stats` | — | AU-011 | WebView frame-rate report |
+
+## 3. Response filter for every method (AU-016..019)
+
+Requested 2026-12-06: agents must be able to handle very large answers
+(raw frames, ring queries, catalogs, diagnostic databases) and take only
+what they need into their context. Every method, over JSON-RPC and MCP,
+takes one optional extra parameter `view`; without it nothing changes.
+Reviewed with the DoIP design (SRS_diagnostics §12): one query language
+instead of three, dumps confined to one folder.
+
+```json
+"view": {
+  "jq": "[.rows[] | select(.protocol == \"DoIP\") | {idx, tNs, name}]",
+  "maxBytes": 20000,
+  "dump": true
+}
+```
+
+- `jq`: a jq program run by the `jaq` crates (pure Rust, maintained) on the
+  method's result; several outputs are collected into an array. The tool
+  description lists where jaq differs from jq and four examples (pick
+  fields, filter rows, count by key, regex with `test()`), so `grep`-style
+  matching is `select(.name | test("…"))`.
+- `maxBytes`: the answer is cut to this many bytes of JSON (whole array
+  elements kept) and says so.
+- `dump: true`: the **unfiltered** result is written to
+  `<app data>/automation-dumps/<method>-<epoch ms>-<seq>.json`; the answer
+  carries `{dumpPath, dumpBytes}`. No other path can be named (a client on
+  a remote bind must not write files where it likes). Dumps are capped at
+  1 GiB in total, oldest deleted first.
+- Answer of a call with `view`: `{result: <filtered>, view: {fullBytes,
+  returnedBytes, outputs, truncated, dumpPath?}}` — the agent sees what it
+  did not see.
+- `view` is removed from the params in `server.rs` before dispatch (methods
+  deny unknown fields) and applied after the method ran. An invalid jq
+  program is refused with `-32602` **before** the method runs. jq runs on a
+  worker thread with a 2 s deadline checked between outputs and a 64 MiB
+  output cap; a program that overruns is abandoned and the call fails
+  `-32000 view: …` saying the method itself already ran.
+- The filter never raises a method's own limits: `trace_query` still
+  returns at most 500 rows per call, and its dump holds those rows; agents
+  page with `afterIdx`, or use `export_jsonl` for a whole ring or file.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| AU-016 | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and applied after the method; without `view` answers are byte-identical | Must | Planned | Unit: every method in the table accepts `view`; answers without it unchanged |
+| AU-017 | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, oldest deleted first | Must | Planned | Unit: dump equals the unfiltered answer; cap; a path value is refused |
+| AU-018 | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; an invalid program is refused before the method runs; 2 s / 64 MiB limits | Must | Planned | Unit, including a non-terminating program |
+| AU-019 | `radeau-mcp` lists `view` with examples in every tool's input schema | Must | Planned | Unit: every tools/list schema has `view` |

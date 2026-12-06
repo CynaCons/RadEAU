@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**253 requirements** — Implemented 49 · Planned 28 · Superseded 7 · Verified 169
+**313 requirements** — Implemented 49 · Planned 88 · Superseded 7 · Verified 169
 
 ## SRS_analysis.md
 
@@ -42,6 +42,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-015 | Verified | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, fi… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/channel.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 | AU-014 | Verified | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture sourc… | `src-tauri/src/automation/methods.rs` | `src-tauri/src/settings.rs` |
+| AU-016 | Planned | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | — | — |
+| AU-017 | Planned | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | — | — |
+| AU-018 | Planned | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; an invalid program i… | — | — |
+| AU-019 | Planned | `radeau-mcp` lists `view` with examples in every tool's input schema | — | — |
 
 ## SRS_capture.md
 
@@ -79,6 +83,60 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-030 | Verified | Capture source `remote {address, interface, filter?, rules?}` in the app (Settings › Interface › **Remote r… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts`<br>`src/runtime/savedSettings.test.ts` |
 | CP-031 | Verified | Reduction rules, one per line, first match decides: `drop <terms>` leaves a stream out, `headers <terms>` k… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts` | `crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts` |
 | CP-032 | Verified | Losses are counted, never silent: the relay reports, four times a second and once at stop, packets and byte… | `crates/radeau-relay/examples/capture_bench.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src/runtime/remoteCapture.test.ts` |
+| CP-033 | Planned | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus… | — | — |
+| CP-034 | Planned | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its… | — | — |
+| CP-035 | Planned | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` … | — | — |
+| CP-036 | Planned | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; coun… | — | — |
+| CP-037 | Planned | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`… | — | — |
+
+## SRS_diagnostics.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| DG-001 | Planned | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures … | — | — |
+| DG-002 | Planned | Routing activation sent at once with tester address, activation type, optional OEM data, protocol version 3… | — | — |
+| DG-003 | Planned | Routing activation codes reported by ISO name; 0x01/0x03 retried up to `routingRetryMs`; others fail | — | — |
+| DG-004 | Planned | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the … | — | — |
+| DG-005 | Planned | Alive check answered with 0x0008 + tester address within 5 ms, also during a 0x78 chain and in silent mode | — | — |
+| DG-006 | Planned | `doip_discover` sends one vehicle identification request and lists the announcements | — | — |
+| DG-007 | Planned | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | — | — |
+| DG-008 | Planned | Connection configs stored per name and restored at start, not auto-connected | — | — |
+| DG-010 | Planned | One outstanding request per (connection, target); queue cap 64; targets behind one gateway run in parallel | — | — |
+| DG-011 | Planned | `uds_request` sends raw hex (or `hexFile`) as 0x8001 to a physical or functional target | — | — |
+| DG-012 | Planned | Diagnostic ack/nack: `ackMs` wait, NACK codes by name, ack latency reported; no ack → connection lost | — | — |
+| DG-013 | Planned | Responses matched by source and SID; positive / negative with NRC name; 0x78 restarts P2\*; each pending st… | — | — |
+| DG-014 | Planned | P2 from tx; late answers reported `p2Exceeded` with the overrun, never dropped; no total timeout by default… | — | — |
+| DG-015 | Planned | Suppress-positive-response only for sub-function services; `noResponse` = success; after 0x78 always wait f… | — | — |
+| DG-016 | Planned | `wait:true` returns within 20 s with `pending` + id; `uds_result` long-polls ≤ 25 s | — | — |
+| DG-017 | Planned | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | — | — |
+| DG-018 | Planned | `uds_cancel` frees the queue without sending anything | — | — |
+| DG-019 | Planned | Functional requests collect every response for P2, per-responder 0x78 extension | — | — |
+| DG-020 | Planned | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | — | — |
+| DG-021 | Planned | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | — | — |
+| DG-022 | Planned | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit reque… | — | — |
+| DG-023 | Planned | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | — | — |
+| DG-024 | Planned | TesterPresent cadence statistics in `doip_status` | — | — |
+| DG-025 | Planned | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessio… | — | — |
+| DG-026 | Planned | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | — | — |
+| DG-027 | Planned | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, … | — | — |
+| DG-028 | Planned | Outstanding and queued requests end `connectionLost`, never re-sent | — | — |
+| DG-029 | Planned | Operator/agent disconnect and idle close never reconnect | — | — |
+| DG-030 | Planned | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the … | — | — |
+| DG-031 | Planned | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positi… | — | — |
+| DG-032 | Planned | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | — | — |
+| DG-033 | Planned | `sessionLost` reported after an ECU reset or a new connection | — | — |
+| DG-034 | Planned | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | — | — |
+| DG-035 | Planned | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | — | — |
+| DG-036 | Planned | Measured host/wire clock offset in `doip_status` | — | — |
+| DG-040 | Planned | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | — | — |
+| DG-041 | Planned | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | — | — |
+| DG-042 | Planned | ODX per-element diagnostics; size and parse budget | — | — |
+| DG-043 | Planned | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | — | — |
+| DG-044 | Planned | DEXT connections and timings when present, `null` otherwise | — | — |
+| DG-045 | Planned | DEXT per-element diagnostics | — | — |
+| DG-046 | Planned | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | — | — |
+| DG-047 | Planned | `diag_services` word search and `diag_service` detail | — | — |
+| DG-048 | Planned | Loaded database supplies per-target P2/P2\* defaults | — | — |
 
 ## SRS_ecu_netsim.md
 
@@ -221,6 +279,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-024 | Verified | **Presets** (Simulation → Presets): the rest-bus as currently edited (messages, nodes, cycles, payloads, si… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/simulationDisplay.test.ts` |
 | RB-025 | Implemented | **Export**: the current rest-bus, as edited, is written to a file the user picks (Rest-bus page **Export…**… | `src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RestbusPresets.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
 | RB-026 | Verified | **Add from catalog** has sender and destination fields: the sending station (one of the loaded config's nod… | `src-tauri/src/restbus.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/restbusDisplay.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/RestbusCatalogAdd.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts` |
+| RB-027 | Planned | **Import preset**: a rest-bus JSON file anywhere on disk can be added to the presets list (Presets page **I… | — | — |
+| RB-028 | Planned | Save and restore through a file without the UI: `restbus_export {path?}` writes the current rest-bus to `pa… | — | — |
+| RB-029 | Planned | A preset holds everything the rest-bus sends: live signal edits, enabled flags, cycles, catalog-added messa… | — | — |
 | RB-017 | Implemented | Simulation view → **Rest-bus** page: open a config or load the example, choose Virtual bus or a NIC, start/… | `src/runtime/restbusDisplay.ts`<br>`src/runtime/simulationDisplay.ts`<br>`src/views/RestbusPage.tsx` | `src/runtime/restbusDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 | RB-030 | Verified | Relay stream: one TCP connection of records (magic, version, kind, seq, length, CRC-32 over header and body… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/session.rs` |
 | RB-031 | Verified | The relay runs the schedule on its own clock: RadEAU sends the config (live edits so far included) once, th… | `crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs` | `crates/radeau-relay/tests/session.rs` |
@@ -306,6 +367,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-030 | Implemented | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep r… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
 | VU-031 | Verified | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last st… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/restbus.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RestbusPage.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/sessionStore.test.ts` |
 | VU-032 | Verified | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the exec… | `src-tauri/src/desktop_entry.rs`<br>`src-tauri/src/main.rs` | `src-tauri/src/desktop_entry.rs` |
+| VU-033 | Planned | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, S… | — | — |
+| VU-034 | Planned | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | — | — |
+| VU-035 | Planned | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | — | — |
+| VU-036 | Planned | Picking a database service on the DoIP page fills the request input with its template | — | — |
 
 ## Verification gap
 

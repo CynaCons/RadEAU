@@ -246,8 +246,8 @@ About opens a small modal: product mark, name, one-line description, and a
 two-column grid giving build tag and commit hash in `font-mono`. Entries may be
 hidden by a low-overhead operating mode; when the active view is one of them,
 navigation falls back to Trace rather than leaving the content region blank.
-(View inventory per [PRD §3.7](../PRD.md); Protocols stays hidden until it
-ships.)
+(View inventory per [PRD §3.7](../PRD.md); Protocols is shown from v0.1.36,
+§5.6.)
 
 ### 4.5 Content region
 
@@ -563,14 +563,35 @@ no fabricated output; the run/stop/delete actions do not appear.
 
 ### 5.6 Protocols
 
-A tabbed workspace, one tab per higher-layer protocol, the bar on
-`surface-raised` at 16 px inset over a 1 px rule with an `accent-primary`
-indicator. Unimplemented protocols appear as disabled tabs rather than being
-hidden, so the roadmap is visible without a separate document. Each tab shares
-one skeleton: a connection strip (address, connect/disconnect, status dot in
-`success` / `warning` / `error`), a left navigator of addressable items, a
-right detail pane. Addresses and raw values are `font-mono`; a value edited but
-not committed shows in `warning` until written.
+Amended 2026-12-06 (Constantin): laid out like Simulation (§5.4), not as
+tabs. A secondary rail on the left (same geometry, collapse toggle and
+remembered state as the Simulation rail) lists the protocols; the page of
+the selected one fills the rest. Order: **DoIP**, **SOME/IP**,
+**SOME/IP-SD**, **PTP**. Protocols not built yet are listed disabled with
+their caption, not hidden. The Protocols entry of the main rail (§4.4) is
+shown from this version on.
+
+Every page shares one skeleton: a connection or source strip at the top
+(address, connect/disconnect, status dot in `success` / `warning` /
+`error`), then the page's panels. Addresses, hex and raw values are
+`font-mono`; a value edited but not committed shows in `warning` until
+written.
+
+- **DoIP** (SRS_diagnostics): connection strip (connection name, entity
+  address and port, tester / ECU / functional addresses, activation type,
+  protocol version, Connect / Disconnect, state and `lastRxAgeMs`);
+  TesterPresent switch with period and addressing, and a Silent switch;
+  a request console (target select, hex input, Send; history of requests
+  with outcome, NRC name, latency, pendings, timing source; a row expands to
+  every stamped message, the wire frame index links to the Trace); the last
+  recovery report per target as a timeline of its anchors; the diagnostic
+  database panel (import, status, service search; picking a service fills
+  the hex input with its request template). Everything here calls the same
+  core functions as the MCP methods, and agent calls show up live.
+- **SOME/IP**, **SOME/IP-SD**, **PTP**: the SOME/IP services table, the SD
+  monitor and the PTP panel **move here from the Network view**, unchanged
+  in content; the Network view keeps the connection, topology, endpoints and
+  conversations, plus a one-line link to each moved panel.
 
 ### 5.7 Settings
 
@@ -866,3 +887,7 @@ afford it.
 | VU-030 | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep running" / "Close"); Keep running leaves everything running, Close closes. A close while nothing runs is immediate | Must | Implemented | Unit: the hold rule over idle / capturing / sending / confirmed; cloud run: app-bar close during a capture shows the dialog, Keep running keeps the session |
 | VU-031 | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last start (with the relay address) and the last loaded rest-bus config are kept in `settings.json` in the app config folder and restored at start, so Start works without setting anything again. An unedited config file is reloaded from its file, the example stays the example, and a catalog-built, inline or edited config comes back from a snapshot (`restbus-last.json`) refreshed after each edit; unloading forgets it. The last network description imported from a file is imported again at start. A restore that fails (moved file, bad config) leaves the app usable and shows a warning on the Rest-bus page naming what did not come back; a saved interface that no longer exists is not preselected. The startup default source applies only when nothing was saved. UI-only preferences (widths, renderer, frame-rate limit) stay in WebView localStorage (`radeau.*`) | Must | Verified | Unit (`settings.rs`): after a restart the target, capture source, catalog path and a catalog-built rest-bus come back and send the same frames byte for byte; a file config comes back from its file and turns into a snapshot when edited; a missing file becomes a restore note; a corrupt settings file starts from defaults. Unit (sessionStore, savedSettings): the saved source is applied at start, a change is saved once, the startup default is not saved, a vanished interface is not preselected. Desktop run: restart with the same settings folder |
 | VU-032 | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the executable; `Icon=radeau`; `StartupWMClass=Radeau`) in `$XDG_DATA_HOME/applications` and the icon in `hicolor` 32 to 512 px when they are missing; an entry it wrote that points at a moved AppImage is rewritten, a user's own entry is never touched, and nothing is installed when a package already provides `radeau.desktop`. `RADEAU_DESKTOP_ENTRY=0` turns it off, `=1` turns it on in a debug build | Must | Verified | Unit: a fresh data folder gets the entry and five icons, a second start writes nothing, a user entry is kept, a moved AppImage is followed (quoted path), a package entry wins; desktop run under a fresh `HOME`: the files appear and the window's WM_CLASS matches `StartupWMClass` |
+| VU-033 | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, SOME/IP-SD, PTP; the main-rail entry is shown | Must | Planned | Unit render test of the rail and pages; running app screenshot of each page |
+| VU-034 | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable stamped messages, recovery timeline, database panel; agent calls appear live | Must | Planned | Running app against doip-ecu-sim: connect, send `22 F1 90`, see the answer; an MCP request appears in the history |
+| VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Planned | Unit: panels render under Protocols with the same test ids; Network view has the links |
+| VU-036 | Picking a database service on the DoIP page fills the request input with its template | Should | Planned | Unit |

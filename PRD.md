@@ -18,6 +18,7 @@ feature area, each opening with a stable-ID requirements table:
 | [docs/SRS_protocols.md](docs/SRS_protocols.md) | Frame representations, classification, SOME/IP header, service catalog, dual decoders | SP- |
 | [docs/SRS_ecu_netsim.md](docs/SRS_ecu_netsim.md) | Simulator: network model, SOME/IP runtime, SD, gPTP, fusion scenario, faults, links; Network view | SP-, SD-, PT-, NS-, NV- |
 | docs/SRS_trace_view.md *(planned)* | Trace view behavior | TR- |
+| [docs/SRS_diagnostics.md](docs/SRS_diagnostics.md) | DoIP tester, raw UDS, TesterPresent, reconnect and ECU recovery, ODX-D / DEXT import | DG- |
 
 ---
 
@@ -80,8 +81,9 @@ against PTP-stamped sensor data, scripting test sequences, and simulating nodes.
 - SOME/IP-TP segmentation, SOME/IP over TCP, multicast eventgroups (unicast
   eventgroups only in v1).
 - gPTP BMCA — v1 uses a statically configured grandmaster.
-- DoIP transmission / tester roles and full UDS decode (v1 *displays* DoIP
-  messages and the UDS service-id sub-layer — SRS_protocols §6), SecOC /
+- Full UDS decode (v1 *displays* DoIP messages and the UDS service-id
+  sub-layer — SRS_protocols §6). The DoIP tester role with raw UDS requests
+  was taken in scope on 2026-12-06 (SRS_diagnostics.md). SecOC /
   MACsec, TSN traffic shaping beyond 802.1AS time sync.
 - IPv6 (v1 is IPv4-only).
 - Multi-user collaboration or cloud storage.

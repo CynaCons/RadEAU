@@ -216,6 +216,58 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump and CHANGELOG section [agent: claude]
 - [ ] Tag v0.1.30 on main and publish (bundles for Windows and Linux are built by the release workflow) [agent: user — cloud sessions cannot push tags]
 
+### v0.1.31 — Agent response filter for every MCP method
+**Goal:** Requested 2026-12-06 (Constantin, priority 1, side request of DoIP). Every automation method takes an optional `view {jq, maxBytes, dump}` so agents keep only what they need from large answers; the full answer can go to a dump file. Design reviewed with DoIP (SRS_automation §3). Core automation server + radeau-mcp only; parallel with v0.1.32. IDs reserved: AU-016..019.
+- [ ] Filter: `view` stripped in server.rs before dispatch, jq (jaq crates) applied after the method on a worker thread with a 2 s deadline and 64 MiB cap, `maxBytes` cut on whole elements, answer wrapped with `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; invalid programs refused before the method runs. Done when: every method accepts `view`, answers without it are byte-identical, a non-terminating program fails cleanly (AU-016, AU-018) [agent: claude]
+- [ ] Dumps: unfiltered result written only into `<app data>/automation-dumps`, 1 GiB cap oldest-first. Done when: a 500-row `trace_query` dump equals the unfiltered answer and the agent got only the 3 rows it asked for (AU-017) [agent: claude]
+- [ ] radeau-mcp: `view` in every tool schema with four jq examples and the jaq differences. Done when: a scripted MCP client filters `trace_query`, `catalog_signals` and `trace_frame` on the running app (AU-019) [agent: claude]
+
+### v0.1.32 — DoIP tester and raw UDS over MCP
+**Goal:** Requested 2026-12-06 (priority 1). RadEAU becomes a DoIP tester per docs/SRS_diagnostics.md (design round 1 + independent review, §12): named connections, routing activation (protocol version 3), configurable tester/ECU/functional addresses, alive check answers, raw UDS in hex with positive/negative, NRC 0x78, P2/P2* and late-answer measurement, per-target queues, long-poll results, 0x29 by raw frames, timestamps matched to captured frames. A scripted DoIP ECU simulator is built first and is the bench for every test. Crates radeau-doip (sans-I/O) and doip-ecu-sim, src-tauri/src/doip.rs, MCP methods. IDs reserved: DG-001..019, DG-025, DG-034..036.
+- [ ] doip-ecu-sim: scripted DoIP edge node with ECUs behind it (TCP/UDP 13400) playing every behaviour of SRS_diagnostics §2. Done when: each script is exercised by a test [agent: claude]
+- [ ] radeau-doip: codec, routing activation, header checks, per-target UDS client (source+SID matching, 0x78, P2 from tx, suppress bit only for sub-function services, functional collection), fake-clock unit tests. Done when: DG-002..005, DG-010..019 unit-tested [agent: claude]
+- [ ] Tester thread (mio, non-blocking connect, TCP_NODELAY, 1 ms timers on Windows) + DoipState with named connections stored in settings, remote-client gate. Done when: connect, activate, request, answer against the sim in the running app (DG-001, DG-007, DG-008) [agent: claude]
+- [ ] MCP methods `doip_discover/connect/disconnect/status/events`, `uds_request/result/cancel` (wait ≤ 20 s then pending + id), SRS_automation method table updated. Done when: a 90 s 0x78 chain finishes over MCP without a tool timeout (DG-016) [agent: claude]
+- [ ] Capture-clock stamps: wire matching to captured frames (frameIdx, wire latency), host stamps only for local live capture, Npcap host high-precision timestamps, clock offset in status. Done when: on a veth with a live capture every request and response is matched and host vs wire is within ±2 ms (DG-034..036) [agent: claude]
+- [ ] Service 0x29 over MCP: dummy authentication in the sim, `hexFile`, 4 KiB certificate, 10 s backend pause (DG-025; TesterPresent part lands with v0.1.33) [agent: claude]
+
+### v0.1.33 — TesterPresent, silence, reconnect and ECU recovery time
+**Goal:** Requested 2026-12-06 (priority 1). Robust connection behaviour per SRS_diagnostics §6 and §8: cyclic TesterPresent with off-means-off and a silent mode proven over 6 minutes; loss detection; reconnect with old-socket hard-close and fresh SYNs every 200 ms; recovery measurement of an ECU after a reset (also behind a gateway with TCP up) reporting every anchor and its resolution. Builds on v0.1.32 (same thread, second PR). IDs reserved: DG-020..024, DG-026..033.
+- [ ] TesterPresent: functional on a fixed cadence, physical per target after idle, off returns after the loop cancelled, cadence stats. Done when: 10,000 random-phase toggles leave 0 TesterPresent after an off reply; 2 s ±5 ms while requests flow to another ECU (DG-020, DG-021, DG-024) [agent: claude]
+- [ ] Silent mode and entity idle close. Done when: 6 minutes against the sim write only alive-check answers (write counter and capture agree) and the 5-minute idle close is not followed by a reconnect (DG-022, DG-023) [agent: claude]
+- [ ] Loss detection and reconnect. Done when: kill, RST, half-open, link down/up on a veth and a 3 s ECU reboot all reconnect; queued requests end connectionLost and are never re-sent (DG-026..029) [agent: claude]
+- [ ] Recovery measurement and report (armed on 0x11, loss, or explicitly; one probe at a time; anchors with tNs/epochNs; resolution; afterEcuReset label; sessionLost). Done when: sim resets at a known time and the anchors fall within the stated resolution of the sim's log, with TCP dropped and with TCP kept by the gateway (DG-030..033) [agent: claude]
+
+### v0.1.34 — Diagnostic databases — ODX-D and AUTOSAR Diagnostic Extract
+**Goal:** Requested 2026-12-06 (priority 1). Import ODX-D (`.pdx`, `.odx-d`, ODX 2.2 and 2.0.1) and classic AUTOSAR DEXT into one DiagDb model, and let agents list and search services over MCP (SRS_diagnostics §10). New crate radeau-diagdb; synthetic tool-shaped fixtures from generator scripts (no bench file can be shared). Parallel with v0.1.32. IDs reserved: DG-040..048.
+- [ ] Fixture generators: a PDX (base + ECU variant, DID table, structures, length kinds, comparams, state chart) and a DEXT ARXML, shaped like CANdelaStudio / DaVinci exports [agent: claude]
+- [ ] ODX-D importer with inheritance, params, DOPs, tables, units, sessions/security, comparams, per-element diagnostics and a 50 MB budget. Done when: fixture counts and one service byte for byte (DG-040..042) [agent: claude]
+- [ ] DEXT importer on the radeau-catalog DOM and reference index. Done when: fixture service table, DIDs, routines, sessions, security, connections (DG-043..045) [agent: claude]
+- [ ] MCP `diag_db_import/status`, `diag_services` word search, `diag_service` detail; database P2/P2* as per-target defaults for the tester. Done when: an agent loads the PDX and finds "read VIN" in one call over the running app (DG-046..048) [agent: claude]
+
+### v0.1.35 — Rest-bus presets in JSON files
+**Goal:** Requested 2026-12-06 (priority 2): store the rest-bus configuration in a JSON file and restore it. v0.1.28 built presets (save, list, load, delete), Export… and Open config… (RB-024..025); this closes the gaps: import a file as a preset, save/restore through a file over MCP, prove a preset holds live signal edits, and run Export in the app (never exercised: native dialog). IDs reserved: RB-027..029.
+- [ ] Import a JSON file into the presets list (Presets page Import…, `restbus_preset_import`) (RB-027) [agent: claude]
+- [ ] `restbus_export {path}` for loopback clients; round trip with `restbus_load {path}` byte-identical in the trace (RB-028) [agent: claude]
+- [ ] Preset completeness: live signal edits, enabled flags, catalog-added messages, senders. Done when: edited, saved, restarted, loaded → same frames byte for byte; Export… and Open config… run in the running app (RB-029) [agent: claude]
+
+### v0.1.36 — Protocols view
+**Goal:** Requested 2026-12-06 (priority 3). The Protocols view the spec already had (SRS_visual_ui §5.6, hidden until it ships) is built, laid out like Simulation (collapsible secondary rail) instead of tabs: DoIP first, then SOME/IP, SOME/IP-SD and PTP, whose panels move here from the Network view. Shell and the moved panels can start at once; the DoIP page needs v0.1.32's commands. IDs reserved: VU-033..036.
+- [ ] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
+- [ ] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
+- [ ] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
+
+### v0.1.37 — Recorder and replayer
+**Goal:** Requested 2026-12-06 (priority 4): "in case it's not done yet, I want the recorder to work". Recording and in-app replay exist since v0.1.14; re-verify them on main with everything added since and fix what is broken. Replay onto the network (sending a recording back out on a NIC or relay) is planned as CP-034..037 pending Constantin's answer. IDs reserved: CP-033..037.
+- [ ] Recorder and in-app replay check on main for simulator, live, remote and virtual sources, cut frames and DoIP tester traffic; fix what fails (CP-033) [agent: claude]
+- [ ] Replay onto the network with original timing, speed, loop, stream rules, cut-frame policy, MCP and Recorder view — only if Constantin confirms (CP-034..037) [agent: claude]
+
+### v0.1.38 — Integration and release
+**Goal:** Close the 2026-12-06 requests: verify main end to end after v0.1.31–v0.1.37 merge and release one build.
+- [ ] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix; running-app check of DoIP against doip-ecu-sim (reset recovery, silence), filter, presets, Protocols view, recorder; record real numbers including failures [agent: claude]
+- [ ] Version bump and CHANGELOG section [agent: claude]
+- [ ] Tag v0.1.38 on main and publish [agent: user — cloud sessions cannot push tags]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against
