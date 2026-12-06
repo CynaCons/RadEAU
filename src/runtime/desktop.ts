@@ -1372,6 +1372,16 @@ export function restbusPresetLoad(name: string): Promise<RestbusStatus> {
   return invoke<RestbusStatus>("restbus_preset_load", { params: { name } });
 }
 
+/** RB-027: adds a rest-bus config file to the presets, checked like a load. */
+export function restbusPresetImport(
+  path: string,
+  name?: string,
+  overwrite = false,
+): Promise<RestbusPreset> {
+  if (!isDesktop()) return desktopOnly();
+  return invoke<RestbusPreset>("restbus_preset_import", { params: { path, name, overwrite } });
+}
+
 export function restbusPresetDelete(name: string): Promise<void> {
   if (!isDesktop()) return desktopOnly();
   return invoke<void>("restbus_preset_delete", { params: { name } });

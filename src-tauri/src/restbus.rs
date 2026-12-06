@@ -791,7 +791,9 @@ impl RestbusState {
         })
     }
 
-    /// The config as currently edited (live edits, added messages), as JSON text.
+    /// RB-022, RB-029: the config as currently edited (live edits, enabled
+    /// flags, signal values, added messages and senders), as JSON text; the
+    /// target is not part of it.
     pub fn export(&self) -> Result<String, String> {
         let guard = self.loaded.lock().map_err(|_| "rest-bus state poisoned")?;
         let l = guard.as_ref().ok_or("no rest-bus config loaded")?;

@@ -75,11 +75,12 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `restbus_catalog_add` | `{service, event, name?, node?, cycleMs?, dst?, srcPort?, enabled?, sender?: {mac, ip, name?}}` (SRS_restbus RB-022, RB-026) | `{message, notes, status}` | `RestbusState::catalog_add` |
 | `restbus_signals` | `{name?}` (RB-020) | `MessageSignals[]` | `RestbusState::signals` |
 | `restbus_set_signal` | `{name, signal, value: number \| label, pdu?}` (RB-020) | `MessageSignals[]` | `RestbusState::set_signal` |
-| `restbus_export` | — (RB-022) | `{text}` | `RestbusState::export` |
+| `restbus_export` | `{path?}` (RB-022, RB-028) | `{text}`, or `{path, bytes}` when `path` is given (clients on this machine only) | `RestbusState::export`, `settings::export_to` |
 | `settings_get` | — (AU-014, SRS_visual_ui VU-031) | `{capture, restbus: {target, last: {kind, source}}, catalogPath, dir, restoreNotes}` | `SettingsState::view` |
 | `restbus_presets` | — (AU-014, RB-024) | `[{name, path, title, messages, nodes, modifiedMs, error}]` | `SettingsState::presets` |
 | `restbus_preset_save` | `{name, overwrite?}` (AU-014, RB-024) | the preset's entry | `SettingsState::save_preset` |
 | `restbus_preset_load` | `{name}` (AU-014, RB-024) | `RestbusStatus` | `SettingsState::load_preset` |
+| `restbus_preset_import` | `{path, name?, overwrite?}` (RB-027) | the preset's entry | `SettingsState::import_preset` |
 | `ui_stats` | — | AU-011 | WebView frame-rate report |
 
 ## 3. Response filter for every method (AU-016..019)
