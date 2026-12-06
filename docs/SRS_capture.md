@@ -269,9 +269,8 @@ v0.1.14; this section re-verifies them on current main with the features
 added since (cut frames, remote capture, rest-bus and DoIP tester traffic)
 and adds **replay onto the network** — sending a recording back out on a
 NIC or through radeau-relay with its original timing, the usual meaning of
-a replayer on a bench. CP-034..037 (status Planned) are pending Constantin's answer on
-whether replay onto the network is wanted; without it they are dropped and
-CP-033 stands alone.
+a replayer on a bench. On 2026-12-06 Constantin answered that in-app replay is enough:
+CP-034..037 are superseded (not built) and CP-033 stands alone.
 
 **CP-033 check, 2026-12-06** (debug build, Linux, `scripts/recorder-check.py`;
 live and remote through a veth pair fed with `fixtures/pcap/sensor-fusion-5s.pcap`
@@ -302,8 +301,8 @@ absent from live and replay alike.
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
 | CP-033 | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus) and keep original lengths of cut frames; DoIP tester traffic recorded and replayed like any frame. The live default filter keeps TCP (DoIP, SOME/IP over TCP) and AVTP; the recordings folder is never a relative path (documents, else home, else app data) and, with the rotation size, is kept between starts; `replay_set_speed` is accepted between `replay_open` and the first play | Must | Verified | Running app (`scripts/recorder-check.py`, 2026-12-06): each source recorded about 5 s, replayed at max and 1×; every row (time, direction, length, protocol, name, type, key, addresses) equal to the live trace; the max-speed replay recorded again gives the same EPBs (timestamp, direction, lengths, bytes); a remote capture with `keep 64 udp greater 1000` replays its 7 cut frames as 64 of 1,442 bytes. Unit: default folder never relative, folder and rotation restored, speed before play |
-| CP-034 | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its original inter-frame timing, at a speed factor, once or looped | Should | Planned | veth pair: replayed frames byte-identical, inter-frame error p99 < 1 ms on Linux |
-| CP-035 | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` / `keep`) | Should | Planned | Unit + veth |
-| CP-036 | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; counters for sent, skipped, late | Should | Planned | Unit |
-| CP-037 | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`, `replay_tx_status`) and from the Recorder view | Should | Planned | Running app over MCP |
+| CP-034 | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its original inter-frame timing, at a speed factor, once or looped | Should | Superseded | veth pair: replayed frames byte-identical, inter-frame error p99 < 1 ms on Linux |
+| CP-035 | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` / `keep`) | Should | Superseded | Unit + veth |
+| CP-036 | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; counters for sent, skipped, late | Should | Superseded | Unit |
+| CP-037 | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`, `replay_tx_status`) and from the Recorder view | Should | Superseded | Running app over MCP |
 
