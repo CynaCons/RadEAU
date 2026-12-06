@@ -261,9 +261,8 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
 
 ### v0.1.37 — Recorder and replayer
-**Goal:** Requested 2026-12-06 (priority 4): "in case it's not done yet, I want the recorder to work". Recording and in-app replay exist since v0.1.14; re-verify them on main with everything added since and fix what is broken. Replay onto the network (sending a recording back out on a NIC or relay) is planned as CP-034..037 pending Constantin's answer. IDs reserved: CP-033..037.
+**Goal:** Requested 2026-12-06 (priority 4): "in case it's not done yet, I want the recorder to work". Recording and in-app replay exist since v0.1.14; re-verify them on main with everything added since and fix what is broken. Replay onto the network was asked and declined (2026-12-06: in-app replay is enough; CP-034..037 superseded). IDs reserved: CP-033.
 - [x] Recorder and in-app replay check on main for simulator, live, remote and virtual sources, cut frames and DoIP tester traffic; fix what fails (CP-033) [agent: claude] *(2026-12-06, `scripts/recorder-check.py`: all four sources replay row for row at max and 1×. Fixed: the live default BPF dropped TCP (DoIP) and AVTP; the recordings folder fell back to a relative path and was forgotten at restart; `replay_set_speed` refused before the first play. DoIP tester traffic itself waits for v0.1.32: checked with the DoIP frames of the simulator and the fixture)*
-- [ ] Replay onto the network with original timing, speed, loop, stream rules, cut-frame policy, MCP and Recorder view — only if Constantin confirms (CP-034..037) [agent: claude]
 
 ### v0.1.38 — Integration and release
 **Goal:** Close the 2026-12-06 requests: verify main end to end after v0.1.31–v0.1.37 merge and release one build.
