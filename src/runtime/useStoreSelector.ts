@@ -67,5 +67,7 @@ export function useStoreSelector<S, T>(
     return next;
   };
 
-  return useSyncExternalStore(active ? store.subscribe : noopSubscribe, getSelection);
+  // The server snapshot is the client one: views render to static markup in
+  // unit tests (honestyViews) and the stores are plain in-memory objects.
+  return useSyncExternalStore(active ? store.subscribe : noopSubscribe, getSelection, getSelection);
 }

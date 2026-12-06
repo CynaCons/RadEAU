@@ -593,6 +593,16 @@ written.
   in content; the Network view keeps the connection, topology, endpoints and
   conversations, plus a one-line link to each moved panel.
 
+As built (v0.1.36): the three moved pages start with a source strip (session
+running/stopped chip, **Analyze buffered trace**, the snapshot caption): the
+same analysis snapshot the Network view takes, so one press fills both views.
+The rail's expanded state and the selected page are kept in localStorage
+(`radeau.protocols.railExpanded`, `radeau.protocols.page`); the Simulation
+rail now keeps its expanded state the same way
+(`radeau.simulation.railExpanded`). Until the DoIP tester (SRS_diagnostics)
+merges, DoIP is listed disabled with the caption "arrives with the DoIP
+tester (v0.1.32)" and the view opens on SOME/IP.
+
 ### 5.7 Settings
 
 A single scrolling column, 24 px padded, capped at 800 px, 24 px between
@@ -672,10 +682,16 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   the caption (nodes, group addresses, links, frames), a `live` marker, the
   multicast/broadcast toggle, Relayout and Fit. The analysis snapshot's
   endpoint and conversation tables follow beneath the canvas.
-- **SD monitor panel:** per-service state machine rows with TTL countdowns;
-  selecting a state transition selects its frame in Trace.
-- **PTP panel:** sync tree plus per-node offset/rate charts through the
-  standard chart stack ([SRS_graphing.md](SRS_graphing.md)).
+- **Moved panels (v0.1.36):** the SOME/IP services table, the SD monitor
+  and the PTP panel live in Protocols (§5.6). In their place one
+  `text-secondary` line names them, each name a link that opens its
+  Protocols page.
+- **SD monitor panel** (in Protocols since v0.1.36): per-service state
+  machine rows with TTL countdowns; selecting a state transition selects its
+  frame in Trace.
+- **PTP panel** (in Protocols since v0.1.36): sync tree plus per-node
+  offset/rate charts through the standard chart stack
+  ([SRS_graphing.md](SRS_graphing.md)).
 
 ### 5.9 Replay time bar
 
@@ -887,7 +903,7 @@ afford it.
 | VU-030 | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep running" / "Close"); Keep running leaves everything running, Close closes. A close while nothing runs is immediate | Must | Implemented | Unit: the hold rule over idle / capturing / sending / confirmed; cloud run: app-bar close during a capture shows the dialog, Keep running keeps the session |
 | VU-031 | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last start (with the relay address) and the last loaded rest-bus config are kept in `settings.json` in the app config folder and restored at start, so Start works without setting anything again. An unedited config file is reloaded from its file, the example stays the example, and a catalog-built, inline or edited config comes back from a snapshot (`restbus-last.json`) refreshed after each edit; unloading forgets it. The last network description imported from a file is imported again at start. A restore that fails (moved file, bad config) leaves the app usable and shows a warning on the Rest-bus page naming what did not come back; a saved interface that no longer exists is not preselected. The startup default source applies only when nothing was saved. UI-only preferences (widths, renderer, frame-rate limit) stay in WebView localStorage (`radeau.*`) | Must | Verified | Unit (`settings.rs`): after a restart the target, capture source, catalog path and a catalog-built rest-bus come back and send the same frames byte for byte; a file config comes back from its file and turns into a snapshot when edited; a missing file becomes a restore note; a corrupt settings file starts from defaults. Unit (sessionStore, savedSettings): the saved source is applied at start, a change is saved once, the startup default is not saved, a vanished interface is not preselected. Desktop run: restart with the same settings folder |
 | VU-032 | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the executable; `Icon=radeau`; `StartupWMClass=Radeau`) in `$XDG_DATA_HOME/applications` and the icon in `hicolor` 32 to 512 px when they are missing; an entry it wrote that points at a moved AppImage is rewritten, a user's own entry is never touched, and nothing is installed when a package already provides `radeau.desktop`. `RADEAU_DESKTOP_ENTRY=0` turns it off, `=1` turns it on in a debug build | Must | Verified | Unit: a fresh data folder gets the entry and five icons, a second start writes nothing, a user entry is kept, a moved AppImage is followed (quoted path), a package entry wins; desktop run under a fresh `HOME`: the files appear and the window's WM_CLASS matches `StartupWMClass` |
-| VU-033 | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, SOME/IP-SD, PTP; the main-rail entry is shown | Must | Planned | Unit render test of the rail and pages; running app screenshot of each page |
+| VU-033 | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, SOME/IP-SD, PTP; the main-rail entry is shown | Must | Implemented | Unit render test of the rail and pages; running app screenshot of each page |
 | VU-034 | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable stamped messages, recovery timeline, database panel; agent calls appear live | Must | Planned | Running app against doip-ecu-sim: connect, send `22 F1 90`, see the answer; an MCP request appears in the history |
-| VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Planned | Unit: panels render under Protocols with the same test ids; Network view has the links |
+| VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Implemented | Unit: panels render under Protocols with the same test ids; Network view has the links |
 | VU-036 | Picking a database service on the DoIP page fills the request input with its template | Should | Planned | Unit |

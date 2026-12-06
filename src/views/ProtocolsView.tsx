@@ -1,0 +1,237 @@
+/**
+ * Protocols view (SRS_visual_ui.md §5.6, VU-033): laid out like Simulation,
+ * a collapsible secondary rail listing the protocols (DoIP, SOME/IP,
+ * SOME/IP-SD, PTP) and the selected protocol's page beside it. The rail
+ * state and the selected page are kept between starts. Pages not built yet
+ * are listed disabled with their caption.
+ *
+ * SOME/IP, SOME/IP-SD and PTP (VU-035) carry the panels that were in the
+ * Network view, unchanged in content and test ids, under a source strip:
+ * session state and the "Analyze buffered trace" action that fills them.
+ */
+
+import { Alert, Box, Button, Chip, CircularProgress, Stack, Typography } from "@mui/material";
+import type { SvgIconComponent } from "@mui/icons-material";
+import CellTowerIcon from "@mui/icons-material/CellTower";
+import LanIcon from "@mui/icons-material/Lan";
+import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
+import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
+import QueryStatsIcon from "@mui/icons-material/QueryStats";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import { useMemo } from "react";
+import { RaisedPanel } from "../components/RaisedPanel";
+import { SecondaryRail, type RailPage } from "../components/SecondaryRail";
+import { analysisStore } from "../runtime/analysisStore";
+import {
+  buildNetworkAnalysisTables,
+  NETWORK_EMPTY,
+  type NetworkAnalysisTables,
+} from "../runtime/networkDisplay";
+import {
+  PROTOCOL_PAGES,
+  protocolPageStore,
+  protocolsRailStore,
+  type ProtocolPageId,
+} from "../runtime/protocolsDisplay";
+import { sessionStore } from "../runtime/sessionStore";
+import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
+import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
+import {
+  EmptyAnalysisTable,
+  ptpColumns,
+  sdColumns,
+  SnapshotTable,
+  someIpColumns,
+} from "./AnalysisTables";
+
+const ICONS: Record<ProtocolPageId, SvgIconComponent> = {
+  doip: MedicalServicesIcon,
+  someip: LanIcon,
+  sd: CellTowerIcon,
+  ptp: ScheduleIcon,
+};
+
+const RAIL_PAGES: readonly RailPage<ProtocolPageId>[] = PROTOCOL_PAGES.map((p) => ({
+  id: p.id,
+  label: p.label,
+  icon: ICONS[p.id],
+  ...(p.unavailable !== undefined ? { unavailable: p.unavailable } : {}),
+}));
+
+/**
+ * The source strip every analysis-backed page starts with (§5.6 skeleton):
+ * whether a session runs, and the action that takes a snapshot of the
+ * buffered trace for the tables below.
+ */
+function AnalysisSourceStrip(props: {
+  readonly active: boolean;
+  readonly tables: NetworkAnalysisTables | null;
+}) {
+  const { active, tables } = props;
+  const running = useStoreSelector(sessionStore, (s) => s.running, Object.is, active);
+  const analysis = useStoreSelector(
+    analysisStore,
+    ({ running: busy, error }) => ({ busy, error }),
+    shallowEqual,
+    active,
+  );
+  return (
+    <Stack spacing={1} data-testid="protocols-source-strip">
+      <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Chip
+          size="small"
+          variant="outlined"
+          icon={
+            <FiberManualRecordIcon
+              sx={{ fontSize: 10, color: running ? "var(--success)" : "var(--text-secondary)" }}
+            />
+          }
+          label={running ? "Session running" : "Session stopped"}
+          data-testid="protocols-session-chip"
+        />
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={analysis.busy ? <CircularProgress size={14} color="inherit" /> : <QueryStatsIcon />}
+          disabled={analysis.busy}
+          onClick={() => {
+            void analysisStore.run({ kind: "ring" });
+          }}
+          data-testid="protocols-analyze-btn"
+        >
+          Analyze buffered trace
+        </Button>
+        {tables ? (
+          <Typography
+            sx={{ fontSize: 12, color: "text.secondary" }}
+            data-testid="protocols-analysis-caption"
+          >
+            {tables.caption}
+          </Typography>
+        ) : null}
+      </Stack>
+      {analysis.error ? (
+        <Alert severity="error" data-testid="protocols-analysis-error">
+          {analysis.error}
+        </Alert>
+      ) : null}
+    </Stack>
+  );
+}
+
+function SomeIpPanel({ tables }: { tables: NetworkAnalysisTables | null }) {
+  return (
+    <RaisedPanel
+      icon={<QueryStatsIcon sx={{ color: "var(--success)" }} />}
+      title="SOME/IP services"
+      subtitle="Per service/method/sender counts, periods, latency, and retained gaps from the last analysis snapshot."
+      testId="network-someip-panel"
+    >
+      {tables ? (
+        tables.someip.length > 0 ? (
+          <SnapshotTable
+            testId="network-someip-table"
+            columns={someIpColumns}
+            rows={tables.someip}
+            rowKey={(row, index) => `${row.testId}-${row.sender}-${index}`}
+            rowTestId={(row) => row.testId}
+          />
+        ) : (
+          <EmptyAnalysisTable text="snapshot has no SOME/IP services" testId="network-someip-empty" />
+        )
+      ) : (
+        <EmptyAnalysisTable text={NETWORK_EMPTY.analysis} testId="network-someip-empty" />
+      )}
+    </RaisedPanel>
+  );
+}
+
+function SdPanel({ tables }: { tables: NetworkAnalysisTables | null }) {
+  return (
+    <RaisedPanel
+      icon={<CellTowerIcon sx={{ color: "var(--accent-secondary)" }} />}
+      title="SD monitor"
+      subtitle="Per-service discovery state with TTL countdowns; transitions will link to Trace."
+      testId="network-sd-panel"
+    >
+      {tables ? (
+        tables.sd.length > 0 ? (
+          <SnapshotTable
+            testId="network-sd-table"
+            columns={sdColumns}
+            rows={tables.sd}
+            rowKey={(row, index) => `${row.serviceInstance}-${row.sender}-${index}`}
+          />
+        ) : (
+          <EmptyAnalysisTable text="snapshot has no SD instances" testId="network-sd-empty" />
+        )
+      ) : (
+        <EmptyAnalysisTable text={NETWORK_EMPTY.analysis} testId="network-sd-empty" />
+      )}
+    </RaisedPanel>
+  );
+}
+
+function PtpPanel({ tables }: { tables: NetworkAnalysisTables | null }) {
+  return (
+    <RaisedPanel
+      icon={<ScheduleIcon sx={{ color: "var(--series-16)" }} />}
+      title="PTP"
+      subtitle="gPTP sync tree; per-node offset and rate charts arrive with the graphing stack."
+      testId="network-ptp-panel"
+    >
+      {tables ? (
+        tables.ptp.length > 0 ? (
+          <SnapshotTable
+            testId="network-ptp-table"
+            columns={ptpColumns}
+            rows={tables.ptp}
+            rowKey={(row) => row.sender}
+          />
+        ) : (
+          <EmptyAnalysisTable text="snapshot has no PTP senders" testId="network-ptp-empty" />
+        )
+      ) : (
+        <EmptyAnalysisTable text={NETWORK_EMPTY.analysis} testId="network-ptp-empty" />
+      )}
+    </RaisedPanel>
+  );
+}
+
+export function ProtocolsView() {
+  useViewLifecycle("protocols", {});
+  const active = useViewActive("protocols");
+  const railExpanded = useStoreSelector(protocolsRailStore, (v) => v, Object.is, true);
+  const activePage = useStoreSelector(protocolPageStore, (v) => v, Object.is, true);
+  const result = useStoreSelector(analysisStore, (s) => s.result, Object.is, active);
+  const tables = useMemo(() => (result ? buildNetworkAnalysisTables(result) : null), [result]);
+
+  return (
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row" }}>
+      <SecondaryRail
+        title="Protocols"
+        testIdPrefix="protocols"
+        pages={RAIL_PAGES}
+        activePage={activePage}
+        onSelect={(id) => protocolPageStore.set(id)}
+        expanded={railExpanded}
+        onToggle={() => protocolsRailStore.set(!railExpanded)}
+      />
+      <Box
+        sx={{ flex: 1, minWidth: 0, overflow: "auto", p: "24px" }}
+        data-testid={`protocols-page-${activePage}`}
+      >
+        <Stack spacing={2}>
+          <AnalysisSourceStrip active={active} tables={tables} />
+          {activePage === "someip" ? (
+            <SomeIpPanel tables={tables} />
+          ) : activePage === "sd" ? (
+            <SdPanel tables={tables} />
+          ) : activePage === "ptp" ? (
+            <PtpPanel tables={tables} />
+          ) : null}
+        </Stack>
+      </Box>
+    </Box>
+  );
+}

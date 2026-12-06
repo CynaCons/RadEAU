@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 49 · Planned 88 · Superseded 7 · Verified 169
+**313 requirements** — Implemented 51 · Planned 86 · Superseded 7 · Verified 169
 
 ## SRS_analysis.md
 
@@ -20,7 +20,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AN-005 | Verified | gPTP per sender (source MAC): Sync, Follow_Up, Pdelay_Req, Pdelay_Resp, Announce counts, Sync period statis… | `src-tauri/src/analysis.rs` | `src-tauri/src/analysis.rs` |
 | AN-006 | Verified | Bursts: the maximum frame count in any 10 ms window and the top 5 windows (start time, frames) | `src-tauri/src/analysis.rs` | `src-tauri/src/analysis.rs` |
 | AN-007 | Verified | Automation methods (SRS_automation §2): `trace_analyze {from: {kind:"ring"} \| {kind:"file", path}, sections… | `src-tauri/src/automation/methods.rs` | `scripts/e2e-smoke.mjs` |
-| AN-008 | Verified | UI: the Network view's **Analyze buffered trace** action runs the analysis on the ring and shows a snapshot… | `src/runtime/analysisStore.ts` | `scripts/e2e-smoke.mjs`<br>`src/views/NetworkView.render.test.tsx` |
+| AN-008 | Verified | UI: the Network view's **Analyze buffered trace** action runs the analysis on the ring and shows a snapshot… | `src/runtime/analysisStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/analysisReport.fixture.ts` | `scripts/e2e-smoke.mjs`<br>`src/views/NetworkView.render.test.tsx` |
 | AN-009 | Verified | Accuracy against the simulator's seeded schedules (fixture `sensor-fusion-5s.pcap`): event periods 0x1101 3… | `src-tauri/src/analysis.rs` | `src-tauri/src/analysis.rs` |
 
 ## SRS_automation.md
@@ -201,7 +201,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | NV-001 | Verified | Topology view: ECUs, offered services, subscription edges from passive observation | `src-tauri/src/topology.rs` | `src-tauri/src/topology.rs` |
 | NV-002 | Planned | SD monitor: per-service state machine with TTL countdown, correlated to Trace | — | — |
 | NV-003 | Planned | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | — | — |
-| NV-004 | Verified | Until NV-002..003 ship, the Network view's SD monitor and PTP panels show honest empty states — no fabricat… | `src/runtime/networkDisplay.ts`<br>`src/views/NetworkView.tsx` | `src/runtime/networkDisplay.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
+| NV-004 | Verified | Until NV-002..003 ship, the SD monitor and PTP panels (Network view; Protocols view from v0.1.36) show hone… | `src/runtime/networkDisplay.ts`<br>`src/views/NetworkView.tsx` | `src/runtime/networkDisplay.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
 | NV-005 | Verified | The core folds every captured frame of every source (live NIC, simulator, pcap file or stream, replay, rest… | `src-tauri/src/topology.rs` | `src-tauri/src/topology.rs` |
 | NV-006 | Verified | `topology_snapshot` returns the session's topology with node names from the scenario's endpoint names (by I… | `src-tauri/src/capture.rs`<br>`src-tauri/src/topology.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/topologyStore.ts`<br>`src/views/NetworkView.tsx` | `src-tauri/src/topology.rs` |
 | NV-007 | Verified | The Network view's Topology panel draws the topology as a canvas: node boxes (name over address, GM badge f… | `src/components/TopologyCanvas.tsx`<br>`src/runtime/networkDisplay.ts`<br>`src/runtime/topologyDisplay.ts`<br>`src/runtime/topologyLayout.ts`<br>`src/views/NetworkView.tsx` | `src/components/TopologyCanvas.render.test.tsx`<br>`src/runtime/topologyDisplay.test.ts`<br>`src/runtime/topologyLayout.test.ts`<br>`src/views/NetworkView.render.test.tsx` |
@@ -367,9 +367,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-030 | Implemented | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep r… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
 | VU-031 | Verified | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last st… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/restbus.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RestbusPage.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/sessionStore.test.ts` |
 | VU-032 | Verified | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the exec… | `src-tauri/src/desktop_entry.rs`<br>`src-tauri/src/main.rs` | `src-tauri/src/desktop_entry.rs` |
-| VU-033 | Planned | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, S… | — | — |
+| VU-033 | Implemented | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, S… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/viewRegistry.tsx`<br>`src/views/ProtocolsView.tsx` | `src/views/ProtocolsView.render.test.tsx` |
 | VU-034 | Planned | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | — | — |
-| VU-035 | Planned | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | — | — |
+| VU-035 | Implemented | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/NetworkView.tsx`<br>`src/views/ProtocolsView.tsx`<br>`src/views/protocolsNavigation.ts` | `src/views/NetworkView.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-036 | Planned | Picking a database service on the DoIP page fills the request input with its template | — | — |
 
 ## Verification gap
@@ -406,6 +406,7 @@ Implementation files that reference no requirement (47). Each is either covered 
 - `src/App.tsx`
 - `src/components/EmptyState.tsx`
 - `src/components/RaisedPanel.tsx`
+- `src/components/SecondaryRail.tsx`
 - `src/components/TraceFilterPopover.tsx`
 - `src/devPerfTracks.ts`
 - `src/graph/engine/diagnostics.ts`
@@ -423,7 +424,6 @@ Implementation files that reference no requirement (47). Each is either covered 
 - `src/runtime/wireCodes.ts`
 - `src/shell/AboutDialog.tsx`
 - `src/shell/ViewHost.tsx`
-- `src/shell/viewRegistry.tsx`
 - `src/views/AutomationView.tsx`
 - `src/views/SettingsView.tsx`
 - `src/views/SimulationView.tsx`

@@ -253,8 +253,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.36 — Protocols view
 **Goal:** Requested 2026-12-06 (priority 3). The Protocols view the spec already had (SRS_visual_ui §5.6, hidden until it ships) is built, laid out like Simulation (collapsible secondary rail) instead of tabs: DoIP first, then SOME/IP, SOME/IP-SD and PTP, whose panels move here from the Network view. Shell and the moved panels can start at once; the DoIP page needs v0.1.32's commands. IDs reserved: VU-033..036.
-- [ ] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
-- [ ] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
+- [x] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
+- [x] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
 - [ ] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
 
 ### v0.1.37 — Recorder and replayer
