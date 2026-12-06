@@ -563,6 +563,42 @@ fn catalog_signals_schema() -> Value {
     })
 }
 
+fn diag_db_import_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": { "type": "string", "description": "A diagnostic database on the app's machine: ODX-D as .pdx (zip) or bare .odx-d (ODX 2.2 or 2.0.1), or a classic AUTOSAR Diagnostic Extract (.arxml)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diag_services_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "ecu": { "type": "string", "description": "ECU id from diag_db_status (an ODX ECU variant, a base variant, or the DEXT ECU); all ECUs when omitted" },
+            "query": { "type": "string", "description": "Words that must all appear (case-insensitive) in the service's name, long name, description or DID/RID hex, e.g. \"read VIN\" or \"f190\"" },
+            "sid": { "description": "UDS service id, as a number or a hex string such as \"0x22\"", "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 255 }, { "type": "string" }] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Maximum services returned (default 50)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diag_service_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "ecu": { "type": "string", "description": "ECU id; needed when the service exists in several ECUs" },
+            "name": { "type": "string", "description": "Service short name (or long name), case-insensitive, as diag_services lists it" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn restbus_load_schema() -> Value {
     json!({
         "type": "object",
@@ -902,6 +938,26 @@ const METHODS: &[MethodSpec] = &[
         schema: catalog_signals_schema,
     },
     MethodSpec {
+        name: "diag_db_import",
+        description: "Import a diagnostic database (ODX-D .pdx / .odx-d, or AUTOSAR DEXT .arxml) from `path` and make it the active one. Returns the kind, version, ECU ids, service count and import diagnostics (per element, never a silent skip). A failed import returns an error and keeps the previous database.",
+        schema: diag_db_import_schema,
+    },
+    MethodSpec {
+        name: "diag_db_status",
+        description: "Active diagnostic database: loaded, source, kind (odx/dext), version, counts, errors/warnings, last import error, the first 200 diagnostics, and per ECU its id, DoIP logical/functional/tester/gateway addresses, timings (p2Ms, p2StarMs, s3Ms), sessions (with their 0x10 sub-function) and security levels (with the 0x27 requestSeed). Absent values are null, never guessed.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "diag_services",
+        description: "Search the active diagnostic database's services: by ECU, by words (all must appear in name, long name, description or DID/RID hex) and/or by UDS SID. Each hit has its ECU, name, SID, sub-function, DID, RID, request template (hex bytes with {Name:N} placeholders of N bytes, {Name:*} for variable length), addressing, and the sessions and security levels it needs.",
+        schema: diag_services_schema,
+    },
+    MethodSpec {
+        name: "diag_service",
+        description: "Everything about one diagnostic service: request template and parameters (byte/bit position, bit length or length kind, base type, coded value, unit, compu method), positive response layout, negative response codes with names, sessions and security needed, addressing, the ECU's DoIP addresses and P2/P2* timings, and the DID record(s) it reads or writes.",
+        schema: diag_service_schema,
+    },
+    MethodSpec {
         name: "topology_snapshot",
         description: "The network topology RadEAU derived passively from the current (or last) session's traffic: nodes keyed by MAC address (kind station/switch/multicast/broadcast, name from the scenario, LLDP or a well-known group, IPv4 addresses, VLANs, frames/bytes sent and received, protocols, SOME/IP services offered and consumed with catalog names, roles such as gPTP master, DoIP or bridge) and directed edges source MAC -> destination MAC (frames, bytes, protocols, VLANs, SOME/IP services, first/last time in seconds). The same data the Network view's topology canvas draws. Switches are only visible when they speak for themselves (LLDP).",
         schema: empty_object_schema,
@@ -1017,6 +1073,10 @@ mod tests {
         "catalog_import",
         "catalog_status",
         "catalog_signals",
+        "diag_db_import",
+        "diag_db_status",
+        "diag_services",
+        "diag_service",
         // NV-008: the topology canvas's snapshot for agents.
         "topology_snapshot",
         "restbus_load",

@@ -392,6 +392,59 @@ diagnostics }`. Absent values are `null`, never guessed.
   the database's values. Decoding responses with the database is planned
   later, not in this batch.
 
+### 10a. As built (v0.1.34, 2026-12-06)
+
+- **Crate:** `crates/radeau-diagdb` (`odx.rs`, `dext.rs`, `query.rs`, a
+  bounded read-only `zip.rs` for PDX: stored and deflate members, CRC
+  checked, no ZIP64, 256 MiB uncompressed cap, nothing written to disk).
+  The DEXT importer uses `radeau-catalog`'s DOM and SHORT-NAME index, now
+  public for this. App state: `src-tauri/src/diagdb.rs`.
+- **Request template:** hex bytes for every constant, `{Name:N}` for an N-byte
+  value the caller fills, `{Name:*}` (or `{Name:..max}`) for a variable
+  length, `{A+B:N}` for bit fields sharing bytes. `requestLength` is the
+  fixed length or `null`.
+- **ODX:** ODXLINK references (`ID-REF`, `DOCREF` when IDs collide) across
+  every document of the PDX. Effective services = parents' (minus
+  NOT-INHERITED-DIAG-COMMS) then own, own overriding by short name; the same
+  for comparams. `DIAG-COMM-REF` followed; single-ECU jobs listed as an Info
+  diagnostic (code, not request bytes). Structures are flattened as
+  `Struct.Param` with absolute byte positions; DID table rows become DIDs
+  (`table` names the table); a multiplexed read is found by the names of
+  its table's DIDs. Timing comparams are read in microseconds (`CP_P2Max`,
+  `CP_P2Star` or `CP_P2StarMax`, `CP_S3Server` or `CP_S3Client`); addresses
+  from `CP_DoIPLogical{Ecu,Functional,Gateway,Tester}Address`. Session ids
+  come from the 0x10 service whose state transition enters the state;
+  security `requestSeed` from the 0x27 service (send-key − 1), `level` =
+  (requestSeed + 1) / 2. `ADDRESSING` absent = `physical` (schema default).
+  DID byte positions are relative to the data record (after the DID).
+- **DEXT:** one ECU per DIAGNOSTIC-SERVICE-TABLE (name from its
+  ECU-INSTANCE, address from `DIAGNOSTIC-ADDRESS`, then from the DoIP TP
+  connection that the DIAGNOSTIC-CONNECTION's physical request names).
+  Sub-functions from the instance (session `ID`, `REQUEST-SEED-ID`,
+  `CUSTOM-SUB-FUNCTION-NUMBER`, `DTC-SETTING-PARAMETER`) or the ISO value of
+  its `CATEGORY` (HARD_RESET, DISABLE_RX_AND_TX, REPORT_DTC_BY_STATUS_MASK, …).
+  Timings from the default session's `P-2-SERVER-MAX` / `P-2-STAR-SERVER-MAX`
+  (seconds); S3 is not in a DEXT and stays `null`. Access permission: the
+  instance's own, else its service class's. The DEXT has no NRC list.
+  Request layouts for 0x29 follow ISO 14229-1 (DIAGNOSTIC-VERIFY-CERTIFICATE-*,
+  PROOF-OF-OWNERSHIP, DE-AUTHENTICATION, AUTH-TRANSMIT-CERTIFICATE).
+- **Schema check:** the DEXT fixtures pass an element-membership check
+  against AUTOSAR_00049 generated from `autosar-data-specification` 0.24.0
+  (every element is a valid child of its parent; element order and `DEST`
+  values are not checked). The 0x29 instances exist only from AUTOSAR_00055
+  and are tested inline. No ODX XSD was available: ODX element names follow
+  ASAM MCD-2D 2.2 as the builder knows it, unchecked against the schema.
+- **Shared address (DG-048):** an ODX base variant and its ECU variants
+  share one logical address; `timings_for_address` returns the longest P2
+  and P2\* among them so a default never turns a slow variant's answer into
+  a timeout. The DoIP tester (v0.1.32) is not on this branch: it calls
+  `DiagDbState::timings_for_address` when a request sets no P2.
+- **Fixtures:** `fixtures/odx/gen_synthetic_pdx.py` (PDX 2.2, bare 2.0.1,
+  no-comparam and broken-reference files) and
+  `fixtures/dext/gen_synthetic_dext.py` (full, minimal, broken). No bench
+  file has been imported: a real CANdelaStudio or DaVinci export may still
+  show gaps.
+
 ## 11. MCP methods (listed in SRS_automation §2)
 
 `doip_discover`, `doip_connect`, `doip_disconnect`, `doip_status`,
@@ -460,12 +513,12 @@ remote automation clients need an explicit setting for diagnostics.
 | DG-034 | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | Must | Planned | Live capture of the sim's veth: every request and response matched |
 | DG-035 | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision timestamps | Must | Planned | Unit by source kind; Linux veth: host vs wire within ±2 ms |
 | DG-036 | Measured host/wire clock offset in `doip_status` | Should | Planned | Same run |
-| DG-040 | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables, structures, length kinds, units | Must | Planned | Synthetic PDX: counts and one service checked byte for byte |
-| DG-041 | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` otherwise | Should | Planned | Fixtures with and without comparams |
-| DG-042 | ODX per-element diagnostics; size and parse budget | Must | Planned | Broken-reference fixture; 50 MB PDX under 5 s (release) |
-| DG-043 | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | Must | Planned | Synthetic DEXT fixture |
-| DG-044 | DEXT connections and timings when present, `null` otherwise | Should | Planned | Fixture |
-| DG-045 | DEXT per-element diagnostics | Must | Planned | Broken-reference fixture |
-| DG-046 | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | Must | Planned | Unit |
-| DG-047 | `diag_services` word search and `diag_service` detail | Must | Planned | Unit + running app over MCP |
-| DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Planned | Unit |
+| DG-040 | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables, structures, length kinds, units | Must | Verified | Synthetic PDX: counts and one service checked byte for byte. Unit (`pdx_layers_inheritance_and_counts`, `pdx_services_byte_for_byte`, `pdx_lengths_units_compu_tables_structures`, `odx_201_bare_file_reads_the_same_services`) |
+| DG-041 | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` otherwise | Should | Verified | Fixtures with and without comparams. Unit (`odx_sessions_security_timings_and_addresses`, `odx_without_comparams_has_null_timings_and_addresses`) |
+| DG-042 | ODX per-element diagnostics; size and parse budget | Must | Verified | Broken-reference fixture; 50 MB PDX under 5 s (release). Unit (`odx_broken_references_are_reported_per_element`); 50 MB PDX in 1.7 s (`cargo test --release`, ignored in debug) |
+| DG-043 | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | Must | Verified | Synthetic DEXT fixture. Unit (`dext_service_table_dids_routines_sessions_security`, `dext_authentication_services_on_newer_schemas`) |
+| DG-044 | DEXT connections and timings when present, `null` otherwise | Should | Verified | Fixture. Unit (`dext_connection_and_timings_when_present_null_otherwise`) |
+| DG-045 | DEXT per-element diagnostics | Must | Verified | Broken-reference fixture. Unit (`dext_broken_references_are_reported_per_element`) |
+| DG-046 | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | Must | Verified | Unit (`failed_import_keeps_the_previous_database`); running app over radeau-mcp |
+| DG-047 | `diag_services` word search and `diag_service` detail | Must | Verified | Unit (`word_search_and_service_detail`); running app over radeau-mcp: `diag_services {query:"read VIN"}` after `diag_db_import` |
+| DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Implemented | Unit (`database_timings_by_target_address`); the tester applying it comes with v0.1.32 |

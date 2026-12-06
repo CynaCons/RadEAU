@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Diagnostic databases: ODX-D and AUTOSAR DEXT.** Agents can load a diagnostic database and see what an ECU supports: `diag_db_import {path}` reads an ODX-D `.pdx` or `.odx-d` (ODX 2.2 and 2.0.1) or a classic AUTOSAR Diagnostic Extract `.arxml`; `diag_db_status` lists the ECUs with their DoIP addresses, P2/P2\*/S3 timings, sessions and security levels; `diag_services {ecu?, query?, sid?}` finds services by words (`read VIN`, `f190`) or SID; `diag_service {ecu, name}` returns the request template (`2E F1 90 {VIN:17}`), every parameter's position, length, type, unit and scaling, the positive response layout, the negative response codes and the sessions and security a service needs. ODX variant inheritance, DID tables, structures and all four length kinds are read; anything that cannot be read is reported per element, and a failed import keeps the previous database (DG-040 to DG-048). Checked with synthetic files shaped like tool exports, not with a real project database.
+
 ## v0.1.30 — 2026-12-05
 
 One build for PLAN iterations v0.1.24 to v0.1.29, the 15 requests of

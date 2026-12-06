@@ -24,6 +24,7 @@ mod desktop_entry;
 #[cfg(any(debug_assertions, test))]
 mod devgen;
 mod diag;
+mod diagdb;
 mod dissect;
 mod dissect_auto;
 mod endpoints;
@@ -52,6 +53,7 @@ fn main() {
         .manage(capture::CaptureState::default())
         .manage(automation::AutomationState::default())
         .manage(catalog::CatalogState::default())
+        .manage(diagdb::DiagDbState::default())
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
         .manage(restbus::RestbusState::default())
@@ -89,6 +91,10 @@ fn main() {
             catalog::catalog_import,
             catalog::catalog_reload,
             catalog::catalog_diagnostics,
+            diagdb::diag_db_import,
+            diagdb::diag_db_status,
+            diagdb::diag_services,
+            diagdb::diag_service,
             dissect::frame_detail,
             signals::signal_samples,
             diag::dependency_probe,

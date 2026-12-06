@@ -240,10 +240,11 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.34 — Diagnostic databases — ODX-D and AUTOSAR Diagnostic Extract
 **Goal:** Requested 2026-12-06 (priority 1). Import ODX-D (`.pdx`, `.odx-d`, ODX 2.2 and 2.0.1) and classic AUTOSAR DEXT into one DiagDb model, and let agents list and search services over MCP (SRS_diagnostics §10). New crate radeau-diagdb; synthetic tool-shaped fixtures from generator scripts (no bench file can be shared). Parallel with v0.1.32. IDs reserved: DG-040..048.
-- [ ] Fixture generators: a PDX (base + ECU variant, DID table, structures, length kinds, comparams, state chart) and a DEXT ARXML, shaped like CANdelaStudio / DaVinci exports [agent: claude]
-- [ ] ODX-D importer with inheritance, params, DOPs, tables, units, sessions/security, comparams, per-element diagnostics and a 50 MB budget. Done when: fixture counts and one service byte for byte (DG-040..042) [agent: claude]
-- [ ] DEXT importer on the radeau-catalog DOM and reference index. Done when: fixture service table, DIDs, routines, sessions, security, connections (DG-043..045) [agent: claude]
-- [ ] MCP `diag_db_import/status`, `diag_services` word search, `diag_service` detail; database P2/P2* as per-target defaults for the tester. Done when: an agent loads the PDX and finds "read VIN" in one call over the running app (DG-046..048) [agent: claude]
+- [x] Fixture generators: a PDX (base + ECU variant, DID table, structures, length kinds, comparams, state chart) and a DEXT ARXML, shaped like CANdelaStudio / DaVinci exports [agent: claude]
+- [x] ODX-D importer with inheritance, params, DOPs, tables, units, sessions/security, comparams, per-element diagnostics and a 50 MB budget. Done when: fixture counts and one service byte for byte (DG-040..042) [agent: claude]
+- [x] DEXT importer on the radeau-catalog DOM and reference index. Done when: fixture service table, DIDs, routines, sessions, security, connections (DG-043..045) [agent: claude]
+- [x] MCP `diag_db_import/status`, `diag_services` word search, `diag_service` detail; database P2/P2* as per-target defaults for the tester. Done when: an agent loads the PDX and finds "read VIN" in one call over the running app (DG-046..048) [agent: claude]
+> 2026-12-06 as built (SRS_diagnostics §10a): new crate radeau-diagdb; 18 unit tests on synthetic fixtures, 50 MB PDX in 1.7 s (release), checked over radeau-mcp against the running app. DG-048 is `DiagDbState::timings_for_address`: the v0.1.32 tester has to call it (Implemented, not Verified). No real ODX/DEXT export has been imported.
 
 ### v0.1.35 — Rest-bus presets in JSON files
 **Goal:** Requested 2026-12-06 (priority 2): store the rest-bus configuration in a JSON file and restore it. v0.1.28 built presets (save, list, load, delete), Export… and Open config… (RB-024..025); this closes the gaps: import a file as a preset, save/restore through a file over MCP, prove a preset holds live signal edits, and run Export in the app (never exercised: native dialog). IDs reserved: RB-027..029.

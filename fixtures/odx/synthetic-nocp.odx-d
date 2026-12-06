@@ -1,0 +1,2464 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ODX MODEL-VERSION="2.2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <DIAG-LAYER-CONTAINER ID="DLC.BCM">
+    <SHORT-NAME>DLC_BCM</SHORT-NAME>
+    <LONG-NAME>Body Control Module (synthetic)</LONG-NAME>
+    <PROTOCOLS>
+      <PROTOCOL ID="PR.UDS_DoIP">
+        <SHORT-NAME>UDS_on_DoIP</SHORT-NAME>
+        <LONG-NAME>UDS on DoIP</LONG-NAME>
+      </PROTOCOL>
+    </PROTOCOLS>
+    <FUNCTIONAL-GROUPS>
+      <FUNCTIONAL-GROUP ID="FG.Body">
+        <SHORT-NAME>FG_Body</SHORT-NAME>
+        <LONG-NAME>Body domain</LONG-NAME>
+        <DIAG-DATA-DICTIONARY-SPEC>
+          <DATA-OBJECT-PROPS>
+            <DATA-OBJECT-PROP ID="FG.Body.DOP_NRC">
+              <SHORT-NAME>DOP_NRC</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>TEXTTABLE</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>16</LOWER-LIMIT>
+                      <UPPER-LIMIT>16</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>generalReject</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>17</LOWER-LIMIT>
+                      <UPPER-LIMIT>17</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>18</LOWER-LIMIT>
+                      <UPPER-LIMIT>18</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>subFunctionNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>19</LOWER-LIMIT>
+                      <UPPER-LIMIT>19</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>incorrectMessageLengthOrInvalidFormat</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>34</LOWER-LIMIT>
+                      <UPPER-LIMIT>34</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>conditionsNotCorrect</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>49</LOWER-LIMIT>
+                      <UPPER-LIMIT>49</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestOutOfRange</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>51</LOWER-LIMIT>
+                      <UPPER-LIMIT>51</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>securityAccessDenied</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>53</LOWER-LIMIT>
+                      <UPPER-LIMIT>53</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>invalidKey</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>120</LOWER-LIMIT>
+                      <UPPER-LIMIT>120</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestCorrectlyReceivedResponsePending</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>127</LOWER-LIMIT>
+                      <UPPER-LIMIT>127</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupportedInActiveSession</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+          </DATA-OBJECT-PROPS>
+        </DIAG-DATA-DICTIONARY-SPEC>
+        <DIAG-COMMS>
+          <DIAG-SERVICE ID="FG.Body.DS_TesterPresent" SEMANTIC="TESTERPRESENT" ADDRESSING="FUNCTIONAL-OR-PHYSICAL">
+            <SHORT-NAME>TesterPresent</SHORT-NAME>
+            <LONG-NAME>Tester Present</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.FG.Body.DS_TesterPresent"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.FG.Body.DS_TesterPresent"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="FG.Body.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="FG.Body.DS_ClearAll" SEMANTIC="FAULTCLEAR" ADDRESSING="FUNCTIONAL">
+            <SHORT-NAME>ClearDiagnosticInformation_All</SHORT-NAME>
+            <LONG-NAME>Clear All Diagnostic Information</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.FG.Body.DS_ClearAll"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.FG.Body.DS_ClearAll"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="FG.Body.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+        </DIAG-COMMS>
+        <REQUESTS>
+          <REQUEST ID="RQ.FG.Body.DS_TesterPresent">
+            <SHORT-NAME>RQ_TesterPresent</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>62</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>0</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.FG.Body.DS_ClearAll">
+            <SHORT-NAME>RQ_ClearDiagnosticInformation_All</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>20</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST">
+                <SHORT-NAME>GroupOfDTC</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>16777215</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>24</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+        </REQUESTS>
+        <POS-RESPONSES>
+          <POS-RESPONSE ID="PR.FG.Body.DS_TesterPresent">
+            <SHORT-NAME>PR_TesterPresent</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>126</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>0</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.FG.Body.DS_ClearAll">
+            <SHORT-NAME>PR_ClearDiagnosticInformation_All</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>84</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+        </POS-RESPONSES>
+        <NEG-RESPONSES>
+          <NEG-RESPONSE ID="FG.Body.NR.Generic">
+            <SHORT-NAME>NR_Generic</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_NR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>127</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM SEMANTIC="SERVICEIDRQ" xsi:type="MATCHING-REQUEST-PARAM">
+                <SHORT-NAME>SIDRQ_NR</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <REQUEST-BYTE-POS>0</REQUEST-BYTE-POS>
+                <BYTE-LENGTH>1</BYTE-LENGTH>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>NRC</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="FG.Body.DOP_NRC"/>
+              </PARAM>
+            </PARAMS>
+          </NEG-RESPONSE>
+        </NEG-RESPONSES>
+        <PARENT-REFS>
+          <PARENT-REF ID-REF="PR.UDS_DoIP" xsi:type="PROTOCOL-REF">
+          </PARENT-REF>
+        </PARENT-REFS>
+      </FUNCTIONAL-GROUP>
+    </FUNCTIONAL-GROUPS>
+    <BASE-VARIANTS>
+      <BASE-VARIANT ID="BV.BCM">
+        <SHORT-NAME>BCM</SHORT-NAME>
+        <LONG-NAME>Body Control Module</LONG-NAME>
+        <DIAG-DATA-DICTIONARY-SPEC>
+          <DATA-OBJECT-PROPS>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_NRC">
+              <SHORT-NAME>DOP_NRC</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>TEXTTABLE</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>16</LOWER-LIMIT>
+                      <UPPER-LIMIT>16</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>generalReject</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>17</LOWER-LIMIT>
+                      <UPPER-LIMIT>17</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>18</LOWER-LIMIT>
+                      <UPPER-LIMIT>18</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>subFunctionNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>19</LOWER-LIMIT>
+                      <UPPER-LIMIT>19</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>incorrectMessageLengthOrInvalidFormat</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>34</LOWER-LIMIT>
+                      <UPPER-LIMIT>34</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>conditionsNotCorrect</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>49</LOWER-LIMIT>
+                      <UPPER-LIMIT>49</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestOutOfRange</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>51</LOWER-LIMIT>
+                      <UPPER-LIMIT>51</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>securityAccessDenied</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>53</LOWER-LIMIT>
+                      <UPPER-LIMIT>53</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>invalidKey</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>120</LOWER-LIMIT>
+                      <UPPER-LIMIT>120</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestCorrectlyReceivedResponsePending</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>127</LOWER-LIMIT>
+                      <UPPER-LIMIT>127</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupportedInActiveSession</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_UINT8">
+              <SHORT-NAME>DOP_UINT8</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UINT32"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_UINT16">
+              <SHORT-NAME>DOP_UINT16</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>16</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UINT32"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_UINT32">
+              <SHORT-NAME>DOP_UINT32</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>32</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UINT32"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_ASCII17">
+              <SHORT-NAME>DOP_ASCII17</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_ASCIISTRING" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>136</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Speed">
+              <SHORT-NAME>DOP_Speed</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>LINEAR</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <COMPU-RATIONAL-COEFFS>
+                        <COMPU-NUMERATOR>
+                          <V>0</V>
+                          <V>0.01</V>
+                        </COMPU-NUMERATOR>
+                        <COMPU-DENOMINATOR>
+                          <V>1</V>
+                        </COMPU-DENOMINATOR>
+                      </COMPU-RATIONAL-COEFFS>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>16</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_FLOAT64"/>
+              <UNIT-REF ID-REF="BV.BCM.UNIT_kmh"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Voltage">
+              <SHORT-NAME>DOP_Voltage</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>LINEAR</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <COMPU-RATIONAL-COEFFS>
+                        <COMPU-NUMERATOR>
+                          <V>0</V>
+                          <V>0.1</V>
+                        </COMPU-NUMERATOR>
+                        <COMPU-DENOMINATOR>
+                          <V>1</V>
+                        </COMPU-DENOMINATOR>
+                      </COMPU-RATIONAL-COEFFS>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_FLOAT64"/>
+              <UNIT-REF ID-REF="BV.BCM.UNIT_V"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Temp">
+              <SHORT-NAME>DOP_Temp</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>LINEAR</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <COMPU-RATIONAL-COEFFS>
+                        <COMPU-NUMERATOR>
+                          <V>-40</V>
+                          <V>1</V>
+                        </COMPU-NUMERATOR>
+                        <COMPU-DENOMINATOR>
+                          <V>1</V>
+                        </COMPU-DENOMINATOR>
+                      </COMPU-RATIONAL-COEFFS>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_FLOAT64"/>
+              <UNIT-REF ID-REF="BV.BCM.UNIT_degC"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Session">
+              <SHORT-NAME>DOP_Session</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>TEXTTABLE</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>1</LOWER-LIMIT>
+                      <UPPER-LIMIT>1</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Default</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>2</LOWER-LIMIT>
+                      <UPPER-LIMIT>2</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Programming</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>3</LOWER-LIMIT>
+                      <UPPER-LIMIT>3</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Extended</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_DoorState">
+              <SHORT-NAME>DOP_DoorState</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>TEXTTABLE</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>0</LOWER-LIMIT>
+                      <UPPER-LIMIT>0</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Closed</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>1</LOWER-LIMIT>
+                      <UPPER-LIMIT>1</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Ajar</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>2</LOWER-LIMIT>
+                      <UPPER-LIMIT>2</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>Open</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>2</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Bit">
+              <SHORT-NAME>DOP_Bit</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>1</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UINT32"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Counter">
+              <SHORT-NAME>DOP_Counter</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_INT32" BASE-TYPE-ENCODING="2C" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>16</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_INT32"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Rational">
+              <SHORT-NAME>DOP_Rational</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>RAT-FUNC</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>16</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_FLOAT64"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_SerialZT">
+              <SHORT-NAME>DOP_SerialZT</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_ASCIISTRING" TERMINATION="ZERO" xsi:type="MIN-MAX-LENGTH-TYPE">
+                <MAX-LENGTH>20</MAX-LENGTH>
+                <MIN-LENGTH>4</MIN-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_ASCIISTRING"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_MemAddress">
+              <SHORT-NAME>DOP_MemAddress</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_BYTEFIELD" xsi:type="LEADING-LENGTH-INFO-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_BYTEFIELD"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Certificate">
+              <SHORT-NAME>DOP_Certificate</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_BYTEFIELD" xsi:type="PARAM-LENGTH-INFO-TYPE">
+                <LENGTH-KEY-REF ID-REF="BV.BCM.LK.CertLen"/>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_BYTEFIELD"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="BV.BCM.DOP_Bytes">
+              <SHORT-NAME>DOP_Bytes</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>IDENTICAL</CATEGORY>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_BYTEFIELD" TERMINATION="END-OF-PDU" xsi:type="MIN-MAX-LENGTH-TYPE">
+                <MAX-LENGTH>4096</MAX-LENGTH>
+                <MIN-LENGTH>0</MIN-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_BYTEFIELD"/>
+            </DATA-OBJECT-PROP>
+          </DATA-OBJECT-PROPS>
+          <STRUCTURES>
+            <STRUCTURE ID="BV.BCM.STRUCT_Battery">
+              <SHORT-NAME>STRUCT_Battery</SHORT-NAME>
+              <BYTE-SIZE>3</BYTE-SIZE>
+              <PARAMS>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>Voltage</SHORT-NAME>
+                  <LONG-NAME>Battery voltage</LONG-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_Voltage"/>
+                </PARAM>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>Current</SHORT-NAME>
+                  <LONG-NAME>Battery current</LONG-NAME>
+                  <BYTE-POSITION>1</BYTE-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+                </PARAM>
+              </PARAMS>
+            </STRUCTURE>
+            <STRUCTURE ID="BV.BCM.STRUCT_OutsideTemp">
+              <SHORT-NAME>STRUCT_OutsideTemp</SHORT-NAME>
+              <PARAMS>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>OutsideTemperature</SHORT-NAME>
+                  <LONG-NAME>Outside temperature</LONG-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_Temp"/>
+                </PARAM>
+              </PARAMS>
+            </STRUCTURE>
+            <STRUCTURE ID="BV.BCM.STRUCT_Doors">
+              <SHORT-NAME>STRUCT_Doors</SHORT-NAME>
+              <BYTE-SIZE>1</BYTE-SIZE>
+              <PARAMS>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>DriverDoor</SHORT-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <BIT-POSITION>0</BIT-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_DoorState"/>
+                </PARAM>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>PassengerDoor</SHORT-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <BIT-POSITION>2</BIT-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_DoorState"/>
+                </PARAM>
+                <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                  <SHORT-NAME>TrunkOpen</SHORT-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <BIT-POSITION>4</BIT-POSITION>
+                  <DOP-REF ID-REF="BV.BCM.DOP_Bit"/>
+                </PARAM>
+                <PARAM xsi:type="RESERVED">
+                  <SHORT-NAME>Reserved</SHORT-NAME>
+                  <BYTE-POSITION>0</BYTE-POSITION>
+                  <BIT-POSITION>5</BIT-POSITION>
+                  <BIT-LENGTH>3</BIT-LENGTH>
+                </PARAM>
+              </PARAMS>
+            </STRUCTURE>
+          </STRUCTURES>
+          <UNIT-SPEC>
+            <UNITS>
+              <UNIT ID="BV.BCM.UNIT_kmh">
+                <SHORT-NAME>UNIT_kmh</SHORT-NAME>
+                <DISPLAY-NAME>km/h</DISPLAY-NAME>
+              </UNIT>
+              <UNIT ID="BV.BCM.UNIT_V">
+                <SHORT-NAME>UNIT_V</SHORT-NAME>
+                <DISPLAY-NAME>V</DISPLAY-NAME>
+              </UNIT>
+              <UNIT ID="BV.BCM.UNIT_degC">
+                <SHORT-NAME>UNIT_degC</SHORT-NAME>
+                <DISPLAY-NAME>°C</DISPLAY-NAME>
+              </UNIT>
+            </UNITS>
+          </UNIT-SPEC>
+          <TABLES>
+            <TABLE ID="BV.BCM.TAB_Measurements" SEMANTIC="DATA">
+              <SHORT-NAME>TAB_Measurements</SHORT-NAME>
+              <KEY-LABEL>DID</KEY-LABEL>
+              <STRUCT-LABEL>Data</STRUCT-LABEL>
+              <KEY-DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              <TABLE-ROW ID="BV.BCM.TR_Battery">
+                <SHORT-NAME>BatteryStatus</SHORT-NAME>
+                <LONG-NAME>Battery status</LONG-NAME>
+                <KEY>257</KEY>
+                <STRUCTURE-REF ID-REF="BV.BCM.STRUCT_Battery"/>
+              </TABLE-ROW>
+              <TABLE-ROW ID="BV.BCM.TR_OutsideTemp">
+                <SHORT-NAME>OutsideTemperature</SHORT-NAME>
+                <LONG-NAME>Outside temperature</LONG-NAME>
+                <KEY>258</KEY>
+                <STRUCTURE-REF ID-REF="BV.BCM.STRUCT_OutsideTemp"/>
+              </TABLE-ROW>
+              <TABLE-ROW ID="BV.BCM.TR_Doors">
+                <SHORT-NAME>DoorStatus</SHORT-NAME>
+                <LONG-NAME>Door status</LONG-NAME>
+                <KEY>259</KEY>
+                <STRUCTURE-REF ID-REF="BV.BCM.STRUCT_Doors"/>
+              </TABLE-ROW>
+            </TABLE>
+          </TABLES>
+        </DIAG-DATA-DICTIONARY-SPEC>
+        <DIAG-COMMS>
+          <DIAG-SERVICE ID="BV.BCM.DS_Session_Default" SEMANTIC="SESSION">
+            <SHORT-NAME>DiagnosticSessionControl_Default</SHORT-NAME>
+            <LONG-NAME>Start Default Session</LONG-NAME>
+            <STATE-TRANSITION-REFS>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Default_Default"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Programming_Default"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Extended_Default"/>
+            </STATE-TRANSITION-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Session_Default"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Session_Default"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Session_Programming" SEMANTIC="SESSION">
+            <SHORT-NAME>DiagnosticSessionControl_Programming</SHORT-NAME>
+            <LONG-NAME>Start Programming Session</LONG-NAME>
+            <STATE-TRANSITION-REFS>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Default_Programming"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Programming_Programming"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Extended_Programming"/>
+            </STATE-TRANSITION-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Session_Programming"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Session_Programming"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Session_Extended" SEMANTIC="SESSION">
+            <SHORT-NAME>DiagnosticSessionControl_Extended</SHORT-NAME>
+            <LONG-NAME>Start Extended Session</LONG-NAME>
+            <STATE-TRANSITION-REFS>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Default_Extended"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Programming_Extended"/>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Extended_Extended"/>
+            </STATE-TRANSITION-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Session_Extended"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Session_Extended"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_HardReset" SEMANTIC="ECU-RESET">
+            <SHORT-NAME>ECUReset_HardReset</SHORT-NAME>
+            <LONG-NAME>Hard Reset</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_HardReset"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_HardReset"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_RequestSeed_L1" SEMANTIC="SECURITY">
+            <SHORT-NAME>SecurityAccess_RequestSeed_Level1</SHORT-NAME>
+            <LONG-NAME>Request Seed Level 1</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_RequestSeed_L1"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_RequestSeed_L1"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_SendKey_L1" SEMANTIC="SECURITY">
+            <SHORT-NAME>SecurityAccess_SendKey_Level1</SHORT-NAME>
+            <LONG-NAME>Send Key Level 1</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <STATE-TRANSITION-REFS>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Locked_Level1"/>
+            </STATE-TRANSITION-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_SendKey_L1"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_SendKey_L1"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_RequestSeed_L3" SEMANTIC="SECURITY">
+            <SHORT-NAME>SecurityAccess_RequestSeed_Level3</SHORT-NAME>
+            <LONG-NAME>Request Seed Level 3</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Programming"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_RequestSeed_L3"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_RequestSeed_L3"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_SendKey_L3" SEMANTIC="SECURITY">
+            <SHORT-NAME>SecurityAccess_SendKey_Level3</SHORT-NAME>
+            <LONG-NAME>Send Key Level 3</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Programming"/>
+            </PRE-CONDITION-STATE-REFS>
+            <STATE-TRANSITION-REFS>
+              <STATE-TRANSITION-REF ID-REF="BV.BCM.ST_Locked_Level3"/>
+            </STATE-TRANSITION-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_SendKey_L3"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_SendKey_L3"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_VIN" SEMANTIC="DATA">
+            <SHORT-NAME>VIN_Read</SHORT-NAME>
+            <LONG-NAME>Read Vehicle Identification Number</LONG-NAME>
+            <DESC>
+              <p>Reads the 17-character VIN stored in the BCM.</p>
+            </DESC>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_VIN"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_VIN"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_ActiveSession" SEMANTIC="DATA">
+            <SHORT-NAME>ActiveDiagnosticSession_Read</SHORT-NAME>
+            <LONG-NAME>Read Active Diagnostic Session</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_ActiveSession"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_ActiveSession"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_Serial" SEMANTIC="DATA">
+            <SHORT-NAME>EcuSerialNumber_Read</SHORT-NAME>
+            <LONG-NAME>Read ECU Serial Number</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_Serial"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_Serial"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_Speed" SEMANTIC="DATA">
+            <SHORT-NAME>VehicleSpeed_Read</SHORT-NAME>
+            <LONG-NAME>Read Vehicle Speed</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_Speed"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_Speed"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_Counter" SEMANTIC="DATA">
+            <SHORT-NAME>WakeupCounter_Read</SHORT-NAME>
+            <LONG-NAME>Read Wake-up Counter</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_Counter"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_Counter"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_Rational" SEMANTIC="DATA">
+            <SHORT-NAME>LightSensorCurve_Read</SHORT-NAME>
+            <LONG-NAME>Read Light Sensor Curve</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_Rational"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_Rational"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Write_VIN" SEMANTIC="DATA">
+            <SHORT-NAME>VIN_Write</SHORT-NAME>
+            <LONG-NAME>Write Vehicle Identification Number</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Level1"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Write_VIN"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Write_VIN"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Read_Measurements" SEMANTIC="DATA">
+            <SHORT-NAME>ReadDataByIdentifier_Measurements</SHORT-NAME>
+            <LONG-NAME>Read Measurement Data</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Read_Measurements"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Read_Measurements"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Erase" SEMANTIC="ROUTINE">
+            <SHORT-NAME>RoutineControl_EraseMemory_Start</SHORT-NAME>
+            <LONG-NAME>Start Routine Erase Memory</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Programming"/>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Level3"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Erase"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Erase"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_SelfTest" SEMANTIC="ROUTINE">
+            <SHORT-NAME>RoutineControl_SelfTest_Results</SHORT-NAME>
+            <LONG-NAME>Request Self Test Results</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_SelfTest"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_SelfTest"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_Auth_VerifyCert" SEMANTIC="SECURITY">
+            <SHORT-NAME>Authentication_VerifyCertificateUnidirectional</SHORT-NAME>
+            <LONG-NAME>Verify Certificate Unidirectional</LONG-NAME>
+            <DESC>
+              <p>Agents pass the certificate from their backend as raw bytes.</p>
+            </DESC>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_Auth_VerifyCert"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_Auth_VerifyCert"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_DTC_ByStatus" SEMANTIC="FAULTREAD">
+            <SHORT-NAME>ReadDTCInformation_ReportDTCByStatusMask</SHORT-NAME>
+            <LONG-NAME>Report DTC By Status Mask</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_DTC_ByStatus"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_DTC_ByStatus"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_CommControl" SEMANTIC="COMMUNICATION">
+            <SHORT-NAME>CommunicationControl_DisableRxAndTx</SHORT-NAME>
+            <LONG-NAME>Disable Rx And Tx</LONG-NAME>
+            <PRE-CONDITION-STATE-REFS>
+              <PRE-CONDITION-STATE-REF ID-REF="BV.BCM.S_Extended"/>
+            </PRE-CONDITION-STATE-REFS>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_CommControl"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_CommControl"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+          <DIAG-SERVICE ID="BV.BCM.DS_DoorStatus" SEMANTIC="DATA">
+            <SHORT-NAME>DoorStatus_Read</SHORT-NAME>
+            <LONG-NAME>Read Door Status</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.BV.BCM.DS_DoorStatus"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.BV.BCM.DS_DoorStatus"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="BV.BCM.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+        </DIAG-COMMS>
+        <REQUESTS>
+          <REQUEST ID="RQ.BV.BCM.DS_Session_Default">
+            <SHORT-NAME>RQ_DiagnosticSessionControl_Default</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>16</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Session_Programming">
+            <SHORT-NAME>RQ_DiagnosticSessionControl_Programming</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>16</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Session_Extended">
+            <SHORT-NAME>RQ_DiagnosticSessionControl_Extended</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>16</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_HardReset">
+            <SHORT-NAME>RQ_ECUReset_HardReset</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>17</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ResetType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_RequestSeed_L1">
+            <SHORT-NAME>RQ_SecurityAccess_RequestSeed_Level1</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>39</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_SendKey_L1">
+            <SHORT-NAME>RQ_SecurityAccess_SendKey_Level1</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>39</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Key</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT32"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_RequestSeed_L3">
+            <SHORT-NAME>RQ_SecurityAccess_RequestSeed_Level3</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>39</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>5</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_SendKey_L3">
+            <SHORT-NAME>RQ_SecurityAccess_SendKey_Level3</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>39</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>6</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Key</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT32"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_VIN">
+            <SHORT-NAME>RQ_VIN_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61840</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_ActiveSession">
+            <SHORT-NAME>RQ_ActiveDiagnosticSession_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61830</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_Serial">
+            <SHORT-NAME>RQ_EcuSerialNumber_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61836</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_Speed">
+            <SHORT-NAME>RQ_VehicleSpeed_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>256</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_Counter">
+            <SHORT-NAME>RQ_WakeupCounter_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>272</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_Rational">
+            <SHORT-NAME>RQ_LightSensorCurve_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>273</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Write_VIN">
+            <SHORT-NAME>RQ_VIN_Write</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>46</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61840</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>VIN</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_ASCII17"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Read_Measurements">
+            <SHORT-NAME>RQ_ReadDataByIdentifier_Measurements</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM ID="BV.BCM.TK.Rq" xsi:type="TABLE-KEY" SEMANTIC="DATA">
+                <SHORT-NAME>DID</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <TABLE-REF ID-REF="BV.BCM.TAB_Measurements"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Erase">
+            <SHORT-NAME>RQ_RoutineControl_EraseMemory_Start</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>49</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>RoutineControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>RoutineIdentifier</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <CODED-VALUE>65280</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>MemoryAddress</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_MemAddress"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_SelfTest">
+            <SHORT-NAME>RQ_RoutineControl_SelfTest_Results</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>49</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>RoutineControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>RoutineIdentifier</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <CODED-VALUE>513</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_Auth_VerifyCert">
+            <SHORT-NAME>RQ_Authentication_VerifyCertificateUnidirectional</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>41</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>AuthenticationTask</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>CommunicationConfiguration</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+              <PARAM ID="BV.BCM.LK.CertLen" xsi:type="LENGTH-KEY" SEMANTIC="DATA">
+                <SHORT-NAME>LengthOfCertificateClient</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>CertificateClient</SHORT-NAME>
+                <BYTE-POSITION>5</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Certificate"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_DTC_ByStatus">
+            <SHORT-NAME>RQ_ReadDTCInformation_ReportDTCByStatusMask</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>25</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ReportType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>DTCStatusMask</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_CommControl">
+            <SHORT-NAME>RQ_CommunicationControl_DisableRxAndTx</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>40</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM SEMANTIC="DATA" xsi:type="PHYS-CONST">
+                <SHORT-NAME>CommunicationType</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <PHYS-CONSTANT-VALUE>1</PHYS-CONSTANT-VALUE>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+          <REQUEST ID="RQ.BV.BCM.DS_DoorStatus">
+            <SHORT-NAME>RQ_DoorStatus_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>259</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+        </REQUESTS>
+        <POS-RESPONSES>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Session_Default">
+            <SHORT-NAME>PR_DiagnosticSessionControl_Default</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>80</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2ServerMax</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2StarServerMax</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Session_Programming">
+            <SHORT-NAME>PR_DiagnosticSessionControl_Programming</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>80</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2ServerMax</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2StarServerMax</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Session_Extended">
+            <SHORT-NAME>PR_DiagnosticSessionControl_Extended</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>80</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SubFunction</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2ServerMax</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>P2StarServerMax</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT16"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_HardReset">
+            <SHORT-NAME>PR_ECUReset_HardReset</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>81</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ResetType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_RequestSeed_L1">
+            <SHORT-NAME>PR_SecurityAccess_RequestSeed_Level1</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>103</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Seed</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT32"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_SendKey_L1">
+            <SHORT-NAME>PR_SecurityAccess_SendKey_Level1</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>103</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_RequestSeed_L3">
+            <SHORT-NAME>PR_SecurityAccess_RequestSeed_Level3</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>103</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>5</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Seed</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT32"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_SendKey_L3">
+            <SHORT-NAME>PR_SecurityAccess_SendKey_Level3</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>103</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>SecurityAccessType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>6</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_VIN">
+            <SHORT-NAME>PR_VIN_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61840</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>VIN</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_ASCII17"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_ActiveSession">
+            <SHORT-NAME>PR_ActiveDiagnosticSession_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61830</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>ActiveSession</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Session"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_Serial">
+            <SHORT-NAME>PR_EcuSerialNumber_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61836</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>SerialNumber</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_SerialZT"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_Speed">
+            <SHORT-NAME>PR_VehicleSpeed_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>256</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>VehicleSpeed</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Speed"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_Counter">
+            <SHORT-NAME>PR_WakeupCounter_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>272</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>WakeupCounter</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Counter"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_Rational">
+            <SHORT-NAME>PR_LightSensorCurve_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>273</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>LightSensor</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Rational"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Write_VIN">
+            <SHORT-NAME>PR_VIN_Write</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>110</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>61840</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Read_Measurements">
+            <SHORT-NAME>PR_ReadDataByIdentifier_Measurements</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM ID="BV.BCM.TK.Pr" xsi:type="TABLE-KEY" SEMANTIC="DATA">
+                <SHORT-NAME>DID</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <TABLE-REF ID-REF="BV.BCM.TAB_Measurements"/>
+              </PARAM>
+              <PARAM SEMANTIC="DATA" xsi:type="TABLE-STRUCT">
+                <SHORT-NAME>Data</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <TABLE-KEY-REF ID-REF="BV.BCM.TK.Pr"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Erase">
+            <SHORT-NAME>PR_RoutineControl_EraseMemory_Start</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>113</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>RoutineControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>RoutineIdentifier</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <CODED-VALUE>65280</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>RoutineStatus</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_SelfTest">
+            <SHORT-NAME>PR_RoutineControl_SelfTest_Results</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>113</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>RoutineControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>RoutineIdentifier</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <CODED-VALUE>513</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Result</SHORT-NAME>
+                <BYTE-POSITION>4</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_Auth_VerifyCert">
+            <SHORT-NAME>PR_Authentication_VerifyCertificateUnidirectional</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>105</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>AuthenticationTask</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>1</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>ReturnValue</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>ChallengeServer</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Bytes"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_DTC_ByStatus">
+            <SHORT-NAME>PR_ReadDTCInformation_ReportDTCByStatusMask</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>89</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ReportType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>2</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>DTCStatusAvailabilityMask</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>DTCAndStatusRecord</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_Bytes"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_CommControl">
+            <SHORT-NAME>PR_CommunicationControl_DisableRxAndTx</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>104</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>ControlType</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>3</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+          <POS-RESPONSE ID="PR.BV.BCM.DS_DoorStatus">
+            <SHORT-NAME>PR_DoorStatus_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>259</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>Doors</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.STRUCT_Doors"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+        </POS-RESPONSES>
+        <NEG-RESPONSES>
+          <NEG-RESPONSE ID="BV.BCM.NR.Generic">
+            <SHORT-NAME>NR_Generic</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_NR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>127</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM SEMANTIC="SERVICEIDRQ" xsi:type="MATCHING-REQUEST-PARAM">
+                <SHORT-NAME>SIDRQ_NR</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <REQUEST-BYTE-POS>0</REQUEST-BYTE-POS>
+                <BYTE-LENGTH>1</BYTE-LENGTH>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>NRC</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_NRC"/>
+              </PARAM>
+            </PARAMS>
+          </NEG-RESPONSE>
+        </NEG-RESPONSES>
+        <GLOBAL-NEG-RESPONSES>
+          <GLOBAL-NEG-RESPONSE ID="BV.BCM.GNR">
+            <SHORT-NAME>GNR_Generic</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_NR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>127</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM SEMANTIC="SERVICEIDRQ" xsi:type="MATCHING-REQUEST-PARAM">
+                <SHORT-NAME>SIDRQ_NR</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <REQUEST-BYTE-POS>0</REQUEST-BYTE-POS>
+                <BYTE-LENGTH>1</BYTE-LENGTH>
+              </PARAM>
+              <PARAM SEMANTIC="SUBFUNCTION" xsi:type="NRC-CONST">
+                <SHORT-NAME>NRC_Busy</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <CODED-VALUES>
+                  <CODED-VALUE>33</CODED-VALUE>
+                  <CODED-VALUE>120</CODED-VALUE>
+                </CODED-VALUES>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </GLOBAL-NEG-RESPONSE>
+        </GLOBAL-NEG-RESPONSES>
+        <STATE-CHARTS>
+          <STATE-CHART ID="BV.BCM.SC_Session">
+            <SHORT-NAME>Session</SHORT-NAME>
+            <SEMANTIC>SESSION</SEMANTIC>
+            <STATE-TRANSITIONS>
+              <STATE-TRANSITION ID="BV.BCM.ST_Default_Default">
+                <SHORT-NAME>Default_Default</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Default"/>
+                <TARGET-SNREF SHORT-NAME="Default"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Default_Programming">
+                <SHORT-NAME>Default_Programming</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Default"/>
+                <TARGET-SNREF SHORT-NAME="Programming"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Default_Extended">
+                <SHORT-NAME>Default_Extended</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Default"/>
+                <TARGET-SNREF SHORT-NAME="Extended"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Programming_Default">
+                <SHORT-NAME>Programming_Default</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Programming"/>
+                <TARGET-SNREF SHORT-NAME="Default"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Programming_Programming">
+                <SHORT-NAME>Programming_Programming</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Programming"/>
+                <TARGET-SNREF SHORT-NAME="Programming"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Programming_Extended">
+                <SHORT-NAME>Programming_Extended</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Programming"/>
+                <TARGET-SNREF SHORT-NAME="Extended"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Extended_Default">
+                <SHORT-NAME>Extended_Default</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Extended"/>
+                <TARGET-SNREF SHORT-NAME="Default"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Extended_Programming">
+                <SHORT-NAME>Extended_Programming</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Extended"/>
+                <TARGET-SNREF SHORT-NAME="Programming"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Extended_Extended">
+                <SHORT-NAME>Extended_Extended</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Extended"/>
+                <TARGET-SNREF SHORT-NAME="Extended"/>
+              </STATE-TRANSITION>
+            </STATE-TRANSITIONS>
+            <START-STATE-SNREF SHORT-NAME="Default"/>
+            <STATES>
+              <STATE ID="BV.BCM.S_Default">
+                <SHORT-NAME>Default</SHORT-NAME>
+              </STATE>
+              <STATE ID="BV.BCM.S_Programming">
+                <SHORT-NAME>Programming</SHORT-NAME>
+              </STATE>
+              <STATE ID="BV.BCM.S_Extended">
+                <SHORT-NAME>Extended</SHORT-NAME>
+              </STATE>
+            </STATES>
+          </STATE-CHART>
+          <STATE-CHART ID="BV.BCM.SC_Security">
+            <SHORT-NAME>SecurityAccess</SHORT-NAME>
+            <SEMANTIC>SECURITY</SEMANTIC>
+            <STATE-TRANSITIONS>
+              <STATE-TRANSITION ID="BV.BCM.ST_Locked_Level1">
+                <SHORT-NAME>Locked_Level1</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Locked"/>
+                <TARGET-SNREF SHORT-NAME="Level1"/>
+              </STATE-TRANSITION>
+              <STATE-TRANSITION ID="BV.BCM.ST_Locked_Level3">
+                <SHORT-NAME>Locked_Level3</SHORT-NAME>
+                <SOURCE-SNREF SHORT-NAME="Locked"/>
+                <TARGET-SNREF SHORT-NAME="Level3"/>
+              </STATE-TRANSITION>
+            </STATE-TRANSITIONS>
+            <START-STATE-SNREF SHORT-NAME="Locked"/>
+            <STATES>
+              <STATE ID="BV.BCM.S_Locked">
+                <SHORT-NAME>Locked</SHORT-NAME>
+              </STATE>
+              <STATE ID="BV.BCM.S_Level1">
+                <SHORT-NAME>Level1</SHORT-NAME>
+              </STATE>
+              <STATE ID="BV.BCM.S_Level3">
+                <SHORT-NAME>Level3</SHORT-NAME>
+              </STATE>
+            </STATES>
+          </STATE-CHART>
+        </STATE-CHARTS>
+        <PARENT-REFS>
+          <PARENT-REF ID-REF="FG.Body" xsi:type="FUNCTIONAL-GROUP-REF">
+          </PARENT-REF>
+          <PARENT-REF ID-REF="PR.UDS_DoIP" xsi:type="PROTOCOL-REF">
+          </PARENT-REF>
+        </PARENT-REFS>
+      </BASE-VARIANT>
+    </BASE-VARIANTS>
+    <ECU-VARIANTS>
+      <ECU-VARIANT ID="EV.BCM_HW2_SW5">
+        <SHORT-NAME>BCM_HW2_SW5</SHORT-NAME>
+        <LONG-NAME>BCM hardware 2 software 5</LONG-NAME>
+        <DIAG-DATA-DICTIONARY-SPEC>
+          <DATA-OBJECT-PROPS>
+            <DATA-OBJECT-PROP ID="EV.BCM_HW2_SW5.DOP_NRC">
+              <SHORT-NAME>DOP_NRC</SHORT-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>TEXTTABLE</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>16</LOWER-LIMIT>
+                      <UPPER-LIMIT>16</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>generalReject</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>17</LOWER-LIMIT>
+                      <UPPER-LIMIT>17</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>18</LOWER-LIMIT>
+                      <UPPER-LIMIT>18</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>subFunctionNotSupported</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>19</LOWER-LIMIT>
+                      <UPPER-LIMIT>19</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>incorrectMessageLengthOrInvalidFormat</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>34</LOWER-LIMIT>
+                      <UPPER-LIMIT>34</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>conditionsNotCorrect</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>49</LOWER-LIMIT>
+                      <UPPER-LIMIT>49</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestOutOfRange</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>51</LOWER-LIMIT>
+                      <UPPER-LIMIT>51</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>securityAccessDenied</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>53</LOWER-LIMIT>
+                      <UPPER-LIMIT>53</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>invalidKey</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>120</LOWER-LIMIT>
+                      <UPPER-LIMIT>120</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>requestCorrectlyReceivedResponsePending</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                    <COMPU-SCALE>
+                      <LOWER-LIMIT>127</LOWER-LIMIT>
+                      <UPPER-LIMIT>127</UPPER-LIMIT>
+                      <COMPU-CONST>
+                        <VT>serviceNotSupportedInActiveSession</VT>
+                      </COMPU-CONST>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                <BIT-LENGTH>8</BIT-LENGTH>
+              </DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UNICODE2STRING"/>
+            </DATA-OBJECT-PROP>
+          </DATA-OBJECT-PROPS>
+        </DIAG-DATA-DICTIONARY-SPEC>
+        <DIAG-COMMS>
+          <DIAG-SERVICE ID="EV.BCM_HW2_SW5.DS_Read_Ambient" SEMANTIC="DATA">
+            <SHORT-NAME>AmbientLightLevel_Read</SHORT-NAME>
+            <LONG-NAME>Read Ambient Light Level</LONG-NAME>
+            <REQUEST-REF ID-REF="RQ.EV.BCM_HW2_SW5.DS_Read_Ambient"/>
+            <POS-RESPONSE-REFS>
+              <POS-RESPONSE-REF ID-REF="PR.EV.BCM_HW2_SW5.DS_Read_Ambient"/>
+            </POS-RESPONSE-REFS>
+            <NEG-RESPONSE-REFS>
+              <NEG-RESPONSE-REF ID-REF="EV.BCM_HW2_SW5.NR.Generic"/>
+            </NEG-RESPONSE-REFS>
+          </DIAG-SERVICE>
+        </DIAG-COMMS>
+        <REQUESTS>
+          <REQUEST ID="RQ.EV.BCM_HW2_SW5.DS_Read_Ambient">
+            <SHORT-NAME>RQ_AmbientLightLevel_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_RQ</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>34</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>512</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+        </REQUESTS>
+        <POS-RESPONSES>
+          <POS-RESPONSE ID="PR.EV.BCM_HW2_SW5.DS_Read_Ambient">
+            <SHORT-NAME>PR_AmbientLightLevel_Read</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_PR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>98</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="ID">
+                <SHORT-NAME>DataIdentifier</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <CODED-VALUE>512</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>16</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="DATA">
+                <SHORT-NAME>AmbientLight</SHORT-NAME>
+                <BYTE-POSITION>3</BYTE-POSITION>
+                <DOP-REF ID-REF="BV.BCM.DOP_UINT8"/>
+              </PARAM>
+            </PARAMS>
+          </POS-RESPONSE>
+        </POS-RESPONSES>
+        <NEG-RESPONSES>
+          <NEG-RESPONSE ID="EV.BCM_HW2_SW5.NR.Generic">
+            <SHORT-NAME>NR_Generic</SHORT-NAME>
+            <PARAMS>
+              <PARAM xsi:type="CODED-CONST" SEMANTIC="SERVICE-ID">
+                <SHORT-NAME>SID_NR</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>127</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE">
+                  <BIT-LENGTH>8</BIT-LENGTH>
+                </DIAG-CODED-TYPE>
+              </PARAM>
+              <PARAM SEMANTIC="SERVICEIDRQ" xsi:type="MATCHING-REQUEST-PARAM">
+                <SHORT-NAME>SIDRQ_NR</SHORT-NAME>
+                <BYTE-POSITION>1</BYTE-POSITION>
+                <REQUEST-BYTE-POS>0</REQUEST-BYTE-POS>
+                <BYTE-LENGTH>1</BYTE-LENGTH>
+              </PARAM>
+              <PARAM xsi:type="VALUE" SEMANTIC="SUBFUNCTION">
+                <SHORT-NAME>NRC</SHORT-NAME>
+                <BYTE-POSITION>2</BYTE-POSITION>
+                <DOP-REF ID-REF="EV.BCM_HW2_SW5.DOP_NRC"/>
+              </PARAM>
+            </PARAMS>
+          </NEG-RESPONSE>
+        </NEG-RESPONSES>
+        <PARENT-REFS>
+          <PARENT-REF ID-REF="BV.BCM" xsi:type="BASE-VARIANT-REF">
+            <NOT-INHERITED-DIAG-COMMS>
+              <NOT-INHERITED-DIAG-COMM>
+                <DIAG-COMM-SNREF SHORT-NAME="DiagnosticSessionControl_Programming"/>
+              </NOT-INHERITED-DIAG-COMM>
+              <NOT-INHERITED-DIAG-COMM>
+                <DIAG-COMM-SNREF SHORT-NAME="ClearDiagnosticInformation_All"/>
+              </NOT-INHERITED-DIAG-COMM>
+            </NOT-INHERITED-DIAG-COMMS>
+          </PARENT-REF>
+        </PARENT-REFS>
+      </ECU-VARIANT>
+    </ECU-VARIANTS>
+  </DIAG-LAYER-CONTAINER>
+</ODX>
