@@ -584,6 +584,17 @@ impl Tester {
         after_reset
     }
 
+    pub(super) fn recovery_anchor_detail(
+        &mut self,
+        name: &'static str,
+        now: Stamp,
+        detail: &Value,
+    ) {
+        for r in self.recoveries.values_mut() {
+            r.anchor(name, now, None, detail.clone());
+        }
+    }
+
     pub(super) fn recovery_anchor_all(&mut self, name: &'static str, now: Stamp, seq: Option<u64>) {
         for r in self.recoveries.values_mut() {
             r.anchor(name, now, seq, Value::Null);
