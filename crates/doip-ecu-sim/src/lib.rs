@@ -562,10 +562,12 @@ impl Inner {
         if conn.half_open.load(Ordering::SeqCst) || conn.closed.load(Ordering::SeqCst) {
             return false;
         }
+        // Logged just before the write, under the writer lock: the answer to
+        // this message can never be logged ahead of it.
         let mut w = conn.writer.lock().expect("writer");
+        self.log(conn.id, "tx", kind, bytes, detail);
         let ok = w.write_all(bytes).is_ok();
         drop(w);
-        self.log(conn.id, "tx", kind, bytes, detail);
         ok
     }
 
@@ -575,9 +577,12 @@ impl Inner {
         }
         let w = conn.writer.lock().expect("writer");
         if rst {
+            // RST when the last handle closes: the connection thread sees
+            // `closed` and drops its handle; no shutdown, which sends a FIN.
             let _ = socket2::SockRef::from(&*w).set_linger(Some(Duration::ZERO));
+        } else {
+            let _ = w.shutdown(Shutdown::Both);
         }
-        let _ = w.shutdown(Shutdown::Both);
         drop(w);
         self.log(
             conn.id,

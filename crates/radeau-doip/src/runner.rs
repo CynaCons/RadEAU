@@ -16,7 +16,7 @@ use mio::net::TcpStream;
 use mio::{Events, Interest, Poll, Token, Waker};
 use serde::Serialize;
 
-use crate::core::{Action, CoreStatus, Event, ReqId, RequestRecord, Stamp, Tester};
+use crate::core::{Action, CoreStatus, Event, ReqId, RequestRecord, Stamp, Tester, WriteKind};
 use crate::TesterConfig;
 
 const SOCK: Token = Token(0);
@@ -235,7 +235,7 @@ fn snapshot_of(inner: &SharedInner) -> Option<Snapshot> {
 struct Sock {
     stream: TcpStream,
     connecting: bool,
-    out: VecDeque<(u64, Vec<u8>, usize)>,
+    out: VecDeque<(u64, WriteKind, Vec<u8>, usize)>,
 }
 
 struct Loop {
@@ -364,7 +364,8 @@ impl Loop {
                             close(&self.poll, sock, hard);
                         }
                     }
-                    Action::Write { seq, bytes, .. } => self.write(seq, bytes),
+                    Action::Write { seq, kind, bytes } => self.write(seq, kind, bytes),
+                    Action::Drop { kind } => self.drop_unsent(kind),
                 }
             }
         }
@@ -428,7 +429,7 @@ impl Loop {
         let Some(sock) = self.sock.as_mut() else {
             return;
         };
-        while let Some((seq, bytes, off)) = sock.out.front_mut() {
+        while let Some((seq, _, bytes, off)) = sock.out.front_mut() {
             match sock.stream.write(&bytes[*off..]) {
                 Ok(n) => {
                     *off += n;
@@ -450,14 +451,33 @@ impl Loop {
         }
     }
 
-    fn write(&mut self, seq: u64, bytes: Vec<u8>) {
+    /// DG-021: writes of `kind` not yet started leave the queue; one
+    /// already partly on the socket must finish or the stream breaks.
+    fn drop_unsent(&mut self, kind: WriteKind) {
+        let Some(sock) = self.sock.as_mut() else {
+            return;
+        };
+        let mut dropped = Vec::new();
+        sock.out.retain(|(seq, k, _, off)| {
+            let drop = *k == kind && *off == 0;
+            if drop {
+                dropped.push(*seq);
+            }
+            !drop
+        });
+        for seq in dropped {
+            self.tester.on_write_dropped(seq, now());
+        }
+    }
+
+    fn write(&mut self, seq: u64, kind: WriteKind, bytes: Vec<u8>) {
         let Some(sock) = self.sock.as_mut() else {
             return;
         };
         if sock.connecting {
             return;
         }
-        sock.out.push_back((seq, bytes, 0));
+        sock.out.push_back((seq, kind, bytes, 0));
         if sock.out.len() == 1 {
             self.flush();
         }
@@ -473,9 +493,10 @@ impl Loop {
             }
             match sock.stream.read(&mut self.buf) {
                 Ok(0) => {
+                    // Hard close: the old socket must never answer for us (DG-027).
                     let sock = self.sock.take().expect("checked above");
-                    close(&self.poll, sock, false);
-                    self.tester.on_closed(now(), "closed by the entity (FIN)");
+                    close(&self.poll, sock, true);
+                    self.tester.on_fin(now());
                     self.actions();
                     return;
                 }

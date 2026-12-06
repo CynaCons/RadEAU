@@ -156,7 +156,13 @@ ack, every 0x78, the answer with NRC names, P2/P2\* overruns and latency;
 `uds_result` long-polls requests that run longer than 20 s. Service 0x29
 works with raw frames: the agent signs the challenge with its own backend.
 With a live capture of the same interface, every message is matched to its
-captured frame and timed from the wire. DoIP methods are refused to
+captured frame and timed from the wire. `doip_tester_present` keeps
+sessions open (functional on a fixed cadence; off means nothing more is
+sent), `doip_silent` makes the tester write nothing but alive-check answers
+and your requests, and after a loss the connection comes back by itself
+(fresh attempt every 200 ms). An ECU reset is timed until its first
+positive answer, with every step stamped (`doip_status.lastRecovery`;
+`doip_recovery_arm` for other cases). DoIP methods are refused to
 automation clients on other machines unless Settings › Automation › *Allow
 diagnostics from remote clients* is on. `doip-ecu-sim` (shipped in the
 workspace) is a scripted DoIP entity for trying it without a vehicle. Spec:

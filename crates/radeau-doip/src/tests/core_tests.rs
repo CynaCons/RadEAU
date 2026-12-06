@@ -20,6 +20,8 @@ struct H {
     t: Tester,
     ms: u64,
     sent: Vec<(WriteKind, Vec<u8>)>,
+    /// The ms of each entry of `sent`.
+    sent_at: Vec<u64>,
     closes: Vec<bool>,
     connects: usize,
 }
@@ -30,6 +32,7 @@ impl H {
             t: Tester::new(cfg),
             ms: 0,
             sent: Vec::new(),
+            sent_at: Vec::new(),
             closes: Vec::new(),
             connects: 0,
         }
@@ -72,10 +75,11 @@ impl H {
                     Action::Write { seq, kind, bytes } => {
                         self.t.on_written(seq, at(self.ms));
                         self.sent.push((kind, bytes));
+                        self.sent_at.push(self.ms);
                     }
                     Action::Connect => self.connects += 1,
                     Action::Close { hard } => self.closes.push(hard),
-                    Action::Abort => {}
+                    Action::Abort | Action::Drop { .. } => {}
                 }
             }
         }
@@ -83,22 +87,33 @@ impl H {
 
     fn advance(&mut self, ms: u64) {
         let end = self.ms + ms;
+        let mut same = 0;
         loop {
             let next = self.t.next_deadline().map(|d| d.div_ceil(MS));
             match next {
-                Some(d) if d <= end && d >= self.ms => {
-                    self.ms = d;
+                Some(d) if d <= end => {
+                    // A deadline already passed is due now.
+                    self.ms = self.ms.max(d);
                     self.t.on_timer(at(self.ms));
                     self.flush();
                     if self.t.next_deadline().map(|n| n.div_ceil(MS)) == Some(d) {
-                        // Deadline not consumed at this ms; move on.
-                        self.ms += 1;
+                        same += 1;
+                        if same >= 3 {
+                            // Deadline not consumed at this ms; move on.
+                            self.ms += 1;
+                            same = 0;
+                        }
+                    } else {
+                        same = 0;
+                    }
+                    if self.ms > end {
+                        break;
                     }
                 }
                 _ => break,
             }
         }
-        self.ms = end;
+        self.ms = self.ms.max(end);
         self.t.on_timer(at(self.ms));
         self.flush();
     }
@@ -125,6 +140,7 @@ impl H {
         h.routing(0x10);
         assert_eq!(h.t.state(), "active");
         h.sent.clear();
+        h.sent_at.clear();
         h
     }
 
@@ -698,3 +714,6 @@ fn requests_refused_unless_active() {
         .unwrap_err();
     assert!(err.contains("maxMessageBytes"));
 }
+
+#[path = "supervise_tests.rs"]
+mod supervise;

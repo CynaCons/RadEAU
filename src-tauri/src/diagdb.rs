@@ -173,7 +173,6 @@ impl DiagDbState {
 
     /// DG-048: P2 / P2* defaults for a DoIP target, for the tester to apply
     /// when the request or connection does not set its own.
-    #[allow(dead_code)] // consumed by the DoIP tester (PLAN v0.1.32)
     pub fn timings_for_address(&self, address: u16) -> Option<Timings> {
         self.db().ok()?.timings_for_address(address)
     }

@@ -12,4 +12,6 @@ pub mod names;
 pub mod runner;
 
 pub use config::{TargetConfig, TesterConfig, Timings};
-pub use core::{Event, Outcome, RequestRecord, Stamp, Tester, UdsSubmit};
+pub use core::{
+    Event, Outcome, RecoveryReport, RequestRecord, Stamp, Tester, TesterPresentSpec, UdsSubmit,
+};

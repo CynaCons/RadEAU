@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 52 · Planned 48 · Superseded 7 · Verified 206
+**313 requirements** — Implemented 52 · Planned 34 · Superseded 7 · Verified 220
 
 ## SRS_analysis.md
 
@@ -111,20 +111,20 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-017 | Verified | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | `crates/radeau-doip/src/config.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/tests/sim.rs` |
 | DG-018 | Verified | `uds_cancel` frees the queue without sending anything | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
 | DG-019 | Verified | Functional requests collect every response for P2, per-responder 0x78 extension | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
-| DG-020 | Planned | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | — | — |
-| DG-021 | Planned | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | — | — |
-| DG-022 | Planned | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit reque… | — | — |
-| DG-023 | Planned | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | — | — |
-| DG-024 | Planned | TesterPresent cadence statistics in `doip_status` | — | — |
-| DG-025 | Planned | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessio… | — | `crates/radeau-doip/tests/sim.rs` |
-| DG-026 | Planned | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
-| DG-027 | Planned | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, … | `crates/radeau-doip/src/runner.rs` | — |
-| DG-028 | Planned | Outstanding and queued requests end `connectionLost`, never re-sent | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
-| DG-029 | Planned | Operator/agent disconnect and idle close never reconnect | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
-| DG-030 | Planned | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the … | — | — |
-| DG-031 | Planned | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positi… | — | — |
-| DG-032 | Planned | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | — | — |
-| DG-033 | Planned | `sessionLost` reported after an ECU reset or a new connection | — | — |
+| DG-020 | Verified | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`src-tauri/src/doip.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-021 | Verified | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/runner.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`src-tauri/src/doip.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-022 | Verified | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit reque… | `crates/radeau-doip/src/supervise.rs`<br>`src-tauri/src/doip.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-023 | Verified | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | `crates/radeau-doip/src/config.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-024 | Verified | TesterPresent cadence statistics in `doip_status` | `crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-025 | Verified | Service 0x29 driven by an agent with raw frames; session held by TesterPresent across a 10 s pause; `sessio… | `crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/tests/sim.rs` |
+| DG-026 | Verified | Connection loss on close/reset, write error, missing ack, closing NACK; reason; `lastRxAgeMs` | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-027 | Verified | Reconnect: old socket hard-closed, fresh non-blocking connect every `retryMs`, "not yet" errors tolerated, … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/runner.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-028 | Verified | Outstanding and queued requests end `connectionLost`, never re-sent | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/src/tests/supervise_tests.rs` |
+| DG-029 | Verified | Operator/agent disconnect and idle close never reconnect | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/src/tests/supervise_tests.rs` |
+| DG-030 | Verified | Recovery measurement armed on ECU reset, on loss, or by `doip_recovery_arm`; one probe at a time until the … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`src-tauri/src/doip.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-031 | Verified | Recovery report with every anchor (`tNs`, `epochNs`), the durations and its resolution; drop after a positi… | `crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
+| DG-032 | Implemented | Recovery reports in `doip_events`, `doip_status.lastRecovery` and the UI | `crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs` |
+| DG-033 | Verified | `sessionLost` reported after an ECU reset or a new connection | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-034 | Verified | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
 | DG-035 | Verified | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | `crates/radeau-livecap/src/ffi.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
 | DG-036 | Implemented | Measured host/wire clock offset in `doip_status` | `src-tauri/src/doip.rs` | — |
@@ -136,7 +136,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-045 | Verified | DEXT per-element diagnostics | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
 | DG-046 | Verified | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/diagdb.rs` | `src-tauri/src/diagdb.rs` |
 | DG-047 | Verified | `diag_services` word search and `diag_service` detail | `crates/radeau-diagdb/src/query.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
-| DG-048 | Implemented | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
+| DG-048 | Verified | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/diagdb.rs`<br>`src-tauri/src/doip.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs`<br>`src-tauri/src/doip.rs` |
 
 ## SRS_ecu_netsim.md
 

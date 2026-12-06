@@ -13,6 +13,13 @@ use crate::codec::{self, Frame, Framer};
 use crate::config::TesterConfig;
 use crate::names;
 
+#[path = "supervise.rs"]
+mod supervise;
+pub use supervise::{
+    Anchor, CodeCount, PeriodStats, Recovering, RecoveryReport, TesterPresentSpec, TpStatus,
+};
+use supervise::{Recovery, TpState, INTERNAL_ID_BASE};
+
 pub type ReqId = u64;
 
 const MS: u64 = 1_000_000;
@@ -59,6 +66,9 @@ pub enum Action {
         kind: WriteKind,
         bytes: Vec<u8>,
     },
+    /// Remove writes of this kind not yet started on the socket and report
+    /// each with [`Tester::on_write_dropped`] (DG-021).
+    Drop { kind: WriteKind },
 }
 
 /// One entry of the tester log (`doip_events`).
@@ -241,6 +251,7 @@ struct Responder {
 }
 
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)]
 struct Req {
     rec: RequestRecord,
     payload: Vec<u8>,
@@ -258,6 +269,10 @@ struct Req {
     exceeded_at: Option<u64>,
     got_pending: bool,
     responders: BTreeMap<u16, Responder>,
+    /// A recovery probe (DG-030): not handed to the app.
+    probe: bool,
+    /// `11 xx` to one ECU: arms recovery measurement (DG-030).
+    is_reset: bool,
 }
 
 /// DG-010: one outstanding request per (connection, target); targets behind
@@ -316,6 +331,11 @@ pub struct CoreStatus {
     pub queued: usize,
     pub outstanding: usize,
     pub connect_attempts: u64,
+    pub silent: bool,
+    pub reconnect: bool,
+    pub tester_present: Option<TpStatus>,
+    pub recovering: Vec<Recovering>,
+    pub last_recovery: BTreeMap<String, RecoveryReport>,
 }
 
 pub struct Tester {
@@ -338,6 +358,15 @@ pub struct Tester {
     last_rx: Option<Stamp>,
     last_error: Option<String>,
     writes: WriteCounts,
+    attempt_started: u64,
+    /// Last write of a request per target (mono ns): physical TesterPresent
+    /// waits for periodMs of quiet (DG-020).
+    activity: BTreeMap<u16, u64>,
+    last_tx: Option<u64>,
+    tp: Option<TpState>,
+    recoveries: BTreeMap<u16, Recovery>,
+    last_recovery: BTreeMap<u16, RecoveryReport>,
+    next_internal: u64,
 }
 
 fn addr_text(a: u16) -> String {
@@ -367,6 +396,13 @@ impl Tester {
             last_rx: None,
             last_error: None,
             writes: WriteCounts::default(),
+            attempt_started: 0,
+            activity: BTreeMap::new(),
+            last_tx: None,
+            tp: None,
+            recoveries: BTreeMap::new(),
+            last_recovery: BTreeMap::new(),
+            next_internal: 0,
         }
     }
 
@@ -403,7 +439,9 @@ impl Tester {
         for id in ids {
             let done = match self.requests.get(&id) {
                 Some(req) => {
-                    out.push(req.rec.clone());
+                    if !req.probe {
+                        out.push(req.rec.clone());
+                    }
                     req.rec.state == "done"
                 }
                 None => false,
@@ -428,6 +466,15 @@ impl Tester {
             queued: self.targets.values().map(|t| t.queue.len()).sum(),
             outstanding: self.targets.values().filter(|t| t.active.is_some()).count(),
             connect_attempts: self.connect_attempts,
+            silent: self.cfg.silent,
+            reconnect: self.cfg.reconnect,
+            tester_present: self.tp_status(),
+            recovering: self.recovering(),
+            last_recovery: self
+                .last_recovery
+                .iter()
+                .map(|(a, r)| (addr_text(*a), r.clone()))
+                .collect(),
         }
     }
 
@@ -459,6 +506,12 @@ impl Tester {
             if let (Some((_, until)), false) = (t.stale, t.queue.is_empty()) {
                 take(until);
             }
+        }
+        if let Some(d) = self.tp_due() {
+            take(d);
+        }
+        if let Some(d) = self.probe_due() {
+            take(d);
         }
         next
     }
@@ -572,7 +625,18 @@ impl Tester {
         self.framer = Framer::new(self.cfg.max_message_bytes + 4);
         self.entity_address = None;
         self.routing_code = None;
-        let deadline = now.mono_ns + self.cfg.timings.connect_ms * MS;
+        self.attempt_started = now.mono_ns;
+        // DG-027: a reconnect abandons each attempt after retryMs and sends a
+        // fresh SYN, instead of waiting out the kernel's SYN back-off.
+        let reconnect = self
+            .attempt
+            .is_some_and(|a| a.purpose == Purpose::Reconnect);
+        let limit = if reconnect {
+            self.cfg.timings.retry_ms
+        } else {
+            self.cfg.timings.connect_ms
+        };
+        let deadline = now.mono_ns + limit * MS;
         self.set_phase(
             now,
             Phase::Connecting { deadline },
@@ -588,6 +652,7 @@ impl Tester {
             Phase::Connecting { .. } | Phase::Activating { .. } | Phase::Active
         );
         self.end_all(now, Outcome::ConnectionLost, "disconnected");
+        self.end_recoveries(now, "cancelled", "disconnected");
         self.attempt = None;
         if had_socket {
             self.actions.push(Action::Close { hard: false });
@@ -601,6 +666,7 @@ impl Tester {
             return;
         }
         self.last_rx = Some(now);
+        self.recovery_anchor_all("tcpUp", now, None);
         let bytes = codec::routing_activation_request(
             self.cfg.protocol_version,
             self.cfg.tester_address,
@@ -647,7 +713,14 @@ impl Tester {
 
     fn attempt_failed(&mut self, now: Stamp, reason: String, retryable: bool) {
         let attempt = self.attempt;
-        let retry_at = now.mono_ns + self.cfg.timings.retry_ms * MS;
+        let retry_ns = self.cfg.timings.retry_ms * MS;
+        // A reconnect starts an attempt every retryMs (DG-027).
+        let retry_at = match attempt {
+            Some(a) if a.purpose == Purpose::Reconnect => {
+                (self.attempt_started + retry_ns).max(now.mono_ns)
+            }
+            _ => now.mono_ns + retry_ns,
+        };
         let can_retry = match attempt {
             Some(a) if a.purpose == Purpose::Reconnect => retry_at < a.until,
             Some(a) => retryable && retry_at < a.until,
@@ -673,6 +746,7 @@ impl Tester {
             };
             self.last_error = Some(reason.clone());
             self.end_all(now, Outcome::ConnectionLost, &reason);
+            self.end_recoveries(now, "gaveUp", &reason);
             self.set_phase(now, Phase::Failed, json!({ "reason": reason }));
         }
     }
@@ -687,7 +761,12 @@ impl Tester {
         self.end_all(now, Outcome::ConnectionLost, &reason);
         self.acks.clear();
         self.last_error = Some(reason.clone());
-        self.event(now, "connectionLost", json!({ "reason": reason }));
+        let seq = self.event(now, "connectionLost", json!({ "reason": reason }));
+        // DG-030: the drop that follows a positive ECU reset is expected.
+        let after_reset = self.recovery_on_loss(now, &reason, seq);
+        if let Some(e) = self.events.iter_mut().find(|e| e.seq == seq) {
+            e.detail["afterEcuReset"] = json!(after_reset);
+        }
         if self.cfg.reconnect && !self.cfg.silent {
             self.attempt = Some(Attempt {
                 purpose: Purpose::Reconnect,
@@ -727,11 +806,22 @@ impl Tester {
             return;
         };
         self.writes.bump(kind);
+        self.last_tx = Some(now.mono_ns);
         if let Some(ev) = self.events.iter_mut().find(|e| e.seq == seq) {
             ev.t = now;
         }
         if let Some(id) = request {
             self.request_written(id, seq, now);
+        }
+        match (kind, diag_target) {
+            (WriteKind::TesterPresent, _) => self.tp_written(now),
+            (WriteKind::Diagnostic | WriteKind::Probe, Some(target)) => {
+                self.activity.insert(target, now.mono_ns);
+                if kind == WriteKind::Probe {
+                    self.probe_written(target, now);
+                }
+            }
+            _ => {}
         }
         if let Some(target) = diag_target {
             {
@@ -743,6 +833,47 @@ impl Tester {
                 });
             }
         }
+    }
+
+    /// A write the runner removed before it reached the socket (DG-021).
+    pub fn on_write_dropped(&mut self, seq: u64, now: Stamp) {
+        let Some((kind, request, _)) = self.write_info.remove(&seq) else {
+            return;
+        };
+        self.event(now, "writeDropped", json!({ "seq": seq, "kind": kind }));
+        if let Some(id) = request {
+            self.finish(
+                now,
+                id,
+                Outcome::Cancelled,
+                Some("dropped before sending".into()),
+            );
+        }
+    }
+
+    /// The entity closed the connection cleanly (FIN). After entityIdleMs of
+    /// silence from us that is its inactivity timer: `idleClosedByEntity`,
+    /// not a loss, and never reconnected in any mode (DG-023).
+    pub fn on_fin(&mut self, now: Stamp) {
+        let idle_ns = self.cfg.timings.entity_idle_ms * MS;
+        let quiet = self
+            .last_tx
+            .is_some_and(|tx| now.mono_ns.saturating_sub(tx) >= idle_ns / 10 * 9);
+        if self.phase == Phase::Active && quiet {
+            let quiet_ms = self.last_tx.map(|tx| now.mono_ns.saturating_sub(tx) / MS);
+            self.end_all(now, Outcome::ConnectionLost, "idleClosedByEntity");
+            self.end_recoveries(now, "cancelled", "idleClosedByEntity");
+            self.attempt = None;
+            self.last_error = Some("idleClosedByEntity".into());
+            self.event(
+                now,
+                "idleClosedByEntity",
+                json!({ "quietMs": quiet_ms, "entityIdleMs": self.cfg.timings.entity_idle_ms }),
+            );
+            self.set_phase(now, Phase::Idle, json!({ "reason": "idleClosedByEntity" }));
+            return;
+        }
+        self.on_closed(now, "closed by the entity (FIN)");
     }
 
     // ---- receive ------------------------------------------------------
@@ -848,6 +979,9 @@ impl Tester {
                     return;
                 };
                 let wait = self.acks.remove(pos).expect("position is valid");
+                if nack {
+                    self.recovery_on_nack(wait.target, code);
+                }
                 if let Some(id) = wait.request {
                     if let Some(req) = self.requests.get_mut(&id) {
                         if nack {
@@ -916,6 +1050,9 @@ impl Tester {
         match code {
             0x10 => {
                 self.entity_address = Some(entity);
+                let reconnected = self
+                    .attempt
+                    .is_some_and(|a| a.purpose == Purpose::Reconnect);
                 self.attempt = None;
                 self.last_error = None;
                 self.set_phase(
@@ -923,7 +1060,15 @@ impl Tester {
                     Phase::Active,
                     json!({ "entityAddress": addr_text(entity) }),
                 );
+                let seq = self.next_seq - 1;
+                self.recovery_anchor_all("routingActive", now, Some(seq));
+                if reconnected {
+                    // DG-033: a new connection starts in the default session.
+                    self.event(now, "sessionLost", json!({ "reason": "newConnection" }));
+                }
                 self.pump(now);
+                self.tp_tick(now);
+                self.probe_tick(now);
             }
             0x11 if !confirming => {
                 // Wait for the final response, as long again.
@@ -985,7 +1130,13 @@ impl Tester {
             }
         };
         let seq = self.message_event(now, "rx", raw, matched, detail);
+        self.recovery_on_uds(now, source, req_sid, nrc, seq);
         let Some(id) = matched else {
+            if req_sid == 0x3E && self.tp_answer(now, nrc) {
+                let detail = json!({ "source": addr_text(source), "positive": nrc.is_none(), "nrc": nrc, "seq": seq });
+                self.event(now, "testerPresentAnswer", detail);
+                return;
+            }
             let mut late = false;
             if let Some(t) = self.targets.get_mut(&source) {
                 if t.stale.is_some_and(|(sid, _)| sid == req_sid) && nrc != Some(0x78) {
@@ -1011,7 +1162,8 @@ impl Tester {
         let p2_star = self.requests[&id].p2_star_ns;
         let req = self.requests.get_mut(&id).expect("matched id exists");
         self.changed.insert(id);
-        if nrc == Some(0x78) {
+        // A probe that gets 0x78 has its answer for this round (DG-030).
+        if nrc == Some(0x78) && !req.probe {
             req.rec.pending.push(PendingStamp {
                 source: addr_text(source),
                 t: now,
@@ -1123,6 +1275,8 @@ impl Tester {
             }
         }
         self.pump(now);
+        self.tp_tick(now);
+        self.probe_tick(now);
     }
 
     fn request_timer(&mut self, now: Stamp, id: ReqId) {
@@ -1189,6 +1343,19 @@ impl Tester {
 
     /// DG-011, DG-017: a raw request, capped at maxMessageBytes.
     pub fn submit(&mut self, id: ReqId, s: UdsSubmit, now: Stamp) -> Result<(), String> {
+        if id >= INTERNAL_ID_BASE {
+            return Err("request id out of range".into());
+        }
+        self.submit_inner(id, s, now, false)
+    }
+
+    fn submit_inner(
+        &mut self,
+        id: ReqId,
+        s: UdsSubmit,
+        now: Stamp,
+        probe: bool,
+    ) -> Result<(), String> {
         if self.phase != Phase::Active {
             return Err(format!(
                 "connection is {}{}",
@@ -1285,7 +1452,11 @@ impl Tester {
             exceeded_at: None,
             got_pending: false,
             responders: BTreeMap::new(),
+            probe,
+            is_reset: false,
         };
+        let mut req = req;
+        req.is_reset = !probe && !req.functional && req.sid == 0x11;
         self.requests.insert(id, req);
         self.targets.entry(address).or_default().queue.push_back(id);
         self.changed.insert(id);
@@ -1335,7 +1506,11 @@ impl Tester {
                         req.address,
                         &req.payload,
                     ),
-                    WriteKind::Diagnostic,
+                    if req.probe {
+                        WriteKind::Probe
+                    } else {
+                        WriteKind::Diagnostic
+                    },
                     req.address,
                 )
             };
@@ -1354,7 +1529,11 @@ impl Tester {
         req.rec.request.seq = Some(seq);
         req.deadline = Some(now.mono_ns + req.p2_ns);
         req.give_up_at = req.give_up_ns.map(|g| now.mono_ns + g);
+        let reset = req.is_reset.then_some(req.address);
         self.changed.insert(id);
+        if let Some(target) = reset {
+            self.reset_written(now, target, seq);
+        }
     }
 
     fn finish(&mut self, now: Stamp, id: ReqId, outcome: Outcome, reason: Option<String>) {
@@ -1375,6 +1554,8 @@ impl Tester {
         req.responders.clear();
         let (address, sid, p2_star) = (req.address, req.sid, req.p2_star_ns);
         let functional = req.functional;
+        let (probe, is_reset) = (req.probe, req.is_reset);
+        let response_seq = req.rec.responses.last().map(|r| r.seq);
         self.changed.insert(id);
         if let Some(q) = self.targets.get_mut(&address) {
             q.queue.retain(|x| *x != id);
@@ -1383,6 +1564,7 @@ impl Tester {
                 if sent
                     && !answered
                     && !functional
+                    && !probe
                     && matches!(outcome, Outcome::Cancelled | Outcome::Timeout)
                 {
                     q.stale = Some((sid, now.mono_ns + p2_star));
@@ -1399,6 +1581,18 @@ impl Tester {
         let seq = self.event(now, "request", detail);
         if let Some(e) = self.events.iter_mut().find(|e| e.seq == seq) {
             e.request_id = Some(id);
+            if probe {
+                e.kind = "probe";
+            }
+        }
+        if sent && !functional {
+            self.activity.insert(address, now.mono_ns);
+        }
+        if probe {
+            self.probe_finished(now, id, address, outcome);
+        }
+        if is_reset && sent {
+            self.reset_finished(now, address, outcome, response_seq);
         }
     }
 }

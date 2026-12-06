@@ -13,11 +13,12 @@ use std::time::Duration;
 
 use radeau_doip::core::Event;
 use radeau_doip::runner::{next_request_id, ConnectSpec, Connection};
-use radeau_doip::{codec, TesterConfig, UdsSubmit};
+use radeau_doip::{codec, TesterConfig, TesterPresentSpec, UdsSubmit};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::capture::CaptureState;
+use crate::diagdb::DiagDbState;
 use crate::settings::SettingsState;
 
 pub const DEFAULT_CONN: &str = "default";
@@ -119,6 +120,94 @@ struct ResultParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CancelParams {
     id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TesterPresentParams {
+    #[serde(default)]
+    conn: Option<String>,
+    enabled: bool,
+    #[serde(default)]
+    period_ms: Option<u64>,
+    #[serde(default)]
+    addressing: Option<String>,
+    #[serde(default)]
+    target: Option<TargetRef>,
+    #[serde(default)]
+    suppress_response: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SilentParams {
+    #[serde(default)]
+    conn: Option<String>,
+    silent: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecoveryArmParams {
+    #[serde(default)]
+    conn: Option<String>,
+    #[serde(default)]
+    target: Option<TargetRef>,
+    #[serde(default)]
+    probe: Option<String>,
+}
+
+/// DG-048: P2/P2* from the loaded diagnostic database, below the request's
+/// own values and the connection's per-target values, above the
+/// connection-wide defaults. Returns the values to submit and whether the
+/// database supplied one.
+fn database_timings(
+    cfg: &TesterConfig,
+    target: Option<u16>,
+    functional: bool,
+    p: &UdsParams,
+    diagdb: &DiagDbState,
+) -> (Option<u64>, Option<u64>, bool) {
+    let address = if functional {
+        cfg.functional_address
+    } else {
+        target.unwrap_or(cfg.targets[0].address)
+    };
+    let per_target = cfg.targets.iter().find(|t| t.address == address);
+    let need_p2 = p.p2_ms.is_none() && per_target.and_then(|t| t.p2_ms).is_none();
+    let need_star = p.p2_star_ms.is_none() && per_target.and_then(|t| t.p2_star_ms).is_none();
+    if !need_p2 && !need_star {
+        return (p.p2_ms, p.p2_star_ms, false);
+    }
+    let Some(db) = diagdb.timings_for_address(address) else {
+        return (p.p2_ms, p.p2_star_ms, false);
+    };
+    let ms = |v: Option<f64>| {
+        v.filter(|x| x.is_finite() && *x >= 1.0)
+            .map(|x| x.round() as u64)
+    };
+    let p2 = if need_p2 { ms(db.p2_ms) } else { None };
+    let star = if need_star { ms(db.p2_star_ms) } else { None };
+    (
+        p.p2_ms.or(p2),
+        p.p2_star_ms.or(star),
+        p2.is_some() || star.is_some(),
+    )
+}
+
+fn resolve_target(cfg: &TesterConfig, target: Option<&TargetRef>) -> Result<Option<u16>, String> {
+    Ok(match target {
+        None => None,
+        Some(TargetRef::Num(n)) => {
+            Some(u16::try_from(*n).map_err(|_| "target must be a 16-bit address")?)
+        }
+        Some(TargetRef::Text(t)) => Some(
+            cfg.target_by_name_or_address(t)
+                .map(|t| t.address)
+                .or_else(|| radeau_doip::config::parse_addr(t).ok())
+                .ok_or_else(|| format!("unknown target {t:?}"))?,
+        ),
+    })
 }
 
 fn parse<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, String> {
@@ -365,7 +454,12 @@ impl DoipState {
         }))
     }
 
-    fn request(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
+    fn request(
+        &self,
+        params: Value,
+        capture: &CaptureState,
+        diagdb: &DiagDbState,
+    ) -> Result<Value, String> {
         let p: UdsParams = parse(params)?;
         let payload = read_request(&p)?;
         let entry = self.entry(&conn_name(p.conn.clone())?)?;
@@ -378,27 +472,15 @@ impl DoipState {
                 ))
             }
         };
-        let target = match &p.target {
-            None => None,
-            Some(TargetRef::Num(n)) => {
-                Some(u16::try_from(*n).map_err(|_| "target must be a 16-bit address")?)
-            }
-            Some(TargetRef::Text(t)) => {
-                let cfg = &entry.conn.spec.config;
-                Some(
-                    cfg.target_by_name_or_address(t)
-                        .map(|t| t.address)
-                        .or_else(|| radeau_doip::config::parse_addr(t).ok())
-                        .ok_or_else(|| format!("unknown target {t:?}"))?,
-                )
-            }
-        };
+        let target = resolve_target(&entry.conn.spec.config, p.target.as_ref())?;
+        let (p2_ms, p2_star_ms, from_db) =
+            database_timings(&entry.conn.spec.config, target, functional, &p, diagdb);
         let submit = UdsSubmit {
             payload,
             target,
             functional,
-            p2_ms: p.p2_ms,
-            p2_star_ms: p.p2_star_ms,
+            p2_ms,
+            p2_star_ms,
             give_up_ms: p.give_up_ms,
         };
         let id = next_request_id();
@@ -412,7 +494,11 @@ impl DoipState {
             .conn
             .wait_request(id, Duration::from_millis(wait))
             .ok_or("request vanished")?;
-        Ok(entry.record_settled(&rec, capture))
+        let mut v = entry.record_settled(&rec, capture);
+        if from_db {
+            v["timingSource"] = json!("database");
+        }
+        Ok(v)
     }
 
     fn result(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
@@ -452,6 +538,61 @@ impl DoipState {
     }
 }
 
+impl DoipState {
+    /// DG-020, DG-021: returns after the loop applied it.
+    fn tester_present(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
+        let p: TesterPresentParams = parse(params)?;
+        let entry = self.entry(&conn_name(p.conn)?)?;
+        let functional = match p.addressing.as_deref() {
+            None | Some("functional") => true,
+            Some("physical") => false,
+            Some(other) => {
+                return Err(format!(
+                    "invalid params: addressing must be functional or physical, not {other:?}"
+                ))
+            }
+        };
+        let spec = TesterPresentSpec {
+            enabled: p.enabled,
+            period_ms: p.period_ms.unwrap_or(2000),
+            functional,
+            target: resolve_target(&entry.conn.spec.config, p.target.as_ref())?,
+            suppress_response: p.suppress_response.unwrap_or(true),
+        };
+        entry
+            .conn
+            .exec(move |t, now| t.set_tester_present(spec, now))??;
+        let status = entry.status(capture);
+        Ok(json!({ "conn": entry.name, "testerPresent": status["testerPresent"] }))
+    }
+
+    /// DG-022.
+    fn silent(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
+        let p: SilentParams = parse(params)?;
+        let entry = self.entry(&conn_name(p.conn)?)?;
+        let silent = p.silent;
+        entry.conn.exec(move |t, now| t.set_silent(silent, now))?;
+        Ok(entry.status(capture))
+    }
+
+    /// DG-030.
+    fn recovery_arm(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
+        let p: RecoveryArmParams = parse(params)?;
+        let entry = self.entry(&conn_name(p.conn)?)?;
+        let target = resolve_target(&entry.conn.spec.config, p.target.as_ref())?;
+        let probe = p
+            .probe
+            .as_deref()
+            .map(|h| codec::parse_hex(h).map_err(|e| format!("invalid params: probe: {e}")))
+            .transpose()?;
+        let target = entry
+            .conn
+            .exec(move |t, now| t.recovery_arm(target, probe, now))??;
+        let status = entry.status(capture);
+        Ok(json!({ "conn": entry.name, "target": target, "recovering": status["recovering"] }))
+    }
+}
+
 fn discover(params: Value) -> Result<Value, String> {
     let p: DiscoverParams = parse(params)?;
     let target = match p.address.as_deref() {
@@ -483,6 +624,7 @@ pub fn dispatch(
     state: &DoipState,
     settings: &SettingsState,
     capture: &CaptureState,
+    diagdb: &DiagDbState,
 ) -> Option<Result<Value, String>> {
     Some(match method {
         "doip_discover" => discover(params),
@@ -490,9 +632,12 @@ pub fn dispatch(
         "doip_disconnect" => state.disconnect(params, capture),
         "doip_status" => state.status(params, settings, capture),
         "doip_events" => state.events(params, capture),
-        "uds_request" => state.request(params, capture),
+        "uds_request" => state.request(params, capture, diagdb),
         "uds_result" => state.result(params, capture),
         "uds_cancel" => state.cancel(params, capture),
+        "doip_tester_present" => state.tester_present(params, capture),
+        "doip_silent" => state.silent(params, capture),
+        "doip_recovery_arm" => state.recovery_arm(params, capture),
         _ => return None,
     })
 }
@@ -517,12 +662,14 @@ pub async fn doip_call(
         let state = app.state::<DoipState>();
         let settings = app.state::<SettingsState>();
         let capture = app.state::<CaptureState>();
+        let diagdb = app.state::<DiagDbState>();
         dispatch(
             &method,
             params.unwrap_or(Value::Null),
             &state,
             &settings,
             &capture,
+            &diagdb,
         )
         .unwrap_or_else(|| Err(format!("unknown DoIP method {method:?}")))
     })
@@ -577,7 +724,7 @@ impl CaptureClock {
                     }
                 }
                 for (key, child) in obj.iter_mut() {
-                    if key == "since" || key == "queuedAt" || key == "doneAt" {
+                    if matches!(key.as_str(), "since" | "queuedAt" | "doneAt" | "armedAt") {
                         if child.get("epochNs").is_some() {
                             let t = child.clone();
                             let mut m = Map::new();
@@ -902,6 +1049,49 @@ impl WireIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    // DG-048
+    fn dg_048_database_timings_sit_between_target_config_and_defaults() {
+        let db = DiagDbState::default();
+        db.import_blocking(crate::diagdb::ImportParams {
+            path: format!(
+                "{}/../fixtures/odx/synthetic-bcm.pdx",
+                env!("CARGO_MANIFEST_DIR")
+            ),
+        })
+        .unwrap();
+        let from_db = db.timings_for_address(0x1A01).unwrap();
+        let cfg: TesterConfig = serde_json::from_value(json!({
+            "targets": [
+                { "address": "0x1A01" },
+                { "address": "0x1A02", "p2Ms": 30 }
+            ]
+        }))
+        .unwrap();
+        let params = |v: Value| -> UdsParams { serde_json::from_value(v).unwrap() };
+        let none = params(json!({ "hex": "22F190" }));
+        // The first target has no own P2: the database supplies it.
+        let (p2, _, used) = database_timings(&cfg, None, false, &none, &db);
+        assert!(used);
+        assert_eq!(p2, from_db.p2_ms.map(|x| x.round() as u64));
+        // The request's own value wins.
+        let own = params(json!({ "hex": "22F190", "p2Ms": 7, "p2StarMs": 900 }));
+        assert_eq!(
+            database_timings(&cfg, Some(0x1A01), false, &own, &db),
+            (Some(7), Some(900), false)
+        );
+        // The connection's per-target value wins over the database: P2 is
+        // left to the tester (which applies 30).
+        let (p2, _, _) = database_timings(&cfg, Some(0x1A02), false, &none, &db);
+        assert_eq!(p2, None);
+        // No database: nothing changes.
+        let empty = DiagDbState::default();
+        assert_eq!(
+            database_timings(&cfg, None, false, &none, &empty),
+            (None, None, false)
+        );
+    }
 
     #[test]
     // DG-008
