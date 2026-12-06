@@ -128,6 +128,7 @@ fn main() {
             settings::restbus_presets,
             settings::restbus_preset_save,
             settings::restbus_preset_load,
+            settings::restbus_preset_import,
             settings::restbus_preset_delete,
             settings::restbus_export_file,
             ui::ui_stats_report,
