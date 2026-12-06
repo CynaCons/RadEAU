@@ -81,13 +81,11 @@ function AnalysisSourceStrip(props: {
         <Chip
           size="small"
           variant="outlined"
-          icon={
-            <FiberManualRecordIcon
-              sx={{ fontSize: 10, color: running ? "var(--success)" : "var(--text-secondary)" }}
-            />
-          }
+          icon={<FiberManualRecordIcon sx={{ fontSize: 10 }} />}
           label={running ? "Session running" : "Session stopped"}
           data-testid="protocols-session-chip"
+          // The chip's own icon rule outranks an sx colour on the icon itself.
+          sx={{ "& .MuiChip-icon": { color: running ? "var(--success)" : "var(--text-secondary)" } }}
         />
         <Button
           variant="outlined"

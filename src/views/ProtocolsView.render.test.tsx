@@ -65,7 +65,7 @@ describe("ProtocolsView", () => {
 
     const doip = q("protocols-nav-doip") as HTMLButtonElement;
     expect(doip.disabled).toBe(true);
-    expect(q("protocols-nav-doip-caption")?.textContent).toMatch(/DoIP tester/);
+    expect(q("protocols-nav-doip-caption")?.textContent).toMatch(/arrives v0\.1\.32/);
     expect(q("protocols-nav-someip")?.getAttribute("aria-current")).toBe("page");
     expect(q("protocols-page-someip")).not.toBeNull();
 

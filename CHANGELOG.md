@@ -7,7 +7,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
-- **Protocols view.** A new **Protocols** entry in the main rail (between Automation and Settings) opens a view laid out like Simulation: a collapsible rail on the left lists DoIP, SOME/IP, SOME/IP-SD and PTP, and the selected protocol's page fills the rest. The rail's expanded state and the selected page are kept between starts; the Simulation rail now also remembers whether it was collapsed. DoIP is listed but disabled ("arrives with the DoIP tester") until the DoIP tester lands (VU-033).
+- **Protocols view.** A new **Protocols** entry in the main rail (between Automation and Settings) opens a view laid out like Simulation: a collapsible rail on the left lists DoIP, SOME/IP, SOME/IP-SD and PTP, and the selected protocol's page fills the rest. The rail's expanded state and the selected page are kept between starts; the Simulation rail now also remembers whether it was collapsed. DoIP is listed but disabled ("arrives v0.1.32") until the DoIP tester lands (VU-033).
 - **SOME/IP services, SD monitor and PTP moved to Protocols.** The three panels left the Network view for their own Protocols pages, with the same tables. Each page starts with the session state and **Analyze buffered trace**; it is the same snapshot as the Network view's, so one press fills both. The Network view keeps the connection, topology, endpoints and conversations, and one line with a link to each moved panel (VU-035).
 
 ## v0.1.30 — 2026-12-05

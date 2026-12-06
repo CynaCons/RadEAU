@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 51 · Planned 86 · Superseded 7 · Verified 169
+**313 requirements** — Implemented 50 · Planned 86 · Superseded 7 · Verified 170
 
 ## SRS_analysis.md
 
@@ -369,7 +369,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-032 | Verified | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the exec… | `src-tauri/src/desktop_entry.rs`<br>`src-tauri/src/main.rs` | `src-tauri/src/desktop_entry.rs` |
 | VU-033 | Implemented | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, S… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/viewRegistry.tsx`<br>`src/views/ProtocolsView.tsx` | `src/views/ProtocolsView.render.test.tsx` |
 | VU-034 | Planned | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | — | — |
-| VU-035 | Implemented | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/NetworkView.tsx`<br>`src/views/ProtocolsView.tsx`<br>`src/views/protocolsNavigation.ts` | `src/views/NetworkView.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
+| VU-035 | Verified | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/NetworkView.tsx`<br>`src/views/ProtocolsView.tsx`<br>`src/views/protocolsNavigation.ts` | `src/views/NetworkView.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-036 | Planned | Picking a database service on the DoIP page fills the request input with its template | — | — |
 
 ## Verification gap

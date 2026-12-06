@@ -600,8 +600,8 @@ The rail's expanded state and the selected page are kept in localStorage
 (`radeau.protocols.railExpanded`, `radeau.protocols.page`); the Simulation
 rail now keeps its expanded state the same way
 (`radeau.simulation.railExpanded`). Until the DoIP tester (SRS_diagnostics)
-merges, DoIP is listed disabled with the caption "arrives with the DoIP
-tester (v0.1.32)" and the view opens on SOME/IP.
+merges, DoIP is listed disabled with the caption "arrives v0.1.32
+(tester)" and the view opens on SOME/IP.
 
 ### 5.7 Settings
 
@@ -683,9 +683,9 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   multicast/broadcast toggle, Relayout and Fit. The analysis snapshot's
   endpoint and conversation tables follow beneath the canvas.
 - **Moved panels (v0.1.36):** the SOME/IP services table, the SD monitor
-  and the PTP panel live in Protocols (§5.6). In their place one
-  `text-secondary` line names them, each name a link that opens its
-  Protocols page.
+  and the PTP panel live in Protocols (§5.6). One `text-secondary` line
+  between the Connection and Topology panels names them, each name a link
+  that opens its Protocols page.
 - **SD monitor panel** (in Protocols since v0.1.36): per-service state
   machine rows with TTL countdowns; selecting a state transition selects its
   frame in Trace.
@@ -905,5 +905,5 @@ afford it.
 | VU-032 | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the executable; `Icon=radeau`; `StartupWMClass=Radeau`) in `$XDG_DATA_HOME/applications` and the icon in `hicolor` 32 to 512 px when they are missing; an entry it wrote that points at a moved AppImage is rewritten, a user's own entry is never touched, and nothing is installed when a package already provides `radeau.desktop`. `RADEAU_DESKTOP_ENTRY=0` turns it off, `=1` turns it on in a debug build | Must | Verified | Unit: a fresh data folder gets the entry and five icons, a second start writes nothing, a user entry is kept, a moved AppImage is followed (quoted path), a package entry wins; desktop run under a fresh `HOME`: the files appear and the window's WM_CLASS matches `StartupWMClass` |
 | VU-033 | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, SOME/IP-SD, PTP; the main-rail entry is shown | Must | Implemented | Unit render test of the rail and pages; running app screenshot of each page |
 | VU-034 | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable stamped messages, recovery timeline, database panel; agent calls appear live | Must | Planned | Running app against doip-ecu-sim: connect, send `22 F1 90`, see the answer; an MCP request appears in the history |
-| VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Implemented | Unit: panels render under Protocols with the same test ids; Network view has the links |
+| VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Verified | Unit: panels render under Protocols with the same test ids; Network view has the links |
 | VU-036 | Picking a database service on the DoIP page fills the request input with its template | Should | Planned | Unit |

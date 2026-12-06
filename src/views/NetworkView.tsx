@@ -265,29 +265,27 @@ export function NetworkView() {
             <Chip
               size="small"
               variant="outlined"
-              icon={
-                <FiberManualRecordIcon
-                  sx={{
-                    fontSize: 10,
-                    color: model.running ? "var(--success)" : "var(--text-secondary)",
-                  }}
-                />
-              }
+              icon={<FiberManualRecordIcon sx={{ fontSize: 10 }} />}
               label={model.sessionChipLabel}
               data-testid="network-session-chip"
+              // The chip's own icon rule outranks an sx colour on the icon itself.
+              sx={{
+                "& .MuiChip-icon": {
+                  color: model.running ? "var(--success)" : "var(--text-secondary)",
+                },
+              }}
             />
             {model.linkChipLabel ? (
               <Chip
                 size="small"
                 variant="outlined"
-                icon={
-                  <FiberManualRecordIcon sx={{ fontSize: 10, color: linkColor }} />
-                }
+                icon={<FiberManualRecordIcon sx={{ fontSize: 10 }} />}
                 label={model.linkChipLabel}
                 data-testid="network-link-chip"
                 sx={{
                   color: linkColor,
                   borderColor: linkColor,
+                  "& .MuiChip-icon": { color: linkColor },
                 }}
               />
             ) : null}
@@ -349,6 +347,9 @@ export function NetworkView() {
         </Stack>
       </RaisedPanel>
 
+      {/* VU-035: the protocol panels live in the Protocols view now. */}
+      <MovedPanelLinks />
+
       {/* NV-004 */}
       <RaisedPanel
         icon={<HubIcon sx={{ color: "var(--info)" }} />}
@@ -391,8 +392,6 @@ export function NetworkView() {
         </Stack>
       </RaisedPanel>
 
-      {/* VU-035: the protocol panels live in the Protocols view now. */}
-      <MovedPanelLinks />
     </Stack>
   );
 }
