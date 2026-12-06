@@ -258,11 +258,14 @@ and every view — reproduced with static mock data before any protocol work.
 **Goal:** Requested 2026-12-06 (priority 3). The Protocols view the spec already had (SRS_visual_ui §5.6, hidden until it ships) is built, laid out like Simulation (collapsible secondary rail) instead of tabs: DoIP first, then SOME/IP, SOME/IP-SD and PTP, whose panels move here from the Network view. Shell and the moved panels can start at once; the DoIP page needs v0.1.32's commands. IDs reserved: VU-033..036.
 - [x] Protocols view shell with secondary rail, main-rail entry shown (VU-033) [agent: claude]
 - [x] Move the SOME/IP table, SD monitor and PTP panel from Network to Protocols; links left in Network (VU-035) [agent: claude]
-- [ ] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
+- [x] DoIP page: connection strip, TesterPresent and Silent switches, request console and history, recovery timeline, database panel with template fill. Done when: in the running app against doip-ecu-sim a request and an MCP agent's request both show in the history (VU-034, VU-036) [agent: claude]
 
 ### v0.1.37 — Recorder and replayer
 **Goal:** Requested 2026-12-06 (priority 4): "in case it's not done yet, I want the recorder to work". Recording and in-app replay exist since v0.1.14; re-verify them on main with everything added since and fix what is broken. Replay onto the network was asked and declined (2026-12-06: in-app replay is enough; CP-034..037 superseded). IDs reserved: CP-033.
 - [x] Recorder and in-app replay check on main for simulator, live, remote and virtual sources, cut frames and DoIP tester traffic; fix what fails (CP-033) [agent: claude] *(2026-12-06, `scripts/recorder-check.py`: all four sources replay row for row at max and 1×. Fixed: the live default BPF dropped TCP (DoIP) and AVTP; the recordings folder fell back to a relative path and was forgotten at restart; `replay_set_speed` refused before the first play. DoIP tester traffic itself waits for v0.1.32: checked with the DoIP frames of the simulator and the fixture)*
+- [x] Signals of a saved recording: open the file and analyse every signal over the whole file, without playing it; `signal_samples` over MCP (GR-017, AU-020) [agent: claude] *(2026-12-06, Constantin: "record a trace, store it, load it again and analyze the signals". The plot used to read only the 65,536 frames the ring retains, after a replay)*
+- [x] Sample markers visible on their own line: rings instead of same-colour dots (GR-018) [agent: claude]
+- [x] Replay time bar at the top (play, pause, step, speed, seek, position): already built (§5.9), checked in the running app with a 225 s recording [agent: claude]
 
 ### v0.1.38 — Integration and release
 **Goal:** Close the 2026-12-06 requests: verify main end to end after v0.1.31–v0.1.37 merge and release one build.

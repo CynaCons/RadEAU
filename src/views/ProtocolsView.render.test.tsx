@@ -43,6 +43,10 @@ describe("ProtocolsView", () => {
     desktopMock.traceAnalyze.mockReset();
   });
 
+  beforeEach(() => {
+    protocolPageStore.set("someip");
+  });
+
   afterEach(async () => {
     analysisStore.resetForTest();
     protocolPageStore.set("someip");
@@ -56,21 +60,21 @@ describe("ProtocolsView", () => {
     expect(VIEWS.find((v) => v.id === "protocols")?.label).toBe("Protocols");
   });
 
-  it("lists DoIP, SOME/IP, SOME/IP-SD and PTP; DoIP disabled with its caption (VU-033)", async () => {
+  it("lists DoIP, SOME/IP, SOME/IP-SD and PTP, all enabled, and opens on DoIP (VU-033, VU-034)", async () => {
+    protocolPageStore.set(parseProtocolPage(null));
     const { container, root, q } = await renderProtocols();
     const entries = Array.from(
       container.querySelectorAll<HTMLElement>('[data-testid^="protocols-nav-"]:not([data-testid$="-caption"])'),
     ).map((el) => el.getAttribute("aria-label"));
     expect(entries).toEqual(["DoIP", "SOME/IP", "SOME/IP-SD", "PTP"]);
+    expect(container.querySelectorAll("button[data-testid^=protocols-nav-]:disabled").length).toBe(0);
+    expect(q("protocols-nav-doip")?.getAttribute("aria-current")).toBe("page");
+    expect(q("doip-page")).not.toBeNull();
+    expect(q("protocols-source-strip")).toBeNull();
 
-    const doip = q("protocols-nav-doip") as HTMLButtonElement;
-    expect(doip.disabled).toBe(true);
-    expect(q("protocols-nav-doip-caption")?.textContent).toMatch(/arrives v0\.1\.32/);
-    expect(q("protocols-nav-someip")?.getAttribute("aria-current")).toBe("page");
+    await act(async () => q("protocols-nav-someip")?.click());
+    expect(q("doip-page")).toBeNull();
     expect(q("protocols-page-someip")).not.toBeNull();
-
-    await act(async () => doip.click());
-    expect(protocolPageStore.getSnapshot()).toBe("someip");
     await act(async () => {
       suspendView("protocols");
       root.unmount();
@@ -126,11 +130,11 @@ describe("ProtocolsView", () => {
     });
   });
 
-  it("falls back to SOME/IP for a missing, unknown or unbuilt saved page", () => {
-    expect(parseProtocolPage(null)).toBe("someip");
-    expect(parseProtocolPage('"x"')).toBe("someip");
-    expect(parseProtocolPage('"doip"')).toBe("someip");
-    expect(parseProtocolPage("garbage{")).toBe("someip");
+  it("falls back to the first page, DoIP, for a missing or unknown saved page", () => {
+    expect(parseProtocolPage(null)).toBe("doip");
+    expect(parseProtocolPage('"x"')).toBe("doip");
+    expect(parseProtocolPage('"doip"')).toBe("doip");
+    expect(parseProtocolPage("garbage{")).toBe("doip");
     expect(parseProtocolPage('"sd"')).toBe("sd");
     expect(parseRailExpanded(null)).toBe(true);
   });

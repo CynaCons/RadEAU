@@ -595,6 +595,31 @@ fn catalog_import_schema() -> Value {
     })
 }
 
+fn signal_samples_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["keys"],
+        "properties": {
+            "keys": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                    "type": "object",
+                    "required": ["service", "event", "signal"],
+                    "properties": {
+                        "service": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                        "event": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                        "signal": { "type": "string", "description": "Signal name as catalog_signals lists it" }
+                    }
+                }
+            },
+            "after": { "type": ["integer", "null"], "description": "`next` of the previous answer; omit to start at the first frame" },
+            "generation": { "type": ["integer", "null"], "description": "`generation` of the previous answer" }
+        }
+    })
+}
+
 fn catalog_signals_schema() -> Value {
     json!({
         "type": "object",
@@ -1177,6 +1202,11 @@ const METHODS: &[MethodSpec] = &[
         schema: catalog_signals_schema,
     },
     MethodSpec {
+        name: "signal_samples",
+        description: "Decoded values of up to 64 catalog signals ({service, event, signal}) as columns over one time axis (seconds since the first frame): one row per SOME/IP message carrying any of them, null where a row does not carry a signal. When a recording is opened (replay_open) or replaying, the whole file is read, in pages of up to 50,000 frames, with no need to play it; otherwise the retained capture frames. Page with `after: next` and `generation` while `more` is true; `reset` means start over. `file` names the recording read. Use `view` to reduce large answers.",
+        schema: signal_samples_schema,
+    },
+    MethodSpec {
         name: "diag_db_import",
         description: "Import a diagnostic database (ODX-D .pdx / .odx-d, or AUTOSAR DEXT .arxml) from `path` and make it the active one. Returns the kind, version, ECU ids, service count and import diagnostics (per element, never a silent skip). A failed import returns an error and keeps the previous database.",
         schema: diag_db_import_schema,
@@ -1372,6 +1402,7 @@ mod tests {
         "catalog_import",
         "catalog_status",
         "catalog_signals",
+        "signal_samples",
         "diag_db_import",
         "diag_db_status",
         "diag_services",
@@ -1453,6 +1484,18 @@ mod tests {
             rules.contains("headers") && rules.contains("greater N"),
             "{rules}"
         );
+    }
+
+    #[test]
+    fn au_020_signal_samples_takes_catalog_keys_and_a_cursor() {
+        // AU-020: the Signals view's reads, for agents.
+        let schema = signal_samples_schema();
+        assert_eq!(schema["required"], json!(["keys"]));
+        let key = &schema["properties"]["keys"]["items"];
+        assert_eq!(key["required"], json!(["service", "event", "signal"]));
+        assert!(schema["properties"]["after"].is_object());
+        assert!(schema["properties"]["generation"].is_object());
+        assert!(tools().iter().any(|t| t["name"] == "signal_samples"));
     }
 
     #[test]

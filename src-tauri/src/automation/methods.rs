@@ -349,6 +349,20 @@ pub fn dispatch(
             serde_json::to_value(app.state::<crate::catalog::CatalogState>().status())
                 .map_err(encode)
         }
+        // AU-020 / GR-017: decoded signal values, whole recording or ring.
+        "signal_samples" => {
+            let query: crate::signals::SignalQuery = parse(params)?;
+            serde_json::to_value(
+                crate::signals::samples(
+                    app.state::<crate::capture::CaptureState>().inner(),
+                    app.state::<crate::catalog::CatalogState>().inner(),
+                    app.state::<crate::signals::SignalSourceState>().inner(),
+                    &query,
+                )
+                .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
         "catalog_signals" => {
             let query: crate::catalog::SignalQuery = parse(params)?;
             serde_json::to_value(

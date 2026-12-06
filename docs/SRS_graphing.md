@@ -45,9 +45,10 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
   shrink only when packed > max(4×need, 4096) *and* need < half packed.
   `bufferData` only on byte-size change; `bufferSubData` with explicit length otherwise
   (per-frame same-size `bufferData` orphans allocations → gigabytes over hours).
-- Sample markers (GR-014): when on, a dot at every captured sample at every
-  zoom level; diameter `clamp(10 − 4 × samplesPerPixel, 4, 8)` CSS px (never
-  below twice the stroke); zero guard band for the density probe. A row whose
+- Sample markers (GR-014, GR-018): when on, a marker at every captured sample
+  at every zoom level; diameter `clamp(12 − 4 × samplesPerPixel, 5, 10)` CSS px
+  (always wider than twice the stroke); from 7 px a ring with a 1.75 px stroke
+  that the line shows through, below that a filled dot; zero guard band for the density probe. A row whose
   value is held from an earlier frame (zero-order hold) gets no dot. The GPU
   engine packs the points into a per-series point buffer next to the line
   buffer; the Canvas2D engine stamps anti-aliased discs into one pixel buffer
@@ -258,6 +259,8 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | GR-014 | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at every zoom level; none on rows that only hold an earlier value; none when the option is off | Must | Verified | Unit: diameter ≥ 4 px at any density; packed points = captured samples (held rows and gaps excluded, isolated sample included). Running app with traffic: dots visible zoomed in and fully zoomed out, gone when the option is off |
 | GR-015 | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to the shared axis; Escape clears; pan (middle or Shift+left drag), wheel zoom, hover cursor and drops keep working | Must | Verified | Unit: press/drag/clear state and snapping. Running app: cursors set by a real mouse drag, cleared by Escape; pan, zoom, hover and a drop still work |
 | GR-016 | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors with the difference, in the signal's unit | Must | Verified | Unit: Δt and values over a held two-signal axis. Running app: Δt and values equal the Trace's frame times and decoded values for a known signal |
+| GR-017 | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the Signals view (and `signal_samples`) decodes the plotted signals from the file itself, start to end, in pages, without playing it and whatever the frame ring retains; times are seconds since the file's first frame, as in the replay. Re-opening the same file keeps the plot; another file or a capture from any other source resets it (the ring is used again). The Signals view names the source (`Recording <file> · whole file`, `Reading <file>…`, `Capture`) | Must | Verified | Unit: a 70,001-frame file (more than the 65,536-frame ring) gives every row in two pages, first at 0 s, last at its true time; polling at the end returns nothing; same file keeps, other file resets, live source falls back to the ring; a cursor mid-file resumes there. Running app: a 225.44 s, 71,010-frame recording opened and not played plots VehicleSpeed over 0–225 s (22,545 samples read in 0.34 s) |
+| GR-018 | Sample markers stand out from their own line: from 7 px a marker is a ring (1.75 px stroke) that the line shows through, below that a filled dot; diameter 10 px sparse down to 5 px dense, in both engines. Before, a filled dot of the line's own colour only thickened the line, so samples could not be told apart (reported 2026-12-06) | Must | Verified | Unit: diameter bounds, ring fraction, stroke ≥ 1.75 px. Running app: zoomed into a recording, every sample is a separate ring on the WebGL2 and Canvas2D engines |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Planned | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |

@@ -49,6 +49,8 @@ export class SignalSeriesStore {
   private active = false;
   private epoch = 0;
   private unknown = new Set<string>();
+  private file: string | null = null;
+  private loading = false;
   /** Bumped on every change of the arrays; the render loop dedups on it. */
   version = 0;
   /** Bumped when the set of columns or their identity changes. */
@@ -84,6 +86,16 @@ export class SignalSeriesStore {
     if (!c || this.len === 0) return null;
     const v = c[this.len - 1] as number;
     return Number.isFinite(v) ? v : null;
+  }
+
+  /** GR-017: the recording the plot reads whole, or null for the capture. */
+  get sourceFile(): string | null {
+    return this.file;
+  }
+
+  /** True while a recording is still being read (pages pending). */
+  get reading(): boolean {
+    return this.loading;
   }
 
   isUnknown(id: string): boolean {
@@ -133,6 +145,14 @@ export class SignalSeriesStore {
     }
     this.cursor = batch.next;
     this.generation = batch.generation;
+    const file = batch.file ?? null;
+    const loading = file !== null && batch.more;
+    if (file !== this.file || loading !== this.loading) {
+      this.file = file;
+      this.loading = loading;
+      this.version += 1;
+      this.notify(true);
+    }
     this.unknown = new Set(batch.unknown.map((i) => keys[i]).filter((k): k is string => k !== undefined));
     // A single batch larger than the retention bound keeps only its tail.
     const from = Math.max(0, batch.t.length - MAX_ROWS);

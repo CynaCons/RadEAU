@@ -109,13 +109,28 @@ function vert(
 }
 
 /**
- * Marker diameter in CSS px for a density (§3.5, GR-014): 8 px when sparse,
- * shrinking to 4 px, and never zero — a dot is drawn at every captured sample
- * at every zoom level, twice the 2 px stroke so it stays visible on the line.
+ * Marker diameter in CSS px for a density (§3.5, GR-014): 10 px when sparse,
+ * shrinking to 5 px, and never zero — a marker is drawn at every captured
+ * sample at every zoom level, always wider than the 2 px stroke.
  */
 export function markerDiameter(samplesPerPx: number): number {
-  if (!Number.isFinite(samplesPerPx)) return 4;
-  return Math.min(8, Math.max(4, 10 - 4 * samplesPerPx));
+  if (!Number.isFinite(samplesPerPx)) return 5;
+  return Math.min(10, Math.max(5, 12 - 4 * samplesPerPx));
+}
+
+/** Ring stroke in CSS px (GR-018). */
+export const MARKER_RING_PX = 1.75;
+
+/**
+ * GR-018: inner radius of a marker as a fraction of its outer radius. A
+ * marker is a ring around the sample, so it stands out from a line of the
+ * same colour (a filled dot of that colour only thickens the line, which is
+ * what made the samples hard to see). Below 7 px there is no room for a
+ * hole and the marker is a filled dot.
+ */
+export function markerInnerFraction(diameter: number): number {
+  if (!(diameter >= 7)) return 0;
+  return Math.max(0, 1 - (2 * MARKER_RING_PX) / diameter);
 }
 
 /** Whether row `i` is a captured sample: finite, and set in the mask if any. */
