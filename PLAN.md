@@ -269,8 +269,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.38 — Integration and release
 **Goal:** Close the 2026-12-06 requests: verify main end to end after v0.1.31–v0.1.37 merge and release one build.
-- [ ] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix; running-app check of DoIP against doip-ecu-sim (reset recovery, silence), filter, presets, Protocols view, recorder; record real numbers including failures [agent: claude]
-- [ ] Version bump and CHANGELOG section [agent: claude]
+- [x] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, trace matrix; running-app check of DoIP against doip-ecu-sim (reset recovery, silence), filter, presets, Protocols view, recorder; record real numbers including failures [agent: claude] *(2026-12-06 on Rust 1.100.1: cargo test 554 passed, 0 failed, 4 ignored (release-only budget tests); vitest 441 passed in 66 files; clippy, fmt, trace matrix clean; CI green on every merged PR, after one flaky web test (AppTopBar mock) was fixed in PR 28. Linux debug build under Xvfb over the automation port, 16 of 16 checks: netsim capture at 61.8 fps, jq filter with dump (58 of 88,803 bytes returned), catalog import, rest-bus export to a file, preset import and load keeping an edited signal value, signal_samples from an opened recording without playing it (152 samples), ODX PDX import and `read VIN` search, DoIP connect to doip-ecu-sim, UDS 22 F1 90 positive, TesterPresent at 500 ms (499.6 to 500.9 ms), ECU reset recovered in 1004 ms, record and replay of the simulator equal row for row at max and 1x. Not checked here: the Windows build and WebView2 E2E smoke, pointer-driven use of the DoIP page beyond its thread's own check, a real ECU, a real ODX or project extract.)*
+- [x] Version bump and CHANGELOG section [agent: claude]
 - [ ] Tag v0.1.38 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
