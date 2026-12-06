@@ -11,7 +11,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
 | VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36) | 037 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–016 | 017 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–018 | 019 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
@@ -25,7 +25,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023 | 024 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37) | 038 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–019 (016–019 planned, v0.1.31) | 020 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–020 | 021 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |
 | DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–019, 034–036 used (v0.1.32); 020–033 planned (v0.1.33), 040–048 planned (v0.1.34) | 049 |

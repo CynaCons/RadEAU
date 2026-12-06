@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVENT_REPLAY_PREPARE: &str = "replay:prepare";
 const PREPARE_PROGRESS_THRESHOLD: u64 = 16 * 1024 * 1024;
@@ -565,7 +565,10 @@ pub async fn replay_open(
     *state
         .last_opened
         .lock()
-        .map_err(|_| "replay state poisoned")? = Some(path);
+        .map_err(|_| "replay state poisoned")? = Some(path.clone());
+    // GR-017: the Signals view reads the opened recording, whole, at once.
+    app.state::<crate::signals::SignalSourceState>()
+        .set_file(&path);
     crate::automation::emit_replay_opened(&app, &info);
     Ok(info)
 }
@@ -584,7 +587,10 @@ pub(crate) fn replay_open_blocking(
     *state
         .last_opened
         .lock()
-        .map_err(|_| "replay state poisoned")? = Some(path);
+        .map_err(|_| "replay state poisoned")? = Some(path.clone());
+    // GR-017: the Signals view reads the opened recording, whole, at once.
+    app.state::<crate::signals::SignalSourceState>()
+        .set_file(&path);
     crate::automation::emit_replay_opened(app, &info);
     Ok(info)
 }

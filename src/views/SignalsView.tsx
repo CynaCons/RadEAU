@@ -441,6 +441,37 @@ function SignalExplorer(props: {
   );
 }
 
+// ── Source: a recording read whole, or the capture (GR-017) ────────────────
+
+export function signalSourceLabel(file: string | null, reading: boolean): string {
+  if (file === null) return "Capture";
+  const name = file.split(/[\\/]/).pop() ?? file;
+  return reading ? `Reading ${name}…` : `Recording ${name} · whole file`;
+}
+
+const SignalSource = memo(function SignalSource() {
+  useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
+  const file = signalSeries.sourceFile;
+  return (
+    <Typography
+      data-testid="signals-source"
+      title={file ?? "Signals decoded from the frames the capture retains"}
+      sx={{
+        ml: "auto",
+        pl: 1,
+        fontSize: 12,
+        color: "text.secondary",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        minWidth: 0,
+      }}
+    >
+      {signalSourceLabel(file, signalSeries.reading)}
+    </Typography>
+  );
+});
+
 // ── Legend: only the readout cells subscribe to the cursor (MG-003) ──────────
 
 function useCursorIndex(): number {
@@ -932,31 +963,37 @@ export function SignalsView() {
         data-testid="signals-plot-stack"
         sx={{ flex: 1, minWidth: 320, minHeight: 0, display: "flex", flexDirection: "column" }}
       >
-        <Tabs
-          value={tab}
-          onChange={(_, v: "time" | "fft") => setTab(v)}
-          sx={{
-            minHeight: 36,
-            height: 36,
-            pl: "8px",
-            borderBottom: "1px solid var(--border)",
-            flexShrink: 0,
-            "& .MuiTabs-indicator": { bgcolor: "var(--accent-primary)" },
-          }}
+        <Stack
+          direction="row"
+          alignItems="center"
+          sx={{ borderBottom: "1px solid var(--border)", flexShrink: 0, pr: "12px", minWidth: 0 }}
         >
-          <Tab
-            label="Time"
-            value="time"
-            data-testid="signals-tab-time"
-            sx={{ minHeight: 36, py: 0, minWidth: 64, fontSize: 13, textTransform: "none" }}
-          />
-          <Tab
-            label="FFT"
-            value="fft"
-            data-testid="signals-tab-fft"
-            sx={{ minHeight: 36, py: 0, minWidth: 64, fontSize: 13, textTransform: "none" }}
-          />
-        </Tabs>
+          <Tabs
+            value={tab}
+            onChange={(_, v: "time" | "fft") => setTab(v)}
+            sx={{
+              minHeight: 36,
+              height: 36,
+              pl: "8px",
+              flexShrink: 0,
+              "& .MuiTabs-indicator": { bgcolor: "var(--accent-primary)" },
+            }}
+          >
+            <Tab
+              label="Time"
+              value="time"
+              data-testid="signals-tab-time"
+              sx={{ minHeight: 36, py: 0, minWidth: 64, fontSize: 13, textTransform: "none" }}
+            />
+            <Tab
+              label="FFT"
+              value="fft"
+              data-testid="signals-tab-fft"
+              sx={{ minHeight: 36, py: 0, minWidth: 64, fontSize: 13, textTransform: "none" }}
+            />
+          </Tabs>
+          <SignalSource />
+        </Stack>
 
         {/* ── Time panel — stays mounted (§5.1) ─────────────────────────── */}
         <Box

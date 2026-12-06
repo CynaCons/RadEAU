@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 52 · Planned 48 · Superseded 7 · Verified 206
+**316 requirements** — Implemented 52 · Planned 48 · Superseded 7 · Verified 209
 
 ## SRS_analysis.md
 
@@ -46,6 +46,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-017 | Verified | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | `crates/radeau-view/src/lib.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
 | AU-018 | Verified | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid pro… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/automation/server.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
 | AU-019 | Verified | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq … | `crates/radeau-mcp/src/lib.rs` | `crates/radeau-mcp/src/lib.rs` |
+| AU-020 | Verified | `signal_samples {keys: [{service, event, signal}], after?, generation?}` returns decoded catalog signal val… | `src-tauri/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs` |
 
 ## SRS_capture.md
 
@@ -244,6 +245,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-014 | Verified | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
 | GR-015 | Verified | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
+| GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/replay.rs`<br>`src-tauri/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `src-tauri/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
+| GR-018 | Verified | Sample markers stand out from their own line: from 7 px a marker is a ring (1.75 px stroke) that the line s… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |
 | FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |
