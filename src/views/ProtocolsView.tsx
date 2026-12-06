@@ -2,8 +2,8 @@
  * Protocols view (SRS_visual_ui.md §5.6, VU-033): laid out like Simulation,
  * a collapsible secondary rail listing the protocols (DoIP, SOME/IP,
  * SOME/IP-SD, PTP) and the selected protocol's page beside it. The rail
- * state and the selected page are kept between starts. Pages not built yet
- * are listed disabled with their caption.
+ * state and the selected page are kept between starts. A page not built yet
+ * would be listed disabled with its caption. DoIP (VU-034) is DoipPage.
  *
  * SOME/IP, SOME/IP-SD and PTP (VU-035) carry the panels that were in the
  * Network view, unchanged in content and test ids, under a source strip:
@@ -36,6 +36,7 @@ import {
 import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
+import { DoipPage } from "./DoipPage";
 import {
   EmptyAnalysisTable,
   ptpColumns,
@@ -219,16 +220,20 @@ export function ProtocolsView() {
         sx={{ flex: 1, minWidth: 0, overflow: "auto", p: "24px" }}
         data-testid={`protocols-page-${activePage}`}
       >
-        <Stack spacing={2}>
-          <AnalysisSourceStrip active={active} tables={tables} />
-          {activePage === "someip" ? (
-            <SomeIpPanel tables={tables} />
-          ) : activePage === "sd" ? (
-            <SdPanel tables={tables} />
-          ) : activePage === "ptp" ? (
-            <PtpPanel tables={tables} />
-          ) : null}
-        </Stack>
+        {activePage === "doip" ? (
+          <DoipPage active={active} />
+        ) : (
+          <Stack spacing={2}>
+            <AnalysisSourceStrip active={active} tables={tables} />
+            {activePage === "someip" ? (
+              <SomeIpPanel tables={tables} />
+            ) : activePage === "sd" ? (
+              <SdPanel tables={tables} />
+            ) : (
+              <PtpPanel tables={tables} />
+            )}
+          </Stack>
+        )}
       </Box>
     </Box>
   );
