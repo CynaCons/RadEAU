@@ -555,3 +555,42 @@ fn dg_030_negative_reset_disarms() {
     assert_eq!(h.count(WriteKind::Probe), 0);
     assert!(h.t.status(h.now()).recovering.is_empty());
 }
+
+#[test]
+// DG-031
+fn dg_031_connection_that_dies_during_activation_gets_its_tcp_down() {
+    let mut h = H::reconnecting();
+    h.submit(1, &[0x11, 0x01], Some(A));
+    h.ack(A);
+    h.uds(A, &[0x51, 0x01]);
+    h.t.on_closed(h.now(), "closed by the entity (FIN)");
+    h.flush();
+    h.advance(1);
+    // Accepted just before the entity's listener closed, then dropped.
+    h.t.on_connected(h.now());
+    h.flush();
+    h.t.on_closed(h.now(), "closed by the entity (FIN)");
+    h.flush();
+    h.advance(300);
+    h.reconnect_ok();
+    h.ack_since(0);
+    h.advance(10);
+    h.uds(A, &[0x7E, 0x00]);
+    let r = &h.t.status(h.now()).last_recovery["0x1001"];
+    let names: Vec<&str> = r.anchors.iter().map(|a| a.name).collect();
+    assert_eq!(
+        names,
+        vec![
+            "resetTx",
+            "resetRx",
+            "tcpDown",
+            "tcpUp",
+            "tcpDown",
+            "tcpUp",
+            "routingActive",
+            "firstPositive"
+        ]
+    );
+    assert_eq!(r.anchors[4].detail["duringActivation"], true);
+    assert_eq!(r.tcp_up_to_first_positive_ms, Some(10.0));
+}
