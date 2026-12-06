@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { Canvas2DEngine } from "./engine/canvas2d";
+import { DEFAULT_MARKER_FILL } from "./engine/pack";
 import { diagnosticsText } from "./engine/diagnostics";
 import type { ChartData, ChartEngine, RendererKind } from "./engine/types";
 import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
@@ -53,6 +54,15 @@ export function resolveRenderer(pref: RendererPref): RendererKind {
   if (override === "canvas2d") return "canvas2d";
   if (override !== "webgl2" && pref === "canvas") return "canvas2d";
   return probeWebGL2() ? "webgl2" : "canvas2d";
+}
+
+/**
+ * The plot area's background as #rrggbb, read from the pane's own
+ * --surface-canvas token: the hole colour of a sample marker (GR-014).
+ */
+function plotBackground(el: HTMLElement): string {
+  const v = getComputedStyle(el).getPropertyValue("--surface-canvas").trim();
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : DEFAULT_MARKER_FILL;
 }
 
 /** Frame budget (LM-002): 16 ms, 33 ms at 200k visible points × series. */
@@ -348,6 +358,7 @@ export function ChartPane(props: Props) {
     if (!active) return undefined;
     let raf = 0;
     let lastFrame = 0;
+    let markerFill: string | null = null;
     let lastVersion = -1;
     let lastStructure = -1;
     let lastRevision = -1;
@@ -435,7 +446,8 @@ export function ChartPane(props: Props) {
           yMode: snap.autoscale ? "window_auto" : "manual_locked",
           isLive: snap.live,
         };
-        engine.setOptions({ lineWidth: 2, markers: snap.markers });
+        if (markerFill === null && containerRef.current) markerFill = plotBackground(containerRef.current);
+        engine.setOptions({ lineWidth: 2, markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
         engine.update(newData || structural ? data : null, viewport);
         const layout = engine.getLayout();
         const visiblePoints = len * Math.max(1, sigs.length);

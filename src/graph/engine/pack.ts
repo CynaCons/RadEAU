@@ -3,6 +3,7 @@
  * (SRS_graphing §3.2–3.4, §3.7). Pure, so the policy is unit-tested without
  * a GL context.
  */
+import tokensJson from "../../theme/tokens.json";
 
 /** Floats per vertex: position (2), other endpoint (2), side sign (1). */
 export const FLOATS_PER_VERTEX = 5;
@@ -109,28 +110,31 @@ function vert(
 }
 
 /**
- * Marker diameter in CSS px for a density (§3.5, GR-014): 10 px when sparse,
- * shrinking to 5 px, and never zero — a marker is drawn at every captured
- * sample at every zoom level, always wider than the 2 px stroke.
+ * Marker diameter in CSS px for a density (§3.5, GR-014, GR-018): 9 px when
+ * sparse, shrinking to 6 px, and never zero. A marker is a ring
+ * (MARKER_RING_PX wide, in the series colour) around a hole filled with the
+ * plot background, drawn over the line, at every size: each sample breaks
+ * the line and stays its own circle, also on flat or held stretches and in
+ * dense views, where a filled dot of the line's colour only thickens it.
  */
 export function markerDiameter(samplesPerPx: number): number {
-  if (!Number.isFinite(samplesPerPx)) return 5;
-  return Math.min(10, Math.max(5, 12 - 4 * samplesPerPx));
+  if (!Number.isFinite(samplesPerPx)) return 6;
+  return Math.min(9, Math.max(6, 10 - 3 * samplesPerPx));
 }
 
-/** Ring stroke in CSS px (GR-018). */
-export const MARKER_RING_PX = 1.75;
+/** Hole colour of a sample marker when the pane gives none: the plot background token. */
+export const DEFAULT_MARKER_FILL: string = (tokensJson.color as Record<string, string>)["surface-canvas"] ?? "";
+
+/** Ring width of a sample marker in CSS px (GR-018). */
+export const MARKER_RING_PX = 1.5;
 
 /**
- * GR-018: inner radius of a marker as a fraction of its outer radius. A
- * marker is a ring around the sample, so it stands out from a line of the
- * same colour (a filled dot of that colour only thickens the line, which is
- * what made the samples hard to see). Below 7 px there is no room for a
- * hole and the marker is a filled dot.
+ * GR-018: hole radius over outer radius for a marker of diameter `d` (any
+ * unit, the ring scaled the same), clamped so a hole always remains.
  */
-export function markerInnerFraction(diameter: number): number {
-  if (!(diameter >= 7)) return 0;
-  return Math.max(0, 1 - (2 * MARKER_RING_PX) / diameter);
+export function markerHoleRatio(d: number, ring: number): number {
+  if (!(d > 0)) return 0;
+  return Math.max(0.2, Math.min(0.8, (d - 2 * ring) / d));
 }
 
 /** Whether row `i` is a captured sample: finite, and set in the mask if any. */

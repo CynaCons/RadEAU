@@ -38,6 +38,11 @@ export interface ChartOptions {
   readonly lineWidth: number;
   /** Draw a dot at every captured sample in the window (GR-014). */
   readonly markers: boolean;
+  /**
+   * Plot background as #rrggbb: fills the hole of each sample marker so it
+   * reads as a ring over the line (GR-014). Default: the surface-canvas token.
+   */
+  readonly markerFill?: string;
 }
 
 export interface Point {
