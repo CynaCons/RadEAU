@@ -402,11 +402,19 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
                 .restbus_edited(state.inner());
             serde_json::to_value(signals).map_err(encode)
         }
-        "restbus_export" => app
-            .state::<crate::restbus::RestbusState>()
-            .export()
-            .map(|text| json!({ "text": text }))
-            .map_err(domain),
+        // RB-022, RB-028: the text, or a file written on this machine (the
+        // server refuses `path` from other machines before this runs).
+        "restbus_export" => {
+            let params: crate::settings::ExportParams = parse(params)?;
+            let state = app.state::<crate::restbus::RestbusState>();
+            match params.path {
+                Some(path) => crate::settings::export_to(state.inner(), &path).map_err(domain),
+                None => state
+                    .export()
+                    .map(|text| json!({ "text": text }))
+                    .map_err(domain),
+            }
+        }
         // AU-014: remembered settings and rest-bus presets.
         "settings_get" => {
             serde_json::to_value(app.state::<crate::settings::SettingsState>().view())
@@ -439,6 +447,15 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
                         app.state::<crate::restbus::RestbusState>().inner(),
                         &params.name,
                     )
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "restbus_preset_import" => {
+            let params: crate::settings::PresetImportParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::settings::SettingsState>()
+                    .import_preset(&params.path, params.name.as_deref(), params.overwrite)
                     .map_err(domain)?,
             )
             .map_err(encode)
