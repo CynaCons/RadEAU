@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 49 · Planned 78 · Superseded 7 · Verified 179
+**313 requirements** — Implemented 50 · Planned 69 · Superseded 7 · Verified 187
 
 ## SRS_analysis.md
 
@@ -128,15 +128,15 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-034 | Planned | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | — | — |
 | DG-035 | Planned | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | — | — |
 | DG-036 | Planned | Measured host/wire clock offset in `doip_status` | — | — |
-| DG-040 | Planned | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | — | — |
-| DG-041 | Planned | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | — | — |
-| DG-042 | Planned | ODX per-element diagnostics; size and parse budget | — | — |
-| DG-043 | Planned | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | — | — |
-| DG-044 | Planned | DEXT connections and timings when present, `null` otherwise | — | — |
-| DG-045 | Planned | DEXT per-element diagnostics | — | — |
-| DG-046 | Planned | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | — | — |
-| DG-047 | Planned | `diag_services` word search and `diag_service` detail | — | — |
-| DG-048 | Planned | Loaded database supplies per-target P2/P2\* defaults | — | — |
+| DG-040 | Verified | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-041 | Verified | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | `crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-042 | Verified | ODX per-element diagnostics; size and parse budget | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-043 | Verified | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-044 | Verified | DEXT connections and timings when present, `null` otherwise | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-045 | Verified | DEXT per-element diagnostics | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-046 | Verified | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/diagdb.rs` | `src-tauri/src/diagdb.rs` |
+| DG-047 | Verified | `diag_services` word search and `diag_service` detail | `crates/radeau-diagdb/src/query.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
+| DG-048 | Implemented | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
 
 ## SRS_ecu_netsim.md
 
@@ -378,8 +378,10 @@ Implemented requirements with no test trace yet (14): NS-004, GR-003, GR-006, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (48). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
 
+- `crates/radeau-diagdb/src/common.rs`
+- `crates/radeau-diagdb/src/zip.rs`
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
 - `crates/radeau-proto/src/dns.rs`

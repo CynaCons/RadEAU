@@ -330,6 +330,37 @@ pub fn dispatch(app: &AppHandle, method: &str, params: Option<Value>) -> RpcResu
             )
             .map_err(encode)
         }
+        // DG-046..047: the diagnostic database (ODX-D / DEXT) for agents.
+        "diag_db_import" => {
+            let params: crate::diagdb::ImportParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::diagdb::DiagDbState>()
+                    .import_blocking(params)
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
+        "diag_db_status" => {
+            serde_json::to_value(app.state::<crate::diagdb::DiagDbState>().status()).map_err(encode)
+        }
+        "diag_services" => {
+            let query: radeau_diagdb::ServiceQuery = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::diagdb::DiagDbState>()
+                    .services(&query)
+                    .map_err(invalid_trace_params)?,
+            )
+            .map_err(encode)
+        }
+        "diag_service" => {
+            let params: crate::diagdb::ServiceParams = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::diagdb::DiagDbState>()
+                    .service(&params)
+                    .map_err(domain)?,
+            )
+            .map_err(encode)
+        }
         // RB-016: the rest-bus through automation, same paths as the commands.
         "restbus_load" => {
             let params: crate::restbus::RestbusLoadParams = parse(params)?;

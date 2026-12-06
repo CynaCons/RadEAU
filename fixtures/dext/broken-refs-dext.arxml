@@ -1,0 +1,834 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00049.xsd">
+  <AR-PACKAGES>
+    <AR-PACKAGE UUID="a9eca542-0ed2-539d-9f4d-43174b0d6392">
+      <SHORT-NAME>BCM</SHORT-NAME>
+      <AR-PACKAGES>
+        <AR-PACKAGE UUID="fe9d9d35-67ee-5db2-8bad-fa5fe6b7f3ef">
+          <SHORT-NAME>BaseTypes</SHORT-NAME>
+          <ELEMENTS>
+            <SW-BASE-TYPE UUID="75a9bb5f-9e5e-5fc2-b169-a160fcc95965">
+              <SHORT-NAME>uint8</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>8</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="36ac41eb-abf6-5872-9f62-64799f6311fb">
+              <SHORT-NAME>uint16</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>16</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="34b39138-b457-5c74-b264-dd7aa596553f">
+              <SHORT-NAME>uint32</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>32</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>NONE</BASE-TYPE-ENCODING>
+            </SW-BASE-TYPE>
+            <SW-BASE-TYPE UUID="71f8627e-ba66-5f57-b2b1-d67cab1a1aa7">
+              <SHORT-NAME>sint8</SHORT-NAME>
+              <CATEGORY>FIXED_LENGTH</CATEGORY>
+              <BASE-TYPE-SIZE>8</BASE-TYPE-SIZE>
+              <BASE-TYPE-ENCODING>2C</BASE-TYPE-ENCODING>
+            </SW-BASE-TYPE>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE UUID="9cd81bb8-0682-55dc-857c-33a9e37bcd2f">
+          <SHORT-NAME>Units</SHORT-NAME>
+          <ELEMENTS>
+            <UNIT UUID="01cd3518-deea-5d9a-a4c7-b34064fe5a78">
+              <SHORT-NAME>kmh</SHORT-NAME>
+              <DISPLAY-NAME>km/h</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="bb4efd35-5891-5109-ba28-42d3d757e297">
+              <SHORT-NAME>Volt</SHORT-NAME>
+              <DISPLAY-NAME>V</DISPLAY-NAME>
+            </UNIT>
+            <UNIT UUID="fd082a10-07b9-54f3-99dc-9eadc189823d">
+              <SHORT-NAME>degC</SHORT-NAME>
+              <DISPLAY-NAME>degC</DISPLAY-NAME>
+            </UNIT>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE UUID="f919cf69-a05b-5963-9d9a-6718b9098a23">
+          <SHORT-NAME>CompuMethods</SHORT-NAME>
+          <ELEMENTS>
+            <COMPU-METHOD UUID="66ec4fb7-f8bb-5f0c-b371-e9c35010d110">
+              <SHORT-NAME>CM_Speed</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/BCM/Units/kmh</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>0.01</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="c7927761-e625-5b4c-ab93-c865133799c8">
+              <SHORT-NAME>CM_Voltage</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/BCM/Units/Volt</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>0</V>
+                        <V>0.1</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="b2d3b660-3ac4-5438-9724-b68aa4478a7b">
+              <SHORT-NAME>CM_Temp</SHORT-NAME>
+              <CATEGORY>LINEAR</CATEGORY>
+              <UNIT-REF DEST="UNIT">/BCM/Units/degC</UNIT-REF>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <COMPU-RATIONAL-COEFFS>
+                      <COMPU-NUMERATOR>
+                        <V>-40</V>
+                        <V>1</V>
+                      </COMPU-NUMERATOR>
+                      <COMPU-DENOMINATOR>
+                        <V>1</V>
+                      </COMPU-DENOMINATOR>
+                    </COMPU-RATIONAL-COEFFS>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+            <COMPU-METHOD UUID="e5a42a23-4b72-5e0c-a14b-76ae6cbf1584">
+              <SHORT-NAME>CM_DoorState</SHORT-NAME>
+              <CATEGORY>TEXTTABLE</CATEGORY>
+              <COMPU-INTERNAL-TO-PHYS>
+                <COMPU-SCALES>
+                  <COMPU-SCALE>
+                    <LOWER-LIMIT>0</LOWER-LIMIT>
+                    <UPPER-LIMIT>0</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Closed</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <LOWER-LIMIT>1</LOWER-LIMIT>
+                    <UPPER-LIMIT>1</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Ajar</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                  <COMPU-SCALE>
+                    <LOWER-LIMIT>2</LOWER-LIMIT>
+                    <UPPER-LIMIT>2</UPPER-LIMIT>
+                    <COMPU-CONST>
+                      <VT>Open</VT>
+                    </COMPU-CONST>
+                  </COMPU-SCALE>
+                </COMPU-SCALES>
+              </COMPU-INTERNAL-TO-PHYS>
+            </COMPU-METHOD>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE UUID="cd923c31-7085-5b55-995f-976975f52632">
+          <SHORT-NAME>System</SHORT-NAME>
+          <ELEMENTS>
+            <ECU-INSTANCE UUID="88b8f0f4-2a75-584d-b695-9009f528ff92">
+              <SHORT-NAME>BCM</SHORT-NAME>
+              <DIAGNOSTIC-ADDRESS>6657</DIAGNOSTIC-ADDRESS>
+            </ECU-INSTANCE>
+            <DCM-I-PDU UUID="5c8f972c-2626-5da3-a2b5-a0eaaff3ba34">
+              <SHORT-NAME>BCM_DiagReqPhys</SHORT-NAME>
+              <LENGTH>4095</LENGTH>
+              <DIAG-PDU-TYPE>DIAG-REQUEST</DIAG-PDU-TYPE>
+            </DCM-I-PDU>
+            <DCM-I-PDU UUID="d343362a-4ddd-5ab8-9a1c-f4daf46162ac">
+              <SHORT-NAME>BCM_DiagReqFunc</SHORT-NAME>
+              <LENGTH>4095</LENGTH>
+              <DIAG-PDU-TYPE>DIAG-REQUEST</DIAG-PDU-TYPE>
+            </DCM-I-PDU>
+            <DCM-I-PDU UUID="aa7b5d16-7e8f-58c7-94b9-a29ffd589e1c">
+              <SHORT-NAME>BCM_DiagResp</SHORT-NAME>
+              <LENGTH>4095</LENGTH>
+              <DIAG-PDU-TYPE>DIAG-RESPONSE</DIAG-PDU-TYPE>
+            </DCM-I-PDU>
+            <DO-IP-TP-CONFIG UUID="428dab34-bb45-581d-9378-3ed610d45380">
+              <SHORT-NAME>DoIpTpConfig</SHORT-NAME>
+              <DO-IP-LOGIC-ADDRESSS>
+                <DO-IP-LOGIC-ADDRESS UUID="b4d7df08-d349-5e51-ad0f-2db8d828048f">
+                  <SHORT-NAME>Tester</SHORT-NAME>
+                  <ADDRESS>3712</ADDRESS>
+                </DO-IP-LOGIC-ADDRESS>
+                <DO-IP-LOGIC-ADDRESS UUID="3d16c292-a199-5a86-9b37-428be8afbb34">
+                  <SHORT-NAME>BCM</SHORT-NAME>
+                  <ADDRESS>6657</ADDRESS>
+                </DO-IP-LOGIC-ADDRESS>
+                <DO-IP-LOGIC-ADDRESS UUID="822b4705-4e05-55e1-8e01-1b166626c65b">
+                  <SHORT-NAME>Functional</SHORT-NAME>
+                  <ADDRESS>58368</ADDRESS>
+                </DO-IP-LOGIC-ADDRESS>
+              </DO-IP-LOGIC-ADDRESSS>
+              <TP-CONNECTIONS>
+                <DO-IP-TP-CONNECTION>
+                  <IDENT UUID="9d14b998-dc96-5a46-be79-8d3c4460e898">
+                    <SHORT-NAME>Conn_Phys</SHORT-NAME>
+                  </IDENT>
+                  <DO-IP-SOURCE-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/Tester</DO-IP-SOURCE-ADDRESS-REF>
+                  <DO-IP-TARGET-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/BCM</DO-IP-TARGET-ADDRESS-REF>
+                  <TP-SDU-REF DEST="DCM-I-PDU">/BCM/System/BCM_DiagReqPhys</TP-SDU-REF>
+                </DO-IP-TP-CONNECTION>
+                <DO-IP-TP-CONNECTION>
+                  <IDENT UUID="f5d69e54-16dd-564e-b89a-c4e807346f83">
+                    <SHORT-NAME>Conn_Func</SHORT-NAME>
+                  </IDENT>
+                  <DO-IP-SOURCE-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/Tester</DO-IP-SOURCE-ADDRESS-REF>
+                  <DO-IP-TARGET-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/Functional</DO-IP-TARGET-ADDRESS-REF>
+                  <TP-SDU-REF DEST="DCM-I-PDU">/BCM/System/BCM_DiagReqFunc</TP-SDU-REF>
+                </DO-IP-TP-CONNECTION>
+                <DO-IP-TP-CONNECTION>
+                  <IDENT UUID="c99200f3-a847-5531-85ef-187f4058ae82">
+                    <SHORT-NAME>Conn_Resp</SHORT-NAME>
+                  </IDENT>
+                  <DO-IP-SOURCE-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/BCM</DO-IP-SOURCE-ADDRESS-REF>
+                  <DO-IP-TARGET-ADDRESS-REF DEST="DO-IP-LOGIC-ADDRESS">/BCM/System/DoIpTpConfig/Tester</DO-IP-TARGET-ADDRESS-REF>
+                  <TP-SDU-REF DEST="DCM-I-PDU">/BCM/System/BCM_DiagResp</TP-SDU-REF>
+                </DO-IP-TP-CONNECTION>
+              </TP-CONNECTIONS>
+            </DO-IP-TP-CONFIG>
+          </ELEMENTS>
+        </AR-PACKAGE>
+        <AR-PACKAGE UUID="e770da7a-b22a-503c-802b-12dbb6d6f5db">
+          <SHORT-NAME>DiagnosticExtract</SHORT-NAME>
+          <ELEMENTS>
+            <DIAGNOSTIC-SESSION UUID="eeae7eef-ffa7-5ff2-b2b3-8ebe0591d6bd">
+              <SHORT-NAME>Default</SHORT-NAME>
+              <ID>1</ID>
+              <JUMP-TO-BOOT-LOADER>NO-BOOT</JUMP-TO-BOOT-LOADER>
+              <P-2-SERVER-MAX>0.05</P-2-SERVER-MAX>
+              <P-2-STAR-SERVER-MAX>5.0</P-2-STAR-SERVER-MAX>
+            </DIAGNOSTIC-SESSION>
+            <DIAGNOSTIC-SESSION UUID="b1322172-33fe-5034-9141-ee271e5cf04e">
+              <SHORT-NAME>Programming</SHORT-NAME>
+              <ID>2</ID>
+              <JUMP-TO-BOOT-LOADER>PROGRAMMING-BOOT</JUMP-TO-BOOT-LOADER>
+              <P-2-SERVER-MAX>0.05</P-2-SERVER-MAX>
+              <P-2-STAR-SERVER-MAX>5.0</P-2-STAR-SERVER-MAX>
+            </DIAGNOSTIC-SESSION>
+            <DIAGNOSTIC-SESSION UUID="9e5a70e2-3447-5dea-93dd-526790394f38">
+              <SHORT-NAME>Extended</SHORT-NAME>
+              <ID>3</ID>
+              <JUMP-TO-BOOT-LOADER>NO-BOOT</JUMP-TO-BOOT-LOADER>
+              <P-2-SERVER-MAX>0.05</P-2-SERVER-MAX>
+              <P-2-STAR-SERVER-MAX>5.0</P-2-STAR-SERVER-MAX>
+            </DIAGNOSTIC-SESSION>
+            <DIAGNOSTIC-SECURITY-LEVEL UUID="86ed73b0-3f4e-53b7-8c94-f01dba383c02">
+              <SHORT-NAME>Level1</SHORT-NAME>
+              <KEY-SIZE>4</KEY-SIZE>
+              <NUM-FAILED-SECURITY-ACCESS>3</NUM-FAILED-SECURITY-ACCESS>
+              <SECURITY-DELAY-TIME>10.0</SECURITY-DELAY-TIME>
+              <SEED-SIZE>4</SEED-SIZE>
+            </DIAGNOSTIC-SECURITY-LEVEL>
+            <DIAGNOSTIC-SECURITY-LEVEL UUID="12b2b517-e17d-5732-ba65-37aa22ba4085">
+              <SHORT-NAME>Level3</SHORT-NAME>
+              <KEY-SIZE>4</KEY-SIZE>
+              <NUM-FAILED-SECURITY-ACCESS>3</NUM-FAILED-SECURITY-ACCESS>
+              <SECURITY-DELAY-TIME>10.0</SECURITY-DELAY-TIME>
+              <SEED-SIZE>4</SEED-SIZE>
+            </DIAGNOSTIC-SECURITY-LEVEL>
+            <DIAGNOSTIC-ACCESS-PERMISSION UUID="681d3304-f963-5c85-bccf-3defb17a5b00">
+              <SHORT-NAME>AP_AllSessions</SHORT-NAME>
+              <DIAGNOSTIC-SESSION-REFS>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Default</DIAGNOSTIC-SESSION-REF>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Programming</DIAGNOSTIC-SESSION-REF>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Extended</DIAGNOSTIC-SESSION-REF>
+              </DIAGNOSTIC-SESSION-REFS>
+            </DIAGNOSTIC-ACCESS-PERMISSION>
+            <DIAGNOSTIC-ACCESS-PERMISSION UUID="8b5752d4-50fc-51b5-8640-2ed0d45992ea">
+              <SHORT-NAME>AP_Extended</SHORT-NAME>
+              <DIAGNOSTIC-SESSION-REFS>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Nowhere</DIAGNOSTIC-SESSION-REF>
+              </DIAGNOSTIC-SESSION-REFS>
+            </DIAGNOSTIC-ACCESS-PERMISSION>
+            <DIAGNOSTIC-ACCESS-PERMISSION UUID="cb204cc9-c68f-58b7-bbbc-7a14e5701f6c">
+              <SHORT-NAME>AP_Extended_L1</SHORT-NAME>
+              <DIAGNOSTIC-SESSION-REFS>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Extended</DIAGNOSTIC-SESSION-REF>
+              </DIAGNOSTIC-SESSION-REFS>
+              <SECURITY-LEVEL-REFS>
+                <SECURITY-LEVEL-REF DEST="DIAGNOSTIC-SECURITY-LEVEL">/BCM/DiagnosticExtract/Level1</SECURITY-LEVEL-REF>
+              </SECURITY-LEVEL-REFS>
+            </DIAGNOSTIC-ACCESS-PERMISSION>
+            <DIAGNOSTIC-ACCESS-PERMISSION UUID="e0edd881-e247-5bbf-be06-c3e585cb7390">
+              <SHORT-NAME>AP_Programming_L3</SHORT-NAME>
+              <DIAGNOSTIC-SESSION-REFS>
+                <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Programming</DIAGNOSTIC-SESSION-REF>
+              </DIAGNOSTIC-SESSION-REFS>
+              <SECURITY-LEVEL-REFS>
+                <SECURITY-LEVEL-REF DEST="DIAGNOSTIC-SECURITY-LEVEL">/BCM/DiagnosticExtract/Level3</SECURITY-LEVEL-REF>
+              </SECURITY-LEVEL-REFS>
+            </DIAGNOSTIC-ACCESS-PERMISSION>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="a74dc42d-1706-50f8-be4f-fece366f14ea">
+              <SHORT-NAME>DID_VIN</SHORT-NAME>
+              <ID>61840</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="349675ec-b702-5d3f-8739-61e02c333997">
+                      <SHORT-NAME>VIN</SHORT-NAME>
+                      <ARRAY-SIZE-SEMANTICS>FIXED-SIZE</ARRAY-SIZE-SEMANTICS>
+                      <MAX-NUMBER-OF-ELEMENTS>17</MAX-NUMBER-OF-ELEMENTS>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>17</DID-SIZE>
+              <REPRESENTS-VIN>true</REPRESENTS-VIN>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="948e31f6-b32e-51d0-a0da-f687b6a9270c">
+              <SHORT-NAME>DID_ActiveSession</SHORT-NAME>
+              <ID>61830</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="49e053fe-cb6a-59d7-bb3f-aaff4e4ae516">
+                      <SHORT-NAME>ActiveSession</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>1</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="ee491846-7c15-5556-9455-0e3874a3ccf4">
+              <SHORT-NAME>DID_VehicleSpeed</SHORT-NAME>
+              <ID>256</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="257da522-5ff5-5ad3-a10e-ef0c660d1a43">
+                      <SHORT-NAME>VehicleSpeed</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint16</BASE-TYPE-REF>
+                            <COMPU-METHOD-REF DEST="COMPU-METHOD">/BCM/CompuMethods/CM_Speed</COMPU-METHOD-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>2</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="eb7fca47-357e-5cde-9c8b-d2f1e14a8ac9">
+              <SHORT-NAME>DID_BatteryStatus</SHORT-NAME>
+              <ID>257</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="38135912-ecad-5eb7-bddb-24da6ef3d74e">
+                      <SHORT-NAME>Voltage</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            <COMPU-METHOD-REF DEST="COMPU-METHOD">/BCM/CompuMethods/CM_Voltage</COMPU-METHOD-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>8</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="e84e78bf-a5c6-53f9-b785-c57fb3c5a35e">
+                      <SHORT-NAME>Current</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint16</BASE-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>3</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="d80e72de-1d14-5d4d-9a52-dd04bc6aaa10">
+              <SHORT-NAME>DID_OutsideTemperature</SHORT-NAME>
+              <ID>258</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="d0e8d650-9f7c-5424-b0d7-53f99aca0572">
+                      <SHORT-NAME>OutsideTemperature</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            <COMPU-METHOD-REF DEST="COMPU-METHOD">/BCM/CompuMethods/CM_Temp</COMPU-METHOD-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>1</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="3a63c74e-a952-55a4-9d37-07fcb749d17c">
+              <SHORT-NAME>DID_DoorStatus</SHORT-NAME>
+              <ID>259</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="9863bf08-dc1e-57a8-9bd0-125c297c1d3d">
+                      <SHORT-NAME>DriverDoor</SHORT-NAME>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            <COMPU-METHOD-REF DEST="COMPU-METHOD">/BCM/CompuMethods/CM_DoorState</COMPU-METHOD-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>1</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-DATA-IDENTIFIER UUID="41ba3c28-7a47-56be-ba0c-7d1c1065334e">
+              <SHORT-NAME>DID_EcuSerialNumber</SHORT-NAME>
+              <ID>61836</ID>
+              <DATA-ELEMENTS>
+                <DIAGNOSTIC-PARAMETER>
+                  <BIT-OFFSET>0</BIT-OFFSET>
+                  <DATA-ELEMENTS>
+                    <DIAGNOSTIC-DATA-ELEMENT UUID="8d2b4747-eb95-59c4-91b0-e0be2c068159">
+                      <SHORT-NAME>SerialNumber</SHORT-NAME>
+                      <ARRAY-SIZE-SEMANTICS>VARIABLE-SIZE</ARRAY-SIZE-SEMANTICS>
+                      <MAX-NUMBER-OF-ELEMENTS>20</MAX-NUMBER-OF-ELEMENTS>
+                      <SW-DATA-DEF-PROPS>
+                        <SW-DATA-DEF-PROPS-VARIANTS>
+                          <SW-DATA-DEF-PROPS-CONDITIONAL>
+                            <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                          </SW-DATA-DEF-PROPS-CONDITIONAL>
+                        </SW-DATA-DEF-PROPS-VARIANTS>
+                      </SW-DATA-DEF-PROPS>
+                    </DIAGNOSTIC-DATA-ELEMENT>
+                  </DATA-ELEMENTS>
+                </DIAGNOSTIC-PARAMETER>
+              </DATA-ELEMENTS>
+              <DID-SIZE>20</DID-SIZE>
+            </DIAGNOSTIC-DATA-IDENTIFIER>
+            <DIAGNOSTIC-ROUTINE UUID="d66bf3dc-c0ea-586d-936c-84fff67e00a2">
+              <SHORT-NAME>EraseMemory</SHORT-NAME>
+              <ID>65280</ID>
+              <REQUEST-RESULT UUID="bb8f8bed-558d-5d82-80a7-b4ad6e84ed0d">
+                <SHORT-NAME>RequestResult</SHORT-NAME>
+                <RESPONSES>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="90b53833-9b49-5a9e-8ae1-9da74767903c">
+                        <SHORT-NAME>EraseMemory_Result</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </RESPONSES>
+              </REQUEST-RESULT>
+              <START UUID="aeb258cd-7cb3-5d81-878f-9054099f3aa3">
+                <SHORT-NAME>Start</SHORT-NAME>
+                <REQUESTS>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="da54864b-c7c3-518c-9b21-9e29dae74ca4">
+                        <SHORT-NAME>EraseMemory_Address</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint32</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </REQUESTS>
+                <RESPONSES>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="0bf4bc69-6e8c-5e74-9766-3e55a4893f4d">
+                        <SHORT-NAME>EraseMemory_Status</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </RESPONSES>
+              </START>
+            </DIAGNOSTIC-ROUTINE>
+            <DIAGNOSTIC-ROUTINE UUID="9ea19fe6-f0ce-58f2-90f1-71df54c1326d">
+              <SHORT-NAME>SelfTest</SHORT-NAME>
+              <ID>513</ID>
+              <REQUEST-RESULT UUID="ac50c4d1-1875-5fd0-9980-ddc5b8c548e0">
+                <SHORT-NAME>RequestResult</SHORT-NAME>
+                <RESPONSES>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="1f5a0590-2dda-568e-a72e-248243f8df4d">
+                        <SHORT-NAME>SelfTest_Result</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </RESPONSES>
+              </REQUEST-RESULT>
+              <START UUID="ca7cc2da-b7dd-54fb-b105-3dda0730fc96">
+                <SHORT-NAME>Start</SHORT-NAME>
+                <REQUESTS>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="9eaaf06a-4f95-553e-8ecb-bc28b34a72e9">
+                        <SHORT-NAME>SelfTest_Address</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint32</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </REQUESTS>
+                <RESPONSES>
+                  <DIAGNOSTIC-PARAMETER>
+                    <BIT-OFFSET>0</BIT-OFFSET>
+                    <DATA-ELEMENTS>
+                      <DIAGNOSTIC-DATA-ELEMENT UUID="868eeb8f-8e01-563e-ab5a-d8411b9a5afd">
+                        <SHORT-NAME>SelfTest_Status</SHORT-NAME>
+                        <SW-DATA-DEF-PROPS>
+                          <SW-DATA-DEF-PROPS-VARIANTS>
+                            <SW-DATA-DEF-PROPS-CONDITIONAL>
+                              <BASE-TYPE-REF DEST="SW-BASE-TYPE">/BCM/BaseTypes/uint8</BASE-TYPE-REF>
+                            </SW-DATA-DEF-PROPS-CONDITIONAL>
+                          </SW-DATA-DEF-PROPS-VARIANTS>
+                        </SW-DATA-DEF-PROPS>
+                      </DIAGNOSTIC-DATA-ELEMENT>
+                    </DATA-ELEMENTS>
+                  </DIAGNOSTIC-PARAMETER>
+                </RESPONSES>
+              </START>
+              <STOP UUID="25557d49-01f8-5b35-8a26-d313e86a771d">
+                <SHORT-NAME>Stop</SHORT-NAME>
+              </STOP>
+            </DIAGNOSTIC-ROUTINE>
+            <DIAGNOSTIC-SESSION-CONTROL-CLASS UUID="644a6507-beea-5c4e-9986-76b33f013b19">
+              <SHORT-NAME>SessionControlClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-SESSION-CONTROL-CLASS>
+            <DIAGNOSTIC-ECU-RESET-CLASS UUID="af4fab52-fe0e-5b93-ae14-6eee62c740f1">
+              <SHORT-NAME>EcuResetClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-ECU-RESET-CLASS>
+            <DIAGNOSTIC-SECURITY-ACCESS-CLASS UUID="f1ce60d4-5c88-5331-812e-32fcd07e0de6">
+              <SHORT-NAME>SecurityAccessClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-SECURITY-ACCESS-CLASS>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS UUID="906f7616-9f00-5a7d-8d4c-bfed93684c4b">
+              <SHORT-NAME>ReadDidClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS>
+            <DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER-CLASS UUID="7db638a2-a370-5d36-8700-c8bdf4472419">
+              <SHORT-NAME>WriteDidClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER-CLASS>
+            <DIAGNOSTIC-ROUTINE-CONTROL-CLASS UUID="d628d39e-dea5-505e-bba3-68c4bbd63b54">
+              <SHORT-NAME>RoutineControlClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-ROUTINE-CONTROL-CLASS>
+            <DIAGNOSTIC-IO-CONTROL-CLASS UUID="29cae68a-c657-52dd-80f2-4163e960a251">
+              <SHORT-NAME>IoControlClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-IO-CONTROL-CLASS>
+            <DIAGNOSTIC-READ-DTC-INFORMATION-CLASS UUID="01b037ad-46a9-5a55-afe8-eb1b889028a4">
+              <SHORT-NAME>ReadDtcClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-READ-DTC-INFORMATION-CLASS>
+            <DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION-CLASS UUID="859689d1-67ac-5633-844b-166ef863cabe">
+              <SHORT-NAME>ClearDtcClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION-CLASS>
+            <DIAGNOSTIC-COM-CONTROL-CLASS UUID="789c3525-6bb3-59cc-b27b-972bf8393f2e">
+              <SHORT-NAME>ComControlClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-COM-CONTROL-CLASS>
+            <DIAGNOSTIC-CONTROL-DTC-SETTING-CLASS UUID="b6171ef1-bb17-5870-a6c6-8f730c71ff3b">
+              <SHORT-NAME>DtcSettingClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-CONTROL-DTC-SETTING-CLASS>
+            <DIAGNOSTIC-REQUEST-DOWNLOAD-CLASS UUID="8de2ab4c-f2b6-5b77-865b-3dc40ec33672">
+              <SHORT-NAME>RequestDownloadClass</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+            </DIAGNOSTIC-REQUEST-DOWNLOAD-CLASS>
+            <DIAGNOSTIC-SESSION-CONTROL UUID="6e9d75e6-acdf-5167-b883-b90b3e4b3f34">
+              <SHORT-NAME>SessionControl_Default</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Default</DIAGNOSTIC-SESSION-REF>
+              <SESSION-CONTROL-CLASS-REF DEST="DIAGNOSTIC-SESSION-CONTROL-CLASS">/BCM/DiagnosticExtract/SessionControlClass</SESSION-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-SESSION-CONTROL>
+            <DIAGNOSTIC-SESSION-CONTROL UUID="98fcd2b1-40ba-5a51-aa3f-078c157a107c">
+              <SHORT-NAME>SessionControl_Programming</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Programming</DIAGNOSTIC-SESSION-REF>
+              <SESSION-CONTROL-CLASS-REF DEST="DIAGNOSTIC-SESSION-CONTROL-CLASS">/BCM/DiagnosticExtract/SessionControlClass</SESSION-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-SESSION-CONTROL>
+            <DIAGNOSTIC-SESSION-CONTROL UUID="1356666a-056c-5868-8bab-802ebc8466cb">
+              <SHORT-NAME>SessionControl_Extended</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DIAGNOSTIC-SESSION-REF DEST="DIAGNOSTIC-SESSION">/BCM/DiagnosticExtract/Extended</DIAGNOSTIC-SESSION-REF>
+              <SESSION-CONTROL-CLASS-REF DEST="DIAGNOSTIC-SESSION-CONTROL-CLASS">/BCM/DiagnosticExtract/SessionControlClass</SESSION-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-SESSION-CONTROL>
+            <DIAGNOSTIC-ECU-RESET UUID="2da8920d-8e0d-5381-b550-7033baa878ef">
+              <SHORT-NAME>EcuReset_HardReset</SHORT-NAME>
+              <CATEGORY>HARD_RESET</CATEGORY>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <ECU-RESET-CLASS-REF DEST="DIAGNOSTIC-ECU-RESET-CLASS">/BCM/DiagnosticExtract/EcuResetClass</ECU-RESET-CLASS-REF>
+            </DIAGNOSTIC-ECU-RESET>
+            <DIAGNOSTIC-ECU-RESET UUID="a8483009-6213-5627-b137-225b1924b3e2">
+              <SHORT-NAME>EcuReset_Custom</SHORT-NAME>
+              <CATEGORY>CUSTOM</CATEGORY>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <CUSTOM-SUB-FUNCTION-NUMBER>65</CUSTOM-SUB-FUNCTION-NUMBER>
+              <ECU-RESET-CLASS-REF DEST="DIAGNOSTIC-ECU-RESET-CLASS">/BCM/DiagnosticExtract/EcuResetClass</ECU-RESET-CLASS-REF>
+            </DIAGNOSTIC-ECU-RESET>
+            <DIAGNOSTIC-SECURITY-ACCESS UUID="f5715c2d-cf50-51fe-94cb-9c37ed76f0f5">
+              <SHORT-NAME>SecurityAccess_Level1</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <REQUEST-SEED-ID>1</REQUEST-SEED-ID>
+              <SECURITY-ACCESS-CLASS-REF DEST="DIAGNOSTIC-SECURITY-ACCESS-CLASS">/BCM/DiagnosticExtract/SecurityAccessClass</SECURITY-ACCESS-CLASS-REF>
+              <SECURITY-LEVEL-REF DEST="DIAGNOSTIC-SECURITY-LEVEL">/BCM/DiagnosticExtract/Level1</SECURITY-LEVEL-REF>
+            </DIAGNOSTIC-SECURITY-ACCESS>
+            <DIAGNOSTIC-SECURITY-ACCESS UUID="eaf25769-9b0f-583c-8c61-fb7e508c839c">
+              <SHORT-NAME>SecurityAccess_Level3</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Missing</ACCESS-PERMISSION-REF>
+              <REQUEST-SEED-ID>5</REQUEST-SEED-ID>
+              <SECURITY-ACCESS-CLASS-REF DEST="DIAGNOSTIC-SECURITY-ACCESS-CLASS">/BCM/DiagnosticExtract/SecurityAccessClass</SECURITY-ACCESS-CLASS-REF>
+              <SECURITY-LEVEL-REF DEST="DIAGNOSTIC-SECURITY-LEVEL">/BCM/DiagnosticExtract/Level3</SECURITY-LEVEL-REF>
+            </DIAGNOSTIC-SECURITY-ACCESS>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="7440aadf-3610-500a-808c-3b6211541e44">
+              <SHORT-NAME>Read_VIN</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_VIN</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="d2865d82-4025-5ec6-94ee-8195ee87ceba">
+              <SHORT-NAME>Read_ActiveSession</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_ActiveSession</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="3f892493-7437-547f-ae38-4c0f223a8324">
+              <SHORT-NAME>Read_VehicleSpeed</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_Missing</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="19f0a593-4f01-55ab-b955-915f734e3e58">
+              <SHORT-NAME>Read_BatteryStatus</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_BatteryStatus</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="97f625d6-ad6b-5a57-9f35-4a5d594ad094">
+              <SHORT-NAME>Read_OutsideTemperature</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_OutsideTemperature</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="bbdc0ade-b864-59cf-9556-601afd9fc8d3">
+              <SHORT-NAME>Read_DoorStatus</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_DoorStatus</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-READ-DATA-BY-IDENTIFIER UUID="8c4a24f5-c251-586d-9881-0380653e0e41">
+              <SHORT-NAME>Read_EcuSerialNumber</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_AllSessions</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_EcuSerialNumber</DATA-IDENTIFIER-REF>
+              <READ-CLASS-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/ReadDidClass</READ-CLASS-REF>
+            </DIAGNOSTIC-READ-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER UUID="35bdcdc8-a75c-5fe9-adf9-496358093d45">
+              <SHORT-NAME>Write_VIN</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended_L1</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_VIN</DATA-IDENTIFIER-REF>
+              <WRITE-CLASS-REF DEST="DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER-CLASS">/BCM/DiagnosticExtract/WriteDidClass</WRITE-CLASS-REF>
+            </DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER>
+            <DIAGNOSTIC-ROUTINE-CONTROL UUID="b1659b06-ef74-5440-9da5-1f20df2072d5">
+              <SHORT-NAME>RoutineControl_EraseMemory</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Programming_L3</ACCESS-PERMISSION-REF>
+              <ROUTINE-REF DEST="DIAGNOSTIC-ROUTINE">/BCM/DiagnosticExtract/EraseMemory</ROUTINE-REF>
+              <ROUTINE-CONTROL-CLASS-REF DEST="DIAGNOSTIC-ROUTINE-CONTROL-CLASS">/BCM/DiagnosticExtract/RoutineControlClass</ROUTINE-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-ROUTINE-CONTROL>
+            <DIAGNOSTIC-ROUTINE-CONTROL UUID="9ebc0a52-f1da-5b94-ae0d-ef8304f60463">
+              <SHORT-NAME>RoutineControl_SelfTest</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <ROUTINE-REF DEST="DIAGNOSTIC-ROUTINE">/BCM/DiagnosticExtract/SelfTest</ROUTINE-REF>
+              <ROUTINE-CONTROL-CLASS-REF DEST="DIAGNOSTIC-ROUTINE-CONTROL-CLASS">/BCM/DiagnosticExtract/RoutineControlClass</ROUTINE-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-ROUTINE-CONTROL>
+            <DIAGNOSTIC-IO-CONTROL UUID="d78b28d6-fb40-5aee-afd0-e8e83c258cc8">
+              <SHORT-NAME>IoControl_DoorStatus</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <DATA-IDENTIFIER-REF DEST="DIAGNOSTIC-DATA-IDENTIFIER">/BCM/DiagnosticExtract/DID_DoorStatus</DATA-IDENTIFIER-REF>
+              <FREEZE-CURRENT-STATE>false</FREEZE-CURRENT-STATE>
+              <IO-CONTROL-CLASS-REF DEST="DIAGNOSTIC-IO-CONTROL-CLASS">/BCM/DiagnosticExtract/IoControlClass</IO-CONTROL-CLASS-REF>
+              <RESET-TO-DEFAULT>true</RESET-TO-DEFAULT>
+              <SHORT-TERM-ADJUSTMENT>true</SHORT-TERM-ADJUSTMENT>
+            </DIAGNOSTIC-IO-CONTROL>
+            <DIAGNOSTIC-READ-DTC-INFORMATION UUID="4a746c6c-eed0-5e2a-b540-15b98772a3af">
+              <SHORT-NAME>ReadDtc_ByStatusMask</SHORT-NAME>
+              <CATEGORY>REPORT_DTC_BY_STATUS_MASK</CATEGORY>
+              <READ-DTC-INFORMATION-CLASS-REF DEST="DIAGNOSTIC-READ-DTC-INFORMATION-CLASS">/BCM/DiagnosticExtract/ReadDtcClass</READ-DTC-INFORMATION-CLASS-REF>
+            </DIAGNOSTIC-READ-DTC-INFORMATION>
+            <DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION UUID="16be0b31-325c-52a6-b5aa-3fdbc8ac3ae5">
+              <SHORT-NAME>ClearDiagnosticInformation</SHORT-NAME>
+              <CLEAR-DIAGNOSTIC-INFORMATION-CLASS-REF DEST="DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION-CLASS">/BCM/DiagnosticExtract/ClearDtcClass</CLEAR-DIAGNOSTIC-INFORMATION-CLASS-REF>
+            </DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION>
+            <DIAGNOSTIC-COM-CONTROL UUID="5b673946-7265-55eb-900d-d0abab22ad30">
+              <SHORT-NAME>CommunicationControl_DisableRxAndTx</SHORT-NAME>
+              <CATEGORY>DISABLE_RX_AND_TX</CATEGORY>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <COM-CONTROL-CLASS-REF DEST="DIAGNOSTIC-COM-CONTROL-CLASS">/BCM/DiagnosticExtract/ComControlClass</COM-CONTROL-CLASS-REF>
+            </DIAGNOSTIC-COM-CONTROL>
+            <DIAGNOSTIC-CONTROL-DTC-SETTING UUID="cd582a90-ddbe-5689-8f78-772c0b2a04ba">
+              <SHORT-NAME>ControlDtcSetting_Off</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Extended</ACCESS-PERMISSION-REF>
+              <DTC-SETTING-CLASS-REF DEST="DIAGNOSTIC-CONTROL-DTC-SETTING-CLASS">/BCM/DiagnosticExtract/DtcSettingClass</DTC-SETTING-CLASS-REF>
+              <DTC-SETTING-PARAMETER>2</DTC-SETTING-PARAMETER>
+            </DIAGNOSTIC-CONTROL-DTC-SETTING>
+            <DIAGNOSTIC-REQUEST-DOWNLOAD UUID="49a191f1-8d40-5164-b53b-b62cb9a34232">
+              <SHORT-NAME>RequestDownload</SHORT-NAME>
+              <ACCESS-PERMISSION-REF DEST="DIAGNOSTIC-ACCESS-PERMISSION">/BCM/DiagnosticExtract/AP_Programming_L3</ACCESS-PERMISSION-REF>
+              <REQUEST-DOWNLOAD-CLASS-REF DEST="DIAGNOSTIC-REQUEST-DOWNLOAD-CLASS">/BCM/DiagnosticExtract/RequestDownloadClass</REQUEST-DOWNLOAD-CLASS-REF>
+            </DIAGNOSTIC-REQUEST-DOWNLOAD>
+            <DIAGNOSTIC-CONNECTION UUID="26109ef7-7d21-506e-973c-13f4cb6de00e">
+              <SHORT-NAME>BCM_DoIP</SHORT-NAME>
+              <FUNCTIONAL-REQUEST-REFS>
+                <FUNCTIONAL-REQUEST-REF DEST="TP-CONNECTION-IDENT">/BCM/System/DoIpTpConfig/Conn_Func</FUNCTIONAL-REQUEST-REF>
+              </FUNCTIONAL-REQUEST-REFS>
+              <PHYSICAL-REQUEST-REF DEST="TP-CONNECTION-IDENT">/BCM/System/DoIpTpConfig/Conn_Missing</PHYSICAL-REQUEST-REF>
+              <RESPONSE-REF DEST="TP-CONNECTION-IDENT">/BCM/System/DoIpTpConfig/Conn_Resp</RESPONSE-REF>
+            </DIAGNOSTIC-CONNECTION>
+            <DIAGNOSTIC-SERVICE-TABLE UUID="5df6489e-4053-51dc-9ef0-c15fbf16bcb3">
+              <SHORT-NAME>BCM_ServiceTable</SHORT-NAME>
+              <DIAGNOSTIC-CONNECTIONS>
+                <DIAGNOSTIC-CONNECTION-REF-CONDITIONAL>
+                  <DIAGNOSTIC-CONNECTION-REF DEST="DIAGNOSTIC-CONNECTION">/BCM/DiagnosticExtract/BCM_DoIP</DIAGNOSTIC-CONNECTION-REF>
+                </DIAGNOSTIC-CONNECTION-REF-CONDITIONAL>
+              </DIAGNOSTIC-CONNECTIONS>
+              <ECU-INSTANCE-REF DEST="ECU-INSTANCE">/BCM/System/BCM</ECU-INSTANCE-REF>
+              <PROTOCOL-KIND>UDS</PROTOCOL-KIND>
+              <SERVICE-INSTANCE-REFS>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-SESSION-CONTROL">/BCM/DiagnosticExtract/SessionControl_Default</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-SESSION-CONTROL">/BCM/DiagnosticExtract/SessionControl_Programming</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-SESSION-CONTROL">/BCM/DiagnosticExtract/SessionControl_Extended</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-ECU-RESET">/BCM/DiagnosticExtract/EcuReset_HardReset</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-ECU-RESET">/BCM/DiagnosticExtract/EcuReset_Custom</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-SECURITY-ACCESS">/BCM/DiagnosticExtract/SecurityAccess_Level1</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-SECURITY-ACCESS">/BCM/DiagnosticExtract/SecurityAccess_Level3</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_VIN</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_ActiveSession</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_VehicleSpeed</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_BatteryStatus</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_OutsideTemperature</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_DoorStatus</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Read_EcuSerialNumber</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-WRITE-DATA-BY-IDENTIFIER">/BCM/DiagnosticExtract/Write_VIN</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-ROUTINE-CONTROL">/BCM/DiagnosticExtract/RoutineControl_EraseMemory</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-ROUTINE-CONTROL">/BCM/DiagnosticExtract/RoutineControl_SelfTest</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-IO-CONTROL">/BCM/DiagnosticExtract/IoControl_DoorStatus</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-READ-DTC-INFORMATION">/BCM/DiagnosticExtract/ReadDtc_ByStatusMask</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-CLEAR-DIAGNOSTIC-INFORMATION">/BCM/DiagnosticExtract/ClearDiagnosticInformation</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-COM-CONTROL">/BCM/DiagnosticExtract/CommunicationControl_DisableRxAndTx</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-CONTROL-DTC-SETTING">/BCM/DiagnosticExtract/ControlDtcSetting_Off</SERVICE-INSTANCE-REF>
+                <SERVICE-INSTANCE-REF DEST="DIAGNOSTIC-REQUEST-DOWNLOAD">/BCM/DiagnosticExtract/RequestDownload</SERVICE-INSTANCE-REF>
+              </SERVICE-INSTANCE-REFS>
+            </DIAGNOSTIC-SERVICE-TABLE>
+            <DIAGNOSTIC-CONTRIBUTION-SET UUID="bb92a237-0b3e-5497-a007-48e90446db89">
+              <SHORT-NAME>BCM_Contribution</SHORT-NAME>
+              <ECU-INSTANCE-REFS>
+                <ECU-INSTANCE-REF DEST="ECU-INSTANCE">/BCM/System/BCM</ECU-INSTANCE-REF>
+              </ECU-INSTANCE-REFS>
+              <SERVICE-TABLES>
+                <DIAGNOSTIC-SERVICE-TABLE-REF-CONDITIONAL>
+                  <DIAGNOSTIC-SERVICE-TABLE-REF DEST="DIAGNOSTIC-SERVICE-TABLE">/BCM/DiagnosticExtract/BCM_ServiceTable</DIAGNOSTIC-SERVICE-TABLE-REF>
+                </DIAGNOSTIC-SERVICE-TABLE-REF-CONDITIONAL>
+              </SERVICE-TABLES>
+            </DIAGNOSTIC-CONTRIBUTION-SET>
+          </ELEMENTS>
+        </AR-PACKAGE>
+      </AR-PACKAGES>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

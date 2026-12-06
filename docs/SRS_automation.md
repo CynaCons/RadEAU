@@ -66,6 +66,10 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `catalog_import` | `{path} \| {text}` (AU-012) | `{source, services, signals, diagnostics}` | `CatalogState::import_blocking` (same install path as the UI's `catalog_import`) |
 | `catalog_status` | — | `{loaded, source, sourceKind, serviceCount, signalCount, errors, warnings, lastError, diagnostics, services: [{serviceId, name, instanceId, majorVersion, minorVersion, methods, events: [{eventId, name, kind, byteOrder, payloadLength, layoutComplete, signalCount, e2e?}]}]}` | `CatalogState::status` |
 | `catalog_signals` | `{serviceId?, eventId?, name?, limit?}` (limit 1..20000, default 500) | `{loaded, source, signalCount, truncated, events: [{serviceId, service, eventId, event, byteOrder, payloadLength, layoutComplete, e2e?, signals}]}` | `CatalogState::signals` |
+| `diag_db_import` | `{path}` (SRS_diagnostics DG-046) | `{source, kind, version, ecus, services, errors, warnings, diagnostics}` | `DiagDbState::import_blocking` (same install path as the UI's `diag_db_import`) |
+| `diag_db_status` | — (DG-046) | `{loaded, source, kind, version, ecuCount, serviceCount, errors, warnings, lastError, diagnostics, ecus: [{id, name, variant, layer, logicalAddress, functionalAddress, gatewayAddress, testerAddress, timings, sessions, securityLevels, serviceCount, didCount, routineCount}]}` | `DiagDbState::status` |
+| `diag_services` | `{ecu?, query?, sid?, limit?}` (DG-047; limit 1..2000, default 50) | `{total, truncated, services: [{ecu, name, longName, sid, subfunction, did, rid, requestTemplate, addressing, sessions, security, matchedDids?}]}` | `DiagDbState::services` |
+| `diag_service` | `{ecu?, name}` (DG-047) | `{ecu, service, dids}` | `DiagDbState::service` |
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
