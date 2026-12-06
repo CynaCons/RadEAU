@@ -18,7 +18,7 @@ export interface ProtocolPageInfo {
 
 /** Rail order per §5.6: DoIP, SOME/IP, SOME/IP-SD, PTP. */
 export const PROTOCOL_PAGES: readonly ProtocolPageInfo[] = [
-  { id: "doip", label: "DoIP", unavailable: "arrives v0.1.32 (tester)" },
+  { id: "doip", label: "DoIP" },
   { id: "someip", label: "SOME/IP" },
   { id: "sd", label: "SOME/IP-SD" },
   { id: "ptp", label: "PTP" },
