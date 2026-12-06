@@ -32,6 +32,9 @@ vi.mock("../runtime/desktop", () => ({
       desktopState.automationCb = null;
     };
   }),
+  // VU-031: the session store saves a changed source 400 ms later, which can
+  // fire after this file's tests are done.
+  settingsSetCapture: vi.fn(async () => {}),
   startCapture: vi.fn(async () => true),
   stopCapture: vi.fn(async () => {}),
   onCaptureSession: vi.fn(() => () => {}),

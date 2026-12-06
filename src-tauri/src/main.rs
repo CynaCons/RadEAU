@@ -42,6 +42,14 @@ mod topology;
 mod ui;
 
 fn main() {
+    // AU-018: a copy of this executable runs agents' jq programs, so a runaway
+    // program is killed without touching the app (radeau-view).
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == radeau_view::WORKER_FLAG)
+    {
+        std::process::exit(radeau_view::worker_main());
+    }
     // Touch the shared protocol crate so the workspace dependency graph is
     // exercised from the first build.
     let _ = radeau_proto::CRATE_NAME;
