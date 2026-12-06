@@ -260,6 +260,8 @@ struct Req {
     responders: BTreeMap<u16, Responder>,
 }
 
+/// DG-010: one outstanding request per (connection, target); targets behind
+/// one gateway run in parallel.
 #[derive(Debug, Default)]
 struct TargetQueue {
     queue: VecDeque<ReqId>,
@@ -551,6 +553,7 @@ impl Tester {
     // ---- connection ---------------------------------------------------
 
     /// Opens the connection: TCP connect, then routing activation (DG-001, DG-002).
+    /// DG-003: 0x01/0x03 refusals retried until routingRetryMs.
     pub fn open(&mut self, now: Stamp) -> Result<(), String> {
         if !matches!(self.phase, Phase::Idle | Phase::Failed) {
             return Err(format!("connection is already {}", self.phase.name()));
@@ -592,6 +595,7 @@ impl Tester {
         self.set_phase(now, Phase::Idle, json!({ "reason": "disconnected" }));
     }
 
+    /// DG-002: routing activation at once after the TCP connect.
     pub fn on_connected(&mut self, now: Stamp) {
         if !matches!(self.phase, Phase::Connecting { .. }) {
             return;
@@ -822,6 +826,7 @@ impl Tester {
                     );
                 }
             }
+            // DG-012: ack latency, NACK names, NACK 0x02 closes.
             codec::PT_DIAGNOSTIC_ACK | codec::PT_DIAGNOSTIC_NACK => {
                 let source = u16::from_be_bytes([body[0], body[1]]);
                 let code = body[4];
@@ -939,6 +944,8 @@ impl Tester {
         }
     }
 
+    /// DG-013: responses matched by source and SID; 0x78 restarts P2*.
+    /// DG-019: functional requests collect every responder.
     fn on_uds(&mut self, now: Stamp, source: u16, uds: &[u8], raw: &[u8]) {
         let (req_sid, nrc) = if uds.len() >= 3 && uds[0] == 0x7F {
             (uds[1], Some(uds[2]))
@@ -1180,6 +1187,7 @@ impl Tester {
 
     // ---- requests -----------------------------------------------------
 
+    /// DG-011, DG-017: a raw request, capped at maxMessageBytes.
     pub fn submit(&mut self, id: ReqId, s: UdsSubmit, now: Stamp) -> Result<(), String> {
         if self.phase != Phase::Active {
             return Err(format!(
@@ -1395,6 +1403,6 @@ impl Tester {
     }
 }
 
+#[path = "tests/core_tests.rs"]
 #[cfg(test)]
-#[path = "core_tests.rs"]
 mod tests;

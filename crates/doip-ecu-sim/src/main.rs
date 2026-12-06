@@ -32,7 +32,7 @@ fn main() {
                     .next()
                     .expect("--listen needs ip:port")
                     .parse()
-                    .expect("ip:port")
+                    .expect("ip:port");
             }
             "--control" => control = Some(args.next().expect("--control needs ip:port")),
             "--quiet" => print = false,

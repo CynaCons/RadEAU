@@ -538,6 +538,7 @@ impl Loop {
     }
 }
 
+/// DG-001: non-blocking connect, optional local bind, TCP_NODELAY.
 fn open_socket(entity: SocketAddr, local_ip: Option<IpAddr>) -> std::io::Result<TcpStream> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(

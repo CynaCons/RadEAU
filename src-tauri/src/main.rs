@@ -24,9 +24,9 @@ mod desktop_entry;
 #[cfg(any(debug_assertions, test))]
 mod devgen;
 mod diag;
-mod doip;
 mod dissect;
 mod dissect_auto;
+mod doip;
 mod endpoints;
 mod export;
 mod frame;

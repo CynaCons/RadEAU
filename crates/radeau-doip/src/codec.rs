@@ -241,6 +241,7 @@ mod tests {
     use super::*;
 
     #[test]
+    // DG-002
     fn dg_002_routing_activation_bytes() {
         assert_eq!(
             routing_activation_request(3, 0x0E80, 0x00, None),
@@ -253,6 +254,7 @@ mod tests {
     }
 
     #[test]
+    // DG-011
     fn dg_011_diagnostic_message_bytes() {
         assert_eq!(
             diagnostic(3, 0x0E80, 0x1001, &[0x22, 0xF1, 0x90]),
@@ -278,6 +280,7 @@ mod tests {
     }
 
     #[test]
+    // DG-004
     fn dg_004_header_checks() {
         let mut framer = Framer::new(16);
         let mut out = Vec::new();

@@ -1357,6 +1357,7 @@ export function settingsGet(): Promise<SavedSettings | null> {
 // (doip_connect, doip_disconnect, doip_status, doip_events, doip_discover,
 // uds_request, uds_result, uds_cancel) with the same params and results.
 
+/** @public For the Protocols › DoIP page, which lands after this. */
 export function doipCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   if (!isDesktop()) return desktopOnly();
   return invoke<T>("doip_call", { method, params });

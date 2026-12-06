@@ -149,7 +149,9 @@ fn parse_entity(v: &Value) -> Result<SocketAddr, String> {
                 .ok_or("entity.ip is required")?;
             let port = o.get("port").and_then(Value::as_u64).unwrap_or(13_400);
             let port = u16::try_from(port).map_err(|_| "entity.port must be 1..65535")?;
-            let ip: IpAddr = ip.parse().map_err(|_| format!("entity.ip {ip:?} is not an IP address"))?;
+            let ip: IpAddr = ip
+                .parse()
+                .map_err(|_| format!("entity.ip {ip:?} is not an IP address"))?;
             return Ok(SocketAddr::new(ip, port));
         }
         _ => return Err("entity must be \"ip[:port]\" or {ip, port}".into()),
@@ -161,7 +163,10 @@ fn parse_entity(v: &Value) -> Result<SocketAddr, String> {
 
 /// Splits `doip_connect` params into the name, the connect spec and the
 /// resolved config to store. With only `conn`, the stored config is used.
-fn resolve_connect(params: Value, stored: Option<&Value>) -> Result<(String, ConnectSpec, Value), String> {
+fn resolve_connect(
+    params: Value,
+    stored: Option<&Value>,
+) -> Result<(String, ConnectSpec, Value), String> {
     let mut map = match params {
         Value::Object(m) => m,
         Value::Null => Map::new(),
@@ -169,7 +174,11 @@ fn resolve_connect(params: Value, stored: Option<&Value>) -> Result<(String, Con
     };
     let name = conn_name(
         map.remove("conn")
-            .map(|v| v.as_str().map(str::to_string).ok_or("conn must be a string"))
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .ok_or("conn must be a string")
+            })
             .transpose()?,
     )?;
     if map.is_empty() {
@@ -182,7 +191,10 @@ fn resolve_connect(params: Value, stored: Option<&Value>) -> Result<(String, Con
     let local_ip = match map.remove("localIp") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if s.is_empty() => None,
-        Some(Value::String(s)) => Some(s.parse::<IpAddr>().map_err(|_| format!("localIp {s:?} is not an IP address"))?),
+        Some(Value::String(s)) => Some(
+            s.parse::<IpAddr>()
+                .map_err(|_| format!("localIp {s:?} is not an IP address"))?,
+        ),
         Some(_) => return Err("localIp must be a string".into()),
     };
     let config: TesterConfig = parse(Value::Object(map))?;
@@ -214,8 +226,9 @@ fn read_request(p: &UdsParams) -> Result<Vec<u8>, String> {
             {
                 return Ok(bytes);
             }
-            let text = String::from_utf8(bytes)
-                .map_err(|_| format!("hexFile {path}: not hex text (use a .bin file for raw bytes)"))?;
+            let text = String::from_utf8(bytes).map_err(|_| {
+                format!("hexFile {path}: not hex text (use a .bin file for raw bytes)")
+            })?;
             codec::parse_hex(&text).map_err(|e| format!("hexFile {path}: {e}"))
         }
         (Some(_), Some(_)) => Err("give hex or hexFile, not both".into()),
@@ -242,7 +255,12 @@ impl DoipState {
             .unwrap_or_default()
     }
 
-    fn connect(&self, params: Value, settings: &SettingsState, capture: &CaptureState) -> Result<Value, String> {
+    fn connect(
+        &self,
+        params: Value,
+        settings: &SettingsState,
+        capture: &CaptureState,
+    ) -> Result<Value, String> {
         let name_hint = params
             .get("conn")
             .and_then(Value::as_str)
@@ -252,11 +270,16 @@ impl DoipState {
         let (name, spec, stored) = resolve_connect(params, stored.as_ref())?;
         let timings = spec.config.timings.clone();
         // Replace a connection of the same name: close the old one first.
-        let old = self.conns.lock().map_err(|_| "doip state poisoned")?.remove(&name);
+        let old = self
+            .conns
+            .lock()
+            .map_err(|_| "doip state poisoned")?
+            .remove(&name);
         if let Some(old) = old {
             let _ = old.conn.exec(|t, now| t.disconnect(now));
         }
-        let conn = Connection::spawn(&name, spec).map_err(|e| format!("cannot start connection thread: {e}"))?;
+        let conn = Connection::spawn(&name, spec)
+            .map_err(|e| format!("cannot start connection thread: {e}"))?;
         conn.exec(|t, now| t.open(now))??;
         let entry = Arc::new(Entry {
             name: name.clone(),
@@ -283,7 +306,12 @@ impl DoipState {
         Ok(entry.status(capture))
     }
 
-    fn status(&self, params: Value, settings: &SettingsState, capture: &CaptureState) -> Result<Value, String> {
+    fn status(
+        &self,
+        params: Value,
+        settings: &SettingsState,
+        capture: &CaptureState,
+    ) -> Result<Value, String> {
         let p: ConnParams = parse(params)?;
         let s = settings.get().doip;
         let saved: Vec<&String> = s.connections.keys().collect();
@@ -344,11 +372,17 @@ impl DoipState {
         let functional = match p.addressing.as_deref() {
             None | Some("physical") => false,
             Some("functional") => true,
-            Some(other) => return Err(format!("addressing must be physical or functional, not {other:?}")),
+            Some(other) => {
+                return Err(format!(
+                    "addressing must be physical or functional, not {other:?}"
+                ))
+            }
         };
         let target = match &p.target {
             None => None,
-            Some(TargetRef::Num(n)) => Some(u16::try_from(*n).map_err(|_| "target must be a 16-bit address")?),
+            Some(TargetRef::Num(n)) => {
+                Some(u16::try_from(*n).map_err(|_| "target must be a 16-bit address")?)
+            }
             Some(TargetRef::Text(t)) => {
                 let cfg = &entry.conn.spec.config;
                 Some(
@@ -378,7 +412,7 @@ impl DoipState {
             .conn
             .wait_request(id, Duration::from_millis(wait))
             .ok_or("request vanished")?;
-        Ok(entry.record(&rec, capture))
+        Ok(entry.record_settled(&rec, capture))
     }
 
     fn result(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
@@ -387,13 +421,18 @@ impl DoipState {
             .entries()
             .into_iter()
             .find(|e| e.conn.has_request(p.id))
-            .ok_or_else(|| format!("no request {} (ids are kept for the last 2000 ended requests)", p.id))?;
+            .ok_or_else(|| {
+                format!(
+                    "no request {} (ids are kept for the last 2000 ended requests)",
+                    p.id
+                )
+            })?;
         let wait = p.wait_ms.unwrap_or(0).min(MAX_RESULT_WAIT_MS);
         let rec = entry
             .conn
             .wait_request(p.id, Duration::from_millis(wait))
             .ok_or("request vanished")?;
-        Ok(entry.record(&rec, capture))
+        Ok(entry.record_settled(&rec, capture))
     }
 
     fn cancel(&self, params: Value, capture: &CaptureState) -> Result<Value, String> {
@@ -422,10 +461,14 @@ fn discover(params: Value) -> Result<Value, String> {
     let local = p
         .local_ip
         .as_deref()
-        .map(|s| s.parse::<IpAddr>().map_err(|_| format!("localIp {s:?} is not an IP address")))
+        .map(|s| {
+            s.parse::<IpAddr>()
+                .map_err(|_| format!("localIp {s:?} is not an IP address"))
+        })
         .transpose()?;
     let timeout = Duration::from_millis(p.timeout_ms.unwrap_or(2000).clamp(50, 10_000));
-    let found = radeau_doip::discover::discover(target, local, timeout).map_err(|e| format!("discovery failed: {e}"))?;
+    let found = radeau_doip::discover::discover(target, local, timeout)
+        .map_err(|e| format!("discovery failed: {e}"))?;
     Ok(json!({ "target": target.to_string(), "announcements": found }))
 }
 
@@ -464,14 +507,24 @@ pub fn remote_allowed(client_loopback: bool, settings: &SettingsState) -> bool {
 
 /// The UI's door to the same methods (Protocols › DoIP).
 #[tauri::command]
-pub async fn doip_call(app: tauri::AppHandle, method: String, params: Option<Value>) -> Result<Value, String> {
+pub async fn doip_call(
+    app: tauri::AppHandle,
+    method: String,
+    params: Option<Value>,
+) -> Result<Value, String> {
     use tauri::Manager;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<DoipState>();
         let settings = app.state::<SettingsState>();
         let capture = app.state::<CaptureState>();
-        dispatch(&method, params.unwrap_or(Value::Null), &state, &settings, &capture)
-            .unwrap_or_else(|| Err(format!("unknown DoIP method {method:?}")))
+        dispatch(
+            &method,
+            params.unwrap_or(Value::Null),
+            &state,
+            &settings,
+            &capture,
+        )
+        .unwrap_or_else(|| Err(format!("unknown DoIP method {method:?}")))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -480,7 +533,10 @@ pub async fn doip_call(app: tauri::AppHandle, method: String, params: Option<Val
 /// Settings › Automation › "Allow diagnostics from remote clients" (DG-007).
 /// Only the UI can change it: no automation method does.
 #[tauri::command]
-pub fn doip_set_allow_remote(settings: tauri::State<'_, SettingsState>, allow: bool) -> Result<bool, String> {
+pub fn doip_set_allow_remote(
+    settings: tauri::State<'_, SettingsState>,
+    allow: bool,
+) -> Result<bool, String> {
     settings.update(|s| s.doip.allow_remote_clients = allow)?;
     Ok(allow)
 }
@@ -499,9 +555,7 @@ impl CaptureClock {
     fn stamp(&self, t: &Value, seq: Option<u64>, obj: &mut Map<String, Value>) {
         let epoch = t.get("epochNs").and_then(Value::as_u64).unwrap_or(0);
         obj.insert("epochNs".into(), json!(epoch));
-        let t_ns = self
-            .host_axis_epoch
-            .and_then(|e| epoch.checked_sub(e));
+        let t_ns = self.host_axis_epoch.and_then(|e| epoch.checked_sub(e));
         obj.insert("tNs".into(), json!(t_ns));
         if let Some(m) = seq.and_then(|s| self.matches.get(&s)) {
             obj.insert("frameIdx".into(), json!(m.frame_idx));
@@ -549,7 +603,10 @@ impl CaptureClock {
 
 impl Entry {
     fn clock(&self, capture: &CaptureState) -> CaptureClock {
-        let source = capture.is_running().then(|| capture.current_source()).flatten();
+        let source = capture
+            .is_running()
+            .then(|| capture.current_source())
+            .flatten();
         let live = matches!(source, Some(crate::channel::SourceSpec::Live { .. }));
         let epoch = capture
             .with_frame_ring(|r| (r.axis_zero_ns, r.generation()))
@@ -579,7 +636,9 @@ impl Entry {
             "config": self.stored,
         });
         if let Some(snap) = snap {
-            if let (Value::Object(dst), Ok(Value::Object(src))) = (&mut v, serde_json::to_value(&snap)) {
+            if let (Value::Object(dst), Ok(Value::Object(src))) =
+                (&mut v, serde_json::to_value(&snap))
+            {
                 dst.extend(src);
             }
         }
@@ -616,6 +675,23 @@ impl Entry {
             "hostMinusWire": offset,
         });
         clock.annotate(&mut v);
+        v
+    }
+
+    /// Like `record`, but when a local live capture runs and the request has
+    /// ended, waits up to 100 ms for the last frames to come through the
+    /// capture so the answer can be timed from the wire (DG-034).
+    fn record_settled(&self, rec: &radeau_doip::RequestRecord, capture: &CaptureState) -> Value {
+        let mut v = self.record(rec, capture);
+        for _ in 0..10 {
+            // Not seen at all (another interface): no point waiting.
+            let unseen = v["request"].get("frameIdx").is_none();
+            if rec.state != "done" || v.get("tNsNote").is_some() || unseen || all_matched(&v) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            v = self.record(rec, capture);
+        }
         v
     }
 
@@ -656,6 +732,14 @@ impl Entry {
         let _ = self.conn.with_events(|events| wire.match_events(events));
         wire.by_seq.clone()
     }
+}
+
+fn all_matched(v: &Value) -> bool {
+    let has = |x: &Value| x.get("frameIdx").is_some();
+    has(&v["request"])
+        && (v["ack"].is_null() || has(&v["ack"]))
+        && v["responses"].as_array().is_none_or(|r| r.iter().all(has))
+        && v["pending"].as_array().is_none_or(|r| r.iter().all(has))
 }
 
 // ------------------------------------------------------------------ wire
@@ -820,6 +904,7 @@ mod tests {
     use super::*;
 
     #[test]
+    // DG-008
     fn dg_008_connect_params_resolve_and_store() {
         let (name, spec, stored) = resolve_connect(
             json!({
@@ -839,20 +924,32 @@ mod tests {
         let (_, spec2, _) = resolve_connect(json!({ "conn": "gw" }), Some(&stored)).unwrap();
         assert_eq!(spec2.config, spec.config);
         assert_eq!(spec2.entity, spec.entity);
-        assert!(resolve_connect(json!({ "conn": "x" }), None).unwrap_err().contains("no saved config"));
-        assert!(resolve_connect(json!({ "entity": "1.2.3.4", "targets": [{"address": 1}], "tester": 1 }), None)
+        assert!(resolve_connect(json!({ "conn": "x" }), None)
             .unwrap_err()
-            .contains("unknown field"));
-        let (_, s, _) = resolve_connect(json!({ "entity": {"ip": "::1", "port": 13401}, "targets": [{"address": 1}] }), None).unwrap();
+            .contains("no saved config"));
+        assert!(resolve_connect(
+            json!({ "entity": "1.2.3.4", "targets": [{"address": 1}], "tester": 1 }),
+            None
+        )
+        .unwrap_err()
+        .contains("unknown field"));
+        let (_, s, _) = resolve_connect(
+            json!({ "entity": {"ip": "::1", "port": 13401}, "targets": [{"address": 1}] }),
+            None,
+        )
+        .unwrap();
         assert_eq!(s.entity, "[::1]:13401".parse().unwrap());
     }
 
     #[test]
+    // DG-007
     fn dg_007_remote_clients_need_the_setting() {
         let settings = SettingsState::default();
         assert!(remote_allowed(true, &settings));
         assert!(!remote_allowed(false, &settings));
-        settings.update(|s| s.doip.allow_remote_clients = true).unwrap();
+        settings
+            .update(|s| s.doip.allow_remote_clients = true)
+            .unwrap();
         assert!(remote_allowed(false, &settings));
         assert!(is_doip_method("uds_request"));
         assert!(is_doip_method("doip_status"));
@@ -879,17 +976,28 @@ mod tests {
             wait: None,
             wait_ms: None,
         };
-        assert_eq!(read_request(&p(&text)).unwrap(), vec![0x29, 0x01, 0x00, 0x0A, 0x0B]);
+        assert_eq!(
+            read_request(&p(&text)).unwrap(),
+            vec![0x29, 0x01, 0x00, 0x0A, 0x0B]
+        );
         assert_eq!(read_request(&p(&bin)).unwrap(), vec![0x29, 0x01, 0xFF]);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
+    // DG-035
     fn dg_035_host_stamps_only_on_a_local_axis() {
         let clock = CaptureClock {
             host_axis_epoch: Some(1_000),
             reason: None,
-            matches: HashMap::from([(7, WireMatch { frame_idx: 42, t_ns: 500, epoch_ns: 1_500 })]),
+            matches: HashMap::from([(
+                7,
+                WireMatch {
+                    frame_idx: 42,
+                    t_ns: 500,
+                    epoch_ns: 1_500,
+                },
+            )]),
         };
         let mut v = json!({ "request": { "t": { "monoNs": 9, "epochNs": 1_600 }, "seq": 7 } });
         clock.annotate(&mut v);
@@ -909,6 +1017,7 @@ mod tests {
     }
 
     #[test]
+    // DG-034
     fn dg_034_wire_matching_finds_coalesced_and_split_messages() {
         let entity: SocketAddr = "10.0.0.2:13400".parse().unwrap();
         let mut idx = WireIndex::default();
@@ -916,10 +1025,19 @@ mod tests {
         let resp = codec::diagnostic(2, 0x1001, 0x0E80, &[0x62, 0xF1, 0x90, 1, 2, 3]);
         let mut both = ack.clone();
         both.extend_from_slice(&resp);
-        idx.hits.push_back(WireHit { frame_idx: 10, t_ns: 100, epoch_ns: 2_000_000_100, tx: false, payload: both });
+        idx.hits.push_back(WireHit {
+            frame_idx: 10,
+            t_ns: 100,
+            epoch_ns: 2_000_000_100,
+            tx: false,
+            payload: both,
+        });
         let ev = |seq: u64, raw: &[u8], ms: u64| Event {
             seq,
-            t: radeau_doip::Stamp { mono_ns: 0, epoch_ns: 2_000_000_000 + ms * 1_000_000 },
+            t: radeau_doip::Stamp {
+                mono_ns: 0,
+                epoch_ns: 2_000_000_000 + ms * 1_000_000,
+            },
             kind: "rx",
             dir: Some("rx"),
             payload_type: None,

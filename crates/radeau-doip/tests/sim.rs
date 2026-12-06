@@ -89,6 +89,7 @@ fn request_with(conn: &Connection, s: UdsSubmit) -> radeau_doip::RequestRecord {
 }
 
 #[test]
+// DG-001, DG-002
 fn dg_001_dg_002_connect_activate_and_read_vin() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
     let conn = tester(&sim, &[0x1001]);
@@ -107,6 +108,7 @@ fn dg_001_dg_002_connect_activate_and_read_vin() {
 }
 
 #[test]
+// DG-001
 fn dg_001_closed_port_is_refused_by_name() {
     let port = {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -136,9 +138,10 @@ fn dg_001_closed_port_is_refused_by_name() {
 }
 
 #[test]
+// DG-003
 fn dg_003_refusal_codes_and_retry() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |c| {
-        c.routing.codes = vec![0x03, 0x03]
+        c.routing.codes = vec![0x03, 0x03];
     });
     let conn = tester(&sim, &[0x1001]);
     let started = Instant::now();
@@ -159,6 +162,7 @@ fn dg_003_refusal_codes_and_retry() {
 }
 
 #[test]
+// DG-002
 fn dg_002_confirmation_required() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |c| c.routing.confirm = true);
     let conn = tester(&sim, &[0x1001]);
@@ -167,6 +171,7 @@ fn dg_002_confirmation_required() {
 }
 
 #[test]
+// DG-013
 fn dg_013_three_pending_then_positive_and_each_nrc() {
     let mut pend = act();
     pend.pending = Some(3);
@@ -194,6 +199,7 @@ fn dg_013_three_pending_then_positive_and_each_nrc() {
 }
 
 #[test]
+// DG-014
 fn dg_014_answers_just_inside_and_just_outside_p2() {
     let mut early = act();
     early.delay_ms = Some(90);
@@ -207,10 +213,7 @@ fn dg_014_answers_just_inside_and_just_outside_p2() {
             vec![rule("22F190", vec![early]), rule("22F18C", vec![late])],
         )],
         |c| {
-            c.ecus[0]
-                .dids
-                .insert("F18C".into(), "0102".into())
-                .map_or((), |_| ())
+            let _ = c.ecus[0].dids.insert("F18C".into(), "0102".into());
         },
     );
     let conn = tester(&sim, &[0x1001]);
@@ -230,6 +233,7 @@ fn dg_014_answers_just_inside_and_just_outside_p2() {
 }
 
 #[test]
+// DG-012
 fn dg_012_each_nack_code_by_name() {
     for code in [0x03u8, 0x04, 0x05, 0x06, 0x07, 0x08] {
         let mut n = act();
@@ -247,6 +251,7 @@ fn dg_012_each_nack_code_by_name() {
 }
 
 #[test]
+// DG-012
 fn dg_012_withheld_ack_loses_the_connection() {
     let mut n = act();
     n.no_ack = Some(true);
@@ -270,6 +275,7 @@ fn dg_012_withheld_ack_loses_the_connection() {
 }
 
 #[test]
+// DG-005
 fn dg_005_alive_check_answered_within_5_ms() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
     let conn = tester(&sim, &[0x1001]);
@@ -299,6 +305,7 @@ fn dg_005_alive_check_answered_within_5_ms() {
 }
 
 #[test]
+// DG-010
 fn dg_010_two_ecus_answer_interleaved_requests() {
     let mut slow = act();
     slow.delay_ms = Some(300);
@@ -346,6 +353,7 @@ fn dg_010_two_ecus_answer_interleaved_requests() {
 }
 
 #[test]
+// DG-019
 fn dg_019_functional_two_responders_one_pending() {
     let mut pend = act();
     pend.pending = Some(1);
@@ -376,6 +384,7 @@ fn dg_019_functional_two_responders_one_pending() {
 }
 
 #[test]
+// DG-004
 fn dg_004_entity_header_nack_and_bad_header_close() {
     let mut raw = act();
     raw.send_raw = Some("02FD00000000000104".into());
@@ -388,6 +397,7 @@ fn dg_004_entity_header_nack_and_bad_header_close() {
 }
 
 #[test]
+// DG-017, DG-025 (raw-frame authentication; the TesterPresent hold lands with v0.1.33)
 fn dg_017_four_kib_certificate_and_dummy_authentication() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
     let conn = tester(&sim, &[0x1001]);
@@ -408,6 +418,7 @@ fn dg_017_four_kib_certificate_and_dummy_authentication() {
 }
 
 #[test]
+// DG-006
 fn dg_006_discover_lists_the_announcement() {
     let sim = sim_with(vec![ecu(0x1001, vec![])], |_| {});
     let found =

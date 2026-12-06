@@ -145,6 +145,7 @@ mod tests {
     use super::*;
 
     #[test]
+    // DG-015
     fn dg_015_suppress_bit_only_for_sub_function_services() {
         assert!(suppresses_positive_response(&[0x3E, 0x80]));
         assert!(!suppresses_positive_response(&[0x3E, 0x00]));
@@ -156,6 +157,7 @@ mod tests {
     }
 
     #[test]
+    // DG-003
     fn dg_003_retryable_routing_codes() {
         assert!(routing_code_retryable(0x01));
         assert!(routing_code_retryable(0x03));
@@ -166,6 +168,7 @@ mod tests {
     }
 
     #[test]
+    // DG-013
     fn dg_013_nrc_names() {
         assert_eq!(nrc_name(0x78), "requestCorrectlyReceivedResponsePending");
         assert_eq!(nrc_name(0x31), "requestOutOfRange");

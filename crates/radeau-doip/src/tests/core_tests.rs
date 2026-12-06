@@ -174,6 +174,7 @@ thread_local! {
 }
 
 #[test]
+// DG-002
 fn dg_002_open_sends_routing_activation_and_waits_for_0x10() {
     let mut h = H::new(H::cfg());
     h.t.open(h.now()).unwrap();
@@ -196,6 +197,7 @@ fn dg_002_open_sends_routing_activation_and_waits_for_0x10() {
 }
 
 #[test]
+// DG-002
 fn dg_002_confirmation_required_waits_for_the_final_answer() {
     let mut h = H::new(H::cfg());
     h.t.open(h.now()).unwrap();
@@ -213,6 +215,7 @@ fn dg_002_confirmation_required_waits_for_the_final_answer() {
 }
 
 #[test]
+// DG-003
 fn dg_003_refusals_fail_by_name_and_0x01_0x03_retry() {
     for code in [0x00u8, 0x02, 0x04, 0x05, 0x06, 0x07] {
         let mut h = H::new(H::cfg());
@@ -258,6 +261,7 @@ fn dg_003_refusals_fail_by_name_and_0x01_0x03_retry() {
 }
 
 #[test]
+// DG-001
 fn dg_001_connect_timeout_and_refusal() {
     let mut h = H::new(H::cfg());
     h.t.open(h.now()).unwrap();
@@ -287,6 +291,7 @@ fn dg_001_connect_timeout_and_refusal() {
 }
 
 #[test]
+// DG-001
 fn dg_001_no_routing_answer_fails_after_routing_response_ms() {
     let mut h = H::new(H::cfg());
     h.t.open(h.now()).unwrap();
@@ -299,6 +304,7 @@ fn dg_001_no_routing_answer_fails_after_routing_response_ms() {
 }
 
 #[test]
+// DG-005
 fn dg_005_alive_check_answered_at_once_even_while_a_request_waits() {
     let mut h = H::active();
     h.submit(1, &[0x31, 0x01, 0xFF, 0x00], None);
@@ -313,6 +319,7 @@ fn dg_005_alive_check_answered_at_once_even_while_a_request_waits() {
 }
 
 #[test]
+// DG-013
 fn dg_013_pending_chain_then_positive() {
     let mut h = H::active();
     h.submit(1, &[0x31, 0x01, 0xFF, 0x00], None);
@@ -339,6 +346,7 @@ fn dg_013_pending_chain_then_positive() {
 }
 
 #[test]
+// DG-013
 fn dg_013_negative_response_names_the_nrc() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0x12, 0x34], None);
@@ -350,6 +358,7 @@ fn dg_013_negative_response_names_the_nrc() {
 }
 
 #[test]
+// DG-014
 fn dg_014_late_answer_measured_not_dropped() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], None);
@@ -374,6 +383,7 @@ fn dg_014_late_answer_measured_not_dropped() {
 }
 
 #[test]
+// DG-014
 fn dg_014_answer_after_cancel_is_unsolicited_and_not_credited_to_the_next() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], None);
@@ -403,6 +413,7 @@ fn dg_014_answer_after_cancel_is_unsolicited_and_not_credited_to_the_next() {
 }
 
 #[test]
+// DG-014
 fn dg_014_stale_hold_ends_after_p2_star() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], None);
@@ -418,6 +429,7 @@ fn dg_014_stale_hold_ends_after_p2_star() {
 }
 
 #[test]
+// DG-015
 fn dg_015_suppress_bit_only_for_sub_function_services() {
     let mut h = H::active();
     h.submit(1, &[0x3E, 0x80], None);
@@ -447,6 +459,7 @@ fn dg_015_suppress_bit_only_for_sub_function_services() {
 }
 
 #[test]
+// DG-010
 fn dg_010_one_request_per_target_targets_in_parallel() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], Some(A));
@@ -476,6 +489,7 @@ fn dg_010_one_request_per_target_targets_in_parallel() {
 }
 
 #[test]
+// DG-010
 fn dg_010_queue_cap() {
     let mut h = H::active();
     for id in 0..=64 {
@@ -495,6 +509,7 @@ fn dg_010_queue_cap() {
 }
 
 #[test]
+// DG-012
 fn dg_012_nack_names_and_missing_ack_loses_the_connection() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], None);
@@ -523,6 +538,7 @@ fn dg_012_nack_names_and_missing_ack_loses_the_connection() {
 }
 
 #[test]
+// DG-004
 fn dg_004_closing_nacks() {
     let mut h = H::active();
     h.rx(&c::message(3, c::PT_HEADER_NACK, &[0x01]));
@@ -547,6 +563,7 @@ fn dg_004_closing_nacks() {
 }
 
 #[test]
+// DG-018
 fn dg_018_cancel_frees_the_queue_without_sending() {
     let mut h = H::active();
     h.submit(1, &[0x22, 0xF1, 0x90], None);
@@ -560,6 +577,7 @@ fn dg_018_cancel_frees_the_queue_without_sending() {
 }
 
 #[test]
+// DG-019
 fn dg_019_functional_collects_every_responder() {
     let mut h = H::active();
     h.t.submit(
@@ -594,6 +612,7 @@ fn dg_019_functional_collects_every_responder() {
 }
 
 #[test]
+// DG-019
 fn dg_019_functional_without_answers_ends_no_response_at_p2() {
     let mut h = H::active();
     h.t.submit(
@@ -634,6 +653,7 @@ fn give_up_ms_ends_with_timeout() {
 }
 
 #[test]
+// DG-029
 fn dg_029_disconnect_never_reconnects() {
     let mut h = H::new(TesterConfig {
         reconnect: true,

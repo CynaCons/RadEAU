@@ -750,7 +750,7 @@ fn accept_loop(inner: &Arc<Inner>, mut listener: Option<TcpListener>) {
                 thread::spawn(move || conn_loop(&i, &conn, stream));
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_micros(500))
+                thread::sleep(Duration::from_micros(500));
             }
             Err(_) => thread::sleep(Duration::from_millis(1)),
         }
