@@ -4,7 +4,7 @@ import {
   FLOATS_PER_VERTEX,
   isSample,
   markerDiameter,
-  markerInnerFraction,
+  markerHoleRatio,
   MARKER_RING_PX,
   MAX_FLOATS,
   nextCapacity,
@@ -64,23 +64,29 @@ describe("sampled signature and markers", () => {
 });
 
 describe("sample markers (GR-014)", () => {
-  it("keeps a visible marker at every density: 10 px sparse down to 5 px dense, never 0", () => {
-    expect(markerDiameter(0.1)).toBe(10);
-    expect(markerDiameter(1.5)).toBe(6);
-    expect(markerDiameter(2)).toBe(5);
-    expect(markerDiameter(10_000)).toBe(5);
-    expect(markerDiameter(Infinity)).toBe(5);
-    // Wider than twice the 2 px stroke, so a marker always stands out of the line.
-    expect(markerDiameter(10_000)).toBeGreaterThan(2 * 2);
+  it("keeps a visible marker at every density: 9 px sparse down to 6 px dense, never 0", () => {
+    expect(markerDiameter(0.1)).toBeCloseTo(9);
+    expect(markerDiameter(1.5)).toBeCloseTo(6);
+    expect(markerDiameter(2)).toBe(6);
+    expect(markerDiameter(10_000)).toBe(6);
+    expect(markerDiameter(Infinity)).toBe(6);
+    // Three times the 2 px stroke, so the ring stands out of the line.
+    expect(markerDiameter(10_000)).toBeGreaterThanOrEqual(3 * 2);
   });
 
-  it("draws a ring where there is room, so a sample stands out from its own line (GR-018)", () => {
-    expect(markerInnerFraction(10)).toBeCloseTo(0.65, 5);
-    expect(markerInnerFraction(7)).toBeCloseTo(0.5, 5);
-    // The ring is never thinner than the 1.75 px stroke.
-    expect((10 / 2) * (1 - markerInnerFraction(10))).toBeCloseTo(MARKER_RING_PX, 5);
-    expect(markerInnerFraction(6)).toBe(0);
-    expect(markerInnerFraction(Number.NaN)).toBe(0);
+  it("leaves a hole of plot background inside the ring at every size (GR-018)", () => {
+    // The hole is what breaks the line at each sample: a filled dot of the
+    // line's colour merged into a thicker line, and below 7 px the ring used
+    // to turn back into such a dot in every dense view.
+    for (const d of [6, 7.5, 9, 18]) {
+      const hole = markerHoleRatio(d, MARKER_RING_PX);
+      expect(hole).toBeGreaterThan(0.2 - 1e-9);
+      expect(hole).toBeLessThan(1);
+      // The hole is wider than the 2 px line, so the line cannot fill it.
+      expect(hole * d).toBeGreaterThan(2);
+    }
+    expect(markerHoleRatio(markerDiameter(10_000), MARKER_RING_PX)).toBeGreaterThan(0);
+    expect(markerHoleRatio(0, MARKER_RING_PX)).toBe(0);
   });
 
   it("packs one point per captured sample, skipping held rows and gaps", () => {

@@ -5,7 +5,7 @@
  */
 import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
-import { isSample, markerDiameter, markerInnerFraction } from "./pack";
+import { DEFAULT_MARKER_FILL, isSample, MARKER_RING_PX, markerDiameter, markerHoleRatio } from "./pack";
 
 /** A CSS colour as 0–255 RGB, normalized by the 2D context itself. */
 function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
@@ -45,15 +45,16 @@ export class Canvas2DEngine extends EngineBase {
   private seen: Uint8Array = new Uint8Array(0);
   private dotLayer: HTMLCanvasElement | null = null;
   private dotImage: ImageData | null = null;
-  private discs = new Map<number, Float32Array>();
+  private discs = new Map<string, { outer: Float32Array; hole: Float32Array }>();
 
   /**
    * GR-014: one dot per captured sample, stamped into a pixel buffer and
    * composited once. Per-sample arcs or image blits cost ~40 µs each in
    * software canvases and dropped a dense live pane to 3 fps; a stamp is a
-   * few array writes. One series is one colour, so overlapping dots combine
-   * by keeping the highest coverage, which keeps their anti-aliased edges.
-   * A dot centred on a pixel already stamped is skipped.
+   * few array writes. Each dot is a ring in the series colour around a hole
+   * of plot background, composited over the earlier dots, so a sample stays
+   * its own circle on the line. A dot centred on a pixel already stamped is
+   * skipped.
    */
   private drawMarkers(
     ctx: CanvasRenderingContext2D,
@@ -84,7 +85,10 @@ export class Canvas2DEngine extends EngineBase {
     else this.seen.fill(0);
     const seen = this.seen;
     const [r, g, b] = rgbOf(ctx, color);
-    const disc = this.disc(d, markerInnerFraction(d / Math.max(1e-6, this.dpr)));
+    const [fr, fg, fb] = rgbOf(ctx, this.options.markerFill ?? DEFAULT_MARKER_FILL);
+    const ring = this.ring(d, MARKER_RING_PX * this.dpr);
+    const disc = ring.outer;
+    const hole = ring.hole;
     const size = Math.round(Math.sqrt(disc.length));
     const off = (size - 1) / 2;
     const { x } = this.data;
@@ -109,15 +113,24 @@ export class Canvas2DEngine extends EngineBase {
         for (let dx = 0; dx < size; dx++) {
           const xx = x0 + dx;
           if (xx < 0 || xx >= w) continue;
-          const a = disc[dy * size + dx] as number;
-          if (a === 0) continue;
+          const k = dy * size + dx;
+          const cov = disc[k] as number;
+          if (cov === 0) continue;
+          // Source: ring colour, blended to the fill inside the hole.
+          const a = cov / 255;
+          const t = (hole[k] as number) / Math.max(1, cov);
+          const sr = r + (fr - r) * t;
+          const sg = g + (fg - g) * t;
+          const sb = b + (fb - b) * t;
           const o = (yy * w + xx) * 4;
-          if (a > (px[o + 3] as number)) {
-            px[o] = r;
-            px[o + 1] = g;
-            px[o + 2] = b;
-            px[o + 3] = a;
-          }
+          // Source-over onto the earlier dots (straight alpha).
+          const da = (px[o + 3] as number) / 255;
+          const keep = da * (1 - a);
+          const out = a + keep;
+          px[o] = (sr * a + (px[o] as number) * keep) / out;
+          px[o + 1] = (sg * a + (px[o + 1] as number) * keep) / out;
+          px[o + 2] = (sb * a + (px[o + 2] as number) * keep) / out;
+          px[o + 3] = out * 255;
         }
       }
     }
@@ -129,35 +142,41 @@ export class Canvas2DEngine extends EngineBase {
   }
 
   /**
-   * Anti-aliased coverage (0–255) of a disc of diameter `d` device px, or of
-   * a ring when `inner` (fraction of the radius, GR-018) is above 0.
+   * Anti-aliased coverage (0–255) of a marker of diameter `d` device px:
+   * `outer` for the whole disc, `hole` for the inner disc of plot background
+   * left inside a ring `ringPx` wide (GR-014).
    */
-  private disc(d: number, inner = 0): Float32Array {
-    const key = Math.round(d * 4) / 4;
-    const cacheKey = key * 1000 + Math.round(inner * 100);
-    const hit = this.discs.get(cacheKey);
+  private ring(d: number, ringPx: number): { outer: Float32Array; hole: Float32Array } {
+    const dk = Math.round(d * 4) / 4;
+    const key = `${dk}/${Math.round(ringPx * 4) / 4}`;
+    const hit = this.discs.get(key);
     if (hit) return hit;
-    const innerRad = (key / 2) * inner;
-    const size = Math.ceil(key) + 1 + ((Math.ceil(key) + 1) % 2 === 0 ? 1 : 0);
+    const size = Math.ceil(dk) + 1 + ((Math.ceil(dk) + 1) % 2 === 0 ? 1 : 0);
     const c = (size - 1) / 2;
-    const rad = key / 2;
-    const out = new Float32Array(size * size);
+    const rad = dk / 2;
+    const holeRad = rad * markerHoleRatio(dk, ringPx);
+    const outer = new Float32Array(size * size);
+    const hole = new Float32Array(size * size);
     for (let yy = 0; yy < size; yy++) {
       for (let xx = 0; xx < size; xx++) {
         // 4×4 supersampling per pixel.
         let n = 0;
+        let m = 0;
         for (let sy = 0; sy < 4; sy++) {
           for (let sx = 0; sx < 4; sx++) {
             const fx = xx - c + (sx + 0.5) / 4 - 0.5;
             const fy = yy - c + (sy + 0.5) / 4 - 0.5;
-            const r2 = fx * fx + fy * fy;
-            if (r2 <= rad * rad && r2 >= innerRad * innerRad) n++;
+            const q = fx * fx + fy * fy;
+            if (q <= rad * rad) n++;
+            if (q <= holeRad * holeRad) m++;
           }
         }
-        out[yy * size + xx] = Math.round((n / 16) * 255);
+        outer[yy * size + xx] = Math.round((n / 16) * 255);
+        hole[yy * size + xx] = Math.round((m / 16) * 255);
       }
     }
-    this.discs.set(cacheKey, out);
+    const out = { outer, hole };
+    this.discs.set(key, out);
     return out;
   }
 

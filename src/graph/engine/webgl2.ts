@@ -10,11 +10,13 @@ import { deviceRect } from "../layout";
 import { windowSlice, lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
 import {
+  DEFAULT_MARKER_FILL,
   FLOATS_PER_SEGMENT,
   FLOATS_PER_VERTEX,
   GUARD_BAND,
   markerDiameter,
-  markerInnerFraction,
+  markerHoleRatio,
+  MARKER_RING_PX,
   nextCapacity,
   packMarkers,
   packSegments,
@@ -49,22 +51,22 @@ void main() {
 const FRAG = `#version 300 es
 precision mediump float;
 uniform vec4 uColor;
+uniform vec4 uFill;
 uniform bool uPoint;
-uniform float uInner;
+uniform float uHole;
 out vec4 outColor;
 void main() {
   float alpha = 1.0;
+  vec3 rgb = uColor.rgb;
   if (uPoint) {
+    // GR-014: a ring in the series colour around a hole of plot background.
     float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
     if (r > 1.0) discard;
-    alpha = 1.0 - smoothstep(0.9, 1.0, r);
-    // GR-018: a ring, so the line shows through and the sample stands out.
-    if (uInner > 0.0) {
-      if (r < uInner - 0.1) discard;
-      alpha *= smoothstep(uInner - 0.1, uInner, r);
-    }
+    float aa = max(fwidth(r), 1e-3);
+    alpha = 1.0 - smoothstep(1.0 - aa, 1.0, r);
+    rgb = mix(uFill.rgb, uColor.rgb, smoothstep(uHole - aa, uHole, r));
   }
-  outColor = vec4(uColor.rgb, uColor.a * alpha);
+  outColor = vec4(rgb, uColor.a * alpha);
 }`;
 
 const ERROR_SAMPLE_EVERY = 300;
@@ -178,7 +180,7 @@ export class WebGL2Engine extends EngineBase {
       throw new Error(`program link: ${gl.getProgramInfoLog(prog) ?? "unknown"}`);
     }
     this.program = prog;
-    for (const u of ["uBounds", "uSize", "uHalf", "uPointSize", "uColor", "uPoint", "uInner"]) {
+    for (const u of ["uBounds", "uSize", "uHalf", "uPointSize", "uColor", "uPoint", "uFill", "uHole"]) {
       this.loc[u] = gl.getUniformLocation(prog, u);
     }
     this.attr = {
@@ -433,7 +435,8 @@ export class WebGL2Engine extends EngineBase {
         gl.uniform1i(this.loc["uPoint"] ?? null, 1);
         gl.uniform1f(this.loc["uHalf"] ?? null, 0);
         gl.uniform1f(this.loc["uPointSize"] ?? null, diameter * dpr);
-        gl.uniform1f(this.loc["uInner"] ?? null, markerInnerFraction(diameter));
+        gl.uniform4fv(this.loc["uFill"] ?? null, parseColor(this.options.markerFill ?? DEFAULT_MARKER_FILL));
+        gl.uniform1f(this.loc["uHole"] ?? null, markerHoleRatio(diameter, MARKER_RING_PX));
         const points = s.markerFloats / FLOATS_PER_VERTEX;
         gl.drawArrays(gl.POINTS, 0, points);
         dots += points;
