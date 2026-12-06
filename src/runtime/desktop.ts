@@ -1357,10 +1357,75 @@ export function settingsGet(): Promise<SavedSettings | null> {
 // (doip_connect, doip_disconnect, doip_status, doip_events, doip_discover,
 // uds_request, uds_result, uds_cancel) with the same params and results.
 
-/** @public For the Protocols › DoIP page, which lands after this. */
+function diagnosticsDesktopOnly<T>(): Promise<T> {
+  return Promise.reject(new Error("diagnostics need the desktop app"));
+}
+
+/** The Protocols › DoIP page calls every DoIP method through this (VU-034). */
 export function doipCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-  if (!isDesktop()) return desktopOnly();
+  if (!isDesktop()) return diagnosticsDesktopOnly();
   return invoke<T>("doip_call", { method, params });
+}
+
+// Diagnostic databases (DG-040..048), for the DoIP page's database panel.
+
+export interface DiagDbStatus {
+  readonly loaded: boolean;
+  readonly kind: string | null;
+  readonly source: string | null;
+  readonly version: string | null;
+  readonly ecus: readonly { readonly id: string; readonly name: string; readonly logicalAddress?: number | null }[];
+  readonly ecuCount?: number;
+  readonly serviceCount: number;
+  readonly errors: number;
+  readonly warnings: number;
+  readonly lastError: string | null;
+}
+
+export interface DiagServiceRow {
+  readonly ecu: string;
+  readonly name: string;
+  readonly longName: string | null;
+  readonly sid: number | null;
+  readonly subfunction: number | null;
+  readonly did: number | null;
+  readonly rid: number | null;
+  readonly addressing: string;
+  readonly requestTemplate: string | null;
+  readonly sessions: readonly string[];
+  readonly security: readonly unknown[];
+}
+
+export interface DiagServicesResult {
+  readonly services: readonly DiagServiceRow[];
+  readonly total?: number;
+  readonly truncated?: boolean;
+}
+
+export function diagDbStatus(): Promise<DiagDbStatus> {
+  if (!isDesktop()) return diagnosticsDesktopOnly();
+  return invoke<DiagDbStatus>("diag_db_status");
+}
+
+export function diagDbImport(path: string): Promise<unknown> {
+  if (!isDesktop()) return diagnosticsDesktopOnly();
+  return invoke("diag_db_import", { path });
+}
+
+export function diagServices(query: { query?: string; ecu?: string; limit?: number }): Promise<DiagServicesResult> {
+  if (!isDesktop()) return diagnosticsDesktopOnly();
+  return invoke<DiagServicesResult>("diag_services", { query });
+}
+
+/** Native open dialog for ODX-D, PDX and DEXT files. Null on cancel. */
+export async function pickDiagDbFile(): Promise<string | null> {
+  if (!isDesktop()) return diagnosticsDesktopOnly();
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({
+    multiple: false,
+    filters: [{ name: "Diagnostic database", extensions: ["pdx", "odx-d", "odx", "arxml"] }],
+  });
+  return typeof selected === "string" ? selected : null;
 }
 
 /** Settings › Automation › "Allow diagnostics from remote clients" (DG-007). */
