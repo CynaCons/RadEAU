@@ -64,7 +64,13 @@ export abstract class EngineBase implements ChartEngine {
   }
 
   setOptions(options: ChartOptions): void {
-    if (options.lineWidth === this.options.lineWidth && options.markers === this.options.markers) return;
+    if (
+      options.lineWidth === this.options.lineWidth &&
+      options.markers === this.options.markers &&
+      options.markerFill === this.options.markerFill
+    ) {
+      return;
+    }
     this.options = options;
     this.dataChanged = true;
     this.draw();
