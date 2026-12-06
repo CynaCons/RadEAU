@@ -391,14 +391,32 @@ fn estimated_epb_len(wire_len: usize, dir: u8) -> u64 {
     12 + 20 + data + options
 }
 
+/// CP-033: the documents folder when the platform names one, else the home
+/// folder, else the app data folder. Never a relative path: Linux without
+/// XDG user dirs (a fresh container, a minimal desktop) has no documents
+/// folder, and a relative `recordings` landed in whatever directory the app
+/// was started from (`/` from a desktop entry, so every write failed).
+fn default_dir(
+    documents: Option<PathBuf>,
+    home: Option<PathBuf>,
+    app_data: Option<PathBuf>,
+) -> PathBuf {
+    match (documents, home, app_data) {
+        (Some(d), _, _) | (None, Some(d), _) => d.join("RadEAU").join("recordings"),
+        (None, None, Some(d)) => d.join("recordings"),
+        (None, None, None) => std::env::temp_dir().join("RadEAU").join("recordings"),
+    }
+}
+
 impl RecordingState {
     /// Resolves the default recordings directory once the app paths exist.
     pub fn init_dir(&self, app: &AppHandle) {
-        let default = app
-            .path()
-            .document_dir()
-            .map(|d| d.join("RadEAU").join("recordings"))
-            .unwrap_or_else(|_| PathBuf::from("recordings"));
+        let paths = app.path();
+        let default = default_dir(
+            paths.document_dir().ok(),
+            paths.home_dir().ok(),
+            paths.app_data_dir().ok(),
+        );
         if let Ok(mut dir) = self.dir.lock() {
             if dir.as_os_str().is_empty() {
                 *dir = default;
@@ -409,6 +427,16 @@ impl RecordingState {
             "recordings directory",
             serde_json::json!({ "dir": self.dir_path().display().to_string() }),
         );
+    }
+
+    pub fn set_rotate_mib(&self, mib: u32) {
+        self.rotate_mib.store(mib.max(1), Ordering::Release);
+    }
+
+    /// Sets the recordings directory (created if missing); refused while a
+    /// recording is active.
+    pub fn set_dir(&self, path: String) -> Result<String, String> {
+        set_recording_dir_inner(self, path)
     }
 
     pub fn is_armed(&self) -> bool {
@@ -432,7 +460,7 @@ impl RecordingState {
             .unwrap_or((0, 0, 0))
     }
 
-    fn dir_path(&self) -> PathBuf {
+    pub fn dir_path(&self) -> PathBuf {
         self.dir.lock().map(|d| d.clone()).unwrap_or_default()
     }
 
@@ -756,6 +784,8 @@ fn set_recording_dir(
     path: String,
 ) -> Result<String, String> {
     let dir = set_recording_dir_inner(state, path)?;
+    app.state::<crate::settings::SettingsState>()
+        .remember_recording_dir(&dir);
     state.emit(app);
     Ok(dir)
 }
@@ -784,7 +814,9 @@ pub fn recording_rotate_set(
     if mib == 0 {
         return Err("rotation size must be at least 1 MiB".into());
     }
-    state.rotate_mib.store(mib, Ordering::Release);
+    state.set_rotate_mib(mib);
+    app.state::<crate::settings::SettingsState>()
+        .remember_rotate_mib(mib);
     recording_log(
         Level::Info,
         "recording rotation size set",
@@ -839,6 +871,27 @@ pub(crate) fn list_recordings(state: &RecordingState) -> Vec<RecordingInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cp_033_default_dir_is_never_relative() {
+        // CP-033: no relative recordings folder, whatever the platform names.
+        let docs = PathBuf::from("/home/u/Documents");
+        let home = PathBuf::from("/home/u");
+        let data = PathBuf::from("/home/u/.local/share/com.cynacons.radeau");
+        assert_eq!(
+            default_dir(Some(docs.clone()), Some(home.clone()), None),
+            docs.join("RadEAU").join("recordings")
+        );
+        assert_eq!(
+            default_dir(None, Some(home.clone()), Some(data.clone())),
+            home.join("RadEAU").join("recordings")
+        );
+        assert_eq!(
+            default_dir(None, None, Some(data.clone())),
+            data.join("recordings")
+        );
+        assert!(default_dir(None, None, None).is_absolute());
+    }
 
     type WriterHarness = (
         RecordingHandle,

@@ -4,9 +4,13 @@ mod ffi;
 
 use std::fmt;
 
-/// DG-034: DoIP on TCP 13400 is kept so tester messages can be matched to
-/// their captured frames.
-pub const DEFAULT_FILTER: &str = "udp or tcp port 13400 or ether proto 0x88f7 or arp or vlan";
+/// CP-033: TCP (DoIP on 13400/3496, SOME/IP over TCP) and AVTP (0x22F0) were left
+/// out, so a live trace and its recording silently lacked them while a
+/// remote capture (no filter) had them. `vlan` stays last: BPF reads every
+/// term after it inside the tag. DG-034: the DoIP tester needs TCP 13400 in
+/// the trace to match its messages to captured frames.
+pub const DEFAULT_FILTER: &str =
+    "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkType {
@@ -246,6 +250,16 @@ pub fn null_loopback_to_ethernet(data: Vec<u8>) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cp_033_default_filter_keeps_tcp_and_avtp() {
+        // CP-033: DoIP (TCP) and AVTP reach a live trace and its recording;
+        // `vlan` last, since BPF reads every term after it inside the tag.
+        let terms: Vec<&str> = DEFAULT_FILTER.split(" or ").collect();
+        assert!(terms.contains(&"tcp"));
+        assert!(terms.contains(&"ether proto 0x22f0"));
+        assert_eq!(terms.last(), Some(&"vlan"));
+    }
 
     #[test]
     fn failure_remedies_are_specific() {

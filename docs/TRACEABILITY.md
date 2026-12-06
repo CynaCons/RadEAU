@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**313 requirements** — Implemented 51 · Planned 62 · Superseded 7 · Verified 193
+**313 requirements** — Implemented 52 · Planned 48 · Superseded 7 · Verified 206
 
 ## SRS_analysis.md
 
@@ -42,10 +42,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-015 | Verified | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, fi… | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/channel.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `src-tauri/src/catalog.rs` | `src-tauri/src/catalog.rs` |
 | AU-014 | Verified | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture sourc… | `src-tauri/src/automation/methods.rs` | `src-tauri/src/settings.rs` |
-| AU-016 | Planned | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | — | — |
-| AU-017 | Planned | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | — | — |
-| AU-018 | Planned | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, dumpPath?}`; an invalid program i… | — | — |
-| AU-019 | Planned | `radeau-mcp` lists `view` with examples in every tool's input schema | — | — |
+| AU-016 | Verified | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/automation/server.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-017 | Verified | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | `crates/radeau-view/src/lib.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-018 | Verified | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid pro… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/automation/server.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs`<br>`src-tauri/src/automation/server.rs` |
+| AU-019 | Verified | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq … | `crates/radeau-mcp/src/lib.rs` | `crates/radeau-mcp/src/lib.rs` |
 
 ## SRS_capture.md
 
@@ -83,7 +83,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-030 | Verified | Capture source `remote {address, interface, filter?, rules?}` in the app (Settings › Interface › **Remote r… | `crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/server.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/wire.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts`<br>`src/runtime/savedSettings.test.ts` |
 | CP-031 | Verified | Reduction rules, one per line, first match decides: `drop <terms>` leaves a stream out, `headers <terms>` k… | `crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts` | `crates/radeau-relay/src/reduce.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/remoteCapture.test.ts` |
 | CP-032 | Verified | Losses are counted, never silent: the relay reports, four times a second and once at stop, packets and byte… | `crates/radeau-relay/examples/capture_bench.rs`<br>`crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/src/lib.rs`<br>`crates/radeau-relay/src/main.rs`<br>`crates/radeau-relay/src/wire.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/channel.rs`<br>`src/runtime/captureSource.ts`<br>`src/views/RemoteCaptureFields.tsx` | `crates/radeau-relay/src/capture.rs`<br>`crates/radeau-relay/tests/capture.rs`<br>`src/runtime/remoteCapture.test.ts` |
-| CP-033 | Planned | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus… | — | — |
+| CP-033 | Verified | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus… | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/recording.rs`<br>`src-tauri/src/replay.rs`<br>`src-tauri/src/settings.rs` | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/recording.rs`<br>`src-tauri/src/replay.rs`<br>`src-tauri/src/settings.rs` |
 | CP-034 | Planned | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its… | — | — |
 | CP-035 | Planned | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` … | — | — |
 | CP-036 | Planned | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; coun… | — | — |
@@ -128,15 +128,15 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-034 | Verified | Tester messages matched to captured frames (`frameIdx`, wire `tNs`, wire latency) when the capture sees them | `crates/radeau-livecap/src/lib.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
 | DG-035 | Verified | Host stamps (`epochNs`, monotonic durations); `tNs` only for local live capture; Npcap host high-precision … | `crates/radeau-livecap/src/ffi.rs`<br>`src-tauri/src/capture.rs`<br>`src-tauri/src/dissect.rs`<br>`src-tauri/src/doip.rs` | `src-tauri/src/doip.rs` |
 | DG-036 | Implemented | Measured host/wire clock offset in `doip_status` | `src-tauri/src/doip.rs` | — |
-| DG-040 | Planned | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | — | — |
-| DG-041 | Planned | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | — | — |
-| DG-042 | Planned | ODX per-element diagnostics; size and parse budget | — | — |
-| DG-043 | Planned | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | — | — |
-| DG-044 | Planned | DEXT connections and timings when present, `null` otherwise | — | — |
-| DG-045 | Planned | DEXT per-element diagnostics | — | — |
-| DG-046 | Planned | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | — | — |
-| DG-047 | Planned | `diag_services` word search and `diag_service` detail | — | — |
-| DG-048 | Planned | Loaded database supplies per-target P2/P2\* defaults | — | — |
+| DG-040 | Verified | ODX-D import from `.pdx` and `.odx-d` (2.2 and 2.0.1): layers, inheritance, services, params, DOPs, tables,… | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-041 | Verified | ODX sessions and security from state charts; comparam timings and DoIP addresses when present, `null` other… | `crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-042 | Verified | ODX per-element diagnostics; size and parse budget | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-diagdb/src/odx.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-043 | Verified | DEXT import: service table, DIDs with data elements, routines, sessions, security levels, access permissions | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-044 | Verified | DEXT connections and timings when present, `null` otherwise | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-045 | Verified | DEXT per-element diagnostics | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-046 | Verified | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/automation/methods.rs`<br>`src-tauri/src/diagdb.rs` | `src-tauri/src/diagdb.rs` |
+| DG-047 | Verified | `diag_services` word search and `diag_service` detail | `crates/radeau-diagdb/src/query.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
+| DG-048 | Implemented | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`src-tauri/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`src-tauri/src/diagdb.rs` |
 
 ## SRS_ecu_netsim.md
 
@@ -365,7 +365,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-028 | Verified | While the session source is a replay file, a replay time bar (§5.9) shows position / duration, play/pause, … | `src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/shell/ReplayTimeBar.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
 | VU-029 | Implemented | While a capture or replay session runs, the app bar shows the renderer frame rate (`NN fps`, mono, `text-se… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts`<br>`src/shell/AppTopBar.tsx` | `src/runtime/frameRate.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | VU-030 | Implemented | Closing the window while a capture or the rest-bus runs is held and a dialog names what would stop ("Keep r… | `src-tauri/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
-| VU-031 | Verified | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last st… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/restbus.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RestbusPage.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/sessionStore.test.ts` |
+| VU-031 | Verified | Settings stick between starts: the capture source (kind and its fields), the rest-bus target of the last st… | `src-tauri/src/automation/methods.rs`<br>`src-tauri/src/catalog.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/restbus.rs`<br>`src-tauri/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/RestbusPage.tsx` | `src-tauri/src/settings.rs`<br>`src/runtime/savedSettings.test.ts`<br>`src/runtime/sessionStore.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | VU-032 | Verified | Dock icon on Linux: at start, a release build installs `radeau.desktop` (Exec = the AppImage, else the exec… | `src-tauri/src/desktop_entry.rs`<br>`src-tauri/src/main.rs` | `src-tauri/src/desktop_entry.rs` |
 | VU-033 | Implemented | Protocols view (§5.6): secondary rail like Simulation (collapsible, remembered), protocols DoIP, SOME/IP, S… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/viewRegistry.tsx`<br>`src/views/ProtocolsView.tsx` | `src/views/ProtocolsView.render.test.tsx` |
 | VU-034 | Planned | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | — | — |
@@ -378,10 +378,12 @@ Implemented requirements with no test trace yet (16): DG-016, DG-036, NS-004, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (52). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/lib.rs`
 - `crates/doip-ecu-sim/src/main.rs`
+- `crates/radeau-diagdb/src/common.rs`
+- `crates/radeau-diagdb/src/zip.rs`
 - `crates/radeau-doip/src/lib.rs`
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
@@ -402,6 +404,7 @@ Implementation files that reference no requirement (49). Each is either covered 
 - `crates/radeau-proto/src/tcp.rs`
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
+- `crates/radeau-view/src/bin/worker.rs`
 - `src-tauri/src/devgen.rs`
 - `src-tauri/src/endpoints.rs`
 - `src-tauri/src/frame.rs`

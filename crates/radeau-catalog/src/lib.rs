@@ -31,14 +31,14 @@ pub struct ImportError {
     pub diagnostics: Vec<Diagnostic>,
 }
 impl ImportError {
-    fn new(message: impl Into<String>) -> Self {
+    pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             diagnostics: Vec::new(),
         }
     }
 
-    fn with_diagnostics(message: impl Into<String>, diagnostics: Vec<Diagnostic>) -> Self {
+    pub fn with_diagnostics(message: impl Into<String>, diagnostics: Vec<Diagnostic>) -> Self {
         Self {
             message: message.into(),
             diagnostics,
@@ -226,33 +226,35 @@ pub struct DecodedSignal {
     pub label: Option<String>,
 }
 
+/// One XML element of the bounded DOM (shared with radeau-diagdb, DG-043).
 #[derive(Default, Debug, Clone)]
-struct Node {
-    name: String,
-    text: String,
-    attrs: HashMap<String, String>,
-    children: Vec<Node>,
-    path: String,
+pub struct Node {
+    pub name: String,
+    pub text: String,
+    pub attrs: HashMap<String, String>,
+    pub children: Vec<Node>,
+    /// SHORT-NAME path, used for references and diagnostics.
+    pub path: String,
 }
 const MAX_XML_DEPTH: usize = 256;
 fn local(value: &str) -> String {
     value.rsplit(':').next().unwrap_or("").to_string()
 }
-fn child<'a>(n: &'a Node, name: &str) -> Option<&'a Node> {
+pub fn child<'a>(n: &'a Node, name: &str) -> Option<&'a Node> {
     n.children.iter().find(|c| c.name == name)
 }
-fn children<'a>(n: &'a Node, name: &'a str) -> impl Iterator<Item = &'a Node> {
+pub fn children<'a>(n: &'a Node, name: &'a str) -> impl Iterator<Item = &'a Node> {
     n.children.iter().filter(move |c| c.name == name)
 }
-fn text(n: &Node, name: &str) -> Option<String> {
+pub fn text(n: &Node, name: &str) -> Option<String> {
     child(n, name)
         .map(|x| x.text.trim().to_string())
         .filter(|x| !x.is_empty())
 }
-fn own_name(n: &Node) -> Option<String> {
+pub fn own_name(n: &Node) -> Option<String> {
     text(n, "SHORT-NAME")
 }
-fn all<'a>(n: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
+pub fn all<'a>(n: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
     let mut stack = vec![n];
     while let Some(node) = stack.pop() {
         if node.name == name {
@@ -261,7 +263,7 @@ fn all<'a>(n: &'a Node, name: &str, out: &mut Vec<&'a Node>) {
         stack.extend(node.children.iter().rev());
     }
 }
-fn parse_num(s: &str) -> Option<u64> {
+pub fn parse_num(s: &str) -> Option<u64> {
     let s = s.trim().replace('_', "");
     if let Some(x) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
         u64::from_str_radix(x, 16).ok()
@@ -271,14 +273,14 @@ fn parse_num(s: &str) -> Option<u64> {
         s.parse().ok()
     }
 }
-fn element_path(n: &Node) -> String {
+pub fn element_path(n: &Node) -> String {
     if n.path.is_empty() {
         n.name.clone()
     } else {
         n.path.clone()
     }
 }
-fn diag(ds: &mut Vec<Diagnostic>, sev: Severity, n: &Node, msg: impl Into<String>) {
+pub fn diag(ds: &mut Vec<Diagnostic>, sev: Severity, n: &Node, msg: impl Into<String>) {
     ds.push(Diagnostic {
         severity: sev,
         path: element_path(n),
@@ -286,7 +288,8 @@ fn diag(ds: &mut Vec<Diagnostic>, sev: Severity, n: &Node, msg: impl Into<String
     })
 }
 
-fn parse_tree(xml: &str) -> Result<Node, ImportError> {
+/// Parses `xml` into the bounded DOM (depth-limited, SHORT-NAME paths).
+pub fn parse_tree(xml: &str) -> Result<Node, ImportError> {
     let mut r = Reader::from_str(xml);
     r.config_mut().trim_text(true);
     let mut buf = Vec::new();
@@ -419,12 +422,13 @@ struct Proto {
     ty: String,
     field: bool,
 }
-struct Index<'a> {
+/// SHORT-NAME path index used to resolve AUTOSAR references.
+pub struct Index<'a> {
     abs: HashMap<String, &'a Node>,
     short: HashMap<String, Vec<&'a Node>>,
 }
 impl<'a> Index<'a> {
-    fn new(root: &'a Node) -> Self {
+    pub fn new(root: &'a Node) -> Self {
         fn add<'a>(n: &'a Node, i: &mut Index<'a>) {
             if let Some(sn) = own_name(n) {
                 i.abs.insert(n.path.clone(), n);
@@ -441,7 +445,7 @@ impl<'a> Index<'a> {
         add(root, &mut i);
         i
     }
-    fn resolve(
+    pub fn resolve(
         &self,
         r: &str,
         expected: &str,
@@ -1455,6 +1459,11 @@ pub fn from_arxml_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), Impo
             bytes.len()
         )));
     }
+    from_arxml(&decode_xml_text(bytes)?)
+}
+
+/// XML bytes to text: UTF-16 LE/BE by byte-order mark, else UTF-8 (BOM skipped).
+pub fn decode_xml_text(bytes: &[u8]) -> Result<String, ImportError> {
     let s = if bytes.starts_with(&[0xff, 0xfe]) {
         let words: Vec<u16> = bytes[2..]
             .as_chunks::<2>()
@@ -1482,7 +1491,7 @@ pub fn from_arxml_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), Impo
         )
         .map_err(|e| ImportError::new(format!("invalid UTF-8: {e}")))?
     };
-    from_arxml(&s)
+    Ok(s)
 }
 
 fn match_proto<'p>(

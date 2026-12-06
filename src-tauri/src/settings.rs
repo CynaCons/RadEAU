@@ -49,6 +49,15 @@ pub struct RestbusSettings {
     pub last: Option<LastRestbus>,
 }
 
+/// CP-033: where recordings go and when they rotate, chosen in
+/// Settings › Recording, so a restart does not send them back to the default.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RecordingSettings {
+    pub dir: Option<String>,
+    pub rotate_mib: Option<u32>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -57,6 +66,7 @@ pub struct Settings {
     pub restbus: RestbusSettings,
     /// Last network description imported from a file.
     pub catalog_path: Option<String>,
+    pub recording: RecordingSettings,
     /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
     pub doip: DoipSettings,
 }
@@ -198,6 +208,32 @@ impl SettingsState {
 
     pub fn remember_target(&self, target: &RestbusTarget) {
         self.save_or_log(|s| s.restbus.target = Some(target.clone()));
+    }
+
+    pub fn remember_recording_dir(&self, dir: &str) {
+        self.save_or_log(|s| s.recording.dir = Some(dir.to_string()));
+    }
+
+    pub fn remember_rotate_mib(&self, mib: u32) {
+        self.save_or_log(|s| s.recording.rotate_mib = Some(mib));
+    }
+
+    /// CP-033: the recordings directory and rotation size come back as they
+    /// were set; a directory that cannot be created any more is reported
+    /// and the default stays.
+    pub fn restore_recording(&self, recording: &crate::recording::RecordingState) {
+        let stored = self.get().recording;
+        if let Some(mib) = stored.rotate_mib.filter(|mib| *mib > 0) {
+            recording.set_rotate_mib(mib);
+        }
+        if let Some(dir) = stored.dir {
+            if let Err(e) = recording.set_dir(dir.clone()) {
+                self.note(format!(
+                    "The recordings folder {dir} is not usable ({e}); recordings go to {} instead",
+                    recording.dir_path().display()
+                ));
+            }
+        }
     }
 
     pub fn remember_catalog(&self, path: &str) {
@@ -504,6 +540,7 @@ pub fn restore_at_start(app: &tauri::AppHandle) {
     use tauri::Manager;
     let settings = app.state::<SettingsState>();
     settings.restore_restbus(app.state::<RestbusState>().inner());
+    settings.restore_recording(app.state::<crate::recording::RecordingState>().inner());
     if settings.get().catalog_path.is_some() {
         let app = app.clone();
         std::thread::spawn(move || {
@@ -695,6 +732,37 @@ mod tests {
             })
             .unwrap();
         added.message
+    }
+
+    #[test]
+    fn cp_033_recordings_folder_and_rotation_survive_a_restart() {
+        // CP-033: Settings › Recording survives a restart.
+        let dir = tmp("recording");
+        let chosen = dir.join("bench recordings");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        settings.remember_recording_dir(chosen.to_str().unwrap());
+        settings.remember_rotate_mib(64);
+
+        let again = SettingsState::default();
+        again.init(dir.clone());
+        let recording = crate::recording::RecordingState::default();
+        again.restore_recording(&recording);
+        assert_eq!(recording.dir_path(), chosen);
+        assert_eq!(recording.snapshot().rotate_mib, 64);
+        assert!(again.view().restore_notes.is_empty());
+
+        // A folder that cannot be created is reported; the default stays.
+        let blocker = dir.join("a-file");
+        std::fs::write(&blocker, b"x").unwrap();
+        again.remember_recording_dir(blocker.join("sub").to_str().unwrap());
+        let third = SettingsState::default();
+        third.init(dir.clone());
+        let recording = crate::recording::RecordingState::default();
+        third.restore_recording(&recording);
+        assert_ne!(recording.dir_path(), blocker.join("sub"));
+        assert!(third.view().restore_notes[0].contains("not usable"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

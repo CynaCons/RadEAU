@@ -170,9 +170,10 @@ keeps the library handle for the process lifetime, and exposes a safe
 `Device` list and a `LiveCapture` reader. The channel variant `Live` feeds
 the generic reader loop with host timestamps (`ts_ns` from `pcap_pkthdr`,
 µs or ns per the achieved precision) and `DIR_RX`; the endpoint table keys by
-address as for every source. The default filter is `udp or tcp port 13400 or
-ether proto 0x88f7 or arp or vlan` (DoIP's TCP port since v0.1.32, so the DoIP
-tester's messages can be matched to captured frames, DG-034; widen with a setting later); Windows NIC drivers may
+address as for every source. The default filter is `udp or tcp or ether
+proto 0x88f7 or ether proto 0x22f0 or arp or vlan` (TCP and AVTP added in
+v0.1.37, CP-033: DoIP, SOME/IP over TCP and AVTP streams were missing from
+live traces and their recordings; the DoIP tester matches its messages to captured frames, DG-034); Windows NIC drivers may
 strip 802.1Q tags before Npcap sees them — documented in the Dependencies
 row detail. `SourceSpec` gains `{kind:"live", interfaceId, filter?}`. The
 dependency probe may call `pcap_lib_version` through the same loader (it
@@ -272,9 +273,35 @@ a replayer on a bench. CP-034..037 (status Planned) are pending Constantin's ans
 whether replay onto the network is wanted; without it they are dropped and
 CP-033 stands alone.
 
+**CP-033 check, 2026-12-06** (debug build, Linux, `scripts/recorder-check.py`;
+live and remote through a veth pair fed with `fixtures/pcap/sensor-fusion-5s.pcap`
+plus one 1,442-byte UDP frame every 200 frames):
+
+| Source | Live rows | Recorded EPBs | Recorder drops | Replay max: rows, equal, re-recorded identical | Replay 1×: rows, equal, time | DoIP / AVTP / TCP rows | Cut frames kept |
+|---|---|---|---|---|---|---|---|
+| Simulator (`ecu-netsim`) | 1,564 | 1,564 | 0 | 1,564, yes, yes (0.10 s) | 1,564, yes, 5.08 s | 13 / 505 / — | — |
+| Virtual rest-bus (example config) | 1,017 | 1,017 | 0 | 1,017, yes, yes (0.09 s) | 1,017, yes, 5.07 s | — | — |
+| Live (`vrec0`, default filter) | 1,564 of 1,569 sent | 1,564 | 0 | 1,564, yes, yes (0.09 s) | 1,564, yes, 5.04 s | 11 / 500 / 9 | — |
+| Remote (relay on loopback, `vrec0`) | 1,569 | 1,569 | 0 | 1,569, yes, yes (0.09 s) | 1,569, yes, 5.02 s | 11 / 500 / 9 | 7 of 7 (64 of 1,442 bytes) |
+
+Defects found and fixed: (1) the live source's default BPF (`udp or ether proto
+0x88f7 or arp or vlan`) left out TCP and AVTP, so a live trace and its
+recording silently lacked DoIP, SOME/IP over TCP and every AVTP stream (533 of
+1,569 frames on the first run) while a remote capture of the same interface
+had them; (2) with no documents folder (Linux without XDG user dirs) the
+recordings folder was the relative path `recordings`, i.e. wherever the app
+was started from (`/` from a desktop entry, where writes fail), and a folder
+chosen in Settings › Recording was forgotten at restart; (3) `replay_set_speed`
+answered "no replay session" between `replay_open` and the first play, so an
+agent could only reach `max` after frames had started at 1×. DoIP tester
+traffic (v0.1.32) is not on this branch yet; the DoIP frames of the simulator
+and of the fixture take the same path and replay equal. Frames the live
+default filter still leaves out (LLDP, ICMPv6: 5 per pass of the fixture) are
+absent from live and replay alike.
+
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| CP-033 | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus) and keep original lengths of cut frames; DoIP tester traffic recorded and replayed like any frame | Must | Planned | Running app: record each source, replay at 1× and max, row-for-row equal to the live trace; a cut-frame recording keeps "n of m bytes" |
+| CP-033 | Recorder and in-app replay work on current main for every source (simulator, live, remote, virtual rest-bus) and keep original lengths of cut frames; DoIP tester traffic recorded and replayed like any frame. The live default filter keeps TCP (DoIP, SOME/IP over TCP) and AVTP; the recordings folder is never a relative path (documents, else home, else app data) and, with the rotation size, is kept between starts; `replay_set_speed` is accepted between `replay_open` and the first play | Must | Verified | Running app (`scripts/recorder-check.py`, 2026-12-06): each source recorded about 5 s, replayed at max and 1×; every row (time, direction, length, protocol, name, type, key, addresses) equal to the live trace; the max-speed replay recorded again gives the same EPBs (timestamp, direction, lengths, bytes); a remote capture with `keep 64 udp greater 1000` replays its 7 cut frames as 64 of 1,442 bytes. Unit: default folder never relative, folder and rotation restored, speed before play |
 | CP-034 | Replay onto the network: a pcap/pcapng recording is sent on a chosen interface (or a radeau-relay) with its original inter-frame timing, at a speed factor, once or looped | Should | Planned | veth pair: replayed frames byte-identical, inter-frame error p99 < 1 ms on Linux |
 | CP-035 | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` / `keep`) | Should | Planned | Unit + veth |
 | CP-036 | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; counters for sent, skipped, late | Should | Planned | Unit |

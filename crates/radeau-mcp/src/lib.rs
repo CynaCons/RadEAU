@@ -125,6 +125,7 @@ fn initialize_result() -> Value {
     json!({
         "protocolVersion": PROTOCOL_VERSION,
         "capabilities": { "tools": {} },
+        "instructions": VIEW_INSTRUCTIONS,
         "serverInfo": {
             "name": SERVER_NAME,
             "version": env!("CARGO_PKG_VERSION")
@@ -136,13 +137,57 @@ fn tools() -> Vec<Value> {
     METHODS
         .iter()
         .map(|method| {
+            let mut schema = (method.schema)();
+            if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+                properties.insert("view".into(), view_schema());
+            }
             json!({
                 "name": method.name,
                 "description": method.description,
-                "inputSchema": (method.schema)()
+                "inputSchema": schema
             })
         })
         .collect()
+}
+
+/// AU-019: the optional response filter every tool takes (AU-016..AU-018).
+/// Kept short because it repeats in all tools; the details are in the
+/// server instructions ([`VIEW_INSTRUCTIONS`]).
+const VIEW_DESCRIPTION: &str = "Optional filter for large answers, e.g. \
+{\"jq\":\"[.rows[]|select(.name|test(\\\"speed\\\";\\\"i\\\"))|{idx,name}]\",\"maxBytes\":20000,\"dump\":true}. \
+jq runs by jaq; more examples and limits in the server instructions.";
+
+/// AU-019: sent once in `initialize`, so the per-tool schema stays small.
+const VIEW_INSTRUCTIONS: &str = "Every RadEAU tool takes an optional `view` argument so you can keep only what \
+you need from a large answer (raw frames, trace rows, catalogs). Without view, answers are unchanged.\n\
+view.jq: a jq program run on the tool's normal answer by jaq (a Rust jq). Examples on a trace_query answer \
+{total, rows}: pick fields [.rows[] | {idx, tNs, name}]; filter rows [.rows[] | select(.protocol == \"SOME/IP\" and \
+.len > 100)]; count by key [.rows[].protocol] | group_by(.) | map({key: .[0], n: length}); regex (grep) \
+[.rows[] | select(.name | test(\"speed\"; \"i\")) | .idx]. One output is returned as is; zero or \
+several are returned as an array (view.outputs gives the count). jaq differs from jq: no env/$ENV, input/inputs, \
+halt, @csv/@tsv, tostream, IN/INDEX, getpath/2; regexes (test, match, capture, sub) have no look-around or \
+back-references. An invalid program is refused before the tool runs. A program gets 2 s and 64 MiB of output; \
+past that the call fails, and the tool itself has already run.\n\
+view.maxBytes: cut the answer to this many bytes of compact JSON, dropping whole trailing elements of the largest \
+arrays first; view.cut lists each cut as {path, kept, of}. If nothing fits, result is null.\n\
+view.dump: true writes the full unfiltered answer to a JSON file in RadEAU's automation-dumps folder and returns \
+view.dumpPath and view.dumpBytes; read it with your own tools. No other path can be chosen; the folder keeps \
+1 GiB, oldest first.\n\
+The answer's view block always says what you did not see: fullBytes (unfiltered size), returnedBytes, outputs, \
+truncated. A tool's own limits still apply: trace_query returns at most 500 rows per call (page with afterIdx), \
+and export_jsonl writes a whole ring or file.";
+
+fn view_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": VIEW_DESCRIPTION,
+        "properties": {
+            "jq": { "type": "string", "maxLength": 16384 },
+            "maxBytes": { "type": "integer", "minimum": 1, "maximum": 67_108_864 },
+            "dump": { "type": "boolean" }
+        },
+        "additionalProperties": false
+    })
 }
 
 /// One automation connection held for the agent's whole session, so the app's
@@ -485,7 +530,7 @@ fn replay_set_speed_schema() -> Value {
         json!({
             "type": ["number", "null"],
             "enum": [0.1, 0.25, 0.5, 1, 2, 5, 10, null],
-            "description": "Multiple of real time; null = as fast as possible"
+            "description": "Multiple of real time; null = as fast as possible. Accepted between replay_open and the first replay_play: the replay then starts at that speed"
         }),
     )])
 }
@@ -558,6 +603,42 @@ fn catalog_signals_schema() -> Value {
             "eventId": { "type": "integer", "minimum": 0, "maximum": 65535 },
             "name": { "type": "string", "description": "Case-insensitive substring of Service.Event.Signal" },
             "limit": { "type": "integer", "minimum": 1, "maximum": 20000, "description": "Maximum signals returned (default 500)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diag_db_import_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": { "type": "string", "description": "A diagnostic database on the app's machine: ODX-D as .pdx (zip) or bare .odx-d (ODX 2.2 or 2.0.1), or a classic AUTOSAR Diagnostic Extract (.arxml)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diag_services_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "ecu": { "type": "string", "description": "ECU id from diag_db_status (an ODX ECU variant, a base variant, or the DEXT ECU); all ECUs when omitted" },
+            "query": { "type": "string", "description": "Words that must all appear (case-insensitive) in the service's name, long name, description or DID/RID hex, e.g. \"read VIN\" or \"f190\"" },
+            "sid": { "description": "UDS service id, as a number or a hex string such as \"0x22\"", "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 255 }, { "type": "string" }] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Maximum services returned (default 50)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn diag_service_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "ecu": { "type": "string", "description": "ECU id; needed when the service exists in several ECUs" },
+            "name": { "type": "string", "description": "Service short name (or long name), case-insensitive, as diag_services lists it" }
         },
         "additionalProperties": false
     })
@@ -1002,7 +1083,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "replay_set_speed",
-        description: "Set the replay speed: 0.1, 0.25, 0.5, 1, 2, 5 or 10 times real time, or null for as fast as possible (no frame is ever dropped). Returns the replay position.",
+        description: "Set the replay speed: 0.1, 0.25, 0.5, 1, 2, 5 or 10 times real time, or null for as fast as possible (no frame is ever dropped). Can be set after replay_open and before replay_play. Returns the replay position.",
         schema: replay_set_speed_schema,
     },
     MethodSpec {
@@ -1054,6 +1135,26 @@ const METHODS: &[MethodSpec] = &[
         name: "catalog_signals",
         description: "Signal layout of the active catalog, filtered by serviceId, eventId and/or a name substring of Service.Event.Signal: per event the byte order, payload length and E2E protection, and per signal its name (element path), byteOffset, byteLen, base type, byteOrder, factor, offset, unit, value table and bitfield. E2E header fields are the leading E2E_* signals.",
         schema: catalog_signals_schema,
+    },
+    MethodSpec {
+        name: "diag_db_import",
+        description: "Import a diagnostic database (ODX-D .pdx / .odx-d, or AUTOSAR DEXT .arxml) from `path` and make it the active one. Returns the kind, version, ECU ids, service count and import diagnostics (per element, never a silent skip). A failed import returns an error and keeps the previous database.",
+        schema: diag_db_import_schema,
+    },
+    MethodSpec {
+        name: "diag_db_status",
+        description: "Active diagnostic database: loaded, source, kind (odx/dext), version, counts, errors/warnings, last import error, the first 200 diagnostics, and per ECU its id, DoIP logical/functional/tester/gateway addresses, timings (p2Ms, p2StarMs, s3Ms), sessions (with their 0x10 sub-function) and security levels (with the 0x27 requestSeed). Absent values are null, never guessed.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "diag_services",
+        description: "Search the active diagnostic database's services: by ECU, by words (all must appear in name, long name, description or DID/RID hex) and/or by UDS SID. Each hit has its ECU, name, SID, sub-function, DID, RID, request template (hex bytes with {Name:N} placeholders of N bytes, {Name:*} for variable length), addressing, and the sessions and security levels it needs.",
+        schema: diag_services_schema,
+    },
+    MethodSpec {
+        name: "diag_service",
+        description: "Everything about one diagnostic service: request template and parameters (byte/bit position, bit length or length kind, base type, coded value, unit, compu method), positive response layout, negative response codes with names, sessions and security needed, addressing, the ECU's DoIP addresses and P2/P2* timings, and the DID record(s) it reads or writes.",
+        schema: diag_service_schema,
     },
     MethodSpec {
         name: "topology_snapshot",
@@ -1216,6 +1317,10 @@ mod tests {
         "catalog_import",
         "catalog_status",
         "catalog_signals",
+        "diag_db_import",
+        "diag_db_status",
+        "diag_services",
+        "diag_service",
         // NV-008: the topology canvas's snapshot for agents.
         "topology_snapshot",
         "restbus_load",
@@ -1262,6 +1367,9 @@ mod tests {
             let id = request.get("id").cloned().unwrap_or(Value::Null);
             let mut response = response;
             response["id"] = id;
+            if response["result"] == "echo params" {
+                response["result"] = request["params"].clone();
+            }
             serde_json::to_writer(&mut stream, &response).expect("write response");
             stream.write_all(b"\n").expect("write newline");
         });
@@ -1321,6 +1429,69 @@ mod tests {
                 tool["name"]
             );
         }
+    }
+
+    // AU-019
+    #[test]
+    fn au_019_every_tool_schema_lists_view_with_examples() {
+        for tool in tools() {
+            let view = &tool["inputSchema"]["properties"]["view"];
+            assert_eq!(view["type"], "object", "{} has no view", tool["name"]);
+            assert_eq!(view["additionalProperties"], false);
+            for key in ["jq", "maxBytes", "dump"] {
+                assert!(
+                    view["properties"][key].is_object(),
+                    "{} view lacks {key}",
+                    tool["name"]
+                );
+            }
+            let description = view["description"].as_str().unwrap();
+            for needle in ["\"jq\"", "maxBytes", "dump", "test(", "server instructions"] {
+                assert!(description.contains(needle), "{needle}");
+            }
+            assert!(
+                description.len() < 300,
+                "the view description repeats in every tool"
+            );
+        }
+    }
+
+    // AU-019
+    #[test]
+    fn au_019_initialize_explains_view_once() {
+        let response = handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
+            .expect("initialize");
+        let instructions = response["result"]["instructions"].as_str().unwrap();
+        for needle in [
+            "view.jq",
+            "view.maxBytes",
+            "view.dump",
+            "2 s",
+            "1 GiB",
+            "afterIdx",
+        ] {
+            assert!(instructions.contains(needle), "{needle}");
+        }
+    }
+
+    // AU-019
+    #[test]
+    fn au_019_view_reaches_the_app_unchanged() {
+        let _guard = env_lock().lock().expect("env lock");
+        env::remove_var("RADEAU_AUTOMATION_TOKEN");
+        let port = fake_server(json!({ "jsonrpc": "2.0", "result": "echo params" }));
+        env::set_var("RADEAU_AUTOMATION_PORT", port.to_string());
+        let response = handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "trace_query", "arguments": {"limit": 5, "view": {"jq": "[.rows[].idx]"}}}
+        }))
+        .unwrap();
+        let text = response["result"]["content"][0]["text"].as_str().unwrap();
+        let echoed: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(echoed, json!({"limit": 5, "view": {"jq": "[.rows[].idx]"}}));
+        env::remove_var("RADEAU_AUTOMATION_PORT");
     }
 
     #[test]

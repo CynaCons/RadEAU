@@ -207,7 +207,7 @@ export const DEFAULT_DEVGEN_PROFILE: RateProfile = "normal";
 export const DEFAULT_PCAP_PACE: PcapPace = "realtime";
 /** Default BPF when the live filter field is left empty (CP-012). */
 export const DEFAULT_LIVE_BPF_FILTER =
-  "udp or tcp port 13400 or ether proto 0x88f7 or arp or vlan";
+  "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan";
 
 /** Link states that count as degraded for Trace's status chip (§4.3). */
 const DEGRADED_LINK_STATES: ReadonlySet<LinkState> = new Set([

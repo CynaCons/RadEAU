@@ -24,6 +24,7 @@ mod desktop_entry;
 #[cfg(any(debug_assertions, test))]
 mod devgen;
 mod diag;
+mod diagdb;
 mod dissect;
 mod dissect_auto;
 mod doip;
@@ -42,6 +43,14 @@ mod topology;
 mod ui;
 
 fn main() {
+    // AU-018: a copy of this executable runs agents' jq programs, so a runaway
+    // program is killed without touching the app (radeau-view).
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == radeau_view::WORKER_FLAG)
+    {
+        std::process::exit(radeau_view::worker_main());
+    }
     // Touch the shared protocol crate so the workspace dependency graph is
     // exercised from the first build.
     let _ = radeau_proto::CRATE_NAME;
@@ -53,6 +62,7 @@ fn main() {
         .manage(capture::CaptureState::default())
         .manage(automation::AutomationState::default())
         .manage(catalog::CatalogState::default())
+        .manage(diagdb::DiagDbState::default())
         .manage(recording::RecordingState::default())
         .manage(replay::ReplayState::default())
         .manage(restbus::RestbusState::default())
@@ -91,6 +101,10 @@ fn main() {
             catalog::catalog_import,
             catalog::catalog_reload,
             catalog::catalog_diagnostics,
+            diagdb::diag_db_import,
+            diagdb::diag_db_status,
+            diagdb::diag_services,
+            diagdb::diag_service,
             dissect::frame_detail,
             signals::signal_samples,
             diag::dependency_probe,

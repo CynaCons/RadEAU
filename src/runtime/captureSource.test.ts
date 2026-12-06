@@ -235,7 +235,9 @@ describe("captureSource picker state", () => {
   it("explains pcap pace modes and the default live BPF", () => {
     expect(pcapPaceCaption("realtime")).toMatch(/timestamp/i);
     expect(pcapPaceCaption("fast")).toMatch(/accumulator/i);
-    expect(DEFAULT_LIVE_BPF_FILTER).toBe("udp or tcp port 13400 or ether proto 0x88f7 or arp or vlan");
+    expect(DEFAULT_LIVE_BPF_FILTER).toBe(
+      "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan",
+    );
   });
 
   it("sums loss counters for the Dropped chip and builds the breakdown tooltip", () => {

@@ -33,10 +33,13 @@ trait RpcHandler: Send + Sync {
         params: Option<Value>,
         peer: SocketAddr,
     ) -> Result<Value, (i64, String)>;
+    /// AU-016..AU-018: the response filter, `None` when it cannot run here.
+    fn views(&self) -> Option<&radeau_view::ViewEngine>;
 }
 
 struct AppRpcHandler {
     app: AppHandle,
+    views: Option<radeau_view::ViewEngine>,
 }
 
 impl RpcHandler for AppRpcHandler {
@@ -60,6 +63,34 @@ impl RpcHandler for AppRpcHandler {
     ) -> Result<Value, (i64, String)> {
         methods::dispatch(&self.app, method, params, peer.ip().is_loopback())
     }
+
+    fn views(&self) -> Option<&radeau_view::ViewEngine> {
+        self.views.as_ref()
+    }
+}
+
+/// AU-016..AU-018: jq programs run in a copy of this executable started with
+/// `--radeau-view-worker`; dumps go to `<app data>/automation-dumps`.
+fn view_engine(app: &AppHandle) -> Option<radeau_view::ViewEngine> {
+    use tauri::Manager;
+    let runner = match radeau_view::Runner::current_exe() {
+        Ok(runner) => runner,
+        Err(error) => {
+            crate::log::log(
+                crate::log::Level::Error,
+                "automation",
+                "response filter unavailable",
+                json!({ "error": error }),
+            );
+            return None;
+        }
+    };
+    let dumps = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| radeau_view::dump_dir_in(&dir));
+    Some(radeau_view::ViewEngine::new(runner, dumps))
 }
 
 pub fn start(app: AppHandle, config: AutomationConfig) {
@@ -76,7 +107,8 @@ pub fn start(app: AppHandle, config: AutomationConfig) {
             return;
         }
     };
-    let handler = Arc::new(AppRpcHandler { app });
+    let views = view_engine(&app);
+    let handler = Arc::new(AppRpcHandler { app, views });
     start_listener(listener, handler, config);
 }
 
@@ -199,7 +231,22 @@ fn serve_client(
             continue;
         }
         let started = Instant::now();
-        let response = handler.dispatch(&method, request.params, peer);
+        let mut params = request.params;
+        let prepared = match prepare_view(handler, &mut params) {
+            Ok(prepared) => prepared,
+            Err(message) => {
+                let _ = write_error(&mut writer, id, -32602, &message);
+                handler.record_call(&method, peer, false, started.elapsed());
+                continue;
+            }
+        };
+        let response = handler.dispatch(&method, params, peer);
+        let response = match (response, prepared, handler.views()) {
+            (Ok(result), Some(prepared), Some(views)) => views
+                .finish(&method, prepared, &result)
+                .map_err(|message| (-32000, message)),
+            (response, _, _) => response,
+        };
         let ok = response.is_ok();
         handler.record_call(&method, peer, ok, started.elapsed());
         match response {
@@ -211,6 +258,21 @@ fn serve_client(
             }
         }
     }
+}
+
+/// AU-016, AU-018: take `view` out of the params (methods deny unknown fields)
+/// and compile its program before the method runs.
+fn prepare_view(
+    handler: &dyn RpcHandler,
+    params: &mut Option<Value>,
+) -> Result<Option<radeau_view::Prepared>, String> {
+    let Some(spec) = radeau_view::take_view(params)? else {
+        return Ok(None);
+    };
+    let views = handler
+        .views()
+        .ok_or("view: the response filter is not available in this build")?;
+    views.prepare(spec).map(Some)
 }
 
 /// RB-028: calls that write a file named by the client run only for clients
@@ -274,11 +336,30 @@ mod tests {
     use crate::codes::{DIR_RX, PROTO_SOMEIP, SOMEIP_TY_REQUEST};
     use crate::frame::{GenFrame, SNAP_LEN};
 
-    #[derive(Default)]
     struct TestHandler {
         capture: crate::capture::CaptureState,
         connected: AtomicUsize,
         calls: Mutex<Vec<(String, bool)>>,
+        dispatched: Mutex<Vec<Option<Value>>>,
+        views: radeau_view::ViewEngine,
+    }
+
+    impl Default for TestHandler {
+        fn default() -> Self {
+            static SEQ: AtomicUsize = AtomicUsize::new(0);
+            let dumps = std::env::temp_dir().join(format!(
+                "radeau-server-dumps-{}-{}",
+                std::process::id(),
+                SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            Self {
+                capture: crate::capture::CaptureState::default(),
+                connected: AtomicUsize::new(0),
+                calls: Mutex::new(Vec::new()),
+                dispatched: Mutex::new(Vec::new()),
+                views: radeau_view::ViewEngine::new(radeau_view::Runner::Inline, Some(dumps)),
+            }
+        }
     }
 
     impl TestHandler {
@@ -322,12 +403,17 @@ mod tests {
             self.calls.lock().unwrap().push((method.to_string(), ok));
         }
 
+        fn views(&self) -> Option<&radeau_view::ViewEngine> {
+            Some(&self.views)
+        }
+
         fn dispatch(
             &self,
             method: &str,
             params: Option<Value>,
             _peer: SocketAddr,
         ) -> Result<Value, (i64, String)> {
+            self.dispatched.lock().unwrap().push(params.clone());
             match method {
                 "capture_status" => serde_json::to_value(self.capture.automation_status())
                     .map_err(|e| (-32000, e.to_string())),
@@ -502,6 +588,78 @@ mod tests {
         assert_eq!(response["result"]["total"], 1);
         assert_eq!(response["result"]["rows"][0]["idx"], 7);
         assert_eq!(response["result"]["rows"][0]["protocol"], "SOME/IP");
+    }
+
+    // AU-016: `view` is removed before dispatch (methods deny unknown fields)
+    // and the answer without it is unchanged.
+    #[test]
+    fn au_016_view_is_stripped_before_dispatch_and_plain_answers_are_unchanged() {
+        let handler = Arc::new(TestHandler::with_frame());
+        let addr = spawn(Arc::clone(&handler));
+        let plain = request(addr, "trace_query", Some(json!({ "limit": 1 })));
+        let viewed = request(
+            addr,
+            "trace_query",
+            Some(json!({ "limit": 1, "view": { "jq": ".rows[0] | {idx, protocol}" } })),
+        );
+        assert_eq!(
+            viewed["result"]["result"],
+            json!({"idx": 7, "protocol": "SOME/IP"})
+        );
+        let meta = &viewed["result"]["view"];
+        assert_eq!(meta["outputs"], 1);
+        assert_eq!(meta["truncated"], false);
+        assert_eq!(
+            meta["fullBytes"],
+            serde_json::to_vec(&plain["result"]).unwrap().len()
+        );
+        assert_eq!(
+            handler.dispatched.lock().unwrap().as_slice(),
+            &[Some(json!({"limit": 1})), Some(json!({"limit": 1}))]
+        );
+    }
+
+    // AU-018: an invalid program is refused before the method runs.
+    #[test]
+    fn au_018_invalid_program_is_refused_before_dispatch() {
+        let handler = Arc::new(TestHandler::with_frame());
+        let addr = spawn(Arc::clone(&handler));
+        let refused = request(
+            addr,
+            "trace_query",
+            Some(json!({ "view": { "jq": ".rows[" } })),
+        );
+        assert_eq!(refused["error"]["code"], -32602);
+        assert!(refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("view: jq"));
+        let unknown = request(
+            addr,
+            "capture_status",
+            Some(json!({ "view": { "dumpPath": "/tmp/x" } })),
+        );
+        assert_eq!(unknown["error"]["code"], -32602);
+        assert!(handler.dispatched.lock().unwrap().is_empty());
+    }
+
+    // AU-016, AU-017: methods without params accept `view` too, and `dump`
+    // writes the unfiltered answer.
+    #[test]
+    fn au_017_dump_through_the_server_holds_the_unfiltered_answer() {
+        let handler = Arc::new(TestHandler::default());
+        let addr = spawn(Arc::clone(&handler));
+        let plain = request(addr, "capture_status", None);
+        let viewed = request(
+            addr,
+            "capture_status",
+            Some(json!({ "view": { "jq": ".running", "dump": true } })),
+        );
+        assert_eq!(viewed["result"]["result"], false);
+        let path = viewed["result"]["view"]["dumpPath"].as_str().unwrap();
+        let dumped: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(dumped, plain["result"]);
+        let _ = std::fs::remove_dir_all(std::path::Path::new(path).parent().unwrap());
     }
 
     #[test]
