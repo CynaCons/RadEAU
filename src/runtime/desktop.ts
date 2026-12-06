@@ -1374,7 +1374,7 @@ export interface DiagDbStatus {
   readonly kind: string | null;
   readonly source: string | null;
   readonly version: string | null;
-  readonly ecus: readonly string[];
+  readonly ecus: readonly { readonly id: string; readonly name: string; readonly logicalAddress?: number | null }[];
   readonly ecuCount?: number;
   readonly serviceCount: number;
   readonly errors: number;

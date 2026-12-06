@@ -4,8 +4,8 @@
  * panel. Every action calls the same DoIP methods as automation, and an
  * agent's requests show up in the history as they end (doipStore).
  *
- * TesterPresent, Silent and the recovery timeline need the v0.1.33 methods
- * and are listed disabled with that caption until they land.
+ * TesterPresent and Silent sit under the connection (DG-020..024); the
+ * Recovery panel shows the last recovery report per target (DG-030..032).
  */
 
 import {
@@ -48,10 +48,14 @@ import {
   historyRow,
   isOpen,
   parseRequestHex,
+  recoveryFacts,
+  recoveryTimeline,
   rxAgeText,
   stampedMessages,
   stateTone,
+  testerPresentText,
   type ConnectForm,
+  type RecoveryReport,
   type StateTone,
   type UdsRecord,
 } from "../runtime/doipDisplay";
@@ -66,9 +70,6 @@ const TONE_COLOR: Record<StateTone, string> = {
   idle: "var(--text-secondary)",
 };
 
-/** Caption for what needs the v0.1.33 methods (TesterPresent, silence, recovery). */
-export const DOIP_NEXT = "arrives v0.1.33 (TesterPresent and recovery)";
-
 const FIELD_SX = { "& input": { ...MONO, fontSize: 13 } } as const;
 const HEAD_SX = {
   bgcolor: "var(--surface-raised-2)",
@@ -81,6 +82,102 @@ const CELL_SX = { fontSize: 13, py: 0.5, borderColor: "var(--border)" } as const
 
 function Dot({ tone }: { tone: StateTone }) {
   return <FiberManualRecordIcon sx={{ fontSize: 10, color: TONE_COLOR[tone], flexShrink: 0 }} />;
+}
+
+// ---------------------------------------------------------------------------
+// TesterPresent and Silent (DG-020..024)
+
+function SupervisionRow({ active }: { active: boolean }) {
+  const status = useStoreSelector(doipStore, (s) => s.status, Object.is, active);
+  const error = useStoreSelector(doipStore, (s) => s.superviseError, Object.is, active);
+  const [period, setPeriod] = useState("2000");
+  const [addressing, setAddressing] = useState<"functional" | "physical">("functional");
+  const [busy, setBusy] = useState(false);
+  const open = isOpen(status?.state);
+  const tp = status?.testerPresent ?? null;
+  const silent = status?.silent === true;
+  const periodMs = Number(period);
+  const periodOk = Number.isInteger(periodMs) && periodMs >= 100 && periodMs <= 4000;
+  const run = (p: Promise<void>) => {
+    setBusy(true);
+    void p.finally(() => setBusy(false));
+  };
+  const tpLine = testerPresentText(tp);
+  return (
+    <Stack spacing={1} data-testid="doip-supervision">
+      <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <FormControlLabel
+          disabled={!open || busy || silent || (!tp && !periodOk)}
+          control={
+            <Switch
+              size="small"
+              checked={tp !== null}
+              onChange={(e) =>
+                run(
+                  doipStore.setTesterPresent({
+                    enabled: e.target.checked,
+                    periodMs,
+                    addressing,
+                    target: status?.config.targets[0]?.address,
+                  }),
+                )
+              }
+              data-testid="doip-tester-present-switch"
+            />
+          }
+          label={<Typography sx={{ fontSize: 13 }}>TesterPresent</Typography>}
+        />
+        <TextField
+          size="small"
+          label="Period ms"
+          value={period}
+          error={!periodOk}
+          disabled={tp !== null}
+          onChange={(e) => setPeriod(e.target.value)}
+          sx={{ width: 100, ...FIELD_SX }}
+          slotProps={{ htmlInput: { "data-testid": "doip-tp-period" } }}
+        />
+        <TextField
+          select
+          size="small"
+          label="Addressing"
+          value={addressing}
+          disabled={tp !== null}
+          onChange={(e) => setAddressing(e.target.value === "physical" ? "physical" : "functional")}
+          sx={{ width: 130 }}
+          slotProps={{ htmlInput: { "data-testid": "doip-tp-addressing" } }}
+        >
+          <MenuItem value="functional">functional</MenuItem>
+          <MenuItem value="physical">physical</MenuItem>
+        </TextField>
+        <Box sx={{ width: 8 }} />
+        <FormControlLabel
+          disabled={!open || busy}
+          control={
+            <Switch
+              size="small"
+              checked={silent}
+              onChange={(e) => run(doipStore.setSilent(e.target.checked))}
+              data-testid="doip-silent-switch"
+            />
+          }
+          label={<Typography sx={{ fontSize: 13 }}>Silent</Typography>}
+        />
+      </Stack>
+      <Typography sx={{ fontSize: 12, color: "text.secondary", pl: "32px" }} data-testid="doip-supervision-caption">
+        {silent
+          ? "Silent: nothing goes out but alive-check answers and the requests you or an agent send. No TesterPresent, no reconnect, no recovery probes."
+          : tpLine
+            ? `TesterPresent ${tpLine}`
+            : "TesterPresent holds the diagnostic session: functional runs on a fixed cadence, physical only when the target was quiet for the period."}
+      </Typography>
+      {error ? (
+        <Alert severity="error" data-testid="doip-supervision-error">
+          {error}
+        </Alert>
+      ) : null}
+    </Stack>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -206,24 +303,7 @@ function ConnectionStrip({ active }: { active: boolean }) {
             {status.lastError}
           </Alert>
         ) : null}
-        <Stack direction="row" spacing={3} alignItems="center" flexWrap="wrap" useFlexGap>
-          {/* VU-034: shown now, live once doip_tester_present / doip_silent land. */}
-          <Tooltip title={DOIP_NEXT}>
-            <FormControlLabel
-              disabled
-              control={<Switch size="small" data-testid="doip-tester-present-switch" />}
-              label={<Typography sx={{ fontSize: 13 }}>TesterPresent</Typography>}
-            />
-          </Tooltip>
-          <Tooltip title={DOIP_NEXT}>
-            <FormControlLabel
-              disabled
-              control={<Switch size="small" data-testid="doip-silent-switch" />}
-              label={<Typography sx={{ fontSize: 13 }}>Silent</Typography>}
-            />
-          </Tooltip>
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{DOIP_NEXT}</Typography>
-        </Stack>
+        <SupervisionRow active={active} />
       </Stack>
     </RaisedPanel>
   );
@@ -461,17 +541,139 @@ function RequestConsole(props: {
 // ---------------------------------------------------------------------------
 // Recovery and database
 
-function RecoveryPanel() {
+/** firstPositive success, tcpDown error, the rest info. */
+const ANCHOR_COLOR = (name: string): string =>
+  name === "firstPositive" ? "var(--success)" : name === "tcpDown" || name === "linkDown" ? "var(--error)" : "var(--info)";
+
+function RecoveryTimeline({ report }: { report: RecoveryReport }) {
+  const points = recoveryTimeline(report);
+  const facts = recoveryFacts(report);
+  const tone: StateTone = report.outcome === "recovered" ? "success" : report.outcome === "gaveUp" ? "error" : "idle";
+  return (
+    <Box sx={{ border: "1px solid var(--border)", borderRadius: 1, p: 2 }} data-testid={`doip-recovery-${report.target}`}>
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+        <Dot tone={tone} />
+        <Typography sx={{ fontSize: 14, fontWeight: 500 }}>
+          {report.targetName ? `${report.targetName} ` : ""}
+          <Box component="span" sx={MONO}>{report.target}</Box>
+        </Typography>
+        <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{report.outcome}</Typography>
+      </Stack>
+      {/* Anchors on one bar, first anchor at 0 (tooltips); the table below names each. */}
+      <Box sx={{ position: "relative", height: 16, mx: 1 }} data-testid="doip-recovery-timeline">
+        <Box sx={{ position: "absolute", left: 0, right: 0, top: 7, height: 2, bgcolor: "var(--border)" }} />
+        {points.map((p, i) => (
+          <Tooltip key={`${p.name}-${i}`} title={`${p.label} +${p.atMs.toFixed(3)} ms`}>
+            <Box
+              sx={{
+                position: "absolute",
+                left: `${p.pos * 100}%`,
+                top: 2,
+                width: 12,
+                height: 12,
+                ml: "-6px",
+                borderRadius: "50%",
+                bgcolor: ANCHOR_COLOR(p.name),
+              }}
+            />
+          </Tooltip>
+        ))}
+      </Box>
+      <Table size="small" sx={{ mt: 1, width: "auto" }} data-testid="doip-recovery-anchors">
+        <TableBody>
+          {points.map((p, i) => (
+            <TableRow key={`${p.name}-${i}`}>
+              <TableCell sx={{ ...CELL_SX, ...MONO, borderBottom: "none", py: 0.25 }} align="right">
+                +{p.atMs.toFixed(3)} ms
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, borderBottom: "none", py: 0.25 }}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: ANCHOR_COLOR(p.name) }} />
+                  <span>{p.label}</span>
+                </Stack>
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, borderBottom: "none", py: 0.25, color: "text.secondary" }}>
+                {p.axis ?? ""}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, borderBottom: "none", py: 0.25, color: "text.secondary" }}>
+                {p.frameIdx === null ? "" : `frame ${p.frameIdx}`}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, borderBottom: "none", py: 0.25, color: "text.secondary" }}>
+                {p.note}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <Box
+        sx={{ display: "grid", gridTemplateColumns: "max-content 1fr", columnGap: 2, rowGap: 0.25, mt: 1.5 }}
+        data-testid="doip-recovery-facts"
+      >
+        {facts.map((f) => (
+          <Fragment key={f.label}>
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{f.label}</Typography>
+            <Typography sx={{ ...MONO, fontSize: 12 }}>{f.value}</Typography>
+          </Fragment>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+function RecoveryPanel({ active }: { active: boolean }) {
+  const status = useStoreSelector(doipStore, (s) => s.status, Object.is, active);
+  const [probe, setProbe] = useState("3E 00");
+  const reports = Object.values(status?.lastRecovery ?? {});
+  const recovering = status?.recovering ?? [];
+  const target = status?.config.targets[0]?.address;
   return (
     <RaisedPanel
       icon={<TimelineIcon sx={{ color: "var(--warning)" }} />}
       title="Recovery"
-      subtitle="After an ECU reset or a lost connection: when the connection went, came back, and the first positive answer."
+      subtitle="After an ECU reset (11 xx) or a lost connection the tester probes the ECU until its first positive answer and reports every step."
       testId="doip-recovery-panel"
     >
-      <Box sx={{ position: "relative", height: 36 }}>
-        <EmptyState text={`recovery timeline ${DOIP_NEXT}`} inset testId="doip-recovery-empty" />
-      </Box>
+      <Stack spacing={1.5}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <TextField
+            size="small"
+            label="Probe"
+            value={probe}
+            onChange={(e) => setProbe(e.target.value)}
+            sx={{ width: 160, ...FIELD_SX }}
+            slotProps={{ htmlInput: { "data-testid": "doip-recovery-probe", spellCheck: false } }}
+          />
+          <Button
+            variant="outlined"
+            size="small"
+            disabled={status?.state !== "active" || target === undefined || status.silent === true}
+            onClick={() => target && void doipStore.armRecovery(target, probe)}
+            data-testid="doip-recovery-arm-btn"
+          >
+            Measure now
+          </Button>
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+            An ECU reset sent from here or by an agent arms it by itself.
+          </Typography>
+        </Stack>
+        {recovering.map((r) => (
+          <Stack key={r.target} direction="row" spacing={1} alignItems="center" data-testid={`doip-recovering-${r.target}`}>
+            <CircularProgress size={12} sx={{ color: "var(--warning)" }} />
+            <Typography sx={{ fontSize: 13 }}>
+              Measuring <Box component="span" sx={MONO}>{r.target}</Box>: armed by {r.armedBy},{" "}
+              {r.probing ? `${r.probes} probes so far` : "waiting for the reset's answer"}
+            </Typography>
+          </Stack>
+        ))}
+        {reports.length === 0 && recovering.length === 0 ? (
+          <Box sx={{ position: "relative", height: 36 }}>
+            <EmptyState text="no recovery measured yet on this connection" inset testId="doip-recovery-empty" />
+          </Box>
+        ) : null}
+        {reports.map((r) => (
+          <RecoveryTimeline key={r.target} report={r} />
+        ))}
+      </Stack>
     </RaisedPanel>
   );
 }
@@ -513,7 +715,7 @@ function DatabasePanel(props: { active: boolean; onPick: (template: string) => v
           </Button>
           <Typography sx={{ fontSize: 13, color: loaded ? "text.primary" : "text.secondary" }} data-testid="doip-db-status">
             {loaded
-              ? `${db.kind?.toUpperCase() ?? ""} ${db.version ?? ""} · ${db.ecus.join(", ")} · ${db.serviceCount} services`
+              ? `${db.kind?.toUpperCase() ?? ""} ${db.version ?? ""} · ${db.ecus.map((e) => e.id).join(", ")} · ${db.serviceCount} services`
               : "no database loaded"}
           </Typography>
           {loaded && db.source ? (
@@ -553,7 +755,7 @@ function DatabasePanel(props: { active: boolean; onPick: (template: string) => v
                       hover
                       onClick={() => svc.requestTemplate && onPick(svc.requestTemplate)}
                       sx={{ cursor: svc.requestTemplate ? "pointer" : "default" }}
-                      data-testid={`doip-db-service-${svc.name}`}
+                      data-testid={`doip-db-service-${svc.ecu}-${svc.name}`}
                     >
                       <TableCell sx={CELL_SX}>
                         <Typography sx={{ fontSize: 13 }}>{svc.longName ?? svc.name}</Typography>
@@ -594,7 +796,7 @@ export function DoipPage({ active }: { active: boolean }) {
     <Stack spacing={2} data-testid="doip-page">
       <ConnectionStrip active={active} />
       <RequestConsole active={active} input={input} onInput={setInput} />
-      <RecoveryPanel />
+      <RecoveryPanel active={active} />
       <DatabasePanel active={active} onPick={setInput} />
     </Stack>
   );

@@ -11,6 +11,10 @@ import {
   spacedHex,
   stampedMessages,
   stateTone,
+  recoveryFacts,
+  recoveryTimeline,
+  testerPresentText,
+  type RecoveryReport,
   type UdsRecord,
 } from "./doipDisplay";
 
@@ -160,5 +164,70 @@ describe("history (VU-034)", () => {
 
   it("cuts long hex with its byte count", () => {
     expect(spacedHex("00".repeat(40), 4)).toBe("00 00 00 00 … (40 bytes)");
+  });
+});
+
+describe("TesterPresent and recovery (DG-024, DG-031)", () => {
+  it("words the cadence line", () => {
+    expect(testerPresentText(null)).toBeNull();
+    expect(
+      testerPresentText({
+        enabled: true,
+        periodMs: 2000,
+        addressing: "functional",
+        address: "0xE400",
+        suppressResponse: true,
+        sent: 10,
+        periods: { n: 9, minMs: 1999.7, meanMs: 2000.1, maxMs: 2000.5 },
+        positiveAnswers: 0,
+        negativeAnswers: 0,
+      }),
+    ).toBe("every 2000 ms functional 0xE400 · 10 sent · gaps 1999.7 / 2000.1 / 2000.5 ms (min / mean / max of 9)");
+  });
+
+  const report: RecoveryReport = {
+    target: "0x1001",
+    armedBy: "connectionLost",
+    outcome: "recovered",
+    probe: "22F190",
+    anchors: [
+      { name: "tcpDown", epochNs: T0, tNs: 1_000_000_000, detail: { reason: "reset by peer" } },
+      { name: "tcpUp", epochNs: T0 + 3_000_000_000, tNs: 4_000_000_000 },
+      { name: "firstPositive", epochNs: T0 + 4_000_000_000, tNs: 5_000_000_000, frameIdx: 9, detail: { sid: "0x22" } },
+    ],
+    afterEcuReset: false,
+    connectAttempts: 16,
+    probes: 2,
+    probeTimeouts: 1,
+    nrcs: [{ code: 0x22, name: "conditionsNotCorrect", count: 1 }],
+    nacks: [],
+    resetToFirstPositiveMs: null,
+    tcpDownToFirstPositiveMs: 4000,
+    tcpUpToFirstPositiveMs: 1000,
+    armedToFirstPositiveMs: 4000,
+    resolutionMs: 1000,
+  };
+
+  it("places the anchors on one bar from the first", () => {
+    expect(recoveryTimeline(report)).toEqual([
+      { name: "tcpDown", label: "TCP down", atMs: 0, pos: 0, axis: "1.000000 s", frameIdx: null, note: "reset by peer" },
+      { name: "tcpUp", label: "TCP up", atMs: 3000, pos: 0.75, axis: "4.000000 s", frameIdx: null, note: "" },
+      { name: "firstPositive", label: "first positive", atMs: 4000, pos: 1, axis: "5.000000 s", frameIdx: 9, note: "answer to 0x22" },
+    ]);
+  });
+
+  it("lists the figures that exist and leaves absent durations out", () => {
+    const facts = Object.fromEntries(recoveryFacts(report).map((f) => [f.label, f.value]));
+    expect(facts).toEqual({
+      Outcome: "recovered",
+      "Armed by": "connectionLost",
+      "TCP down → first positive": "4000.0 ms",
+      "TCP up → first positive": "1000.0 ms",
+      "Armed → first positive": "4000.0 ms",
+      Probes: "2 of 22 F1 90, 1 timed out",
+      "Connect attempts": "16",
+      NRCs: "conditionsNotCorrect ×1",
+      Resolution: "1000 ms",
+    });
   });
 });

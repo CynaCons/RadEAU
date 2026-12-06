@@ -39,6 +39,8 @@ export interface DoipState {
   readonly statusError: string | null;
   readonly busy: "connect" | "disconnect" | null;
   readonly connectError: string | null;
+  /** TesterPresent, Silent or recovery arm refused. */
+  readonly superviseError: string | null;
   readonly history: readonly UdsRecord[];
   readonly sending: boolean;
   readonly sendError: string | null;
@@ -54,6 +56,7 @@ const INITIAL: DoipState = {
   statusError: null,
   busy: null,
   connectError: null,
+  superviseError: null,
   history: [],
   sending: false,
   sendError: null,
@@ -195,6 +198,47 @@ export class DoipStore implements ExternalStore<DoipState> {
     } catch (e) {
       this.set({ sendError: errorText(e) });
     }
+  }
+
+  /** Replaces the strip's status with what a call returned, or reads it again. */
+  private async after(call: Promise<unknown>): Promise<void> {
+    this.set({ superviseError: null });
+    try {
+      await call;
+    } catch (e) {
+      this.set({ superviseError: errorText(e) });
+    }
+    await this.refresh();
+  }
+
+  /** DG-020: functional (fixed cadence) or physical TesterPresent; off means off (DG-021). */
+  setTesterPresent(opts: { enabled: boolean; periodMs: number; addressing: "functional" | "physical"; target?: string | undefined }): Promise<void> {
+    const params: Record<string, unknown> = {
+      conn: this.state.status?.conn ?? PAGE_CONN,
+      enabled: opts.enabled,
+      periodMs: opts.periodMs,
+      addressing: opts.addressing,
+      suppressResponse: true,
+    };
+    if (opts.addressing === "physical" && opts.target) params["target"] = opts.target;
+    return this.after(doipCall("doip_tester_present", params));
+  }
+
+  /** DG-022: nothing written but alive-check answers and the requests sent. */
+  setSilent(silent: boolean): Promise<void> {
+    return this.after(doipCall("doip_silent", { conn: this.state.status?.conn ?? PAGE_CONN, silent }));
+  }
+
+  /** DG-030: probe a target until its first positive answer. */
+  armRecovery(target: string, probe: string): Promise<void> {
+    const parsed = parseRequestHex(probe);
+    if (!parsed.ok) {
+      this.set({ superviseError: `probe: ${parsed.error}` });
+      return Promise.resolve();
+    }
+    return this.after(
+      doipCall("doip_recovery_arm", { conn: this.state.status?.conn ?? PAGE_CONN, target, probe: parsed.hex }),
+    );
   }
 
   clearHistory(): void {

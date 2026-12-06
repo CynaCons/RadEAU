@@ -27,6 +27,60 @@ export interface DoipConfig {
   readonly targets: readonly DoipTargetConfig[];
 }
 
+/** `doip_status.testerPresent` (DG-024); null when off. */
+export interface TesterPresentStatus {
+  readonly enabled: boolean;
+  readonly periodMs: number;
+  readonly addressing: "functional" | "physical";
+  readonly address: string;
+  readonly suppressResponse: boolean;
+  readonly sent: number;
+  readonly periods: { readonly n: number; readonly minMs: number; readonly meanMs: number; readonly maxMs: number } | null;
+  readonly positiveAnswers: number;
+  readonly negativeAnswers: number;
+}
+
+export interface RecoveryAnchor extends DoipStamp {
+  readonly name: string;
+  readonly seq?: number;
+  readonly detail?: { readonly reason?: string; readonly sid?: string };
+}
+
+interface CodeCount {
+  readonly code: number;
+  readonly name: string;
+  readonly count: number;
+}
+
+/** `doip_status.lastRecovery[target]` and the `recovery` event (DG-031). */
+export interface RecoveryReport {
+  readonly target: string;
+  readonly targetName?: string;
+  readonly armedBy: string;
+  readonly outcome: string;
+  readonly reason?: string;
+  readonly probe: string;
+  readonly anchors: readonly RecoveryAnchor[];
+  readonly afterEcuReset: boolean;
+  readonly connectAttempts: number;
+  readonly probes: number;
+  readonly probeTimeouts: number;
+  readonly nrcs: readonly CodeCount[];
+  readonly nacks: readonly CodeCount[];
+  readonly resetToFirstPositiveMs: number | null;
+  readonly tcpDownToFirstPositiveMs: number | null;
+  readonly tcpUpToFirstPositiveMs: number | null;
+  readonly armedToFirstPositiveMs: number | null;
+  readonly resolutionMs: number;
+}
+
+export interface RecoveringStatus {
+  readonly target: string;
+  readonly armedBy: string;
+  readonly probing: boolean;
+  readonly probes: number;
+}
+
 /** `doip_status {conn}` (one connection). */
 export interface DoipConnStatus {
   readonly conn: string;
@@ -41,6 +95,12 @@ export interface DoipConnStatus {
   readonly outstanding?: number;
   readonly queued?: number;
   readonly connectAttempts?: number;
+  /** v0.1.33 supervision (DG-020..033). */
+  readonly silent?: boolean;
+  readonly reconnect?: boolean;
+  readonly testerPresent?: TesterPresentStatus | null;
+  readonly recovering?: readonly RecoveringStatus[];
+  readonly lastRecovery?: Readonly<Record<string, RecoveryReport>>;
 }
 
 /** `doip_status {}` (all connections). */
@@ -359,4 +419,94 @@ export function mergeHistory(
   for (const r of history) byId.set(r.id, r);
   for (const r of incoming) byId.set(r.id, r);
   return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, cap);
+}
+
+// ---------------------------------------------------------------------------
+// TesterPresent and recovery
+
+/** The cadence line under the TesterPresent switch. */
+export function testerPresentText(tp: TesterPresentStatus | null | undefined): string | null {
+  if (!tp) return null;
+  const where = tp.addressing === "functional" ? `functional ${tp.address}` : `to ${tp.address}`;
+  const cadence = tp.periods
+    ? ` · gaps ${tp.periods.minMs.toFixed(1)} / ${tp.periods.meanMs.toFixed(1)} / ${tp.periods.maxMs.toFixed(1)} ms (min / mean / max of ${tp.periods.n})`
+    : "";
+  const answers = tp.suppressResponse ? "" : ` · answers ${tp.positiveAnswers} positive, ${tp.negativeAnswers} negative`;
+  return `every ${tp.periodMs} ms ${where} · ${tp.sent} sent${cadence}${answers}`;
+}
+
+export const ANCHOR_LABEL: Readonly<Record<string, string>> = {
+  resetTx: "reset sent",
+  resetRx: "reset answered",
+  tcpDown: "TCP down",
+  linkDown: "link down",
+  linkUp: "link up",
+  tcpUp: "TCP up",
+  routingActive: "routing active",
+  firstPositive: "first positive",
+};
+
+export interface TimelinePoint {
+  readonly name: string;
+  readonly label: string;
+  /** ms from the first anchor. */
+  readonly atMs: number;
+  /** 0..1 along the bar. */
+  readonly pos: number;
+  /** Capture-axis time, when the anchor has one. */
+  readonly axis: string | null;
+  readonly frameIdx: number | null;
+  /** tcpDown's reason, firstPositive's SID. */
+  readonly note: string;
+}
+
+/**
+ * The recovery's anchors on one bar, first anchor at 0. Capture-axis times
+ * are used when every anchor has one (exact); epoch times otherwise
+ * (~256 ns of float rounding, far under the report's resolution).
+ */
+export function recoveryTimeline(report: RecoveryReport): TimelinePoint[] {
+  const anchors = report.anchors;
+  if (anchors.length === 0) return [];
+  const axis = anchors.every((a) => a.tNs !== null);
+  const t = (a: RecoveryAnchor) => (axis ? (a.tNs as number) : a.epochNs);
+  const t0 = Math.min(...anchors.map(t));
+  const span = Math.max(...anchors.map(t)) - t0;
+  return anchors.map((a) => {
+    const atMs = (t(a) - t0) / 1e6;
+    return {
+      name: a.name,
+      label: ANCHOR_LABEL[a.name] ?? a.name,
+      atMs,
+      pos: span > 0 ? (t(a) - t0) / span : 0,
+      axis: axisTime(a.tNs),
+      frameIdx: a.frameIdx ?? null,
+      note: a.detail?.reason ?? (a.detail?.sid ? `answer to ${a.detail.sid}` : ""),
+    };
+  });
+}
+
+export interface RecoveryFact {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** The figures beside the timeline; absent durations are left out. */
+export function recoveryFacts(r: RecoveryReport): RecoveryFact[] {
+  const ms = (v: number | null) => (v === null ? null : `${v.toFixed(1)} ms`);
+  const codes = (list: readonly CodeCount[]) => list.map((c) => `${c.name} ×${c.count}`).join(", ");
+  const facts: (RecoveryFact | null)[] = [
+    { label: "Outcome", value: `${r.outcome}${r.reason ? ` (${r.reason})` : ""}` },
+    { label: "Armed by", value: `${r.armedBy}${r.afterEcuReset ? " · loss after ECU reset" : ""}` },
+    ms(r.resetToFirstPositiveMs) ? { label: "Reset → first positive", value: ms(r.resetToFirstPositiveMs) as string } : null,
+    ms(r.tcpDownToFirstPositiveMs) ? { label: "TCP down → first positive", value: ms(r.tcpDownToFirstPositiveMs) as string } : null,
+    ms(r.tcpUpToFirstPositiveMs) ? { label: "TCP up → first positive", value: ms(r.tcpUpToFirstPositiveMs) as string } : null,
+    ms(r.armedToFirstPositiveMs) ? { label: "Armed → first positive", value: ms(r.armedToFirstPositiveMs) as string } : null,
+    { label: "Probes", value: `${r.probes} of ${spacedHex(r.probe)}${r.probeTimeouts ? `, ${r.probeTimeouts} timed out` : ""}` },
+    r.connectAttempts ? { label: "Connect attempts", value: String(r.connectAttempts) } : null,
+    r.nrcs.length ? { label: "NRCs", value: codes(r.nrcs) } : null,
+    r.nacks.length ? { label: "NACKs", value: codes(r.nacks) } : null,
+    { label: "Resolution", value: `${r.resolutionMs} ms` },
+  ];
+  return facts.filter((f): f is RecoveryFact => f !== null);
 }
