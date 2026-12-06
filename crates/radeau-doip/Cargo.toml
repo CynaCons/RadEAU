@@ -1,0 +1,32 @@
+[package]
+name = "radeau-doip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "DoIP tester for RadEAU: sans-I/O codec, routing activation and UDS client (docs/SRS_diagnostics.md), plus a mio runner that owns one TCP connection per thread"
+
+[dependencies]
+radeau-proto = { path = "../radeau-proto" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+mio = { version = "1", features = ["os-poll", "net"] }
+socket2 = { version = "0.6", features = ["all"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Media"] }
+
+[dev-dependencies]
+doip-ecu-sim = { path = "../doip-ecu-sim" }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+too_many_lines = "allow"
+doc_markdown = "allow"

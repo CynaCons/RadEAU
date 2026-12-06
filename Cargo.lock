@@ -689,6 +689,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "doip-ecu-sim"
+version = "0.1.30"
+dependencies = [
+ "serde",
+ "serde_json",
+ "socket2",
+]
+
+[[package]]
 name = "dom_query"
 version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1891,6 +1900,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "30d65c71f1ce40ab09135ce117d742b9f8a19ff91a41a8b57ed50bc2de59c427"
 dependencies = [
  "libc",
+ "log",
  "wasi",
  "windows-sys 0.61.2",
 ]
@@ -2523,6 +2533,19 @@ dependencies = [
  "quick-xml 0.42.0",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "radeau-doip"
+version = "0.1.30"
+dependencies = [
+ "doip-ecu-sim",
+ "mio",
+ "radeau-proto",
+ "serde",
+ "serde_json",
+ "socket2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
