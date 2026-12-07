@@ -1,13 +1,13 @@
 //! The loaded diagnostic database (SRS_diagnostics §10, DG-046..048): ODX-D
 //! or AUTOSAR DEXT, imported off the UI thread, listed and searched by agents
 //! and the UI through the same functions.
+use crate::host::State;
 use radeau_diagdb::{
     query::{EcuSummary, ServiceDetail},
     DiagDb, Diagnostic, ServiceQuery, ServicesResult, Severity, Timings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, RwLock};
-use tauri::State;
 
 const MAX_STATUS_DIAGNOSTICS: usize = 200;
 
@@ -178,27 +178,23 @@ impl DiagDbState {
     }
 }
 
-#[tauri::command]
 pub async fn diag_db_import(
     path: String,
     state: State<'_, DiagDbState>,
 ) -> Result<ImportResult, String> {
     // A 50 MB PDX takes a second or two: parse off the async workers.
     let p = path.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        radeau_diagdb::import_path(std::path::Path::new(&p))
-    })
-    .await
-    .map_err(|e| format!("diagnostic database import worker failed: {e}"))?;
+    let result =
+        crate::host::spawn_blocking(move || radeau_diagdb::import_path(std::path::Path::new(&p)))
+            .await
+            .map_err(|e| format!("diagnostic database import worker failed: {e}"))?;
     state.install(path, result)
 }
 
-#[tauri::command]
 pub fn diag_db_status(state: State<DiagDbState>) -> DiagDbStatus {
     state.status()
 }
 
-#[tauri::command]
 pub fn diag_services(
     query: ServiceQuery,
     state: State<DiagDbState>,
@@ -206,7 +202,6 @@ pub fn diag_services(
     state.services(&query)
 }
 
-#[tauri::command]
 pub fn diag_service(
     params: ServiceParams,
     state: State<DiagDbState>,
@@ -219,7 +214,7 @@ mod tests {
     use super::*;
 
     fn fixture(rel: &str) -> String {
-        format!("{}/../fixtures/{rel}", env!("CARGO_MANIFEST_DIR"))
+        format!("{}/../../fixtures/{rel}", env!("CARGO_MANIFEST_DIR"))
     }
 
     // DG-046, DG-047, DG-048 through the app state.

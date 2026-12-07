@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::host::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::AppHandle;
 
 use super::{methods, AutomationConfig};
 
@@ -38,7 +38,7 @@ trait RpcHandler: Send + Sync {
 }
 
 struct AppRpcHandler {
-    app: AppHandle,
+    app: Engine,
     views: Option<radeau_view::ViewEngine>,
 }
 
@@ -71,8 +71,7 @@ impl RpcHandler for AppRpcHandler {
 
 /// AU-016..AU-018: jq programs run in a copy of this executable started with
 /// `--radeau-view-worker`; dumps go to `<app data>/automation-dumps`.
-fn view_engine(app: &AppHandle) -> Option<radeau_view::ViewEngine> {
-    use tauri::Manager;
+fn view_engine(app: &Engine) -> Option<radeau_view::ViewEngine> {
     let runner = match radeau_view::Runner::current_exe() {
         Ok(runner) => runner,
         Err(error) => {
@@ -86,14 +85,17 @@ fn view_engine(app: &AppHandle) -> Option<radeau_view::ViewEngine> {
         }
     };
     let dumps = app
-        .path()
-        .app_data_dir()
-        .ok()
-        .map(|dir| radeau_view::dump_dir_in(&dir));
+        .paths()
+        .app_data_dir
+        .as_ref()
+        .map(|dir| radeau_view::dump_dir_in(dir));
     Some(radeau_view::ViewEngine::new(runner, dumps))
 }
 
-pub fn start(app: AppHandle, config: AutomationConfig) {
+/// Binds the port and serves it on a background thread. The bound address
+/// comes back so a host can report it (HL-003); a bind failure (e.g. the
+/// port is in use) comes back as the error.
+pub fn start(app: Engine, config: AutomationConfig) -> std::io::Result<SocketAddr> {
     let addr = SocketAddr::new(config.bind, config.port);
     let listener = match TcpListener::bind(addr) {
         Ok(listener) => listener,
@@ -104,12 +106,14 @@ pub fn start(app: AppHandle, config: AutomationConfig) {
                 "automation listen failed",
                 json!({ "addr": addr.to_string(), "error": error.to_string() }),
             );
-            return;
+            return Err(error);
         }
     };
+    let bound = listener.local_addr().unwrap_or(addr);
     let views = view_engine(&app);
     let handler = Arc::new(AppRpcHandler { app, views });
     start_listener(listener, handler, config);
+    Ok(bound)
 }
 
 fn start_listener(listener: TcpListener, handler: Arc<dyn RpcHandler>, config: AutomationConfig) {

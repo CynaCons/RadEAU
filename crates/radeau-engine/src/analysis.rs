@@ -6,10 +6,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::host::{Engine, State};
 use radeau_catalog::Catalog;
 use radeau_proto::{ethernet::EthernetFrame, gptp, sd, someip};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
 
 use crate::{
     capture::CaptureState,
@@ -1188,16 +1188,15 @@ fn generated_at_ms() -> u64 {
         .min(u128::from(u64::MAX)) as u64
 }
 
-#[tauri::command]
 pub async fn trace_analyze(
     from: AnalysisFrom,
     sections: Option<Sections>,
     catalog: State<'_, crate::catalog::CatalogState>,
-    app: AppHandle,
+    app: Engine,
 ) -> Result<AnalysisReport, String> {
     let catalog = catalog.with_active(|active| active.cloned());
     let sections = sections.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::host::spawn_blocking(move || {
         let capture = app.state::<CaptureState>();
         analyze(&capture, &from, &sections, catalog.as_ref())
     })
@@ -1515,7 +1514,7 @@ mod tests {
     fn fixture_cut_to(snaplen: usize, tag: &str) -> (Vec<radeau_pcap::Record>, std::path::PathBuf) {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+            "/../../fixtures/pcap/sensor-fusion-5s.pcap"
         );
         let mut reader = radeau_pcap::PcapReader::new();
         reader.push(&std::fs::read(path).unwrap());
@@ -1547,7 +1546,7 @@ mod tests {
         assert!(records.iter().filter(|r| r.wire.len() > 64).count() > 100);
         let full = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+            "/../../fixtures/pcap/sensor-fusion-5s.pcap"
         );
         let capture = CaptureState::default();
         let report = |path: &str| {
@@ -1708,7 +1707,7 @@ mod tests {
     fn an_009_fixture_period_accuracy() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+            "/../../fixtures/pcap/sensor-fusion-5s.pcap"
         );
         let capture = CaptureState::default();
         let report = analyze(

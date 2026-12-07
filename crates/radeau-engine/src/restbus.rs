@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::host::Engine as App;
 use radeau_restbus::{
     config::RestbusConfig, DecodeHints, Engine, MessageSignals, MessageStatus, Problem, SignalInput,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
 
 /// Frames the virtual bus buffers for its capture reader before counting drops.
 const VIRTUAL_BUS_CAPACITY: usize = 65_536;
@@ -1207,7 +1207,7 @@ pub fn load_from(state: &RestbusState, params: RestbusLoadParams) -> Result<Rest
 
 /// RB-013: starting on the virtual bus also starts a `virtual` capture
 /// session when no capture runs, so the frames appear in the trace.
-pub fn start_with_capture(app: &AppHandle, target: RestbusTarget) -> Result<RestbusStatus, String> {
+pub fn start_with_capture(app: &App, target: RestbusTarget) -> Result<RestbusStatus, String> {
     let state = app.state::<RestbusState>();
     if target == RestbusTarget::Virtual {
         let capture = app.state::<crate::capture::CaptureState>();
@@ -1228,10 +1228,9 @@ pub fn start_with_capture(app: &AppHandle, target: RestbusTarget) -> Result<Rest
 
 // ---------------------------------------------------------------- commands
 
-#[tauri::command]
 pub fn restbus_load(
-    state: tauri::State<'_, RestbusState>,
-    settings: tauri::State<'_, crate::settings::SettingsState>,
+    state: crate::host::State<'_, RestbusState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
     path: Option<String>,
     text: Option<String>,
     example: Option<bool>,
@@ -1249,35 +1248,30 @@ pub fn restbus_load(
     Ok(status)
 }
 
-#[tauri::command]
 pub fn restbus_unload(
-    state: tauri::State<'_, RestbusState>,
-    settings: tauri::State<'_, crate::settings::SettingsState>,
+    state: crate::host::State<'_, RestbusState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
 ) -> Result<(), String> {
     state.unload()?;
     settings.remember_restbus(&state);
     Ok(())
 }
 
-#[tauri::command]
-pub fn restbus_start(app: AppHandle, target: RestbusTarget) -> Result<RestbusStatus, String> {
+pub fn restbus_start(app: App, target: RestbusTarget) -> Result<RestbusStatus, String> {
     start_with_capture(&app, target)
 }
 
-#[tauri::command]
-pub fn restbus_stop(state: tauri::State<'_, RestbusState>) -> Result<RestbusStatus, String> {
+pub fn restbus_stop(state: crate::host::State<'_, RestbusState>) -> Result<RestbusStatus, String> {
     state.stop()
 }
 
-#[tauri::command]
-pub fn restbus_status(state: tauri::State<'_, RestbusState>) -> RestbusStatus {
+pub fn restbus_status(state: crate::host::State<'_, RestbusState>) -> RestbusStatus {
     state.status()
 }
 
-#[tauri::command]
 pub fn restbus_update(
-    state: tauri::State<'_, RestbusState>,
-    settings: tauri::State<'_, crate::settings::SettingsState>,
+    state: crate::host::State<'_, RestbusState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
     update: RestbusUpdate,
 ) -> Result<RestbusStatus, String> {
     let status = state.update(&update)?;
@@ -1285,26 +1279,23 @@ pub fn restbus_update(
     Ok(status)
 }
 
-#[tauri::command]
 pub fn restbus_send(
-    state: tauri::State<'_, RestbusState>,
+    state: crate::host::State<'_, RestbusState>,
     name: String,
 ) -> Result<RestbusStatus, String> {
     state.send_once(&name)
 }
 
-#[tauri::command]
 pub fn restbus_signals(
-    state: tauri::State<'_, RestbusState>,
+    state: crate::host::State<'_, RestbusState>,
     name: Option<String>,
 ) -> Result<Vec<MessageSignals>, String> {
     state.signals(name.as_deref())
 }
 
-#[tauri::command]
 pub fn restbus_set_signal(
-    state: tauri::State<'_, RestbusState>,
-    settings: tauri::State<'_, crate::settings::SettingsState>,
+    state: crate::host::State<'_, RestbusState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
     params: SetSignalParams,
 ) -> Result<Vec<MessageSignals>, String> {
     let signals = state.set_signal(&params)?;
@@ -1312,11 +1303,10 @@ pub fn restbus_set_signal(
     Ok(signals)
 }
 
-#[tauri::command]
 pub fn restbus_catalog_add(
-    state: tauri::State<'_, RestbusState>,
-    catalog: tauri::State<'_, crate::catalog::CatalogState>,
-    settings: tauri::State<'_, crate::settings::SettingsState>,
+    state: crate::host::State<'_, RestbusState>,
+    catalog: crate::host::State<'_, crate::catalog::CatalogState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
     params: CatalogAddParams,
 ) -> Result<CatalogAddResult, String> {
     let added = catalog.with_active(|c| state.catalog_add(c, &params))?;
@@ -1324,12 +1314,10 @@ pub fn restbus_catalog_add(
     Ok(added)
 }
 
-#[tauri::command]
-pub fn restbus_export(state: tauri::State<'_, RestbusState>) -> Result<String, String> {
+pub fn restbus_export(state: crate::host::State<'_, RestbusState>) -> Result<String, String> {
     state.export()
 }
 
-#[tauri::command]
 pub fn restbus_example() -> String {
     radeau_restbus::EXAMPLE_CONFIG.to_string()
 }
@@ -1678,9 +1666,10 @@ mod tests {
         let _bus = bus_lock();
         // RB-020, RB-022: no config loaded → a catalog event starts one; values
         // edit live; the export reloads.
-        let (catalog, _) =
-            radeau_catalog::from_arxml_bytes(include_bytes!("../../catalog/sensor-fusion.arxml"))
-                .unwrap();
+        let (catalog, _) = radeau_catalog::from_arxml_bytes(include_bytes!(
+            "../../../catalog/sensor-fusion.arxml"
+        ))
+        .unwrap();
         let service = &catalog.services[0];
         let event = service
             .events

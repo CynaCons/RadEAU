@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::host::Engine;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
 
 const EVENT_AUTOMATION_CLIENTS: &str = "automation:clients";
 const EVENT_CAPTURE_STATE: &str = "capture:state";
@@ -62,7 +62,7 @@ struct CaptureStateEvent {
     source: Option<crate::capture::SourceSpec>,
 }
 
-pub fn start(app: AppHandle) {
+pub fn start(app: Engine) {
     let config = AutomationConfig::default();
     let effective = match validate_bind(&config) {
         Ok(()) => config,
@@ -79,7 +79,41 @@ pub fn start(app: AppHandle) {
             }
         }
     };
-    server::start(app, effective);
+    let _ = server::start(app, effective);
+}
+
+/// Why the automation port did not open (HL-003 exit codes 2 and 4).
+#[derive(Debug)]
+pub enum StartError {
+    /// The bind settings are refused (non-loopback without token/allowlist).
+    Config(String),
+    /// Another process holds the port.
+    InUse(String),
+    Io(String),
+}
+
+/// HL-003: opens the port with exactly `config` (no fallback to loopback)
+/// and reports the bound address, for hosts that must fail loudly.
+pub fn start_with(app: Engine, config: AutomationConfig) -> Result<SocketAddr, StartError> {
+    validate_bind(&config).map_err(StartError::Config)?;
+    server::start(app, config).map_err(|error| {
+        let text = error.to_string();
+        if error.kind() == std::io::ErrorKind::AddrInUse {
+            StartError::InUse(text)
+        } else {
+            StartError::Io(text)
+        }
+    })
+}
+
+/// Runs one automation method in-process, as a loopback client would
+/// (radeau-headless uses it for its start-up options).
+pub fn call(
+    app: &Engine,
+    method: &str,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, (i64, String)> {
+    methods::dispatch(app, method, params, true)
 }
 
 pub(crate) fn validate_bind(config: &AutomationConfig) -> Result<(), String> {
@@ -97,20 +131,20 @@ pub(crate) fn validate_bind(config: &AutomationConfig) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn client_connected(app: &AppHandle) {
+pub(crate) fn client_connected(app: &Engine) {
     let state = app.state::<AutomationState>();
     state.clients.fetch_add(1, Ordering::AcqRel);
     emit_clients(app, None, true);
 }
 
-pub(crate) fn client_disconnected(app: &AppHandle) {
+pub(crate) fn client_disconnected(app: &Engine) {
     let state = app.state::<AutomationState>();
     state.clients.fetch_sub(1, Ordering::AcqRel);
     emit_clients(app, None, true);
 }
 
 pub(crate) fn record_call(
-    app: &AppHandle,
+    app: &Engine,
     method: &str,
     client: SocketAddr,
     ok: bool,
@@ -135,18 +169,18 @@ pub(crate) fn record_call(
 }
 
 pub(crate) fn emit_capture_state(
-    app: &AppHandle,
+    app: &Engine,
     running: bool,
     source: Option<crate::capture::SourceSpec>,
 ) {
     let _ = app.emit(EVENT_CAPTURE_STATE, CaptureStateEvent { running, source });
 }
 
-pub(crate) fn emit_replay_opened(app: &AppHandle, info: &crate::replay::ReplayInfo) {
+pub(crate) fn emit_replay_opened(app: &Engine, info: &crate::replay::ReplayInfo) {
     let _ = app.emit(EVENT_REPLAY_OPENED, info);
 }
 
-fn emit_clients(app: &AppHandle, method: Option<&str>, force: bool) {
+fn emit_clients(app: &Engine, method: Option<&str>, force: bool) {
     let state = app.state::<AutomationState>();
     if let Some(method) = method {
         if let Ok(mut last) = state.last_method.lock() {

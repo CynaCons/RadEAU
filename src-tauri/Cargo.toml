@@ -11,23 +11,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+radeau-engine = { path = "../crates/radeau-engine" }
 radeau-proto = { path = "../crates/radeau-proto" }
 radeau-catalog = { path = "../crates/radeau-catalog" }
 radeau-diagdb = { path = "../crates/radeau-diagdb" }
-radeau-pcap = { path = "../crates/radeau-pcap" }
-radeau-livecap = { path = "../crates/radeau-livecap" }
-radeau-relay = { path = "../crates/radeau-relay" }
 radeau-restbus = { path = "../crates/radeau-restbus" }
 radeau-view = { path = "../crates/radeau-view" }
-radeau-doip = { path = "../crates/radeau-doip" }
 tauri-plugin-dialog = "2"
-open = "5"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-
-[dev-dependencies]
-radeau-view = { path = "../crates/radeau-view", features = ["inline"] }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_Media"] }

@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::host::{Engine, State};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use crate::channel::SourceSpec;
 use crate::channel::{Capabilities, ChannelRead, ChannelStatus, Source};
@@ -42,6 +42,8 @@ const EVENT_CAPTURE_STATS: &str = "capture:stats";
 const EVENT_CAPTURE_EXPORT: &str = "capture:export";
 const EVENT_REPLAY_POSITION: &str = "replay:position";
 const EVENT_REPLAY_SEEK: &str = "replay:seek";
+/// AU-023: the trace was emptied mid-capture; the UI clears its rows.
+pub const EVENT_TRACE_CLEARED: &str = "trace:cleared";
 
 // PF-005: the perf gate drives the devgen stress profile through this same
 // native batch/credit pipeline before checking renderer budgets.
@@ -222,6 +224,11 @@ struct CaptureLinkEvent {
 }
 
 trait CaptureEvents {
+    /// HL-002: false in the headless engine, where no window takes batches.
+    fn windowed(&self) -> bool {
+        true
+    }
+
     fn recording_counters(&self) -> (u64, u64, u64) {
         (0, 0, 0)
     }
@@ -242,7 +249,11 @@ trait CaptureRecording {
     fn tick(&self);
 }
 
-impl CaptureEvents for AppHandle {
+impl CaptureEvents for Engine {
+    fn windowed(&self) -> bool {
+        Engine::windowed(self)
+    }
+
     fn recording_counters(&self) -> (u64, u64, u64) {
         self.state::<crate::recording::RecordingState>().counters()
     }
@@ -284,7 +295,7 @@ impl CaptureEvents for AppHandle {
     }
 }
 
-impl CaptureRecording for AppHandle {
+impl CaptureRecording for Engine {
     fn is_active(&self) -> bool {
         self.state::<crate::recording::RecordingState>().is_active()
     }
@@ -310,10 +321,7 @@ fn emit_replay_seek(events: &impl CaptureEvents, seek: crate::replay::ReplaySeek
     events.emit_replay_seek(seek);
 }
 
-pub(crate) fn emit_replay_position_from_app(
-    app: &AppHandle,
-    position: crate::replay::ReplayPosition,
-) {
+pub(crate) fn emit_replay_position_from_app(app: &Engine, position: crate::replay::ReplayPosition) {
     app.emit_replay_position(position);
 }
 
@@ -352,6 +360,9 @@ struct CaptureStats {
     by_class: [AtomicU64; crate::codes::PROTO_CLASS_COUNT],
     /// CP-032: the relay's counters during a remote capture.
     remote: Mutex<Option<radeau_relay::capture::CaptureCounters>>,
+    /// AU-022: per-message counts and intervals, shared with CaptureState so
+    /// they outlive the session.
+    messages: Arc<Mutex<crate::msgstats::MessageStats>>,
 }
 impl Default for CaptureStats {
     fn default() -> Self {
@@ -365,6 +376,7 @@ impl Default for CaptureStats {
             kernel_dropped: 0.into(),
             by_class: std::array::from_fn(|_| AtomicU64::new(0)),
             remote: Mutex::new(None),
+            messages: Arc::default(),
         }
     }
 }
@@ -389,6 +401,26 @@ pub(crate) struct CaptureStatsEvent {
     remote: Option<radeau_relay::capture::CaptureCounters>,
 }
 impl CaptureStats {
+    fn with_messages(messages: Arc<Mutex<crate::msgstats::MessageStats>>) -> Self {
+        Self {
+            messages,
+            ..Self::default()
+        }
+    }
+
+    /// AU-022: every frame of the session, not only what the ring keeps.
+    fn observe_message(&self, f: &GenFrame, ts_ns: u64) {
+        if let Ok(mut messages) = self.messages.lock() {
+            messages.observe(f, ts_ns);
+        }
+    }
+
+    fn clear_messages(&self) {
+        if let Ok(mut messages) = self.messages.lock() {
+            messages.clear();
+        }
+    }
+
     fn observe(&self, f: &GenFrame) {
         self.received.fetch_add(1, Ordering::Relaxed);
         if f.proto == crate::codes::PROTO_MALFORMED {
@@ -563,6 +595,7 @@ pub struct CaptureState {
     topology: Arc<Mutex<crate::topology::Topology>>,
     current_source: Arc<Mutex<Option<SourceSpec>>>,
     last_stats: Arc<Mutex<Option<CaptureStatsEvent>>>,
+    message_stats: Arc<Mutex<crate::msgstats::MessageStats>>,
     next_session_id: AtomicU64,
     starting: AtomicBool,
 }
@@ -575,6 +608,7 @@ impl Default for CaptureState {
             topology: Arc::new(Mutex::new(crate::topology::Topology::default())),
             current_source: Arc::new(Mutex::new(None)),
             last_stats: Arc::new(Mutex::new(None)),
+            message_stats: Arc::default(),
             next_session_id: AtomicU64::new(1),
             starting: AtomicBool::new(false),
         }
@@ -639,6 +673,55 @@ impl CaptureState {
             .map(|guard| guard.snapshot_all())
     }
 
+    /// DG-035 / AU-021: absolute time (source clock, ns since the epoch) of
+    /// the trace axis zero, i.e. the session's first frame.
+    pub fn axis_zero_ns(&self) -> Option<u64> {
+        self.frame_ring
+            .lock()
+            .ok()
+            .and_then(|ring| ring.axis_zero_ns)
+    }
+
+    /// AU-022: per-message statistics of the current (or last) session.
+    pub fn message_stats(
+        &self,
+        query: &crate::msgstats::MessageStatsQuery,
+    ) -> Result<crate::msgstats::MessageStatsResult, String> {
+        let zero = self.axis_zero_ns();
+        self.message_stats
+            .lock()
+            .map_err(|_| "message statistics unavailable".to_string())?
+            .query(query, zero)
+    }
+
+    /// AU-023: empties the trace ring and the per-message statistics while
+    /// the capture keeps running. The time axis and frame numbering go on.
+    pub fn clear_trace(&self) -> Result<TraceCleared, String> {
+        let frames = {
+            let mut ring = self
+                .frame_ring
+                .lock()
+                .map_err(|_| "frame buffer unavailable".to_string())?;
+            let frames = ring.len() as u64;
+            ring.clear_frames();
+            frames
+        };
+        if let Ok(mut messages) = self.message_stats.lock() {
+            messages.clear();
+        }
+        if let Ok(session) = self.session.lock() {
+            if let Some(session) = session.as_ref() {
+                if let Ok(mut acc) = session.accumulator.lock() {
+                    acc.clear();
+                }
+            }
+        }
+        Ok(TraceCleared {
+            cleared_frames: frames,
+            running: self.is_running(),
+        })
+    }
+
     /// NV-006: the topology of the current (or last) session.
     pub(crate) fn topology_snapshot(
         &self,
@@ -654,6 +737,14 @@ impl CaptureState {
     pub(crate) fn retain_frame_for_test(&self, frame: GenFrame, wire: Vec<u8>) {
         retain_frame(&self.frame_ring, &frame, wire);
     }
+}
+
+/// AU-023 result and `trace:cleared` payload.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceCleared {
+    pub cleared_frames: u64,
+    pub running: bool,
 }
 
 fn seed_names(
@@ -727,6 +818,8 @@ fn reader_loop_core(
     let replay_control = source.replay_control();
     let mut last_replay_position = Instant::now() - crate::replay::POSITION_INTERVAL;
     let mut recording_handle: Option<crate::recording::RecordingHandle> = None;
+    // HL-002: with no window, frames go to the ring and the recording only.
+    let windowed = events.windowed();
 
     while !stop.load(Ordering::Relaxed) {
         let status = source.status();
@@ -797,6 +890,7 @@ fn reader_loop_core(
                 // CP-026: sizes and rates use the length on the wire.
                 let frame = classify_captured(&wire, orig_len, idx, t_s, dir, &mut endpoints);
                 stats.observe(&frame);
+                stats.observe_message(&frame, ts_ns);
                 if recording.is_active() {
                     if recording_handle.is_none() {
                         recording_handle = recording.handle();
@@ -814,7 +908,9 @@ fn reader_loop_core(
                     topology.observe(&frame, &wire);
                 }
                 retain_frame(&frame_ring, &frame, wire);
-                push_frame(&accumulator, frame, &stats);
+                if windowed {
+                    push_frame(&accumulator, frame, &stats);
+                }
                 let grown = endpoints.len();
                 if session_emitted && grown > endpoint_count {
                     endpoint_count = grown;
@@ -852,6 +948,7 @@ fn reader_loop_core(
                 if let Ok(mut accumulator) = accumulator.lock() {
                     accumulator.clear();
                 }
+                stats.clear_messages();
                 if let Ok(mut ring) = frame_ring.lock() {
                     ring.clear();
                     ring.set_session_epoch_ns(
@@ -929,7 +1026,7 @@ fn reader_loop_core(
 
 #[allow(clippy::too_many_arguments)]
 fn reader_loop(
-    app: AppHandle,
+    app: Engine,
     source: Source,
     stop: Arc<AtomicBool>,
     credits: Arc<AtomicU32>,
@@ -983,7 +1080,7 @@ fn recording_source_detail(source: &SourceSpec) -> String {
 
 pub(crate) fn start_session(
     state: &CaptureState,
-    app: AppHandle,
+    app: Engine,
     source: SourceSpec,
 ) -> Result<(), String> {
     if state.starting.swap(true, Ordering::AcqRel) {
@@ -1019,7 +1116,12 @@ pub(crate) fn start_session(
     let stop = Arc::new(AtomicBool::new(false));
     let credits = Arc::new(AtomicU32::new(MAX_CREDITS));
     let accumulator = Arc::new(Mutex::new(FrameAccumulator::new()));
-    let stats = Arc::new(CaptureStats::default());
+    let stats = Arc::new(CaptureStats::with_messages(Arc::clone(
+        &state.message_stats,
+    )));
+    if let Ok(mut messages) = state.message_stats.lock() {
+        messages.clear();
+    }
     if let Ok(mut ring) = state.frame_ring.lock() {
         ring.clear();
     }
@@ -1071,7 +1173,8 @@ pub(crate) fn start_session(
     let current_source = Arc::clone(&state.current_source);
     let installed = Arc::new(AtomicBool::new(false));
     let thread_installed = Arc::clone(&installed);
-    let attached = Arc::new(AtomicBool::new(false));
+    // HL-002: a headless engine has no UI to wait for.
+    let attached = Arc::new(AtomicBool::new(!app.windowed()));
     let thread_attached = Arc::clone(&attached);
     let thread_app = app.clone();
     let event_app = app.clone();
@@ -1134,10 +1237,9 @@ pub(crate) fn stop_session(state: &CaptureState) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
 pub fn capture_start(
     state: State<CaptureState>,
-    app: AppHandle,
+    app: Engine,
     source: SourceSpec,
 ) -> Result<(), String> {
     let spec = serde_json::to_value(&source).unwrap_or(serde_json::Value::Null);
@@ -1159,8 +1261,7 @@ pub fn capture_start(
     result
 }
 
-#[tauri::command]
-pub fn capture_stop(state: State<CaptureState>, app: AppHandle) -> Result<(), String> {
+pub fn capture_stop(state: State<CaptureState>, app: Engine) -> Result<(), String> {
     let result = stop_session(&state);
     capture_log(
         crate::log::Level::Info,
@@ -1204,14 +1305,12 @@ pub(crate) fn list_interfaces() -> Result<Vec<InterfaceInfo>, String> {
         .map_err(|error| radeau_livecap::capture_error_remedy(&error))
 }
 
-#[tauri::command]
 pub fn capture_list_interfaces() -> Result<Vec<InterfaceInfo>, String> {
     list_interfaces()
 }
 
 /// Exactly one ack per animation frame from the UI; each restores one credit
 /// up to the cap. Also what keeps Stop reachable when the renderer starves.
-#[tauri::command]
 pub fn ack_frames(state: State<CaptureState>, n: u32) -> Result<(), String> {
     // Read the live session without taking it; if none, acks are stale no-ops.
     let guard = state.session.lock().map_err(|_| "capture state poisoned")?;
@@ -1247,10 +1346,9 @@ struct ExportProgress {
     total: usize,
 }
 
-#[tauri::command]
 pub fn export_ring(
     state: State<CaptureState>,
-    app: AppHandle,
+    app: Engine,
     path: String,
 ) -> Result<ExportSummary, String> {
     // CP-006: snapshot the retained frame ring and write classic pcap with absolute timestamps.
@@ -1408,6 +1506,52 @@ mod tests {
         );
 
         (events, stats)
+    }
+
+    #[test]
+    fn au_021_au_023_trace_rows_carry_utc_and_clear_keeps_the_axis() {
+        // AU-021 utc per row; AU-023 clear keeps the axis.
+        let state = CaptureState::default();
+        let zero = 1_765_000_000_000_000_000u64;
+        state.retain_frame_for_test(test_frame(0), vec![0; 60]);
+        state.retain_frame_for_test(test_frame(2), vec![0; 60]);
+        state.frame_ring.lock().unwrap().axis_zero_ns = Some(zero);
+        let rows = crate::rows::trace_query(&state, &crate::rows::TraceQuery::default())
+            .unwrap()
+            .rows;
+        assert_eq!(
+            rows.iter()
+                .map(|r| r.utc.clone().unwrap())
+                .collect::<Vec<_>>(),
+            vec![
+                crate::rows::utc_string(zero),
+                crate::rows::utc_string(zero + 2_000_000_000)
+            ]
+        );
+        if let Ok(mut m) = state.message_stats.lock() {
+            m.observe(&test_frame(0), zero);
+        }
+        let cleared = state.clear_trace().unwrap();
+        assert_eq!(
+            cleared,
+            TraceCleared {
+                cleared_frames: 2,
+                running: false
+            }
+        );
+        assert_eq!(state.axis_zero_ns(), Some(zero));
+        let stats = state
+            .message_stats(&crate::msgstats::MessageStatsQuery::default())
+            .unwrap();
+        assert_eq!(stats.tracked, 0);
+        state.retain_frame_for_test(test_frame(3), vec![0; 60]);
+        let after = crate::rows::trace_query(&state, &crate::rows::TraceQuery::default()).unwrap();
+        assert_eq!(after.rows.len(), 1);
+        assert_eq!(after.rows[0].idx, 3);
+        assert_eq!(
+            after.rows[0].utc.as_deref(),
+            Some(crate::rows::utc_string(zero + 3_000_000_000).as_str())
+        );
     }
 
     fn test_frame(idx: u64) -> GenFrame {

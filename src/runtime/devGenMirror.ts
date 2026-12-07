@@ -1,6 +1,6 @@
 /**
  * Browser-mode mirror of the Rust dev frame generator (PRD §3.8): same traffic
- * model, rate profiles, and columnar batch shape as `src-tauri/src/devgen.rs`,
+ * model, rate profiles, and columnar batch shape as `crates/radeau-engine/src/devgen.rs`,
  * so the UI streams identical data in a plain browser with no native build.
  * Seeded and deterministic per environment (the PRNG differs from the Rust
  * xorshift64* by design — determinism is per-environment, not cross-language).

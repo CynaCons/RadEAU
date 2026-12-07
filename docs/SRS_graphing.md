@@ -189,7 +189,7 @@ result object, two thin mounts** — compute once, render twice.
 What exists in code, and where it departs from the sections above.
 
 **Data source (GR-009).** The Signals view plots signals defined by the loaded
-service catalog (ARXML). `signal_samples` in `src-tauri/src/signals.rs` walks
+service catalog (ARXML). `signal_samples` in `crates/radeau-engine/src/signals.rs` walks
 the retained frame ring once per call, splits each UDP payload into all its
 SOME/IP messages, and decodes the requested signals of matching events with
 the allocation-free `radeau_catalog::decode_scaled`. Replies are columnar and

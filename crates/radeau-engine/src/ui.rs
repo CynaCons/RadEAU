@@ -1,18 +1,12 @@
-//! Window lifecycle and renderer health: the WebView's frame-rate report
-//! (VU-029, served to agents as `ui_stats`, AU-011), close/exit logging that
-//! reaches disk before the call returns (CP-025), and the close confirmation
-//! while a capture or rest-bus runs (VU-030).
+//! Renderer health and what a window close would stop: the WebView's
+//! frame-rate report (VU-029, served to agents as `ui_stats`, AU-011) and the
+//! busy check behind the close confirmation (VU-030). The window event
+//! handlers themselves live in the desktop app (src-tauri/src/window.rs).
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
-use tauri::{AppHandle, Emitter, Manager, Runtime, Window, WindowEvent};
-
-use crate::log::{self, Level};
-
-/// Emitted when a close is held for confirmation; payload names what runs.
-pub const EVENT_CLOSE_CONFIRM: &str = "window:close-confirm";
 
 /// What the WebView reports about its own rendering, twice a second while a
 /// session runs (`active: false` once it stops).
@@ -75,37 +69,20 @@ impl UiState {
     }
 }
 
-#[tauri::command]
-pub fn ui_stats_report(state: tauri::State<'_, UiState>, stats: UiFrameStats) {
+pub fn ui_stats_report(state: crate::host::State<'_, UiState>, stats: UiFrameStats) {
     state.record(stats);
 }
 
-/// The app-bar close button logs itself before it asks the window to close,
-/// so the log tells a click apart from a window-manager close (CP-025).
-#[tauri::command]
-pub fn ui_close_clicked() {
-    log::log_now(
-        Level::Info,
-        "window",
-        "close button clicked",
-        serde_json::json!({"source": "app bar"}),
-    );
-}
+impl UiState {
+    /// The user confirmed the close dialog: the next close goes through.
+    pub fn confirm_close(&self) {
+        self.close_confirmed.store(true, Ordering::Release);
+    }
 
-/// The user confirmed the close dialog: let the next close through and close.
-#[tauri::command]
-pub fn ui_close_confirmed<R: Runtime>(
-    window: tauri::WebviewWindow<R>,
-    state: tauri::State<'_, UiState>,
-) {
-    log::log_now(
-        Level::Info,
-        "window",
-        "close confirmed",
-        serde_json::json!({"window": window.label()}),
-    );
-    state.close_confirmed.store(true, Ordering::Release);
-    let _ = window.close();
+    /// Takes the confirmation, so only one close goes through per click.
+    pub fn take_close_confirmed(&self) -> bool {
+        self.close_confirmed.swap(false, Ordering::AcqRel)
+    }
 }
 
 /// What is still running and would stop if the window closed.
@@ -127,71 +104,10 @@ pub fn should_hold_close(busy: &BusyWork, confirmed: bool) -> bool {
     busy.any() && !confirmed
 }
 
-fn busy_work<R: Runtime>(app: &AppHandle<R>) -> BusyWork {
+pub fn busy_work(engine: &crate::host::Engine) -> BusyWork {
     BusyWork {
-        capture: app
-            .try_state::<crate::capture::CaptureState>()
-            .is_some_and(|s| s.is_running()),
-        restbus: app
-            .try_state::<crate::restbus::RestbusState>()
-            .is_some_and(|s| s.is_running()),
-    }
-}
-
-/// CP-025 / VU-030: log window lifecycle at once; hold a close while work runs.
-pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
-    match event {
-        WindowEvent::CloseRequested { api, .. } => {
-            let app = window.app_handle();
-            let busy = busy_work(app);
-            let confirmed = app
-                .try_state::<UiState>()
-                .is_some_and(|s| s.close_confirmed.swap(false, Ordering::AcqRel));
-            let hold = should_hold_close(&busy, confirmed);
-            log::log_now(
-                Level::Info,
-                "window",
-                "close requested",
-                serde_json::json!({
-                    "window": window.label(),
-                    "captureRunning": busy.capture,
-                    "restbusRunning": busy.restbus,
-                    "confirmed": confirmed,
-                    "held": hold,
-                }),
-            );
-            if hold {
-                api.prevent_close();
-                let _ = window.emit(EVENT_CLOSE_CONFIRM, &busy);
-            }
-        }
-        WindowEvent::Destroyed => {
-            log::log_now(
-                Level::Info,
-                "window",
-                "window destroyed",
-                serde_json::json!({"window": window.label()}),
-            );
-        }
-        _ => {}
-    }
-}
-
-/// CP-025: exit requested / exit reach the log before the event returns.
-pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, event: tauri::RunEvent) {
-    match &event {
-        tauri::RunEvent::ExitRequested { code, .. } => {
-            log::log_now(
-                Level::Info,
-                "session",
-                "exit requested",
-                serde_json::json!({"code": code}),
-            );
-        }
-        tauri::RunEvent::Exit => {
-            log::log_now(Level::Info, "session", "exit", serde_json::Value::Null);
-        }
-        _ => {}
+        capture: engine.state::<crate::capture::CaptureState>().is_running(),
+        restbus: engine.state::<crate::restbus::RestbusState>().is_running(),
     }
 }
 

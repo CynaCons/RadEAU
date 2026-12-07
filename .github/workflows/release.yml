@@ -62,11 +62,11 @@ jobs:
         run: npx tauri build --bundles appimage
       - name: Simulator + fixture tarball
         run: |
-          cargo build --release -p ecu-netsim -p radeau-mcp -p radeau-relay -p doip-ecu-sim
+          cargo build --release -p ecu-netsim -p radeau-mcp -p radeau-relay -p doip-ecu-sim -p radeau-headless
           v=$(node -p "require('./src-tauri/tauri.conf.json').version")
           stage="RadEAU-$v-linux-x64"
           mkdir -p "$stage"
-          cp target/release/ecu-netsim target/release/radeau-mcp target/release/radeau-relay target/release/doip-ecu-sim "$stage/"
+          cp target/release/ecu-netsim target/release/radeau-mcp target/release/radeau-relay target/release/doip-ecu-sim target/release/radeau-headless "$stage/"
           cp fixtures/pcap/sensor-fusion-5s.pcap catalog/sensor-fusion.arxml "$stage/"
           cp target/release/bundle/appimage/*.AppImage "$stage/"
           cat > "$stage/README-linux.md" <<'EOF'
@@ -84,6 +84,11 @@ jobs:
           host's lab network (docs/relay.md in the project repository).
           `doip-ecu-sim` is a scripted DoIP entity for trying the DoIP tester
           without a vehicle (`./doip-ecu-sim --listen 127.0.0.1:13400`).
+          `radeau-headless` is RadEAU without a window for a bench machine and
+          a test runner: the app's automation methods on port 5570, one ready
+          line on stdout, JSON logs on stderr (`./radeau-headless --help`;
+          capture rights: `sudo setcap cap_net_raw+ep radeau-headless`). Built
+          on Ubuntu 22.04, it runs on glibc 2.35 and newer.
           EOF
           tar -czf "$stage.tar.gz" "$stage"
           ls -l "$stage.tar.gz" target/release/bundle/appimage/

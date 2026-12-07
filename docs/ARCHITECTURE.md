@@ -5,6 +5,16 @@ Diagram companion to the normative documents — [PRD.md](../PRD.md) §3–§4,
 [SRS_ecu_netsim.md](SRS_ecu_netsim.md). Where this page and those documents
 disagree, the documents win.
 
+## 0. Engine and hosts (v0.1.39)
+
+Everything below the WebView runs in the `radeau-engine` crate: capture,
+decoding, recording, replay, rest-bus, DoIP, the catalog, settings and the
+JSON-RPC automation port. Two hosts run it: the desktop app (`src-tauri`,
+thin Tauri commands plus window events, engine events forwarded to the
+WebView through one `EventSink`) and `radeau-headless` (no window, no sink,
+a ready line, signals and exit codes). See [SRS_headless.md](SRS_headless.md).
+In the diagrams below, "Rust core" is the engine.
+
 ## 1. Current data path (v0.1.6 — as built)
 
 One pipeline exists end to end behind a **static-dispatch channel enum**

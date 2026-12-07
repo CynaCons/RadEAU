@@ -7,7 +7,7 @@ import * as wire from "./wireCodes";
 import { PROTO_CLASS_COUNT, PROTO_LABELS } from "./wireCodes";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const RUST_CODES = join(repoRoot, "src-tauri", "src", "codes.rs");
+const RUST_CODES = join(repoRoot, "crates", "radeau-engine", "src", "codes.rs");
 
 /** Extract `pub const NAME: u8|usize = N;` bindings from codes.rs. */
 function parseRustConsts(src: string): Map<string, number> {

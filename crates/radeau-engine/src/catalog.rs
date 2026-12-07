@@ -1,11 +1,11 @@
 //! Runtime catalog state and off-thread ARXML import.
+use crate::host::{Engine, State};
 use radeau_catalog::{Catalog, Diagnostic, Severity};
 use serde::Serialize;
 use std::{path::PathBuf, sync::RwLock};
-use tauri::{AppHandle, Emitter, Manager, State};
 
 const SOURCE: &str = "embedded:catalog/sensor-fusion.arxml";
-const EMBEDDED: &[u8] = include_bytes!("../../catalog/sensor-fusion.arxml");
+const EMBEDDED: &[u8] = include_bytes!("../../../catalog/sensor-fusion.arxml");
 struct Inner {
     catalog: Catalog,
     loaded: bool,
@@ -404,48 +404,44 @@ impl CatalogState {
             events,
         })
     }
-    fn emit(&self, app: &AppHandle) {
+    fn emit(&self, app: &Engine) {
         let _ = app.emit("catalog:state", self.event());
     }
 }
 /// Emits `catalog:state` so the UI follows an automation import.
-pub fn emit_state(state: &CatalogState, app: &AppHandle) {
+pub fn emit_state(state: &CatalogState, app: &Engine) {
     state.emit(app)
 }
-pub fn emit_initial(state: &CatalogState, app: &AppHandle) {
+pub fn emit_initial(state: &CatalogState, app: &Engine) {
     state.emit(app)
 }
-#[tauri::command]
 pub fn catalog_model(state: State<CatalogState>) -> CatalogModel {
     state.model()
 }
-#[tauri::command]
-pub fn catalog_load(state: State<CatalogState>, app: AppHandle) {
+pub fn catalog_load(state: State<CatalogState>, app: Engine) {
     if let Ok(mut i) = state.inner.write() {
         i.loaded = true
     }
     state.emit(&app)
 }
-#[tauri::command]
-pub fn catalog_unload(state: State<CatalogState>, app: AppHandle) {
+pub fn catalog_unload(state: State<CatalogState>, app: Engine) {
     if let Ok(mut i) = state.inner.write() {
         i.loaded = false
     }
     state.emit(&app)
 }
 async fn import_path(path: PathBuf) -> Result<(Catalog, Vec<Diagnostic>), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::host::spawn_blocking(move || {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         parse_bytes(&bytes)
     })
     .await
     .map_err(|e| format!("catalog import worker failed: {e}"))?
 }
-#[tauri::command]
 pub async fn catalog_import(
     path: String,
     state: State<'_, CatalogState>,
-    app: AppHandle,
+    app: Engine,
 ) -> Result<CatalogImport, String> {
     let result = import_path(PathBuf::from(&path)).await;
     let out = state.install(path.clone(), "file", result);
@@ -457,10 +453,9 @@ pub async fn catalog_import(
     }
     out
 }
-#[tauri::command]
 pub async fn catalog_reload(
     state: State<'_, CatalogState>,
-    app: AppHandle,
+    app: Engine,
 ) -> Result<CatalogImport, String> {
     let (source, kind) = {
         let i = state.inner.read().map_err(|e| e.to_string())?;
@@ -496,7 +491,6 @@ pub async fn catalog_reload(
         catalog_import(source, state, app).await
     }
 }
-#[tauri::command]
 pub fn catalog_diagnostics(state: State<CatalogState>) -> Vec<Diagnostic> {
     state
         .inner
@@ -509,7 +503,7 @@ pub fn catalog_diagnostics(state: State<CatalogState>) -> Vec<Diagnostic> {
 mod tests {
     use super::*;
 
-    const ADAPTIVE: &str = include_str!("../../fixtures/arxml/adaptive-r19.arxml");
+    const ADAPTIVE: &str = include_str!("../../../fixtures/arxml/adaptive-r19.arxml");
 
     fn state() -> CatalogState {
         CatalogState {

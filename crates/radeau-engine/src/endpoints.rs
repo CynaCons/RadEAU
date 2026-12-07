@@ -46,6 +46,10 @@ impl EndpointTable {
         self.entries.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn with_hint(&mut self, ip: u32, name: String) {
         let key = EndpointKey::Ipv4(ip);
         let (index, grew) = self.assign(key);

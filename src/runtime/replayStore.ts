@@ -7,6 +7,7 @@ import {
   onReplayPosition,
   onReplayOpened,
   onReplaySeek,
+  onTraceCleared,
   replayOpen,
   replayPause,
   replayPlay,
@@ -49,6 +50,10 @@ export class ReplayStore {
       this.publish();
     });
     onReplaySeek(() => {
+      traceStore.clear();
+    });
+    // AU-023: trace_clear from automation empties the rows the same way.
+    onTraceCleared(() => {
       traceStore.clear();
     });
     onReplayOpened((info) => {

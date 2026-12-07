@@ -274,6 +274,14 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump and CHANGELOG section [agent: claude]
 - [ ] Tag v0.1.38 on main and publish [agent: user — cloud sessions cannot push tags]
 
+### v0.1.39 — Headless mode for bench test runners
+**Goal:** Run RadEAU's capture, decoding, recording, rest-bus and automation port on a Linux bench machine with no screen (LinuxB), driven by a test runner, without changing the desktop app. Design agreed with Constantin on 2026-12-07 (engine split, no Xvfb stopgap, same protocol; `docs/SRS_headless.md`).
+- [x] Move capture, decoding, recording, replay, rest-bus, DoIP, catalog, settings and the automation port into `crates/radeau-engine`; one `EventSink` for window updates; the desktop app keeps thin commands with the same names (HL-001, HL-002) [agent: claude]
+- [x] `radeau-headless` binary: ready line, exit codes 0/2/3/4, one instance per port, JSON logs on stderr, stop within 2 s on SIGTERM/SIGINT/`app_shutdown` (HL-003..HL-006) [agent: claude]
+- [x] Engine additions for both apps: UTC time on every trace row, `message_stats`, `trace_clear`, `recording_start {path}`, `app_shutdown`; `ui_stats` answers not supported in headless (AU-021..AU-025, HL-005) [agent: claude]
+- [x] Release workflow ships `radeau-headless` in the Linux tarball, built on Ubuntu 22.04 (glibc 2.35) (HL-007) [agent: claude]
+- [ ] Deploy on LinuxB: check glibc and libpcap, `setcap cap_net_raw+ep`, first runner run [agent: user]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against

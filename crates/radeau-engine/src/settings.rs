@@ -536,8 +536,7 @@ fn preset_info(path: &Path) -> Option<PresetInfo> {
 /// VU-031: restore at start. The rest-bus config comes back at once; the
 /// network description is parsed off the startup path and announced with
 /// `catalog:state` when done.
-pub fn restore_at_start(app: &tauri::AppHandle) {
-    use tauri::Manager;
+pub fn restore_at_start(app: &crate::host::Engine) {
     let settings = app.state::<SettingsState>();
     settings.restore_restbus(app.state::<RestbusState>().inner());
     settings.restore_recording(app.state::<crate::recording::RecordingState>().inner());
@@ -594,62 +593,56 @@ pub fn export_to(restbus: &RestbusState, path: &str) -> Result<serde_json::Value
     Ok(serde_json::json!({ "path": path, "bytes": text.len() }))
 }
 
-#[tauri::command]
-pub fn settings_get(state: tauri::State<'_, SettingsState>) -> SettingsView {
+pub fn settings_get(state: crate::host::State<'_, SettingsState>) -> SettingsView {
     state.view()
 }
 
-#[tauri::command]
 pub fn settings_set_capture(
-    state: tauri::State<'_, SettingsState>,
+    state: crate::host::State<'_, SettingsState>,
     capture: serde_json::Value,
 ) -> Result<(), String> {
     state.remember_capture(capture)
 }
 
-#[tauri::command]
-pub fn restbus_presets(state: tauri::State<'_, SettingsState>) -> Result<Vec<PresetInfo>, String> {
+pub fn restbus_presets(
+    state: crate::host::State<'_, SettingsState>,
+) -> Result<Vec<PresetInfo>, String> {
     state.presets()
 }
 
-#[tauri::command]
 pub fn restbus_preset_save(
-    state: tauri::State<'_, SettingsState>,
-    restbus: tauri::State<'_, RestbusState>,
+    state: crate::host::State<'_, SettingsState>,
+    restbus: crate::host::State<'_, RestbusState>,
     params: PresetParams,
 ) -> Result<PresetInfo, String> {
     state.save_preset(&restbus, &params.name, params.overwrite)
 }
 
-#[tauri::command]
 pub fn restbus_preset_load(
-    state: tauri::State<'_, SettingsState>,
-    restbus: tauri::State<'_, RestbusState>,
+    state: crate::host::State<'_, SettingsState>,
+    restbus: crate::host::State<'_, RestbusState>,
     params: PresetParams,
 ) -> Result<crate::restbus::RestbusStatus, String> {
     state.load_preset(&restbus, &params.name)
 }
 
-#[tauri::command]
 pub fn restbus_preset_import(
-    state: tauri::State<'_, SettingsState>,
+    state: crate::host::State<'_, SettingsState>,
     params: PresetImportParams,
 ) -> Result<PresetInfo, String> {
     state.import_preset(&params.path, params.name.as_deref(), params.overwrite)
 }
 
-#[tauri::command]
 pub fn restbus_preset_delete(
-    state: tauri::State<'_, SettingsState>,
+    state: crate::host::State<'_, SettingsState>,
     params: PresetParams,
 ) -> Result<(), String> {
     state.delete_preset(&params.name)
 }
 
 /// RB-025: writes the rest-bus as edited to a file the user picked.
-#[tauri::command]
 pub fn restbus_export_file(
-    restbus: tauri::State<'_, RestbusState>,
+    restbus: crate::host::State<'_, RestbusState>,
     path: String,
 ) -> Result<String, String> {
     export_to(&restbus, &path)?;
@@ -670,7 +663,7 @@ mod tests {
     }
 
     fn catalog() -> radeau_catalog::Catalog {
-        radeau_catalog::from_arxml_bytes(include_bytes!("../../catalog/sensor-fusion.arxml"))
+        radeau_catalog::from_arxml_bytes(include_bytes!("../../../catalog/sensor-fusion.arxml"))
             .unwrap()
             .0
     }

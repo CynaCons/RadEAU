@@ -1,7 +1,7 @@
 //! Diagnostics commands (SRS_capture.md §5, CP-008): dependency probes, the
 //! plain-text report, the log path, and opening vendor download pages.
 
-use tauri::State;
+use crate::host::State;
 
 use crate::catalog::CatalogState;
 use crate::deps::{self, DependencyRow, ReportInput};
@@ -16,7 +16,6 @@ fn os_string() -> String {
     format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-#[tauri::command]
 pub fn dependency_probe() -> Vec<DependencyRow> {
     let rows = deps::probe_all();
     log::log(
@@ -30,7 +29,6 @@ pub fn dependency_probe() -> Vec<DependencyRow> {
     rows
 }
 
-#[tauri::command]
 pub fn diagnostics_report(catalog: State<CatalogState>) -> String {
     let catalog_value = serde_json::to_value(crate::catalog::catalog_model(catalog))
         .ok()
@@ -63,7 +61,6 @@ pub struct AppInfo {
     devgen_available: bool,
 }
 
-#[tauri::command]
 pub fn app_info() -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
@@ -73,14 +70,12 @@ pub fn app_info() -> AppInfo {
     }
 }
 
-#[tauri::command]
 pub fn log_path() -> Option<String> {
     log::path().map(|p| p.display().to_string())
 }
 
 /// Opens an official vendor page in the system browser. Only http(s) URLs
 /// are accepted so the command can never launch a local program.
-#[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http(s) URLs can be opened".into());

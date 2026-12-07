@@ -1175,7 +1175,7 @@ mod tests {
     fn fixture_covers_the_demo_classes() {
         let bytes = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+            "/../../fixtures/pcap/sensor-fusion-5s.pcap"
         ))
         .expect("fixture present");
         // The reader's input buffer is bounded (SRS_capture §2): feed the
