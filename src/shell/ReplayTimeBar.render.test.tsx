@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const desktopState = vi.hoisted(() => ({
   positionCb: null as ((p: unknown) => void) | null,
   seekCb: null as ((s: unknown) => void) | null,
+  clearedCb: null as ((s: unknown) => void) | null,
   openedCb: null as ((s: unknown) => void) | null,
 }));
 
@@ -35,6 +36,12 @@ vi.mock("../runtime/desktop", () => ({
     desktopState.seekCb = cb;
     return () => {
       desktopState.seekCb = null;
+    };
+  }),
+  onTraceCleared: vi.fn((cb: (s: unknown) => void) => {
+    desktopState.clearedCb = cb;
+    return () => {
+      desktopState.clearedCb = null;
     };
   }),
   onReplayOpened: vi.fn((cb: (s: unknown) => void) => {

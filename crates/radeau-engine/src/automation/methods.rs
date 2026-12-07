@@ -15,6 +15,14 @@ struct CaptureStartParams {
     source: crate::capture::SourceSpec,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecordingStartParams {
+    /// AU-024: write the recording to exactly this file.
+    #[serde(default)]
+    path: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExportJsonlParams {
@@ -128,16 +136,23 @@ pub fn dispatch(
                 .automation_status(),
         )
         .map_err(encode),
-        "recording_start" => serde_json::to_value(
-            crate::recording::set_recording_armed(
-                app.state::<crate::recording::RecordingState>().inner(),
-                app.state::<crate::capture::CaptureState>().is_running(),
-                app,
-                true,
+        "recording_start" => {
+            let params: RecordingStartParams = parse(params)?;
+            let recording = app.state::<crate::recording::RecordingState>();
+            if let Some(path) = params.path.as_deref() {
+                recording.set_next_path(path).map_err(domain)?;
+            }
+            serde_json::to_value(
+                crate::recording::set_recording_armed(
+                    recording.inner(),
+                    app.state::<crate::capture::CaptureState>().is_running(),
+                    app,
+                    true,
+                )
+                .map_err(domain)?,
             )
-            .map_err(domain)?,
-        )
-        .map_err(encode),
+            .map_err(encode)
+        }
         "recording_stop" => serde_json::to_value(
             crate::recording::set_recording_armed(
                 app.state::<crate::recording::RecordingState>().inner(),
@@ -275,6 +290,42 @@ pub fn dispatch(
             ),
         })
         .map_err(encode),
+        // AU-023: empty the trace (ring + message statistics) mid-capture.
+        "trace_clear" => {
+            let cleared = app
+                .state::<crate::capture::CaptureState>()
+                .clear_trace()
+                .map_err(domain)?;
+            let _ = app.emit(crate::capture::EVENT_TRACE_CLEARED, &cleared);
+            serde_json::to_value(cleared).map_err(encode)
+        }
+        // AU-022: per-message count, first/last time, min/mean/max interval.
+        "message_stats" => {
+            let query: crate::msgstats::MessageStatsQuery = parse(params)?;
+            serde_json::to_value(
+                app.state::<crate::capture::CaptureState>()
+                    .message_stats(&query)
+                    .map_err(invalid_trace_params)?,
+            )
+            .map_err(encode)
+        }
+        // AU-025: stop capture, rest-bus and recording, then end the process.
+        "app_shutdown" => {
+            if !app.can_shut_down() {
+                return Err((-32004, "this host cannot be shut down remotely".into()));
+            }
+            let engine = app.clone();
+            std::thread::Builder::new()
+                .name("app-shutdown".into())
+                .spawn(move || {
+                    // Let the reply leave before the process goes.
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    engine.stop_all();
+                    engine.request_shutdown();
+                })
+                .map_err(|e| domain(format!("spawn shutdown: {e}")))?;
+            Ok(json!({ "shuttingDown": true }))
+        }
         // AN-007: trace_analyze / service_summary / timing_report.
         "trace_analyze" => {
             let params: TraceAnalyzeParams = parse(params)?;
@@ -534,6 +585,14 @@ pub fn dispatch(
             .map_err(encode)
         }
         "ui_stats" => {
+            // HL-005: the headless engine keeps the method and says why it
+            // cannot answer, so both hosts share one method list.
+            if !app.windowed() {
+                return Err((
+                    -32004,
+                    "ui_stats is not supported by radeau-headless: there is no window".into(),
+                ));
+            }
             serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
         }
         _ => Err((-32601, "unknown method".into())),
@@ -569,4 +628,86 @@ fn capture_kinds() -> Vec<&'static str> {
     #[cfg(debug_assertions)]
     kinds.push("devgen");
     kinds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Engine, Paths};
+
+    #[test]
+    fn hl_005_headless_keeps_ui_stats_and_says_it_is_not_supported() {
+        // HL-005: same method list, honest answer.
+        let headless = Engine::new(Paths::default(), None);
+        let (code, message) = dispatch(&headless, "ui_stats", None, true).unwrap_err();
+        assert_eq!(code, -32004);
+        assert!(message.contains("not supported"));
+    }
+
+    #[test]
+    fn au_025_app_shutdown_needs_a_host_that_can_stop() {
+        // AU-025: reply first, then the host stops.
+        let engine = Engine::new(Paths::default(), None);
+        assert_eq!(
+            dispatch(&engine, "app_shutdown", None, true).unwrap_err().0,
+            -32004
+        );
+        let (tx, rx) = std::sync::mpsc::channel();
+        engine.set_shutdown_hook(move || {
+            let _ = tx.send(());
+        });
+        assert_eq!(
+            dispatch(&engine, "app_shutdown", None, true).unwrap(),
+            json!({ "shuttingDown": true })
+        );
+        rx.recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the host's shutdown hook ran");
+    }
+
+    #[test]
+    fn au_022_au_023_au_024_methods_answer_without_a_session() {
+        // AU-022, AU-023, AU-024 over the dispatch table.
+        let engine = Engine::new(Paths::default(), None);
+        let stats = dispatch(
+            &engine,
+            "message_stats",
+            Some(json!({ "minCount": 2 })),
+            true,
+        )
+        .unwrap();
+        assert_eq!(stats["messages"], json!([]));
+        assert_eq!(
+            dispatch(&engine, "message_stats", Some(json!({ "limit": 0 })), true)
+                .unwrap_err()
+                .0,
+            -32602
+        );
+        let cleared = dispatch(&engine, "trace_clear", None, true).unwrap();
+        assert_eq!(cleared, json!({ "clearedFrames": 0, "running": false }));
+        assert_eq!(
+            dispatch(
+                &engine,
+                "recording_start",
+                Some(json!({ "file": "x" })),
+                true
+            )
+            .unwrap_err()
+            .0,
+            -32602
+        );
+        let dir = std::env::temp_dir().join(format!("radeau-au024-{}", std::process::id()));
+        let path = dir.join("case.pcapng");
+        let armed = dispatch(
+            &engine,
+            "recording_start",
+            Some(json!({ "path": path.display().to_string() })),
+            true,
+        )
+        .unwrap();
+        // No session yet: armed, and the path waits for the next start.
+        assert_eq!(armed["armed"], json!(true));
+        assert_eq!(armed["nextPath"], json!(path.display().to_string()));
+        dispatch(&engine, "recording_stop", None, true).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

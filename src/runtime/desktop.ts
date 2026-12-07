@@ -736,6 +736,8 @@ export function onCatalogState(cb: (state: CatalogStateEvent) => void): () => vo
 const EXPORT_EVENT = "capture:export";
 const REPLAY_POSITION_EVENT = "replay:position";
 const REPLAY_SEEK_EVENT = "replay:seek";
+// AU-023: an agent emptied the trace mid-capture (trace_clear).
+const TRACE_CLEARED_EVENT = "trace:cleared";
 const REPLAY_PREPARE_EVENT = "replay:prepare";
 const REPLAY_OPENED_EVENT = "replay:opened";
 const AUTOMATION_CLIENTS_EVENT = "automation:clients";
@@ -1044,6 +1046,16 @@ export function onReplayPosition(cb: (position: ReplayPosition) => void): () => 
 
 export function onReplaySeek(cb: (seek: ReplaySeek) => void): () => void {
   return listenEvent<ReplaySeek>(REPLAY_SEEK_EVENT, cb);
+}
+
+// AU-023: trace:cleared payload; the UI clears its trace ring on receipt.
+export interface TraceCleared {
+  clearedFrames: number;
+  running: boolean;
+}
+
+export function onTraceCleared(cb: (cleared: TraceCleared) => void): () => void {
+  return listenEvent<TraceCleared>(TRACE_CLEARED_EVENT, cb);
 }
 
 export function onReplayPrepare(

@@ -168,11 +168,15 @@ impl Engine {
         Ok(())
     }
 
-    /// The host's way to end the process (AU-024 `app_shutdown`).
+    /// The host's way to end the process (AU-025 `app_shutdown`).
     pub fn set_shutdown_hook(&self, hook: impl Fn() + Send + Sync + 'static) {
         if let Ok(mut slot) = self.0.shutdown.lock() {
             *slot = Some(Arc::new(hook));
         }
+    }
+
+    pub fn can_shut_down(&self) -> bool {
+        self.0.shutdown.lock().is_ok_and(|h| h.is_some())
     }
 
     /// Runs the host's shutdown hook; false when the host set none.
@@ -234,6 +238,7 @@ mod tests {
 
     #[test]
     fn hl_002_windowed_engine_forwards_encoded_events() {
+        // HL-002: one sink, payload encoded once.
         let sink = Arc::new(Collect(Mutex::new(Vec::new())));
         let engine = Engine::new(Paths::default(), Some(sink.clone()));
         assert!(engine.windowed());
@@ -244,6 +249,7 @@ mod tests {
 
     #[test]
     fn hl_002_headless_engine_drops_events_without_error() {
+        // HL-002: no sink, nothing encoded.
         let engine = Engine::new(Paths::default(), None);
         assert!(!engine.windowed());
         assert!(engine.emit("x:y", 1).is_ok());
@@ -252,6 +258,7 @@ mod tests {
 
     #[test]
     fn hl_001_state_is_shared_between_clones() {
+        // HL-001: one engine state behind every handle.
         let engine = Engine::new(Paths::default(), None);
         let other = engine.clone();
         assert!(std::ptr::eq(

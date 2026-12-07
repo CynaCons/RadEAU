@@ -1,0 +1,18 @@
+[package]
+name = "radeau-headless"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "RadEAU without a window: the engine and its JSON-RPC automation port for bench machines and test runners"
+
+[dependencies]
+radeau-engine = { path = "../radeau-engine" }
+radeau-view = { path = "../radeau-view" }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = "1"

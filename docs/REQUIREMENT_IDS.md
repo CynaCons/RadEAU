@@ -25,10 +25,11 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023 | 024 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37) | 038 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–020 | 021 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–025 | 026 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |
 | DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34) | 049 |
+| HL- | Headless mode (`radeau-headless`) and the engine split | SRS_headless.md | 001–007 | 008 |
 
 ## E2E test numbers
 

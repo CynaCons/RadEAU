@@ -108,6 +108,14 @@ impl FrameRing {
         self.axis_zero_ns = None;
     }
 
+    /// AU-023: drops the frames but keeps the session's time axis, so frames
+    /// captured after the clear keep their place on it.
+    pub fn clear_frames(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.frames.clear();
+        self.total_bytes = 0;
+    }
+
     pub(crate) fn set_session_epoch_ns(&mut self, epoch: Option<u64>) {
         self.session_epoch_ns = epoch;
     }

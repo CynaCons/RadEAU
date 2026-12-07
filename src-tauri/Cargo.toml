@@ -11,7 +11,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 radeau-engine = { path = "../crates/radeau-engine" }
 radeau-proto = { path = "../crates/radeau-proto" }

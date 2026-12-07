@@ -555,6 +555,34 @@ fn trace_query_schema() -> Value {
     })
 }
 
+fn recording_start_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "Write the recording to exactly this .pcapng file" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn message_stats_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "protocols": {
+                "type": "array",
+                "items": { "type": "string" }
+            },
+            "nameContains": { "type": "string" },
+            "key": { "type": "string", "description": "Exact row key, as in trace_query" },
+            "dir": { "enum": ["rx", "tx", "unknown"] },
+            "minCount": { "type": "integer", "minimum": 0 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 5000 }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn trace_frame_schema() -> Value {
     object_schema(&[(
         "idx",
@@ -1098,8 +1126,8 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "recording_start",
-        description: "Start recording frames to a pcapng file in the recordings directory. If a session is running the file opens now; otherwise it opens when the next session starts. Returns the recording state (path, frames, bytes, dropped).",
-        schema: empty_object_schema,
+        description: "Start recording frames to a pcapng file in the recordings directory, or to exactly `path` when given (parent folders are created; refused if the file exists or a recording is open; such a file is never rotated). If a session is running the file opens now; otherwise it opens when the next session starts. Returns the recording state (path, frames, bytes, dropped, nextPath while a path waits for the session).",
+        schema: recording_start_schema,
     },
     MethodSpec {
         name: "recording_stop",
@@ -1158,7 +1186,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "trace_query",
-        description: "Read frames from RadEAU's in-memory frame ring (the most recent ~65k frames of the current or last session) as compact rows {idx, tNs, dir, len, protocol, name, type, key, src, dst}. Filters combine with AND: protocols (e.g. [\"SOME/IP\",\"SD\",\"gPTP\",\"DoIP\",\"ARP\",\"DNS\"], case-insensitive), nameContains (case-insensitive substring of the name column, e.g. a service or signal name), key (exact row key), dir (rx|tx|unknown), fromNs/toNs (session-relative ns), afterIdx (page after this frame idx). Returns at most `limit` rows (default 100, max 500), `total` matching rows, `nextIdx` to pass as afterIdx for the next page, and the ring span. Use trace_frame on an idx for its full dissection.",
+        description: "Read frames from RadEAU's in-memory frame ring (the most recent ~65k frames of the current or last session) as compact rows {idx, tNs, dir, len, protocol, name, type, key, src, dst}. Filters combine with AND: protocols (e.g. [\"SOME/IP\",\"SD\",\"gPTP\",\"DoIP\",\"ARP\",\"DNS\"], case-insensitive), nameContains (case-insensitive substring of the name column, e.g. a service or signal name), key (exact row key), dir (rx|tx|unknown), fromNs/toNs (session-relative ns), afterIdx (page after this frame idx). Each row also carries `utc`, the frame's absolute time on the capture source's clock (RFC 3339 UTC, ns). Returns at most `limit` rows (default 100, max 500), `total` matching rows, `nextIdx` to pass as afterIdx for the next page, and the ring span. Use trace_frame on an idx for its full dissection.",
         schema: trace_query_schema,
     },
     MethodSpec {
@@ -1169,6 +1197,16 @@ const METHODS: &[MethodSpec] = &[
     MethodSpec {
         name: "trace_stats",
         description: "An overview of the trace: session state and source, live counters, the ring's span (first/last idx and time) and frame counts per protocol. A good first call to see what is on the bus before querying.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "message_stats",
+        description: "Per-message statistics over the whole capture session (every frame since the start or the last trace_clear, not only the ring): one row per message (protocol, ids, message type, sender, receiver, direction) with key/name/type/src/dst like trace_query rows, count, bytes, firstUtc/lastUtc, firstTNs/lastTNs and intervalMinNs/intervalMeanNs/intervalMaxNs between consecutive frames (null when seen once). Use it for cycle-time checks instead of paging trace_query. Filters: protocols, nameContains, key, dir, minCount; limit default 500, max 5000.",
+        schema: message_stats_schema,
+    },
+    MethodSpec {
+        name: "trace_clear",
+        description: "Empty the trace while the capture keeps running: the frame ring and the per-message statistics start again; the time axis and frame numbering go on, and an open recording is not touched. Use between test cases. Returns clearedFrames and whether a session is running.",
         schema: empty_object_schema,
     },
     MethodSpec {
@@ -1362,6 +1400,11 @@ const METHODS: &[MethodSpec] = &[
         schema: doip_recovery_arm_schema,
     },
     MethodSpec {
+        name: "app_shutdown",
+        description: "Stop the rest-bus and the capture, close the recording, then end RadEAU (radeau-headless exits with code 0; the desktop app closes). Replies {shuttingDown:true} before it goes.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
         name: "ui_stats",
         description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
@@ -1396,6 +1439,8 @@ mod tests {
         "trace_query",
         "trace_frame",
         "trace_stats",
+        "message_stats",
+        "trace_clear",
         "trace_analyze",
         "service_summary",
         "timing_report",
@@ -1436,6 +1481,7 @@ mod tests {
         "doip_tester_present",
         "doip_silent",
         "doip_recovery_arm",
+        "app_shutdown",
         "ui_stats",
     ];
 

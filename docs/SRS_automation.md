@@ -47,7 +47,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `capture_start` | `{source: SourceSpec}` (as `capture_start`: `{kind:"sim", addr}`, `{kind:"pcap", path, pace}`, `{kind:"pcapStream", addr}`, `{kind:"live", interfaceId, filter?}`, `{kind:"remote", address, interface, filter?, rules?}` (AU-015, CP-030), `{kind:"virtual"}` (the rest-bus virtual bus), `{kind:"devgen", profile}` in dev builds) | `{started: true}` | `capture::start_session` |
 | `capture_stop` | — | `{stopped: true}` | `capture::stop_session` |
 | `capture_status` | — | `{running, source, sessionInfo, stats}` | session state + last `capture:stats` |
-| `recording_start` | — | recording state | `recording_arm(true)` |
+| `recording_start` | `{path?}` (AU-024) | recording state (`nextPath` while a path waits for the session) | `RecordingState::set_next_path` + `recording_arm(true)` |
 | `recording_stop` | — | recording state | `recording_arm(false)` |
 | `recording_status` | — | recording state (`recording:state` shape) | `recording_state` |
 | `recording_list` | — | `[{path, bytes, frames, startedMs}]` | `recording_list` |
@@ -60,6 +60,8 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `trace_query` | AU-005 | AU-005 | core frame ring |
 | `trace_frame` | `{idx}` | `FrameDetail` | `dissect::frame_detail` |
 | `trace_stats` | — | AU-007 | ring + session + stats |
+| `message_stats` | `{protocols?, nameContains?, key?, dir?, minCount?, limit?}` (AU-022; limit 1..5000, default 500) | `{messages: [{key, name, type, protocol, src, dst, dir, count, bytes, firstUtc, lastUtc, firstTNs, lastTNs, intervalMinNs, intervalMeanNs, intervalMaxNs}], total, tracked, untrackedFrames, sinceUtc}` | `CaptureState::message_stats` |
+| `trace_clear` | — (AU-023) | `{clearedFrames, running}` | `CaptureState::clear_trace` |
 | `trace_analyze` | `{from?, sections?}` (SRS_analysis AN-007) | analysis report | `analysis::analyze` |
 | `service_summary` | `{from?, service?}` | SOME/IP section | `analysis::analyze` |
 | `timing_report` | `{from?, service, method}` | one service/method's periods, latency, gaps | `analysis::analyze` |
@@ -97,7 +99,8 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `doip_tester_present` | `{conn?, enabled, periodMs?, addressing?, target?, suppressResponse?}` (DG-020, DG-021, DG-024) | `{conn, testerPresent}` (null when off) | `Tester::set_tester_present` |
 | `doip_silent` | `{conn?, silent}` (DG-022) | connection status | `Tester::set_silent` |
 | `doip_recovery_arm` | `{conn?, target?, probe?}` (DG-030) | `{conn, target, recovering}` | `Tester::recovery_arm` |
-| `ui_stats` | — | AU-011 | WebView frame-rate report |
+| `app_shutdown` | — (AU-025) | `{shuttingDown: true}` | `Engine::stop_all` + the host's shutdown hook |
+| `ui_stats` | — | AU-011 (radeau-headless: `-32004` not supported, SRS_headless HL-005) | WebView frame-rate report |
 
 ## 3. Response filter for every method (AU-016..019)
 
@@ -169,3 +172,32 @@ instead of three, dumps confined to one folder.
 | AU-018 | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid program is refused before the method runs; jq runs in a worker process with 2 s / 64 MiB limits | Must | Verified | Unit with the real worker: non-terminating programs stopped at the deadline, a stack-overflowing recursion fails only the call, runtime errors and `halt` reported, `maxBytes` cuts whole elements |
 | AU-019 | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq differences, limits) is in the `initialize` instructions | Must | Verified | Unit: every tools/list schema has `view`; instructions hold the examples; `view` reaches the app unchanged |
 | AU-020 | `signal_samples {keys: [{service, event, signal}], after?, generation?}` returns decoded catalog signal values as columns over one time axis, the same answer the Signals view reads: from a recording opened or replaying, the whole file (GR-017), else the retained frames; paged by `after: next` while `more` | Must | Verified | Unit: GR-017 file scan; running app over JSON-RPC: a 71,010-frame recording opened and not played returns 22,545 VehicleSpeed samples from 0 to 225.44 s |
+
+## 4. Test-runner additions (AU-021..AU-025)
+
+Added with the headless mode ([SRS_headless.md](SRS_headless.md)) so a test
+runner can check cases without reading the 65,536-frame ring in slices.
+They live in the engine, so the desktop app has them too.
+
+- Absolute times are the capture source's clock in ns since the Unix epoch
+  (a live capture: the kernel's timestamp; a replay: the file's), written as
+  RFC 3339 UTC strings with ns, because JSON numbers lose ns past 2^53.
+- `message_stats` counts every frame of the session from its start or the
+  last `trace_clear`. A message is one (protocol, ids, message type, sender,
+  receiver, direction); its `key` is the trace row's key, so
+  `message_stats {key}` and `trace_query {key}` select the same frames. At
+  most 65,536 distinct messages are tracked; frames of further ones are
+  counted in `untrackedFrames`. A replay seek starts the statistics again.
+- `trace_clear` keeps the session's time axis and frame numbering: rows
+  after a clear continue at the next `idx` and `tNs`. The desktop trace view
+  empties on the `trace:cleared` event.
+- `recording_start {path}` writes exactly that file and never rotates it,
+  so one case's evidence is one file. The file must not exist yet.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| AU-021 | Every `trace_query` row carries `utc`, the frame's absolute time on the source clock (RFC 3339 UTC with ns), equal to the session's first-frame time plus the row's `tNs` | Must | Verified | Unit: two rows at 0 s and 2 s after a known axis zero give the two expected strings; cloud run: simulator rows carry wall-clock UTC |
+| AU-022 | `message_stats` returns per-message count, bytes, first/last time (UTC and `tNs`) and min/mean/max interval over every frame of the session, filtered by protocols, name, key, direction and minimum count | Must | Verified | Unit: five frames at 10/12/8/10 ms gaps give min 8, mean 10, max 12 ms; two senders of one event are two messages; filters and `limit`; cloud run: simulator SOME/IP event at 33 ms cycle (min 32.2, mean 33.0, max 34.0 ms over 92 frames) |
+| AU-023 | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and frame numbering continue; the desktop trace view clears on `trace:cleared` | Must | Verified | Unit: after a clear the axis zero is kept, statistics are empty and the next frame's row has the right `utc`; web unit: the trace store clears on the event; running desktop app: the trace view restarted with 8 rows after an agent's `trace_clear` |
+| AU-024 | `recording_start {path}` records to exactly `path` (parent folders created), one file without rotation; refused while a recording is open or when the file exists; with no session it waits for the next start (`nextPath`) | Must | Verified | Unit: 1.5 MiB through a 1 MiB rotation size stays one file with 1,500 frames; an existing file and a second path while open are refused; the next recording goes back to the recordings folder |
+| AU-025 | `app_shutdown` answers `{shuttingDown: true}`, then stops the rest-bus and the capture, closes the recording and ends the process (radeau-headless exits 0, the desktop app closes); a host that cannot stop answers `-32004` | Must | Verified | Unit: no hook → -32004, with a hook the reply comes and the hook runs; running desktop app and radeau-headless both exited after the call |

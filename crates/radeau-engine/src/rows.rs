@@ -28,6 +28,10 @@ pub struct FrameRow {
     pub key: String,
     pub src: String,
     pub dst: String,
+    /// AU-021: absolute time of the frame on the source clock, RFC 3339 UTC
+    /// with ns. Set by `trace_query`; the JSONL export leaves it out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub utc: Option<String>,
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -86,7 +90,18 @@ pub fn frame_row(frame: &GenFrame, endpoints: Option<&EndpointNames>) -> FrameRo
             .map(str::to_owned)
             .unwrap_or_else(|| source_key(frame)),
         dst: destination_key(frame),
+        utc: None,
     }
+}
+
+/// AU-021: ns since the Unix epoch as RFC 3339 UTC with nanoseconds. A
+/// string, because JSON numbers lose ns precision past 2^53.
+pub fn utc_string(ns: u64) -> String {
+    let secs = (ns / 1_000_000_000) as i64;
+    let nanos = (ns % 1_000_000_000) as u32;
+    chrono::DateTime::from_timestamp(secs, nanos)
+        .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true))
+        .unwrap_or_default()
 }
 
 /// AU-005: filtered, paged rows straight from the core frame ring.
@@ -96,6 +111,7 @@ pub fn trace_query(state: &CaptureState, q: &TraceQuery) -> Result<TraceQueryRes
         return Err("limit must be 1..=500".into());
     }
     let frames = state.frame_ring_snapshot()?;
+    let axis_zero_ns = state.axis_zero_ns();
     let ring = ring_span(frames.iter().map(|retained| &retained.frame));
     let protocols = q.protocols.as_ref().map(|values| {
         values
@@ -122,6 +138,8 @@ pub fn trace_query(state: &CaptureState, q: &TraceQuery) -> Result<TraceQueryRes
         }
         total += 1;
         if rows.len() < limit as usize {
+            let mut row = row;
+            row.utc = axis_zero_ns.map(|zero| utc_string(zero.saturating_add(row.t_ns)));
             rows.push(row);
         } else if next_idx.is_none() {
             next_idx = rows.last().map(|row| row.idx);

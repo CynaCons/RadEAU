@@ -53,6 +53,14 @@ struct OpenLog {
 }
 
 static LOGGER: OnceLock<Mutex<Option<Arc<WriterState>>>> = OnceLock::new();
+/// HL-004: radeau-headless also writes every log line to stderr.
+static MIRROR_STDERR: AtomicBool = AtomicBool::new(false);
+
+/// HL-004: copy each log line to stderr as well as the log file. The writer
+/// thread does it, so a slow stderr reader never blocks a capture thread.
+pub fn mirror_to_stderr(on: bool) {
+    MIRROR_STDERR.store(on, Ordering::Release);
+}
 
 fn logger_slot() -> &'static Mutex<Option<Arc<WriterState>>> {
     LOGGER.get_or_init(|| Mutex::new(None))
@@ -281,9 +289,15 @@ fn writer_loop(state: Arc<WriterState>) {
         };
 
         if !batch.is_empty() {
+            let mirror = MIRROR_STDERR.load(Ordering::Acquire);
+            let mut stderr = mirror.then(|| std::io::stderr().lock());
             for line in batch {
+                if let Some(err) = stderr.as_mut() {
+                    let _ = writeln!(err, "{line}");
+                }
                 write_line(&state.path, &mut writer, &line);
             }
+            drop(stderr);
             let dropped = state.dropped.swap(0, Ordering::AcqRel);
             if dropped != 0 {
                 write_line(&state.path, &mut writer, &dropped_line(dropped));

@@ -255,6 +255,28 @@ then choose **Simulator link** at `127.0.0.1:5560`.
 `%LOCALAPPDATA%\com.cynacons.radeau\logs\radeau.log`, and attach a pcap export
 of the buffered frames when useful.
 
+## Headless mode (bench machine without a screen)
+
+`radeau-headless` (in the Linux tarball) is RadEAU without a window: the same
+engine and the same automation methods as the app, on port **5570** by
+default, for a test runner on a bench machine. It prints one line when ready
+and logs JSON lines on stderr:
+
+```
+$ radeau-headless --live eth1 --record /evidence/run-42.pcapng
+{"ready":true,"port":5570,"version":"0.1.38","pid":41723}
+```
+
+Exit codes: 0 stopped (SIGTERM, SIGINT or `app_shutdown`), 2 bad arguments,
+3 capture source unavailable (libpcap missing, no capture rights, unknown
+interface), 4 port in use. Grant capture rights once per copy with
+`sudo setcap cap_net_raw+ep radeau-headless`. For test runs, `trace_clear`,
+`recording_start {path}` and `message_stats` (count, first/last UTC time,
+min/mean/max interval per message over the whole session) work in both the
+app and the headless binary; every `trace_query` row carries its `utc` time.
+Point `radeau-mcp` at it with `RADEAU_AUTOMATION_PORT=5570`. Details and the
+deployment checklist: [docs/SRS_headless.md](docs/SRS_headless.md).
+
 ## License
 
 [MIT](LICENSE)

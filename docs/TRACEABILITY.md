@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**316 requirements** — Implemented 51 · Planned 28 · Superseded 11 · Verified 226
+**328 requirements** — Implemented 52 · Planned 28 · Superseded 11 · Verified 237
 
 ## SRS_analysis.md
 
@@ -44,9 +44,14 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-014 | Verified | Remembered settings and rest-bus presets are reachable without the UI: `settings_get` (stored capture sourc… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-engine/src/settings.rs` |
 | AU-016 | Verified | Every automation method accepts an optional `view {jq?, maxBytes?, dump?}`, stripped before dispatch and ap… | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs` | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs` |
 | AU-017 | Verified | `dump` writes the unfiltered result into the dump folder only and returns its path and size; 1 GiB cap, old… | `crates/radeau-view/src/lib.rs` | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs` |
-| AU-018 | Verified | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid pro… | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs` |
+| AU-018 | Verified | Answers with `view` carry `{fullBytes, returnedBytes, outputs, truncated, cut?, dumpPath?}`; an invalid pro… | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-headless/src/main.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-view/src/lib.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-view/src/lib.rs`<br>`crates/radeau-view/tests/worker.rs` |
 | AU-019 | Verified | `radeau-mcp` lists `view` with an example in every tool's input schema; the full guide (four examples, jaq … | `crates/radeau-mcp/src/lib.rs` | `crates/radeau-mcp/src/lib.rs` |
 | AU-020 | Verified | `signal_samples {keys: [{service, event, signal}], after?, generation?}` returns decoded catalog signal val… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs` |
+| AU-021 | Verified | Every `trace_query` row carries `utc`, the frame's absolute time on the source clock (RFC 3339 UTC with ns)… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/rows.rs` | `crates/radeau-engine/src/capture.rs` |
+| AU-022 | Verified | `message_stats` returns per-message count, bytes, first/last time (UTC and `tNs`) and min/mean/max interval… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/msgstats.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/msgstats.rs` |
+| AU-023 | Verified | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and f… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`src/runtime/replayStore.test.ts` |
+| AU-024 | Verified | `recording_start {path}` records to exactly `path` (parent folders created), one file without rotation; ref… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` |
+| AU-025 | Verified | `app_shutdown` answers `{shuttingDown: true}`, then stops the rest-bus and the capture, closes the recordin… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/host.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-engine/src/automation/methods.rs` |
 
 ## SRS_capture.md
 
@@ -253,6 +258,18 @@ trace. Implemented-without-test is the open verification gap listed below.
 | FF-004 | Planned | Expand instantly, contract ~3%/s exponential decay | — | — |
 | FF-005 | Planned | Detached panel via root portal, persisted clamped geometry, one compute module | — | — |
 
+## SRS_headless.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| HL-001 | Verified | Capture, decoding, recording, replay, the rest-bus, DoIP, the network description, settings and the automat… | `crates/radeau-engine/src/host.rs`<br>`crates/radeau-engine/src/lib.rs`<br>`crates/radeau-headless/src/main.rs`<br>`src-tauri/src/commands.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/window.rs` | `crates/radeau-engine/src/host.rs` |
+| HL-002 | Verified | Every update meant for a window leaves the engine through one interface (`EventSink`), already encoded as J… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/host.rs`<br>`crates/radeau-headless/src/main.rs`<br>`src-tauri/src/main.rs`<br>`src-tauri/src/window.rs` | `crates/radeau-engine/src/host.rs` |
+| HL-003 | Verified | `radeau-headless` prints one ready line `{ready, port, version, pid}` on stdout once its port is open and i… | `crates/radeau-engine/src/automation/mod.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-headless/src/cli.rs`<br>`crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/lifecycle.rs` |
+| HL-004 | Verified | Logs are JSON lines on stderr, written by the log thread so a slow reader never blocks capture; stdout carr… | `crates/radeau-engine/src/log.rs` | `crates/radeau-headless/tests/lifecycle.rs` |
+| HL-005 | Verified | Same methods and message format as the desktop app, so `radeau-mcp` (with `RADEAU_AUTOMATION_PORT=5570`) an… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-engine/src/automation/methods.rs` |
+| HL-006 | Verified | SIGTERM, SIGINT and `app_shutdown` stop the rest-bus and the capture, close the recording and exit 0 within… | `crates/radeau-engine/src/host.rs`<br>`crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/lifecycle.rs` |
+| HL-007 | Implemented | One Linux x64 binary built on Ubuntu 22.04 (runs on glibc 2.35 and newer), shipped in the Linux release tar… | `crates/radeau-headless/src/main.rs` | — |
+
 ## SRS_restbus.md
 
 | ID | Status | Requirement | Implementation | Tests |
@@ -377,11 +394,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (16): DG-016, DG-036, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, RB-016, RB-033, VU-007, VU-012, VU-023.
+Implemented requirements with no test trace yet (17): DG-016, DG-036, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (55). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (52). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/lib.rs`
 - `crates/doip-ecu-sim/src/main.rs`
@@ -391,8 +408,6 @@ Implementation files that reference no requirement (55). Each is either covered 
 - `crates/radeau-engine/src/devgen.rs`
 - `crates/radeau-engine/src/endpoints.rs`
 - `crates/radeau-engine/src/frame.rs`
-- `crates/radeau-engine/src/host.rs`
-- `crates/radeau-engine/src/lib.rs`
 - `crates/radeau-engine/src/simlink.rs`
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
@@ -414,7 +429,6 @@ Implementation files that reference no requirement (55). Each is either covered 
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
 - `crates/radeau-view/src/bin/worker.rs`
-- `src-tauri/src/commands.rs`
 - `src/App.tsx`
 - `src/components/EmptyState.tsx`
 - `src/components/RaisedPanel.tsx`

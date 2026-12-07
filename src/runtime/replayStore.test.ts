@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const desktopState = vi.hoisted(() => ({
   positionCb: null as ((p: unknown) => void) | null,
   seekCb: null as ((s: unknown) => void) | null,
+  clearedCb: null as ((s: unknown) => void) | null,
   openedCb: null as ((s: unknown) => void) | null,
 }));
 
@@ -32,6 +33,12 @@ vi.mock("./desktop", () => ({
     desktopState.seekCb = cb;
     return () => {
       desktopState.seekCb = null;
+    };
+  }),
+  onTraceCleared: vi.fn((cb: (s: unknown) => void) => {
+    desktopState.clearedCb = cb;
+    return () => {
+      desktopState.clearedCb = null;
     };
   }),
   onReplayOpened: vi.fn((cb: (s: unknown) => void) => {
@@ -122,6 +129,13 @@ describe("ReplayStore", () => {
 
     desktopState.seekCb?.({ tNs: 500, frame: 2 });
     expect(clear).toHaveBeenCalled();
+  });
+
+  it("clears the trace when an agent calls trace_clear (AU-023)", () => {
+    const clear = vi.spyOn(traceStore, "clear");
+    clear.mockClear();
+    desktopState.clearedCb?.({ clearedFrames: 12, running: true });
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 
   it("AU-003 mirrors agent replay:opened into replay state and the pcap source", () => {

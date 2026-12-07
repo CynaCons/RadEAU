@@ -2612,7 +2612,6 @@ dependencies = [
  "radeau-proto",
  "radeau-restbus",
  "radeau-view",
- "serde",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -2670,6 +2669,16 @@ dependencies = [
  "serde_json",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "radeau-headless"
+version = "0.1.38"
+dependencies = [
+ "libc",
+ "radeau-engine",
+ "radeau-view",
+ "serde_json",
 ]
 
 [[package]]

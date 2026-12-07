@@ -61,7 +61,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             std::thread::spawn(desktop_entry::install_at_start);
             catalog::emit_initial(engine.state::<catalog::CatalogState>().inner(), &engine);
-            // AU-024: app_shutdown closes the desktop app like its close button.
+            // AU-025: app_shutdown closes the desktop app like its close button.
             let handle = app.handle().clone();
             engine.set_shutdown_hook(move || handle.exit(0));
             app.manage(engine.clone());

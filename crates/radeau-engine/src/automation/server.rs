@@ -92,7 +92,10 @@ fn view_engine(app: &Engine) -> Option<radeau_view::ViewEngine> {
     Some(radeau_view::ViewEngine::new(runner, dumps))
 }
 
-pub fn start(app: Engine, config: AutomationConfig) {
+/// Binds the port and serves it on a background thread. The bound address
+/// comes back so a host can report it (HL-003); a bind failure (e.g. the
+/// port is in use) comes back as the error.
+pub fn start(app: Engine, config: AutomationConfig) -> std::io::Result<SocketAddr> {
     let addr = SocketAddr::new(config.bind, config.port);
     let listener = match TcpListener::bind(addr) {
         Ok(listener) => listener,
@@ -103,12 +106,14 @@ pub fn start(app: Engine, config: AutomationConfig) {
                 "automation listen failed",
                 json!({ "addr": addr.to_string(), "error": error.to_string() }),
             );
-            return;
+            return Err(error);
         }
     };
+    let bound = listener.local_addr().unwrap_or(addr);
     let views = view_engine(&app);
     let handler = Arc::new(AppRpcHandler { app, views });
     start_listener(listener, handler, config);
+    Ok(bound)
 }
 
 fn start_listener(listener: TcpListener, handler: Arc<dyn RpcHandler>, config: AutomationConfig) {

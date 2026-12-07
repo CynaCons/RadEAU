@@ -79,7 +79,41 @@ pub fn start(app: Engine) {
             }
         }
     };
-    server::start(app, effective);
+    let _ = server::start(app, effective);
+}
+
+/// Why the automation port did not open (HL-003 exit codes 2 and 4).
+#[derive(Debug)]
+pub enum StartError {
+    /// The bind settings are refused (non-loopback without token/allowlist).
+    Config(String),
+    /// Another process holds the port.
+    InUse(String),
+    Io(String),
+}
+
+/// HL-003: opens the port with exactly `config` (no fallback to loopback)
+/// and reports the bound address, for hosts that must fail loudly.
+pub fn start_with(app: Engine, config: AutomationConfig) -> Result<SocketAddr, StartError> {
+    validate_bind(&config).map_err(StartError::Config)?;
+    server::start(app, config).map_err(|error| {
+        let text = error.to_string();
+        if error.kind() == std::io::ErrorKind::AddrInUse {
+            StartError::InUse(text)
+        } else {
+            StartError::Io(text)
+        }
+    })
+}
+
+/// Runs one automation method in-process, as a loopback client would
+/// (radeau-headless uses it for its start-up options).
+pub fn call(
+    app: &Engine,
+    method: &str,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, (i64, String)> {
+    methods::dispatch(app, method, params, true)
 }
 
 pub(crate) fn validate_bind(config: &AutomationConfig) -> Result<(), String> {

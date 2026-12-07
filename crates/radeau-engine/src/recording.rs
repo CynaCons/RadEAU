@@ -128,6 +128,8 @@ struct WriterRun {
     rotate_bytes: u64,
     meta: RecordingMeta,
     current_path: Arc<Mutex<PathBuf>>,
+    /// AU-024: the caller's file; no rotation, no generated name.
+    fixed_path: Option<PathBuf>,
 }
 
 /// Facts about the most recent recording, kept after it closes so the UI can
@@ -156,6 +158,9 @@ pub struct RecordingStateDto {
     pub started_ms: Option<f64>,
     pub rotate_mib: u32,
     pub files: u64,
+    /// AU-024: the file a pending `recording_start {path}` will write to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_path: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -180,6 +185,8 @@ pub struct RecordingState {
     /// The running session's metadata, so a recording armed mid-session
     /// carries the same source description as one armed before the start.
     session_meta: Mutex<Option<RecordingMeta>>,
+    /// AU-024: the file the next recording writes to, once.
+    next_path: Mutex<Option<PathBuf>>,
 }
 
 impl Default for RecordingState {
@@ -193,6 +200,7 @@ impl Default for RecordingState {
             last_error: Mutex::new(None),
             rotate_mib: AtomicU32::new(DEFAULT_ROTATE_MIB),
             session_meta: Mutex::new(None),
+            next_path: Mutex::new(None),
         }
     }
 }
@@ -252,6 +260,7 @@ fn run_writer(run: WriterRun) {
         &run.meta,
         &run.current_path,
         &run.counters,
+        run.fixed_path.as_deref(),
     ) {
         Ok(writer) => writer,
         Err(e) => {
@@ -304,6 +313,7 @@ fn run_writer(run: WriterRun) {
                     &run.meta,
                     &run.current_path,
                     &run.counters,
+                    run.fixed_path.as_deref(),
                 ) {
                     Ok(writer) => writer,
                     Err(e) => {
@@ -345,8 +355,9 @@ fn run_writer(run: WriterRun) {
         meta: &RecordingMeta,
         current_path: &Arc<Mutex<PathBuf>>,
         counters: &Arc<Counters>,
+        fixed_path: Option<&std::path::Path>,
     ) -> Result<radeau_pcap::PcapngWriter<BufWriter<File>>, String> {
-        let path = dir.join(file_name(started, part));
+        let path = fixed_path.map_or_else(|| dir.join(file_name(started, part)), PathBuf::from);
         let file = File::create(&path).map_err(|e| format!("create {}: {e}", path.display()))?;
         let writer = radeau_pcap::PcapngWriter::with_comment(
             BufWriter::with_capacity(WRITE_BUFFER, file),
@@ -429,6 +440,34 @@ impl RecordingState {
         );
     }
 
+    /// AU-024: the next recording writes exactly `path` (parent folders are
+    /// created). Refused while a recording is open or when the file exists,
+    /// so evidence is never overwritten.
+    pub fn set_next_path(&self, path: &str) -> Result<PathBuf, String> {
+        if self.is_active() {
+            return Err("a recording is already open; call recording_stop first".into());
+        }
+        let path = PathBuf::from(path.trim());
+        if path.as_os_str().is_empty() {
+            return Err("recording path is empty".into());
+        }
+        if path.exists() {
+            return Err(format!("{} already exists", path.display()));
+        }
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+        }
+        if let Ok(mut next) = self.next_path.lock() {
+            *next = Some(path.clone());
+        }
+        Ok(path)
+    }
+
+    /// The file a pending `recording_start {path}` will write to.
+    pub fn next_path(&self) -> Option<PathBuf> {
+        self.next_path.lock().ok().and_then(|p| p.clone())
+    }
+
     pub fn set_rotate_mib(&self, mib: u32) {
         self.rotate_mib.store(mib.max(1), Ordering::Release);
     }
@@ -487,9 +526,16 @@ impl RecordingState {
             return Ok(false);
         }
         let dir = self.dir_path();
-        fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        let fixed_path = self.next_path.lock().ok().and_then(|mut p| p.take());
+        if fixed_path.is_none() {
+            fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        }
         let started = meta.started;
-        let path = Arc::new(Mutex::new(dir.join(file_name(started, 0))));
+        let path = Arc::new(Mutex::new(
+            fixed_path
+                .clone()
+                .unwrap_or_else(|| dir.join(file_name(started, 0))),
+        ));
         let queue = Arc::new((
             Mutex::new(Queue {
                 entries: VecDeque::with_capacity(QUEUE_CAPACITY),
@@ -510,7 +556,12 @@ impl RecordingState {
             Arc::clone(&error),
         );
         let thread_path = Arc::clone(&path);
-        let rotate_bytes = u64::from(self.rotate_mib.load(Ordering::Acquire)).saturating_mul(MIB);
+        // AU-024: evidence for one case stays one file.
+        let rotate_bytes = if fixed_path.is_some() {
+            u64::MAX
+        } else {
+            u64::from(self.rotate_mib.load(Ordering::Acquire)).saturating_mul(MIB)
+        };
         let thread_dir = dir.clone();
         let writer = std::thread::Builder::new()
             .name("pcap-recorder".into())
@@ -524,6 +575,7 @@ impl RecordingState {
                     rotate_bytes,
                     meta,
                     current_path: thread_path,
+                    fixed_path,
                 })
             })
             .map_err(|e| format!("spawn recorder: {e}"))?;
@@ -660,6 +712,7 @@ impl RecordingState {
             started_ms: active.map(|a| a.started_ms),
             rotate_mib: self.rotate_mib.load(Ordering::Acquire),
             files,
+            next_path: self.next_path().map(|p| p.display().to_string()),
         }
     }
 
@@ -751,6 +804,9 @@ fn set_recording_armed_inner(
             true
         }
     } else {
+        if let Ok(mut next) = state.next_path.lock() {
+            *next = None;
+        }
         state.end_inner();
         true
     };
@@ -934,6 +990,7 @@ mod tests {
                 rotate_bytes: u64::from(DEFAULT_ROTATE_MIB) * MIB,
                 meta: RecordingMeta::fallback(started),
                 current_path: thread_path,
+                fixed_path: None,
             })
         });
         (handle, writer, error, current_path)
@@ -1118,6 +1175,56 @@ mod tests {
         assert_eq!(path.parent(), Some(dir.as_path()));
         assert_eq!(path.extension().and_then(|e| e.to_str()), Some("pcapng"));
         assert_eq!(count_frames(&path), Some(2));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn au_024_record_to_a_given_path_once_without_rotation() {
+        // AU-024: the caller's file, one file, never overwritten.
+        let dir = temp_dir("fixed-path");
+        let state = RecordingState::default();
+        *state.dir.lock().unwrap() = dir.join("default");
+        state.set_rotate_mib(1);
+        let target = dir.join("case-7").join("evidence.pcapng");
+        assert_eq!(
+            state.set_next_path(target.to_str().unwrap()).unwrap(),
+            target
+        );
+        assert_eq!(
+            state.snapshot().next_path.as_deref(),
+            Some(target.to_str().unwrap())
+        );
+        let (armed, _) = set_recording_armed_inner(&state, true, true).unwrap();
+        assert_eq!(armed.path.as_deref(), Some(target.to_str().unwrap()));
+        // A second path while this file is open is refused.
+        assert!(state
+            .set_next_path(dir.join("other.pcapng").to_str().unwrap())
+            .unwrap_err()
+            .contains("already open"));
+        let handle = state.handle().expect("active handle");
+        // 1.5 MiB through a 1 MiB rotation size: still one file.
+        for n in 0..1_500u64 {
+            handle.push(
+                1_700_000_000_000_000_000 + n,
+                radeau_pcap::DIR_UNKNOWN,
+                vec![0x33; 1_000],
+            );
+        }
+        state.end_inner();
+        let snapshot = state.snapshot();
+        assert_eq!(snapshot.files, 1);
+        assert_eq!(snapshot.next_path, None);
+        assert_eq!(count_frames(&target), Some(1_500));
+        // The file now exists: the same path is refused, evidence is kept.
+        assert!(state
+            .set_next_path(target.to_str().unwrap())
+            .unwrap_err()
+            .contains("already exists"));
+        // The next recording goes back to the recordings folder.
+        set_recording_armed_inner(&state, true, true).unwrap();
+        let path = PathBuf::from(state.snapshot().path.unwrap());
+        assert_eq!(path.parent(), Some(dir.join("default").as_path()));
+        state.end_inner();
         let _ = fs::remove_dir_all(dir);
     }
 
