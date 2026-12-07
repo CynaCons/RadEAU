@@ -5,7 +5,13 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## Unreleased
+## v0.1.39 — 2026-12-07
+
+Headless mode on top of v0.1.38. v0.1.17 to v0.1.38 were never published as a
+build (the last published build is v0.1.16), so this is also the first release
+with their changes: see the v0.1.38, v0.1.30, v0.1.23 and v0.1.17 sections
+below. Use `radeau-relay`, `radeau-mcp` and `radeau-headless` from the same
+release as the app.
 
 - **Headless mode for bench machines.** `radeau-headless` runs RadEAU without a window on a Linux machine with no screen, for a test runner. It has the app's automation methods on port 5570 (so `radeau-mcp` and existing clients work with it), prints one ready line `{"ready":true,"port":5570,"version":…,"pid":…}` on stdout, logs JSON lines on stderr, and exits 0 on SIGTERM, SIGINT or `app_shutdown` within 2 s with the capture stopped and the recording closed; 2 for bad arguments, 3 when the capture source is unavailable (libpcap missing, no capture rights), 4 when the port is in use. Launch options: `--live IFACE [--filter BPF]` or `--capture JSON`, `--record PATH`, `--catalog ARXML`. Capture rights: `setcap cap_net_raw+ep`. It ships in the Linux tarball, built on Ubuntu 22.04 (HL-001..HL-007, docs/SRS_headless.md).
 - **For test runners, in the app and headless.** Every `trace_query` row carries `utc`, the frame's absolute time (AU-021). `message_stats` gives each message's count, first and last time and min/mean/max interval over the whole session, so cycle-time checks no longer page through the last 65,536 frames (AU-022). `trace_clear` empties the trace between cases without stopping the capture; the app's trace view clears too (AU-023). `recording_start {path}` records one case to exactly that file, never rotated, never overwritten (AU-024). `app_shutdown` stops everything and ends RadEAU (AU-025).
