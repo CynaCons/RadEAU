@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::host::Engine;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
 
 const EVENT_AUTOMATION_CLIENTS: &str = "automation:clients";
 const EVENT_CAPTURE_STATE: &str = "capture:state";
@@ -62,7 +62,7 @@ struct CaptureStateEvent {
     source: Option<crate::capture::SourceSpec>,
 }
 
-pub fn start(app: AppHandle) {
+pub fn start(app: Engine) {
     let config = AutomationConfig::default();
     let effective = match validate_bind(&config) {
         Ok(()) => config,
@@ -97,20 +97,20 @@ pub(crate) fn validate_bind(config: &AutomationConfig) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn client_connected(app: &AppHandle) {
+pub(crate) fn client_connected(app: &Engine) {
     let state = app.state::<AutomationState>();
     state.clients.fetch_add(1, Ordering::AcqRel);
     emit_clients(app, None, true);
 }
 
-pub(crate) fn client_disconnected(app: &AppHandle) {
+pub(crate) fn client_disconnected(app: &Engine) {
     let state = app.state::<AutomationState>();
     state.clients.fetch_sub(1, Ordering::AcqRel);
     emit_clients(app, None, true);
 }
 
 pub(crate) fn record_call(
-    app: &AppHandle,
+    app: &Engine,
     method: &str,
     client: SocketAddr,
     ok: bool,
@@ -135,18 +135,18 @@ pub(crate) fn record_call(
 }
 
 pub(crate) fn emit_capture_state(
-    app: &AppHandle,
+    app: &Engine,
     running: bool,
     source: Option<crate::capture::SourceSpec>,
 ) {
     let _ = app.emit(EVENT_CAPTURE_STATE, CaptureStateEvent { running, source });
 }
 
-pub(crate) fn emit_replay_opened(app: &AppHandle, info: &crate::replay::ReplayInfo) {
+pub(crate) fn emit_replay_opened(app: &Engine, info: &crate::replay::ReplayInfo) {
     let _ = app.emit(EVENT_REPLAY_OPENED, info);
 }
 
-fn emit_clients(app: &AppHandle, method: Option<&str>, force: bool) {
+fn emit_clients(app: &Engine, method: Option<&str>, force: bool) {
     let state = app.state::<AutomationState>();
     if let Some(method) = method {
         if let Ok(mut last) = state.last_method.lock() {

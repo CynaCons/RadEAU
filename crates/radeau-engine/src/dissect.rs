@@ -3,12 +3,12 @@
 
 use std::collections::VecDeque;
 
+use crate::host::State;
 use radeau_proto::{
     arp, avtp, dhcp, dns, doip, eapol, ethernet, gptp, http, icmp, icmpv6, igmp, ipv4, ipv6, lldp,
     macsec, ntp, sctp, snmp, someip, ssdp, ssh, tcp, tftp, tls, udp, ParseError,
 };
 use serde::Serialize;
-use tauri::State;
 
 use crate::frame::GenFrame;
 
@@ -2494,7 +2494,6 @@ fn detail_with_decoded(
 }
 
 /// Returns a retained raw frame's cold-path protocol dissection.
-#[tauri::command]
 pub async fn frame_detail(
     state: State<'_, crate::capture::CaptureState>,
     catalog: State<'_, crate::catalog::CatalogState>,
@@ -2875,9 +2874,10 @@ mod tests {
     #[test]
     fn catalog_decodes_only_when_loaded_sp_004() {
         // SP-021
-        let catalog = radeau_catalog::from_arxml(include_str!("../../catalog/sensor-fusion.arxml"))
-            .map(|(catalog, _)| catalog)
-            .expect("checked-in extract");
+        let catalog =
+            radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
+                .map(|(catalog, _)| catalog)
+                .expect("checked-in extract");
         let wire = someip_wire(&[4, 0, 10, 0xff, 0xf6], 0x1102, 0x8001);
         let decoded = dissect_with_catalog(0, 0.0, &wire, Some(&catalog));
         assert_eq!(decoded.decoded.as_ref().map(Vec::len), Some(3));

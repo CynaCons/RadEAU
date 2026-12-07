@@ -6,41 +6,15 @@
 // build) must never pop a console window. Diagnostics flow through the
 // automation/event surfaces and the E2E CDP harness instead of stdout.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+use radeau_engine::{automation, catalog, diag, log, recording, settings, Engine, Paths};
 use tauri::Manager;
 
-// The dev frame generator is a runtime-gated development data source
-// (PRD §3.8) — compiled in every profile, activated only by an explicit
-// capture profile, and superseded as the default source by ecu-netsim (v0.4).
-mod analysis;
-mod automation;
-mod capture;
-mod catalog;
-mod channel;
-mod classify;
-mod codes;
-mod deps;
+// Capture, decoding, recording, replay, rest-bus, DoIP and the automation
+// port live in the radeau-engine crate (HL-001); this crate is the window.
+mod commands;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
-#[cfg(any(debug_assertions, test))]
-mod devgen;
-mod diag;
-mod diagdb;
-mod dissect;
-mod dissect_auto;
-mod doip;
-mod endpoints;
-mod export;
-mod frame;
-mod log;
-mod recording;
-mod replay;
-mod restbus;
-mod rows;
-mod settings;
-mod signals;
-mod simlink;
-mod topology;
-mod ui;
+mod window;
 
 fn main() {
     // AU-018: a copy of this executable runs agents' jq programs, so a runaway
@@ -59,103 +33,107 @@ fn main() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(capture::CaptureState::default())
-        .manage(automation::AutomationState::default())
-        .manage(catalog::CatalogState::default())
-        .manage(diagdb::DiagDbState::default())
-        .manage(recording::RecordingState::default())
-        .manage(replay::ReplayState::default())
-        .manage(restbus::RestbusState::default())
-        .manage(doip::DoipState::default())
-        .manage(settings::SettingsState::default())
-        .manage(signals::SignalSourceState::default())
-        .manage(ui::UiState::default())
-        .on_window_event(ui::on_window_event)
+        .on_window_event(window::on_window_event)
         .setup(|app| {
-            if let Ok(dir) = app.path().app_log_dir() {
+            let resolver = app.path();
+            let paths = Paths {
+                app_data_dir: resolver.app_data_dir().ok(),
+                app_config_dir: resolver.app_config_dir().ok(),
+                app_log_dir: resolver.app_log_dir().ok(),
+                document_dir: resolver.document_dir().ok(),
+                home_dir: resolver.home_dir().ok(),
+            };
+            if let Some(dir) = paths.app_log_dir.clone() {
                 log::init(dir);
                 diag::log_startup();
             }
-            app.state::<recording::RecordingState>()
-                .init_dir(app.handle());
+            // HL-002: every engine update reaches the WebView through this sink.
+            let engine = Engine::new(paths, Some(window::sink(app.handle())));
+            engine
+                .state::<recording::RecordingState>()
+                .init_dir(&engine);
             // VU-031: settings that stick between starts.
-            if let Ok(dir) = app.path().app_config_dir() {
-                app.state::<settings::SettingsState>().init(dir);
+            if let Some(dir) = engine.paths().app_config_dir.clone() {
+                engine.state::<settings::SettingsState>().init(dir);
             }
-            settings::restore_at_start(app.handle());
+            settings::restore_at_start(&engine);
             // VU-032: dock icon for an AppImage / tarball on Linux.
             #[cfg(target_os = "linux")]
             std::thread::spawn(desktop_entry::install_at_start);
-            catalog::emit_initial(app.state::<catalog::CatalogState>().inner(), app.handle());
-            automation::start(app.handle().clone());
+            catalog::emit_initial(engine.state::<catalog::CatalogState>().inner(), &engine);
+            // AU-024: app_shutdown closes the desktop app like its close button.
+            let handle = app.handle().clone();
+            engine.set_shutdown_hook(move || handle.exit(0));
+            app.manage(engine.clone());
+            automation::start(engine);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            capture::capture_start,
-            capture::capture_stop,
-            capture::capture_list_interfaces,
-            capture::ack_frames,
-            capture::export_ring,
-            catalog::catalog_model,
-            catalog::catalog_load,
-            catalog::catalog_unload,
-            catalog::catalog_import,
-            catalog::catalog_reload,
-            catalog::catalog_diagnostics,
-            diagdb::diag_db_import,
-            diagdb::diag_db_status,
-            diagdb::diag_services,
-            diagdb::diag_service,
-            dissect::frame_detail,
-            signals::signal_samples,
-            diag::dependency_probe,
-            diag::diagnostics_report,
-            diag::app_info,
-            diag::log_path,
-            diag::open_url,
-            analysis::trace_analyze,
-            recording::recording_state,
-            recording::recording_arm,
-            recording::recording_dir_get,
-            recording::recording_dir_set,
-            recording::recording_rotate_set,
-            recording::recording_list,
-            replay::replay_open,
-            replay::replay_play,
-            replay::replay_status,
-            replay::replay_pause,
-            replay::replay_step,
-            replay::replay_seek,
-            replay::replay_set_speed,
-            export::export_jsonl,
-            restbus::restbus_load,
-            restbus::restbus_unload,
-            restbus::restbus_start,
-            restbus::restbus_stop,
-            restbus::restbus_status,
-            restbus::restbus_update,
-            restbus::restbus_send,
-            restbus::restbus_example,
-            restbus::restbus_signals,
-            restbus::restbus_set_signal,
-            restbus::restbus_catalog_add,
-            restbus::restbus_export,
-            doip::doip_call,
-            doip::doip_set_allow_remote,
-            settings::settings_get,
-            settings::settings_set_capture,
-            settings::restbus_presets,
-            settings::restbus_preset_save,
-            settings::restbus_preset_load,
-            settings::restbus_preset_import,
-            settings::restbus_preset_delete,
-            settings::restbus_export_file,
-            ui::ui_stats_report,
-            ui::ui_close_clicked,
-            ui::ui_close_confirmed,
-            topology::topology_snapshot,
+            commands::capture_start,
+            commands::capture_stop,
+            commands::capture_list_interfaces,
+            commands::ack_frames,
+            commands::export_ring,
+            commands::catalog_model,
+            commands::catalog_load,
+            commands::catalog_unload,
+            commands::catalog_import,
+            commands::catalog_reload,
+            commands::catalog_diagnostics,
+            commands::diag_db_import,
+            commands::diag_db_status,
+            commands::diag_services,
+            commands::diag_service,
+            commands::frame_detail,
+            commands::signal_samples,
+            commands::dependency_probe,
+            commands::diagnostics_report,
+            commands::app_info,
+            commands::log_path,
+            commands::open_url,
+            commands::trace_analyze,
+            commands::recording_state,
+            commands::recording_arm,
+            commands::recording_dir_get,
+            commands::recording_dir_set,
+            commands::recording_rotate_set,
+            commands::recording_list,
+            commands::replay_open,
+            commands::replay_play,
+            commands::replay_status,
+            commands::replay_pause,
+            commands::replay_step,
+            commands::replay_seek,
+            commands::replay_set_speed,
+            commands::export_jsonl,
+            commands::restbus_load,
+            commands::restbus_unload,
+            commands::restbus_start,
+            commands::restbus_stop,
+            commands::restbus_status,
+            commands::restbus_update,
+            commands::restbus_send,
+            commands::restbus_example,
+            commands::restbus_signals,
+            commands::restbus_set_signal,
+            commands::restbus_catalog_add,
+            commands::restbus_export,
+            commands::doip_call,
+            commands::doip_set_allow_remote,
+            commands::settings_get,
+            commands::settings_set_capture,
+            commands::restbus_presets,
+            commands::restbus_preset_save,
+            commands::restbus_preset_load,
+            commands::restbus_preset_import,
+            commands::restbus_preset_delete,
+            commands::restbus_export_file,
+            window::ui_stats_report,
+            window::ui_close_clicked,
+            window::ui_close_confirmed,
+            commands::topology_snapshot,
         ])
         .build(tauri::generate_context!())
         .expect("error while building RadEAU");
-    app.run(ui::on_run_event);
+    app.run(window::on_run_event);
 }

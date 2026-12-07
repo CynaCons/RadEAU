@@ -1,9 +1,9 @@
 //! Automation method dispatch (AU-003/AU-004).
 
+use crate::host::Engine;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
 
 use crate::export::ExportFrom;
 
@@ -75,7 +75,7 @@ struct TraceStatsResult {
 }
 
 pub fn dispatch(
-    app: &AppHandle,
+    app: &Engine,
     method: &str,
     params: Option<Value>,
     client_loopback: bool,

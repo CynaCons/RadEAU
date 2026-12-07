@@ -76,7 +76,7 @@ names), otherwise the address itself. The dev generator keeps its fixed table.
 ### 2b. Wire columns (IPC contract)
 
 The columnar `frames:batch` event, the per-class meaning of the identity
-columns, and every code table are pinned in `src-tauri/src/codes.rs`,
+columns, and every code table are pinned in `crates/radeau-engine/src/codes.rs`,
 mirrored byte-for-byte by `src/runtime/wireCodes.ts`; a unit test reads the
 Rust file and pins both sides. Beyond the original columns the batch carries
 source/destination IPv4, source MAC, VLAN id, and the payload offset, so the

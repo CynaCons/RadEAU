@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::host::{Engine, State};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 
 pub use crate::channel::SourceSpec;
 use crate::channel::{Capabilities, ChannelRead, ChannelStatus, Source};
@@ -222,6 +222,11 @@ struct CaptureLinkEvent {
 }
 
 trait CaptureEvents {
+    /// HL-002: false in the headless engine, where no window takes batches.
+    fn windowed(&self) -> bool {
+        true
+    }
+
     fn recording_counters(&self) -> (u64, u64, u64) {
         (0, 0, 0)
     }
@@ -242,7 +247,11 @@ trait CaptureRecording {
     fn tick(&self);
 }
 
-impl CaptureEvents for AppHandle {
+impl CaptureEvents for Engine {
+    fn windowed(&self) -> bool {
+        Engine::windowed(self)
+    }
+
     fn recording_counters(&self) -> (u64, u64, u64) {
         self.state::<crate::recording::RecordingState>().counters()
     }
@@ -284,7 +293,7 @@ impl CaptureEvents for AppHandle {
     }
 }
 
-impl CaptureRecording for AppHandle {
+impl CaptureRecording for Engine {
     fn is_active(&self) -> bool {
         self.state::<crate::recording::RecordingState>().is_active()
     }
@@ -310,10 +319,7 @@ fn emit_replay_seek(events: &impl CaptureEvents, seek: crate::replay::ReplaySeek
     events.emit_replay_seek(seek);
 }
 
-pub(crate) fn emit_replay_position_from_app(
-    app: &AppHandle,
-    position: crate::replay::ReplayPosition,
-) {
+pub(crate) fn emit_replay_position_from_app(app: &Engine, position: crate::replay::ReplayPosition) {
     app.emit_replay_position(position);
 }
 
@@ -727,6 +733,8 @@ fn reader_loop_core(
     let replay_control = source.replay_control();
     let mut last_replay_position = Instant::now() - crate::replay::POSITION_INTERVAL;
     let mut recording_handle: Option<crate::recording::RecordingHandle> = None;
+    // HL-002: with no window, frames go to the ring and the recording only.
+    let windowed = events.windowed();
 
     while !stop.load(Ordering::Relaxed) {
         let status = source.status();
@@ -814,7 +822,9 @@ fn reader_loop_core(
                     topology.observe(&frame, &wire);
                 }
                 retain_frame(&frame_ring, &frame, wire);
-                push_frame(&accumulator, frame, &stats);
+                if windowed {
+                    push_frame(&accumulator, frame, &stats);
+                }
                 let grown = endpoints.len();
                 if session_emitted && grown > endpoint_count {
                     endpoint_count = grown;
@@ -929,7 +939,7 @@ fn reader_loop_core(
 
 #[allow(clippy::too_many_arguments)]
 fn reader_loop(
-    app: AppHandle,
+    app: Engine,
     source: Source,
     stop: Arc<AtomicBool>,
     credits: Arc<AtomicU32>,
@@ -983,7 +993,7 @@ fn recording_source_detail(source: &SourceSpec) -> String {
 
 pub(crate) fn start_session(
     state: &CaptureState,
-    app: AppHandle,
+    app: Engine,
     source: SourceSpec,
 ) -> Result<(), String> {
     if state.starting.swap(true, Ordering::AcqRel) {
@@ -1071,7 +1081,8 @@ pub(crate) fn start_session(
     let current_source = Arc::clone(&state.current_source);
     let installed = Arc::new(AtomicBool::new(false));
     let thread_installed = Arc::clone(&installed);
-    let attached = Arc::new(AtomicBool::new(false));
+    // HL-002: a headless engine has no UI to wait for.
+    let attached = Arc::new(AtomicBool::new(!app.windowed()));
     let thread_attached = Arc::clone(&attached);
     let thread_app = app.clone();
     let event_app = app.clone();
@@ -1134,10 +1145,9 @@ pub(crate) fn stop_session(state: &CaptureState) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
 pub fn capture_start(
     state: State<CaptureState>,
-    app: AppHandle,
+    app: Engine,
     source: SourceSpec,
 ) -> Result<(), String> {
     let spec = serde_json::to_value(&source).unwrap_or(serde_json::Value::Null);
@@ -1159,8 +1169,7 @@ pub fn capture_start(
     result
 }
 
-#[tauri::command]
-pub fn capture_stop(state: State<CaptureState>, app: AppHandle) -> Result<(), String> {
+pub fn capture_stop(state: State<CaptureState>, app: Engine) -> Result<(), String> {
     let result = stop_session(&state);
     capture_log(
         crate::log::Level::Info,
@@ -1204,14 +1213,12 @@ pub(crate) fn list_interfaces() -> Result<Vec<InterfaceInfo>, String> {
         .map_err(|error| radeau_livecap::capture_error_remedy(&error))
 }
 
-#[tauri::command]
 pub fn capture_list_interfaces() -> Result<Vec<InterfaceInfo>, String> {
     list_interfaces()
 }
 
 /// Exactly one ack per animation frame from the UI; each restores one credit
 /// up to the cap. Also what keeps Stop reachable when the renderer starves.
-#[tauri::command]
 pub fn ack_frames(state: State<CaptureState>, n: u32) -> Result<(), String> {
     // Read the live session without taking it; if none, acks are stale no-ops.
     let guard = state.session.lock().map_err(|_| "capture state poisoned")?;
@@ -1247,10 +1254,9 @@ struct ExportProgress {
     total: usize,
 }
 
-#[tauri::command]
 pub fn export_ring(
     state: State<CaptureState>,
-    app: AppHandle,
+    app: Engine,
     path: String,
 ) -> Result<ExportSummary, String> {
     // CP-006: snapshot the retained frame ring and write classic pcap with absolute timestamps.

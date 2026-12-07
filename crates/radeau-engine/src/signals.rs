@@ -11,10 +11,10 @@
 //! that message does not carry the signal; the chart fills those by
 //! zero-order hold, because a decoded signal holds its value between frames.
 
+use crate::host::State;
 use radeau_catalog::{Catalog, Signal};
 use radeau_proto::someip;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::{capture::CaptureState, catalog::CatalogState, dissect::FrameRing};
 
@@ -377,7 +377,6 @@ pub(crate) fn samples(
     })
 }
 
-#[tauri::command]
 pub async fn signal_samples(
     capture: State<'_, CaptureState>,
     catalog: State<'_, CatalogState>,

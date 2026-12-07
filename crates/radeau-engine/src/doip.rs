@@ -651,14 +651,12 @@ pub fn remote_allowed(client_loopback: bool, settings: &SettingsState) -> bool {
 // ------------------------------------------------------------------ UI
 
 /// The UI's door to the same methods (Protocols › DoIP).
-#[tauri::command]
 pub async fn doip_call(
-    app: tauri::AppHandle,
+    app: crate::host::Engine,
     method: String,
     params: Option<Value>,
 ) -> Result<Value, String> {
-    use tauri::Manager;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::host::spawn_blocking(move || {
         let state = app.state::<DoipState>();
         let settings = app.state::<SettingsState>();
         let capture = app.state::<CaptureState>();
@@ -679,9 +677,8 @@ pub async fn doip_call(
 
 /// Settings › Automation › "Allow diagnostics from remote clients" (DG-007).
 /// Only the UI can change it: no automation method does.
-#[tauri::command]
 pub fn doip_set_allow_remote(
-    settings: tauri::State<'_, SettingsState>,
+    settings: crate::host::State<'_, SettingsState>,
     allow: bool,
 ) -> Result<bool, String> {
     settings.update(|s| s.doip.allow_remote_clients = allow)?;
@@ -1056,7 +1053,7 @@ mod tests {
         let db = DiagDbState::default();
         db.import_blocking(crate::diagdb::ImportParams {
             path: format!(
-                "{}/../fixtures/odx/synthetic-bcm.pdx",
+                "{}/../../fixtures/odx/synthetic-bcm.pdx",
                 env!("CARGO_MANIFEST_DIR")
             ),
         })

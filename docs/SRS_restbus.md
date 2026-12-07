@@ -9,7 +9,7 @@ bus that feeds the trace. The same config tells the trace view how to decode
 NM, PDU containers and SecOC (SP-023..SP-025). Built in PLAN v0.1.17.
 
 Crate `radeau-restbus` holds the pure engine (config, frame templates,
-scheduler, SecOC); `src-tauri/src/restbus.rs` adds the clock, the transmit
+scheduler, SecOC); `crates/radeau-engine/src/restbus.rs` adds the clock, the transmit
 paths and the commands; the Simulation view's **Rest-bus** page is the UI;
 the automation methods give agents the same control. Owns the `RB-` prefix
 ([REQUIREMENT_IDS.md](REQUIREMENT_IDS.md)).

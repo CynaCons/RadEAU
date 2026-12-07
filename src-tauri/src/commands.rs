@@ -1,0 +1,431 @@
+//! The desktop app's Tauri commands: thin wrappers that hand the engine's
+//! state to the engine functions of the same name (HL-001). Parameter names
+//! and result types are the engine's, so the WebView's invoke calls are
+//! unchanged.
+
+use radeau_engine::Engine;
+
+#[tauri::command]
+pub fn capture_start(
+    engine: tauri::State<'_, Engine>,
+    source: radeau_engine::capture::SourceSpec,
+) -> Result<(), String> {
+    radeau_engine::capture::capture_start(engine.state(), engine.inner().clone(), source)
+}
+
+#[tauri::command]
+pub fn capture_stop(engine: tauri::State<'_, Engine>) -> Result<(), String> {
+    radeau_engine::capture::capture_stop(engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub fn capture_list_interfaces() -> Result<Vec<radeau_engine::capture::InterfaceInfo>, String> {
+    radeau_engine::capture::capture_list_interfaces()
+}
+
+#[tauri::command]
+pub fn ack_frames(engine: tauri::State<'_, Engine>, n: u32) -> Result<(), String> {
+    radeau_engine::capture::ack_frames(engine.state(), n)
+}
+
+#[tauri::command]
+pub fn export_ring(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<radeau_engine::capture::ExportSummary, String> {
+    radeau_engine::capture::export_ring(engine.state(), engine.inner().clone(), path)
+}
+
+#[tauri::command]
+pub fn catalog_model(engine: tauri::State<'_, Engine>) -> radeau_engine::catalog::CatalogModel {
+    radeau_engine::catalog::catalog_model(engine.state())
+}
+
+#[tauri::command]
+pub fn catalog_load(engine: tauri::State<'_, Engine>) {
+    radeau_engine::catalog::catalog_load(engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub fn catalog_unload(engine: tauri::State<'_, Engine>) {
+    radeau_engine::catalog::catalog_unload(engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub async fn catalog_import(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<radeau_engine::catalog::CatalogImport, String> {
+    radeau_engine::catalog::catalog_import(path, engine.state(), engine.inner().clone()).await
+}
+
+#[tauri::command]
+pub async fn catalog_reload(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::catalog::CatalogImport, String> {
+    radeau_engine::catalog::catalog_reload(engine.state(), engine.inner().clone()).await
+}
+
+#[tauri::command]
+pub fn catalog_diagnostics(engine: tauri::State<'_, Engine>) -> Vec<radeau_catalog::Diagnostic> {
+    radeau_engine::catalog::catalog_diagnostics(engine.state())
+}
+
+#[tauri::command]
+pub async fn diag_db_import(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<radeau_engine::diagdb::ImportResult, String> {
+    radeau_engine::diagdb::diag_db_import(path, engine.state()).await
+}
+
+#[tauri::command]
+pub fn diag_db_status(engine: tauri::State<'_, Engine>) -> radeau_engine::diagdb::DiagDbStatus {
+    radeau_engine::diagdb::diag_db_status(engine.state())
+}
+
+#[tauri::command]
+pub fn diag_services(
+    engine: tauri::State<'_, Engine>,
+    query: radeau_diagdb::ServiceQuery,
+) -> Result<radeau_diagdb::ServicesResult, String> {
+    radeau_engine::diagdb::diag_services(query, engine.state())
+}
+
+#[tauri::command]
+pub fn diag_service(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::diagdb::ServiceParams,
+) -> Result<radeau_diagdb::query::ServiceDetail, String> {
+    radeau_engine::diagdb::diag_service(params, engine.state())
+}
+
+#[tauri::command]
+pub async fn frame_detail(
+    engine: tauri::State<'_, Engine>,
+    idx: u64,
+) -> Result<radeau_engine::dissect::FrameDetail, String> {
+    radeau_engine::dissect::frame_detail(engine.state(), engine.state(), idx).await
+}
+
+#[tauri::command]
+pub async fn signal_samples(
+    engine: tauri::State<'_, Engine>,
+    query: radeau_engine::signals::SignalQuery,
+) -> Result<radeau_engine::signals::SignalBatch, String> {
+    radeau_engine::signals::signal_samples(engine.state(), engine.state(), engine.state(), query)
+        .await
+}
+
+#[tauri::command]
+pub fn dependency_probe() -> Vec<radeau_engine::deps::DependencyRow> {
+    radeau_engine::diag::dependency_probe()
+}
+
+#[tauri::command]
+pub fn diagnostics_report(engine: tauri::State<'_, Engine>) -> String {
+    radeau_engine::diag::diagnostics_report(engine.state())
+}
+
+#[tauri::command]
+pub fn app_info() -> radeau_engine::diag::AppInfo {
+    radeau_engine::diag::app_info()
+}
+
+#[tauri::command]
+pub fn log_path() -> Option<String> {
+    radeau_engine::diag::log_path()
+}
+
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    radeau_engine::diag::open_url(url)
+}
+
+#[tauri::command]
+pub async fn trace_analyze(
+    engine: tauri::State<'_, Engine>,
+    from: radeau_engine::analysis::AnalysisFrom,
+    sections: Option<radeau_engine::analysis::Sections>,
+) -> Result<radeau_engine::analysis::AnalysisReport, String> {
+    radeau_engine::analysis::trace_analyze(from, sections, engine.state(), engine.inner().clone())
+        .await
+}
+
+#[tauri::command]
+pub fn recording_state(
+    engine: tauri::State<'_, Engine>,
+) -> radeau_engine::recording::RecordingStateDto {
+    radeau_engine::recording::recording_state(engine.state())
+}
+
+#[tauri::command]
+pub fn recording_arm(
+    engine: tauri::State<'_, Engine>,
+    armed: bool,
+) -> Result<radeau_engine::recording::RecordingStateDto, String> {
+    radeau_engine::recording::recording_arm(
+        engine.state(),
+        engine.state(),
+        engine.inner().clone(),
+        armed,
+    )
+}
+
+#[tauri::command]
+pub fn recording_dir_get(engine: tauri::State<'_, Engine>) -> String {
+    radeau_engine::recording::recording_dir_get(engine.state())
+}
+
+#[tauri::command]
+pub fn recording_dir_set(engine: tauri::State<'_, Engine>, path: String) -> Result<String, String> {
+    radeau_engine::recording::recording_dir_set(engine.state(), engine.inner().clone(), path)
+}
+
+#[tauri::command]
+pub fn recording_rotate_set(
+    engine: tauri::State<'_, Engine>,
+    mib: u32,
+) -> Result<radeau_engine::recording::RecordingStateDto, String> {
+    radeau_engine::recording::recording_rotate_set(engine.state(), engine.inner().clone(), mib)
+}
+
+#[tauri::command]
+pub fn recording_list(
+    engine: tauri::State<'_, Engine>,
+) -> Vec<radeau_engine::recording::RecordingInfo> {
+    radeau_engine::recording::recording_list(engine.state())
+}
+
+#[tauri::command]
+pub async fn replay_open(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<radeau_engine::replay::ReplayInfo, String> {
+    radeau_engine::replay::replay_open(engine.state(), engine.inner().clone(), path).await
+}
+
+#[tauri::command]
+pub fn replay_play(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::replay::ReplayPosition, String> {
+    radeau_engine::replay::replay_play(engine.state(), engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub fn replay_status(engine: tauri::State<'_, Engine>) -> radeau_engine::replay::ReplayStatus {
+    radeau_engine::replay::replay_status(engine.state())
+}
+
+#[tauri::command]
+pub fn replay_pause(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::replay::ReplayPosition, String> {
+    radeau_engine::replay::replay_pause(engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub fn replay_step(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::replay::ReplayPosition, String> {
+    radeau_engine::replay::replay_step(engine.state(), engine.inner().clone())
+}
+
+#[tauri::command]
+pub fn replay_seek(
+    engine: tauri::State<'_, Engine>,
+    t_ns: u64,
+) -> Result<radeau_engine::replay::ReplayPosition, String> {
+    radeau_engine::replay::replay_seek(engine.state(), engine.inner().clone(), t_ns)
+}
+
+#[tauri::command]
+pub fn replay_set_speed(
+    engine: tauri::State<'_, Engine>,
+    speed: Option<f64>,
+) -> Result<radeau_engine::replay::ReplayPosition, String> {
+    radeau_engine::replay::replay_set_speed(engine.state(), engine.inner().clone(), speed)
+}
+
+#[tauri::command]
+pub async fn export_jsonl(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+    from: radeau_engine::export::ExportFrom,
+) -> Result<radeau_engine::export::ExportJsonlResult, String> {
+    radeau_engine::export::export_jsonl(path, from, engine.state(), engine.inner().clone()).await
+}
+
+#[tauri::command]
+pub fn restbus_load(
+    engine: tauri::State<'_, Engine>,
+    path: Option<String>,
+    text: Option<String>,
+    example: Option<bool>,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::restbus::restbus_load(engine.state(), engine.state(), path, text, example)
+}
+
+#[tauri::command]
+pub fn restbus_unload(engine: tauri::State<'_, Engine>) -> Result<(), String> {
+    radeau_engine::restbus::restbus_unload(engine.state(), engine.state())
+}
+
+#[tauri::command]
+pub fn restbus_start(
+    engine: tauri::State<'_, Engine>,
+    target: radeau_engine::restbus::RestbusTarget,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::restbus::restbus_start(engine.inner().clone(), target)
+}
+
+#[tauri::command]
+pub fn restbus_stop(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::restbus::restbus_stop(engine.state())
+}
+
+#[tauri::command]
+pub fn restbus_status(engine: tauri::State<'_, Engine>) -> radeau_engine::restbus::RestbusStatus {
+    radeau_engine::restbus::restbus_status(engine.state())
+}
+
+#[tauri::command]
+pub fn restbus_update(
+    engine: tauri::State<'_, Engine>,
+    update: radeau_engine::restbus::RestbusUpdate,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::restbus::restbus_update(engine.state(), engine.state(), update)
+}
+
+#[tauri::command]
+pub fn restbus_send(
+    engine: tauri::State<'_, Engine>,
+    name: String,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::restbus::restbus_send(engine.state(), name)
+}
+
+#[tauri::command]
+pub fn restbus_example() -> String {
+    radeau_engine::restbus::restbus_example()
+}
+
+#[tauri::command]
+pub fn restbus_signals(
+    engine: tauri::State<'_, Engine>,
+    name: Option<String>,
+) -> Result<Vec<radeau_restbus::MessageSignals>, String> {
+    radeau_engine::restbus::restbus_signals(engine.state(), name)
+}
+
+#[tauri::command]
+pub fn restbus_set_signal(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::restbus::SetSignalParams,
+) -> Result<Vec<radeau_restbus::MessageSignals>, String> {
+    radeau_engine::restbus::restbus_set_signal(engine.state(), engine.state(), params)
+}
+
+#[tauri::command]
+pub fn restbus_catalog_add(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::restbus::CatalogAddParams,
+) -> Result<radeau_engine::restbus::CatalogAddResult, String> {
+    radeau_engine::restbus::restbus_catalog_add(
+        engine.state(),
+        engine.state(),
+        engine.state(),
+        params,
+    )
+}
+
+#[tauri::command]
+pub fn restbus_export(engine: tauri::State<'_, Engine>) -> Result<String, String> {
+    radeau_engine::restbus::restbus_export(engine.state())
+}
+
+#[tauri::command]
+pub async fn doip_call(
+    engine: tauri::State<'_, Engine>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    radeau_engine::doip::doip_call(engine.inner().clone(), method, params).await
+}
+
+#[tauri::command]
+pub fn doip_set_allow_remote(
+    engine: tauri::State<'_, Engine>,
+    allow: bool,
+) -> Result<bool, String> {
+    radeau_engine::doip::doip_set_allow_remote(engine.state(), allow)
+}
+
+#[tauri::command]
+pub fn settings_get(engine: tauri::State<'_, Engine>) -> radeau_engine::settings::SettingsView {
+    radeau_engine::settings::settings_get(engine.state())
+}
+
+#[tauri::command]
+pub fn settings_set_capture(
+    engine: tauri::State<'_, Engine>,
+    capture: serde_json::Value,
+) -> Result<(), String> {
+    radeau_engine::settings::settings_set_capture(engine.state(), capture)
+}
+
+#[tauri::command]
+pub fn restbus_presets(
+    engine: tauri::State<'_, Engine>,
+) -> Result<Vec<radeau_engine::settings::PresetInfo>, String> {
+    radeau_engine::settings::restbus_presets(engine.state())
+}
+
+#[tauri::command]
+pub fn restbus_preset_save(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::settings::PresetParams,
+) -> Result<radeau_engine::settings::PresetInfo, String> {
+    radeau_engine::settings::restbus_preset_save(engine.state(), engine.state(), params)
+}
+
+#[tauri::command]
+pub fn restbus_preset_load(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::settings::PresetParams,
+) -> Result<radeau_engine::restbus::RestbusStatus, String> {
+    radeau_engine::settings::restbus_preset_load(engine.state(), engine.state(), params)
+}
+
+#[tauri::command]
+pub fn restbus_preset_import(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::settings::PresetImportParams,
+) -> Result<radeau_engine::settings::PresetInfo, String> {
+    radeau_engine::settings::restbus_preset_import(engine.state(), params)
+}
+
+#[tauri::command]
+pub fn restbus_preset_delete(
+    engine: tauri::State<'_, Engine>,
+    params: radeau_engine::settings::PresetParams,
+) -> Result<(), String> {
+    radeau_engine::settings::restbus_preset_delete(engine.state(), params)
+}
+
+#[tauri::command]
+pub fn restbus_export_file(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+) -> Result<String, String> {
+    radeau_engine::settings::restbus_export_file(engine.state(), path)
+}
+
+#[tauri::command]
+pub fn topology_snapshot(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::topology::TopologySnapshot, String> {
+    radeau_engine::topology::topology_snapshot(engine.state(), engine.state())
+}

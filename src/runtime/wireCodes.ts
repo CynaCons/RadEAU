@@ -1,6 +1,6 @@
 /**
  * Wire-level code tables — the byte-for-byte mirror of
- * `src-tauri/src/codes.rs` (SRS_protocols.md §2b). `wireCodes.test.ts` reads
+ * `crates/radeau-engine/src/codes.rs` (SRS_protocols.md §2b). `wireCodes.test.ts` reads
  * the Rust file and pins both sides; keep every constant on one line in the
  * form `export const NAME = N;` with the same names as the Rust side.
  */

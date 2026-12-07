@@ -20,10 +20,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::host::State;
 use radeau_catalog::Catalog;
 use radeau_proto::{ethernet::EthernetFrame, lldp, sd, someip};
 use serde::Serialize;
-use tauri::State;
 
 use crate::{codes::*, frame::GenFrame, rows::protocol_label};
 
@@ -541,7 +541,6 @@ fn ipv4_string(value: u32) -> String {
 }
 
 /// NV-006: the topology accumulated by the current (or last) capture session.
-#[tauri::command]
 pub fn topology_snapshot(
     capture: State<'_, crate::capture::CaptureState>,
     catalog: State<'_, crate::catalog::CatalogState>,
@@ -806,7 +805,7 @@ mod tests {
     fn netsim_recording_yields_every_ecu_and_the_grandmaster() {
         let bytes = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/pcap/sensor-fusion-5s.pcap"
+            "/../../fixtures/pcap/sensor-fusion-5s.pcap"
         ))
         .expect("fixture present");
         let mut reader = radeau_pcap::PcapReader::new();

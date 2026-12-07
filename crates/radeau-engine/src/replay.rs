@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use crate::host::{Engine, State};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVENT_REPLAY_PREPARE: &str = "replay:prepare";
 const PREPARE_PROGRESS_THRESHOLD: u64 = 16 * 1024 * 1024;
@@ -471,7 +471,7 @@ pub fn open_at(path: &str, index: &ReplayIndex, relative_t_ns: u64) -> Result<Se
 /// CP-020: one streaming pass through the shared pcap/pcapng reader — bounded
 /// memory (a 64 KiB read buffer plus one checkpoint per 5,000 frames),
 /// progress at most every 250 ms for files above 16 MiB.
-pub fn prepare(path: &str, app: Option<&AppHandle>) -> Result<(ReplayInfo, ReplayIndex), String> {
+pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIndex), String> {
     let path_ref = Path::new(path);
     let total = std::fs::metadata(path_ref)
         .map_err(|error| format!("stat {path}: {error}"))?
@@ -545,18 +545,16 @@ pub fn prepare(path: &str, app: Option<&AppHandle>) -> Result<(ReplayInfo, Repla
 }
 
 /// CP-020: prepares on the blocking pool — never on the main thread.
-#[tauri::command]
 pub async fn replay_open(
     state: State<'_, ReplayState>,
-    app: AppHandle,
+    app: Engine,
     path: String,
 ) -> Result<ReplayInfo, String> {
     let task_app = app.clone();
     let task_path = path.clone();
-    let (info, index) =
-        tauri::async_runtime::spawn_blocking(move || prepare(&task_path, Some(&task_app)))
-            .await
-            .map_err(|e| format!("replay prepare failed: {e}"))??;
+    let (info, index) = crate::host::spawn_blocking(move || prepare(&task_path, Some(&task_app)))
+        .await
+        .map_err(|e| format!("replay prepare failed: {e}"))??;
     state
         .prepared
         .lock()
@@ -575,7 +573,7 @@ pub async fn replay_open(
 
 pub(crate) fn replay_open_blocking(
     state: &ReplayState,
-    app: &AppHandle,
+    app: &Engine,
     path: String,
 ) -> Result<ReplayInfo, String> {
     let (info, index) = prepare(&path, Some(app))?;
@@ -595,11 +593,10 @@ pub(crate) fn replay_open_blocking(
     Ok(info)
 }
 
-#[tauri::command]
 pub fn replay_play(
     state: State<ReplayState>,
     capture: State<crate::capture::CaptureState>,
-    app: AppHandle,
+    app: Engine,
 ) -> Result<ReplayPosition, String> {
     replay_play_inner(&state, &capture, &app)
 }
@@ -607,7 +604,7 @@ pub fn replay_play(
 pub(crate) fn replay_play_inner(
     state: &ReplayState,
     capture: &crate::capture::CaptureState,
-    app: &AppHandle,
+    app: &Engine,
 ) -> Result<ReplayPosition, String> {
     let control = match state.live() {
         Ok(control) => control,
@@ -634,14 +631,13 @@ pub(crate) fn replay_play_inner(
     Ok(control.position())
 }
 
-#[tauri::command]
-pub fn replay_pause(state: State<ReplayState>, app: AppHandle) -> Result<ReplayPosition, String> {
+pub fn replay_pause(state: State<ReplayState>, app: Engine) -> Result<ReplayPosition, String> {
     replay_pause_inner(&state, &app)
 }
 
 pub(crate) fn replay_pause_inner(
     state: &ReplayState,
-    app: &AppHandle,
+    app: &Engine,
 ) -> Result<ReplayPosition, String> {
     let control = state.live()?;
     control.pause();
@@ -649,14 +645,13 @@ pub(crate) fn replay_pause_inner(
     Ok(control.position())
 }
 
-#[tauri::command]
-pub fn replay_step(state: State<ReplayState>, app: AppHandle) -> Result<ReplayPosition, String> {
+pub fn replay_step(state: State<ReplayState>, app: Engine) -> Result<ReplayPosition, String> {
     replay_step_inner(&state, &app)
 }
 
 pub(crate) fn replay_step_inner(
     state: &ReplayState,
-    app: &AppHandle,
+    app: &Engine,
 ) -> Result<ReplayPosition, String> {
     let control = state.live()?;
     control.step();
@@ -664,10 +659,9 @@ pub(crate) fn replay_step_inner(
     Ok(control.position())
 }
 
-#[tauri::command]
 pub fn replay_seek(
     state: State<ReplayState>,
-    app: AppHandle,
+    app: Engine,
     t_ns: u64,
 ) -> Result<ReplayPosition, String> {
     replay_seek_inner(&state, &app, t_ns)
@@ -675,7 +669,7 @@ pub fn replay_seek(
 
 pub(crate) fn replay_seek_inner(
     state: &ReplayState,
-    app: &AppHandle,
+    app: &Engine,
     t_ns: u64,
 ) -> Result<ReplayPosition, String> {
     let control = state.live()?;
@@ -684,10 +678,9 @@ pub(crate) fn replay_seek_inner(
     Ok(control.position())
 }
 
-#[tauri::command]
 pub fn replay_set_speed(
     state: State<ReplayState>,
-    app: AppHandle,
+    app: Engine,
     speed: Option<f64>,
 ) -> Result<ReplayPosition, String> {
     replay_set_speed_inner(&state, &app, speed)
@@ -695,7 +688,7 @@ pub fn replay_set_speed(
 
 pub(crate) fn replay_set_speed_inner(
     state: &ReplayState,
-    app: &AppHandle,
+    app: &Engine,
     speed: Option<f64>,
 ) -> Result<ReplayPosition, String> {
     let control = match state.live() {
@@ -707,12 +700,11 @@ pub(crate) fn replay_set_speed_inner(
     Ok(control.position())
 }
 
-#[tauri::command]
 pub fn replay_status(state: State<ReplayState>) -> ReplayStatus {
     state.automation_status()
 }
 
-pub fn emit_position(app: &AppHandle, control: &ReplayControl) {
+pub fn emit_position(app: &Engine, control: &ReplayControl) {
     let position = control.position();
     // CP-007: every transport command lands in the core event log.
     crate::log::log(
@@ -756,6 +748,8 @@ mod tests {
     #[test]
     fn cp_020_prepare_counts_fixture_and_checkpoints() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
             .parent()
             .unwrap()
             .join("fixtures")

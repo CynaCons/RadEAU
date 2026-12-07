@@ -13,8 +13,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::host::{Engine, State};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 
 #[cfg(not(test))]
 use crate::log;
@@ -410,12 +410,12 @@ fn default_dir(
 
 impl RecordingState {
     /// Resolves the default recordings directory once the app paths exist.
-    pub fn init_dir(&self, app: &AppHandle) {
-        let paths = app.path();
+    pub fn init_dir(&self, app: &Engine) {
+        let paths = app.paths();
         let default = default_dir(
-            paths.document_dir().ok(),
-            paths.home_dir().ok(),
-            paths.app_data_dir().ok(),
+            paths.document_dir.clone(),
+            paths.home_dir.clone(),
+            paths.app_data_dir.clone(),
         );
         if let Ok(mut dir) = self.dir.lock() {
             if dir.as_os_str().is_empty() {
@@ -464,7 +464,7 @@ impl RecordingState {
         self.dir.lock().map(|d| d.clone()).unwrap_or_default()
     }
 
-    pub fn begin_with_meta(&self, app: &AppHandle, meta: RecordingMeta) -> Result<(), String> {
+    pub fn begin_with_meta(&self, app: &Engine, meta: RecordingMeta) -> Result<(), String> {
         if let Ok(mut slot) = self.session_meta.lock() {
             *slot = Some(meta.clone());
         }
@@ -549,7 +549,7 @@ impl RecordingState {
     }
 
     /// Closes the active file (session end or disarm) and keeps its facts.
-    pub fn end(&self, app: &AppHandle) {
+    pub fn end(&self, app: &Engine) {
         self.end_inner();
         self.emit(app);
     }
@@ -603,7 +603,7 @@ impl RecordingState {
     }
 
     /// 1 Hz from the reader: surfaces writer failures and refreshes the UI.
-    pub fn tick(&self, app: &AppHandle) {
+    pub fn tick(&self, app: &Engine) {
         if self.tick_inner() {
             self.emit(app);
         }
@@ -663,7 +663,7 @@ impl RecordingState {
         }
     }
 
-    pub fn emit(&self, app: &AppHandle) {
+    pub fn emit(&self, app: &Engine) {
         let _ = app.emit(EVENT_RECORDING_STATE, self.snapshot());
     }
 }
@@ -697,16 +697,14 @@ fn count_frames(path: &std::path::Path) -> Option<u64> {
     Some(count)
 }
 
-#[tauri::command]
 pub fn recording_state(state: State<RecordingState>) -> RecordingStateDto {
     state.snapshot()
 }
 
-#[tauri::command]
 pub fn recording_arm(
     state: State<RecordingState>,
     capture: State<crate::capture::CaptureState>,
-    app: AppHandle,
+    app: Engine,
     armed: bool,
 ) -> Result<RecordingStateDto, String> {
     set_recording_armed(&state, capture.is_running(), &app, armed)
@@ -715,7 +713,7 @@ pub fn recording_arm(
 pub(crate) fn set_recording_armed(
     state: &RecordingState,
     capture_running: bool,
-    app: &AppHandle,
+    app: &Engine,
     armed: bool,
 ) -> Result<RecordingStateDto, String> {
     let (dto, should_emit) = set_recording_armed_inner(state, capture_running, armed)?;
@@ -764,25 +762,19 @@ fn set_recording_armed_inner(
     Ok((state.snapshot(), should_emit))
 }
 
-#[tauri::command]
 pub fn recording_dir_get(state: State<RecordingState>) -> String {
     state.dir_path().display().to_string()
 }
 
-#[tauri::command]
 pub fn recording_dir_set(
     state: State<RecordingState>,
-    app: AppHandle,
+    app: Engine,
     path: String,
 ) -> Result<String, String> {
     set_recording_dir(&state, &app, path)
 }
 
-fn set_recording_dir(
-    state: &RecordingState,
-    app: &AppHandle,
-    path: String,
-) -> Result<String, String> {
+fn set_recording_dir(state: &RecordingState, app: &Engine, path: String) -> Result<String, String> {
     let dir = set_recording_dir_inner(state, path)?;
     app.state::<crate::settings::SettingsState>()
         .remember_recording_dir(&dir);
@@ -805,10 +797,9 @@ fn set_recording_dir_inner(state: &RecordingState, path: String) -> Result<Strin
     Ok(dir.display().to_string())
 }
 
-#[tauri::command]
 pub fn recording_rotate_set(
     state: State<RecordingState>,
-    app: AppHandle,
+    app: Engine,
     mib: u32,
 ) -> Result<RecordingStateDto, String> {
     if mib == 0 {
@@ -826,7 +817,6 @@ pub fn recording_rotate_set(
     Ok(state.snapshot())
 }
 
-#[tauri::command]
 pub fn recording_list(state: State<RecordingState>) -> Vec<RecordingInfo> {
     list_recordings(&state)
 }

@@ -50,7 +50,7 @@ clients" is on (DG-007).
 agent ─MCP─ radeau-mcp ─JSON-RPC─ core: automation/methods.rs ─┐
 UI (Protocols › DoIP) ─Tauri commands──────────────────────────┤
                                                                 ▼
-     src-tauri/src/doip.rs   DoipState: named connections, settings, event log
+     crates/radeau-engine/src/doip.rs   DoipState: named connections, settings, event log
           │ one tester thread per connection (mio poll loop)
           ▼
      crates/radeau-doip      pure, sans-I/O: codec, routing activation, UDS
@@ -398,7 +398,7 @@ diagnostics }`. Absent values are `null`, never guessed.
   bounded read-only `zip.rs` for PDX: stored and deflate members, CRC
   checked, no ZIP64, 256 MiB uncompressed cap, nothing written to disk).
   The DEXT importer uses `radeau-catalog`'s DOM and SHORT-NAME index, now
-  public for this. App state: `src-tauri/src/diagdb.rs`.
+  public for this. App state: `crates/radeau-engine/src/diagdb.rs`.
 - **Request template:** hex bytes for every constant, `{Name:N}` for an N-byte
   value the caller fills, `{Name:*}` (or `{Name:..max}`) for a variable
   length, `{A+B:N}` for bit fields sharing bytes. `requestLength` is the
@@ -528,7 +528,7 @@ remote automation clients need an explicit setting for diagnostics.
 - **Code:** `crates/radeau-doip` (codec, names, config, `core` = the sans-I/O
   tester, `runner` = one mio thread per connection, `discover`),
   `crates/doip-ecu-sim` (library + binary, JSON scripts, `--control` port),
-  `src-tauri/src/doip.rs` (named connections, settings, MCP methods, wire
+  `crates/radeau-engine/src/doip.rs` (named connections, settings, MCP methods, wire
   matching). The UI calls the same methods through one Tauri command,
   `doip_call {method, params}` (`doipCall` in `src/runtime/desktop.ts`);
   the remote-client switch is `doip_set_allow_remote`, UI only.

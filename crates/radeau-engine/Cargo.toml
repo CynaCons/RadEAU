@@ -1,0 +1,29 @@
+[package]
+name = "radeau-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "RadEAU engine: capture, decoding, recording, replay, rest-bus, DoIP and the automation port, shared by the desktop app and radeau-headless"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", default-features = false, features = ["sync"] }
+radeau-proto = { path = "../radeau-proto" }
+radeau-catalog = { path = "../radeau-catalog" }
+radeau-diagdb = { path = "../radeau-diagdb" }
+radeau-pcap = { path = "../radeau-pcap" }
+radeau-livecap = { path = "../radeau-livecap" }
+radeau-relay = { path = "../radeau-relay" }
+radeau-restbus = { path = "../radeau-restbus" }
+radeau-view = { path = "../radeau-view" }
+radeau-doip = { path = "../radeau-doip" }
+open = "5"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+radeau-view = { path = "../radeau-view", features = ["inline"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_Media"] }

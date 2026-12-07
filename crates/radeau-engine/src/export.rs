@@ -5,8 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::host::{Engine, State};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
     classify::classify_captured,
@@ -64,15 +64,14 @@ type EmitProgress<'a> = dyn FnMut(u64, u64) + 'a;
 /// CP-024. Runs on the blocking pool (never the main thread) against a
 /// snapshot of the active catalog, so a long export neither freezes the window
 /// nor blocks a catalog import.
-#[tauri::command]
 pub async fn export_jsonl(
     path: String,
     from: ExportFrom,
     catalog: State<'_, crate::catalog::CatalogState>,
-    app: AppHandle,
+    app: Engine,
 ) -> Result<ExportJsonlResult, String> {
     let catalog = catalog.with_active(|active| active.cloned());
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::host::spawn_blocking(move || {
         let state = app.state::<crate::capture::CaptureState>();
         let progress_app = app.clone();
         let mut progress = JsonlProgress::new(move |done, total| {
@@ -293,6 +292,7 @@ mod tests {
 
     fn fixture_path() -> String {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
             .join("..")
             .join("fixtures")
             .join("pcap")
