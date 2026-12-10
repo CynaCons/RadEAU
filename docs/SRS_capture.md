@@ -386,6 +386,65 @@ before the DoIP tester, headless mode and the plot methods landed, and DoIP
 tester traffic was never recorded. The second pass runs after v0.1.42–v0.1.45
 on main.
 
+**CP-042 check, 2026-12-10** (main at de8562b plus this iteration's fixes,
+Linux debug build under Xvfb, fresh settings folder; `scripts/recorder-check.py`,
+which gained the modes `doip`, `rotated` and `reopen`; live and remote through
+the veth pair `vrec0`/`vrec1` fed with `fixtures/pcap/sensor-fusion-5s.pcap`
+plus one 1,442-byte UDP frame every 200 frames, remote with `keep 64 udp
+greater 1000`):
+
+| Source | Live rows | Recorded EPBs | Recorder drops | Replay max: rows, equal, re-recorded identical | Replay 1×: rows, equal, time | DoIP / AVTP / TCP rows | Cut frames kept |
+|---|---|---|---|---|---|---|---|
+| Simulator (`ecu-netsim`) | 1,553 | 1,553 | 0 | 1,553, yes, yes | 1,553, yes, 5.06 s | 6 / 505 / — | — |
+| Virtual rest-bus (example config) | 1,017 | 1,017 | 0 | 1,017, yes, yes | 1,017, yes, 5.09 s | — | — |
+| Live (`vrec0`, default filter) | 1,564 of 1,569 sent | 1,564 | 0 | 1,564, yes, yes | 1,564, yes, 5.04 s | 11 / 500 / 9 | — |
+| Remote (relay on loopback, `vrec0`) | 1,569 | 1,569 | 0 | 1,569, yes, yes | 1,569, yes, 5.00 s | 11 / 500 / 9 | 7 of 7 |
+
+- **DoIP tester traffic** (`doip`: doip-ecu-sim on 127.0.0.1:13400, live
+  capture on `lo`, RadEAU's tester 0x0E80 sends `22 F1 90`, `10 03`, `3E 00`,
+  `22 12 34` (NRC 0x31), `11 01` (then its recovery probes get four NACK 0x06
+  and a positive), and a raw second tester 0x0E81 sends three requests on its
+  own connection): 5 of 5 runs after the fixes, the recording replays equal to
+  the recorded part of the live trace (201–213 frames, 39 DoIP), the DoIP
+  console lists all 13 requests of both testers, the same from the ring and
+  from the file read whole. Wireshark (tshark 4.2) counts the same 39 DoIP
+  frames in the recording.
+- **Rotated recording** (`rotated`, `recording.rotateMib` 1, simulator 50 s):
+  three parts (1,048,548 + 1,048,448 + 425,924 bytes; 6,415 + 6,413 + 2,608
+  frames); each part opens and replays alone, and the parts in order equal the
+  live trace row for row (15,436 of 15,437; the last frame arrived after
+  `recording_stop`). The replayer opens one file at a time: playing a rotated
+  set as one recording is not built.
+- **Wireshark reads RadEAU recordings**: capinfos reports Ethernet,
+  nanosecond resolution, capture application RadEAU, the section comment, and
+  the same frame counts as the EPBs; tshark reads every file without a file
+  error. Its only expert errors are in the content: 40 gPTP Follow_Up frames
+  from ecu-netsim that lack the 802.1AS Follow_Up information TLV (44 instead
+  of 76 bytes), already in the committed fixture, and the JSON-RPC traffic on
+  port 5555 in a loopback capture, which Wireshark decodes as another protocol.
+- **Reopen after a restart** (`reopen`, new app process): `replay_open` of the
+  DoIP recording without playing lists all 201 frames in the Trace file mode
+  from No. 1 (39 DoIP), the console shows its 13 requests, and the simulator
+  recording gives 505 VehicleSpeed samples through `signal_samples`.
+
+Defects found and fixed: (1) **a live capture lost frames on loopback**: the
+kernel buffer was libpcap's default of 2 MiB, which in immediate mode holds
+about 30 frames on `lo` (64 KiB slots); an agent's large `trace_query` answer
+on the same host filled it, and `kernelDropped` was 8–60 per 8 s run; once the
+lost frames were the tester's first request and its answer. Live captures now
+ask for 16 MiB (`LIVE_BUFFER_BYTES`): 0 kernel drops in 5 of 5 runs. (2) **the
+DoIP console stopped at the first lost segment**: a hole in a TCP stream was
+only given up once 64 KiB had piled up behind it, which a diagnostic session
+never reaches, so every later request of that connection was missing (3 of 13
+listed). A hole is now skipped as soon as the other side acknowledges past it
+(the bytes reached it, so the capture lost them) and when the connection
+closes; a message released from behind a hole keeps the capture time it
+became whole, so latencies stay true. The same file now lists 12 of 13 (the
+lost request cannot be shown). Seen, not fixed: the gPTP Follow_Up layout of
+ecu-netsim above, and one simulator session in which the window took 1,552 of
+15,426 frames (`accumulatorDropped` 9,874) right after a restart while the
+recording and the core ring kept all of them.
+
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| CP-042 | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tester traffic against doip-ecu-sim; a recording rotated into several files replays across them; RadEAU recordings read in tshark and capinfos without warnings; a recording reopened after a restart shows in the Trace file mode, the DoIP console and the Signals view without playing | Must | Planned | Check table in this section with real numbers, including failures |
+| CP-042 | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tester traffic against doip-ecu-sim; a recording rotated into several files replays across them; RadEAU recordings read in tshark and capinfos without warnings; a recording reopened after a restart shows in the Trace file mode, the DoIP console and the Signals view without playing | Must | Verified | Check table in this section with real numbers, including failures |

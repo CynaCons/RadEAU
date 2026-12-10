@@ -675,7 +675,11 @@ sequence numbers place each payload, bytes already seen are dropped,
 out-of-order data waits within the 64 KiB window, a hole that is never filled
 skips forward and the parser looks for the next plausible header (`plausible`
 in radeau-proto). Streams are keyed by the 4-tuple; at most 256 are held,
-least recently used evicted; a FIN or RST closes one. Bounded work per frame,
+least recently used evicted; a FIN or RST closes one. Amended 2026-12-10 (CP-042): a
+hole is also given up as soon as the other direction acknowledges past it
+(the peer received those bytes, so the capture lost them and no
+retransmission will come) and when the connection closes; a message released
+from behind a hole keeps the time of the latest frame that carried its bytes. Bounded work per frame,
 on the analysis thread, never on the capture reader.
 
 **Pairing (DG-050).** A request is a Diagnostic Message (0x8001) from a tester

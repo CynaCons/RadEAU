@@ -16,6 +16,10 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 - **Signals from Wireshark files.** The Signals view plots the signals of an opened Wireshark file without playing it, as for RadEAU recordings (GR-019).
 - **Agents read files.** `trace_query` and `trace_frame` take `from: {kind: "file", path}`; `replay_open` returns the file summary (AU-029).
 - Replay seeks land on the right interfaces in a file with several sections (it used the first section's before).
+- **Protocols pages refresh themselves.** The SOME/IP, SOME/IP-SD and PTP pages have an **Auto refresh** switch and a period (1, 2, 5 or 10 s; 2 s by default): while a capture or replay runs, the tables refresh on their own without going blank, one last time when it stops, then stay still. A refresh that takes more than half the period slows the cycle and says so (VU-042, VU-043).
+- **Recorder and replayer checked again.** Every source (simulator, live, remote, virtual rest-bus) and RadEAU's DoIP tester traffic record and replay equal row for row; rotated recordings hold every frame across their parts; Wireshark reads RadEAU's recordings (CP-042).
+- **Live captures no longer lose frames in bursts.** The capture's kernel buffer grew from 2 to 16 MiB; on loopback the old one held about 30 frames and dropped some whenever an agent fetched a large answer from the same machine.
+- **The DoIP console no longer stops at a lost frame.** When the capture missed a TCP segment, every later request of that connection was missing from the console; the gap is now skipped as soon as the other side acknowledges past it, or when the connection closes.
 
 ## v0.1.41 — 2026-12-10
 

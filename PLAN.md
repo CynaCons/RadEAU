@@ -326,8 +326,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.46 — Recorder and replayer, checked again
 **Goal:** Requested 2026-12-10: "for recorder, replayer, make sure it works. It's a very important feature." CP-033 passed on 2026-12-06 before the DoIP tester, headless mode and the plot methods landed, and DoIP tester traffic was never recorded. Re-run the check on main after v0.1.42–v0.1.45, add what it did not cover, fix what fails. ID reserved: CP-042.
-- [ ] `scripts/recorder-check.py` on main for simulator, live, remote and virtual sources, plus the DoIP tester against doip-ecu-sim and a rotated recording replayed across its files; our recordings read by Wireshark's tshark/capinfos with no warning (CP-042) [agent: claude]
-- [ ] Record → restart → open → Console, Trace file mode and Signals all show the recording without playing (CP-042) [agent: claude]
+- [x] `scripts/recorder-check.py` on main for simulator, live, remote and virtual sources, plus the DoIP tester against doip-ecu-sim and a rotated recording replayed across its files; our recordings read by Wireshark's tshark/capinfos with no warning (CP-042) [agent: claude] *(2026-12-10: all four sources equal row for row at max and 1×, 7/7 cut frames; DoIP of two testers recorded, replayed and listed by the console from ring and file (5/5 runs); rotated parts replay one by one and equal the live trace in order (playing a rotated set as one is not built); tshark/capinfos read every file. Fixed: live capture kernel buffer 2 → 16 MiB (loopback lost frames), DoIP console stalled behind a lost segment. Results in SRS_capture §15)*
+- [x] Record → restart → open → Console, Trace file mode and Signals all show the recording without playing (CP-042) [agent: claude]
 
 ### v0.1.47 — Integration and release
 **Goal:** Close the 2026-12-10 requests: verify main end to end after v0.1.42–v0.1.46 merge and release one build.
