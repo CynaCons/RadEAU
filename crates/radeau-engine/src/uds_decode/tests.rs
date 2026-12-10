@@ -314,3 +314,40 @@ fn dg_055_names_without_database_and_short_input_never_panics() {
         }
     }
 }
+
+#[test]
+fn every_truncation_and_random_payload_decodes_without_panic_dg_055_dg_057() {
+    // DG-055, DG-057: truncated and hostile messages of every SID (request,
+    // positive response, negative response), with and without the database
+    // and a paired request, never panic and never claim bytes they lack.
+    let db = pdx();
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let request = [0x22, 0xF1, 0x90, 0xF1, 0x8C];
+    for sid in 0..=255u8 {
+        for len in 0..24usize {
+            for _ in 0..8 {
+                let mut uds = vec![sid];
+                uds.extend((1..len).map(|_| next() as u8));
+                for ctx in [
+                    Ctx::default(),
+                    Ctx {
+                        db: Some(&db),
+                        ecu: Some(BCM),
+                        request: Some(&request),
+                    },
+                ] {
+                    let d = decode(&uds, &ctx);
+                    for f in &d.fields {
+                        assert!(f.offset + f.len <= uds.len().max(1), "{uds:02X?}: {f:?}");
+                    }
+                }
+            }
+        }
+    }
+}

@@ -334,7 +334,7 @@ fn is_text(p: &Param) -> bool {
 fn param_bytes(p: &Param, start: usize, data: &[u8]) -> Option<usize> {
     let rest = data.len().checked_sub(start)?;
     if let Some(bits) = p.bit_length {
-        return Some((p.bit_pos.unwrap_or(0) + bits).div_ceil(8) as usize);
+        return Some(p.bit_pos.unwrap_or(0).saturating_add(bits).div_ceil(8) as usize);
     }
     match &p.length {
         Length::MinMax {
@@ -404,7 +404,7 @@ pub fn decode_params(params: &[Param], data: &[u8]) -> Vec<DecodedParam> {
         let Some(n) = param_bytes(p, start, data) else {
             continue;
         };
-        if n == 0 || start + n > data.len() {
+        if n == 0 || start.saturating_add(n) > data.len() {
             continue;
         }
         let raw = &data[start..start + n];
@@ -418,7 +418,8 @@ pub fn decode_params(params: &[Param], data: &[u8]) -> Vec<DecodedParam> {
             for &b in raw {
                 acc = (acc << 8) | u128::from(b);
             }
-            let shifted = acc >> p.bit_pos.unwrap_or(0);
+            // A hostile database's BIT-POSITION of 128 or more shifts all out.
+            let shifted = acc.checked_shr(p.bit_pos.unwrap_or(0)).unwrap_or(0);
             let mask = if bits >= 128 {
                 u128::MAX
             } else {
@@ -436,7 +437,8 @@ pub fn decode_params(params: &[Param], data: &[u8]) -> Vec<DecodedParam> {
             } else if float && bits == 64 {
                 f64::from_bits(u)
             } else if signed && bits > 0 && bits < 64 && u >> (bits - 1) & 1 == 1 {
-                (u as i64 - (1i64 << bits)) as f64
+                // In i128: a 63-bit value minus 2^63 overflows i64.
+                (i128::from(u) - (1i128 << bits)) as f64
             } else {
                 u as f64
             };
@@ -476,7 +478,7 @@ impl Did {
             if p.bit_length.is_none() && !matches!(p.length, Length::MinMax { .. }) {
                 return None;
             }
-            end = end.max(start + param_bytes(p, start, data)?);
+            end = end.max(start.saturating_add(param_bytes(p, start, data)?));
         }
         (end > 0).then_some(end)
     }
@@ -511,5 +513,46 @@ impl DiagDb {
             });
             Some((r, s))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn param(bit_pos: u32, bits: u32, base: &str) -> Param {
+        Param {
+            name: "P".into(),
+            kind: "value".into(),
+            byte_pos: Some(0),
+            bit_pos: Some(bit_pos),
+            bit_length: Some(bits),
+            base_type: Some(base.into()),
+            ..Param::default()
+        }
+    }
+
+    #[test]
+    fn hostile_positions_and_widths_do_not_panic_dg_055() {
+        // DG-055: a database's positions are input too. A 63-bit signed
+        // value with its sign set, a BIT-POSITION past 128 and one near
+        // u32::MAX decode (or are skipped) instead of overflowing.
+        let data = [0xC0, 0, 0, 0, 0, 0, 0, 0];
+        let v = decode_params(&[param(0, 63, "A_INT64")], &data);
+        assert_eq!(v[0].value, fmt_number(-(2f64.powi(62))));
+        let long = [0xFFu8; 24];
+        assert_eq!(
+            decode_params(&[param(130, 8, "A_UINT32")], &long)[0].value,
+            "0"
+        );
+        assert!(decode_params(&[param(u32::MAX - 1, 8, "A_UINT32")], &data).is_empty());
+        let did = Did {
+            id: 0xF190,
+            name: "D".into(),
+            length: None,
+            params: vec![param(u32::MAX, 8, "A_UINT32")],
+            table: None,
+        };
+        assert!(did.record_len(&data).is_some());
     }
 }
