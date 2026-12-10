@@ -8,7 +8,8 @@
  * SOME/IP, SOME/IP-SD and PTP (VU-035) carry the panels that were in the
  * Network view, unchanged in content and test ids, under a source strip:
  * session state and the "Analyze buffered trace" action that fills them.
- * The SOME/IP-SD page adds the live SD state machine above them (NV-002).
+ * The SOME/IP-SD page adds the live SD state machine above them (NV-002),
+ * the PTP page the live sync tree with offset and rate charts (NV-003).
  */
 
 import {
@@ -58,6 +59,7 @@ import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import { DoipPage } from "./DoipPage";
+import { PtpStatePanel } from "./PtpStatePanel";
 import { SdStatePanel } from "./SdStatePanel";
 import {
   EmptyAnalysisTable,
@@ -247,8 +249,8 @@ function PtpPanel({ tables }: { tables: NetworkAnalysisTables | null }) {
   return (
     <RaisedPanel
       icon={<ScheduleIcon sx={{ color: "var(--series-16)" }} />}
-      title="PTP"
-      subtitle="gPTP sync tree; per-node offset and rate charts arrive with the graphing stack."
+      title="PTP sender statistics"
+      subtitle="Per gPTP sender: message counts, Sync period and grandmaster from the last analysis snapshot."
       testId="network-ptp-panel"
     >
       {tables ? (
@@ -318,7 +320,10 @@ export function ProtocolsView() {
                 <SdPanel tables={tables} />
               </>
             ) : (
-              <PtpPanel tables={tables} />
+              <>
+                <PtpStatePanel active={active} running={running} />
+                <PtpPanel tables={tables} />
+              </>
             )}
           </Stack>
         )}

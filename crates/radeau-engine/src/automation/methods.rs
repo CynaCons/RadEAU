@@ -420,6 +420,12 @@ pub fn dispatch(
             )
             .map_err(encode)
         }
+        // NV-003: the passive gPTP model: sync tree, offsets, rate ratios.
+        "ptp_state" => {
+            let params: crate::ptp_state::PtpStateParams = parse(params)?;
+            let capture = app.state::<crate::capture::CaptureState>();
+            serde_json::to_value(capture.ptp_state(&params).map_err(domain)?).map_err(encode)
+        }
         // AU-012: the network description (ARXML catalog) through automation.
         "catalog_import" => {
             let params: crate::catalog::ImportParams = parse(params)?;

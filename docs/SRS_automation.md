@@ -80,6 +80,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `diag_service` | `{ecu?, name}` (DG-047) | `{ecu, service, dids}` | `DiagDbState::service` |
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `sd_state` | `{path?}` (SRS_ecu_netsim NV-002; a whole capture file instead of the session) | `SdSnapshot`: `{source, path, live, nowS, messages, reboots, services, subscriptions, transitions, droppedTransitions, droppedKeys}` | `CaptureState::sd_state` |
+| `ptp_state` | `{path?}` (SRS_ecu_netsim NV-003; a whole capture file instead of the session) | `PtpSnapshot`: `{source, path, live, nowS, domain, grandmaster, clocks: [{identity, mac, name, role, ports, state, offsetNs, ratePpm, pathDelayNs, lastS, measurements, upstream, series: {tS, offsetNs, ratePpm}}], links, messages, droppedKeys}` | `CaptureState::ptp_state` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |

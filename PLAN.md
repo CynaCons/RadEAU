@@ -383,10 +383,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.54 — gPTP: clock model, Pdelay and Announce, PTP status
 **Goal:** The simulator's nodes have drifting clocks disciplined by gPTP, emit Pdelay and Announce, stamp sensor payloads with PTP time, and the PTP page shows the sync tree with per-node offset and rate charts. IDs: PT-002, PT-003, PT-006, NV-003.
-- [ ] ecu-netsim per-node clock (offset, drift ppm) with a PI servo on Sync/Follow_Up; Pdelay (1 s) and Announce (1 s) with correction fields consumed; sensor payload stamps from the corrected node time (PT-002, PT-003, PT-006) [agent: claude]
-- [ ] Engine PTP analysis: per port offset to the grandmaster and rate ratio from Follow_Up / Pdelay as observed on the wire (`ptp_state`) (NV-003) [agent: claude]
-- [ ] PTP page: sync tree plus offset and rate charts on the standard chart stack (NV-003) [agent: claude]
-- [ ] Tests: 500 µs initial offset + 50 ppm converges below 5 µs within 30 simulated s (seeded, accelerated); cadence vectors; payload latency stable after convergence [agent: claude]
+- [x] ecu-netsim per-node clock (offset, drift ppm) with a PI servo on Sync/Follow_Up; Pdelay (1 s) and Announce (1 s) with correction fields consumed; sensor payload stamps from the corrected node time (PT-002, PT-003, PT-006) [agent: claude]
+- [x] Engine PTP analysis: per port offset to the grandmaster and rate ratio from Follow_Up / Pdelay as observed on the wire (`ptp_state`) (NV-003) [agent: claude]
+- [x] PTP page: sync tree plus offset and rate charts on the standard chart stack (NV-003) [agent: claude]
+- [x] Tests: 500 µs initial offset + 50 ppm converges below 5 µs within 30 simulated s (seeded, accelerated); cadence vectors; payload latency stable after convergence [agent: claude]
 
 ### v0.1.55 — Simulator control channel, fault verbs and scenario file
 **Goal:** ecu-netsim gets its JSON-RPC control channel (TCP 5561) with every §7 fault verb and a versioned, seeded scenario file, so RadEAU's SD, PTP and Trace views can be shown reacting to faults. IDs: NS-005, NS-006.

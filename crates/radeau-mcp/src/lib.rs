@@ -402,6 +402,16 @@ fn sd_state_schema() -> Value {
     })
 }
 
+fn ptp_state_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "Build the gPTP model from this whole pcap/pcapng file (gzip allowed) instead of the current session."}
+        },
+        "additionalProperties": false
+    })
+}
+
 fn capture_start_schema() -> Value {
     json!({
         "type": "object",
@@ -1444,6 +1454,11 @@ const METHODS: &[MethodSpec] = &[
         schema: sd_state_schema,
     },
     MethodSpec {
+        name: "ptp_state",
+        description: "The gPTP (802.1AS) domain RadEAU derived passively from the current (or last) session's gPTP traffic, or a whole capture file with `path`: the grandmaster (clock identity, MAC and name, Announce priorities, clock class/accuracy, time source, Sync count and mean interval), every clock (identity, MAC, name, role grandmaster/bridge/endStation, ports, state synced/converging/measuring/silent, offset to the grandmaster in ns, rate ratio in ppm, mean path delay in ns, the bridge port that measured it, and its offset/rate history as index-aligned arrays), the peer-delay links with their mean path delay, and message counts by type. Offsets come from Pdelay exchanges asked by a bridge port, t1/t4 at the capture point mapped to grandmaster time through Sync/Follow_Up, correction fields consumed. A live session's clock runs on past its last frame, so a clock that falls silent shows it.",
+        schema: ptp_state_schema,
+    },
+    MethodSpec {
         name: "restbus_load",
         description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
         schema: restbus_load_schema,
@@ -1640,6 +1655,8 @@ mod tests {
         "topology_snapshot",
         // NV-002: the SD state machine.
         "sd_state",
+        // NV-003: the gPTP sync tree.
+        "ptp_state",
         "restbus_load",
         "restbus_start",
         "restbus_stop",

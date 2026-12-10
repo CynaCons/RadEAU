@@ -6,6 +6,7 @@
 //! writer queues.
 
 mod diagnostic;
+mod gptp_clock;
 mod sd_lifecycle;
 mod someip_transport;
 mod standard_traffic;
@@ -14,7 +15,6 @@ use radeau_catalog::{BaseType, Catalog, Signal};
 use radeau_proto::{
     arp::{self, ArpPacket},
     ethernet::{EthernetFrame, VlanTag},
-    gptp,
     icmp::IcmpPacket,
     ipv4::{self, Ipv4Packet},
     ipv6::Ipv6Packet,
@@ -39,7 +39,7 @@ const QUEUE: usize = 4096;
 const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 // NS-001: generated traffic uses serialized Ethernet II / IPv4 / UDP builders with checksums.
 // NS-004: wall-clock runtime uses scheduled event deadlines and a millisecond pacing loop.
-const USAGE: &str = "usage: ecu-netsim [--monitor-port 5560] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS] [--fault VERB:NODE@SECONDS]...\n\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.\n--fault schedules an SD fault (repeatable): VERB is stop_offer, pause_node or reboot_node, NODE is camera, radar, lidar, dynamics or fusion, SECONDS counts from the start.";
+const USAGE: &str = "usage: ecu-netsim [--monitor-port 5560] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS] [--fault VERB:NODE@SECONDS]...\n\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.\n--fault schedules a fault (repeatable): VERB is stop_offer, pause_node, reboot_node or clock_step (+500 us on the node's clock; not fusion, the gPTP grandmaster), NODE is camera, radar, lidar, dynamics or fusion, SECONDS counts from the start.";
 const HANDSHAKE: &str = "{\"link\":\"ecu-netsim-monitor\",\"version\":1,\"scenario\":\"sensor-fusion\",\"ports\":[{\"id\":1,\"name\":\"camera\",\"ip\":\"10.42.0.11\"},{\"id\":2,\"name\":\"radar\",\"ip\":\"10.42.0.12\"},{\"id\":3,\"name\":\"lidar\",\"ip\":\"10.42.0.13\"},{\"id\":4,\"name\":\"dynamics\",\"ip\":\"10.42.0.14\"},{\"id\":5,\"name\":\"fusion\",\"ip\":\"10.42.0.20\"},{\"id\":6,\"name\":\"tester\",\"ip\":\"10.42.0.99\"}]}\n";
 
 #[derive(Clone)]
@@ -263,7 +263,6 @@ where
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "duration is too large"))?;
     // SP-003: per-ECU SOME/IP session streams share next_id wrap semantics.
     let mut sessions = [1u16; 5];
-    let mut seq = 1u16;
     let mut rng = seed;
     let mut ident = 1u16;
     let mut arp_node = 0usize;
@@ -272,6 +271,8 @@ where
     let mut standard = standard_traffic::StandardTraffic::default();
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.to_vec());
+    let mut ptp = gptp_clock::GptpDomain::new(seed, faults);
+    let duration_ns = duration_ms.saturating_mul(1_000_000);
     let mut send = |record: Record| -> io::Result<()> {
         emit(record)?;
         frames += 1;
@@ -316,10 +317,19 @@ where
         for (i, node) in NODES.iter().enumerate() {
             if time_ms % node.cycle == 0 && lifecycle.events_allowed(i, time_ms) {
                 let session = sessions[i];
+                let stamp = ptp.sample_stamp_ns(i, time);
                 send(Record {
                     time,
                     port: node.port,
-                    frame: event(*node, 0x8001, session, &mut rng, &mut ident, catalog),
+                    frame: event(
+                        *node,
+                        0x8001,
+                        session,
+                        &mut rng,
+                        &mut ident,
+                        catalog,
+                        Some(stamp),
+                    ),
                 })?;
                 sessions[i] = next_id(session);
             }
@@ -329,20 +339,11 @@ where
             send(Record {
                 time,
                 port: 5,
-                frame: event(NODES[4], 0x8002, session, &mut rng, &mut ident, catalog),
+                frame: event(
+                    NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                ),
             })?;
             sessions[4] = next_id(session);
-        }
-        if time_ms % 125 == 0 {
-            // PT-005: two-step direct-Ethernet gPTP Sync/Follow_Up cadence.
-            for kind in [gptp::MSG_SYNC, gptp::MSG_FOLLOW_UP] {
-                send(Record {
-                    time,
-                    port: 5,
-                    frame: ptp(kind, seq, time),
-                })?;
-            }
-            seq = next_id(seq);
         }
         if time_ms != 0 && time_ms % 2000 == 0 {
             let asker = NODES[arp_node];
@@ -370,6 +371,17 @@ where
                 time,
                 port: 4,
                 frame: runt_frame(),
+            })?;
+        }
+        // PT-002/PT-005/PT-006: the gPTP domain last, so its sub-millisecond
+        // stamps keep the stream monotonic.
+        ptp.tick(time_ms);
+        let limit = (time + 999_999).min(duration_ns);
+        for timed in ptp.due(limit) {
+            send(Record {
+                time: timed.time,
+                port: timed.port,
+                frame: timed.frame,
             })?;
         }
     }
@@ -523,19 +535,18 @@ fn run(
     let start = Instant::now();
     let mut clients = Vec::new();
     let mut next = NODES.map(|_| start);
-    let mut ptp_at = start;
     let mut fusion_stats_at = start;
     let mut arp_at = start + Duration::from_secs(2);
     let mut router_at = start + Duration::from_secs(5);
     let mut runt_at = start + Duration::from_secs(10);
     let mut arp_node = 0usize;
     let mut sessions = [1u16; 5];
-    let mut seq = 1;
     let mut rng = seed;
     let mut ident = 1;
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
     let mut transport = someip_transport::SomeIpTransport::new(seed);
+    let mut ptp = gptp_clock::GptpDomain::new(seed, &faults);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults);
     let mut diagnostic_ms = 0u64;
     while running.load(Ordering::Relaxed) {
@@ -588,6 +599,19 @@ fn run(
                     },
                 );
             }
+            // PT-002/PT-005/PT-006: the gPTP domain, in reference time.
+            ptp.tick(diagnostic_ms);
+            for timed in ptp.due(diagnostic_ms.saturating_mul(1_000_000) + 999_999) {
+                emit(
+                    &mut clients,
+                    &mut udp,
+                    Record {
+                        time: timed.time,
+                        port: timed.port,
+                        frame: timed.frame,
+                    },
+                );
+            }
             diagnostic_ms = diagnostic_ms.saturating_add(1);
         }
         let now_ms = diagnostic_ms.saturating_sub(1);
@@ -597,13 +621,23 @@ fn run(
                 next[i] += Duration::from_millis(node.cycle);
             } else if now >= next[i] {
                 let session = sessions[i];
+                let time = ns(start);
+                let stamp = ptp.sample_stamp_ns(i, time);
                 emit(
                     &mut clients,
                     &mut udp,
                     Record {
-                        time: ns(start),
+                        time,
                         port: node.port,
-                        frame: event(*node, 0x8001, session, &mut rng, &mut ident, catalog),
+                        frame: event(
+                            *node,
+                            0x8001,
+                            session,
+                            &mut rng,
+                            &mut ident,
+                            catalog,
+                            Some(stamp),
+                        ),
                     },
                 );
                 sessions[i] = next_id(sessions[i]);
@@ -620,27 +654,13 @@ fn run(
                 Record {
                     time: ns(start),
                     port: 5,
-                    frame: event(NODES[4], 0x8002, session, &mut rng, &mut ident, catalog),
+                    frame: event(
+                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                    ),
                 },
             );
             sessions[4] = next_id(sessions[4]);
             fusion_stats_at += Duration::from_secs(1);
-        }
-        if now >= ptp_at {
-            // PT-005: wall-clock path mirrors the accelerated two-step cadence.
-            for kind in [gptp::MSG_SYNC, gptp::MSG_FOLLOW_UP] {
-                emit(
-                    &mut clients,
-                    &mut udp,
-                    Record {
-                        time: ns(start),
-                        port: 5,
-                        frame: ptp(kind, seq, ns(start)),
-                    },
-                );
-            }
-            seq = next_id(seq);
-            ptp_at += Duration::from_millis(125);
         }
         if now >= arp_at {
             let asker = NODES[arp_node];
@@ -792,7 +812,9 @@ fn next_noise(state: &mut u64) -> u8 {
 }
 
 /// Encodes only catalog-defined signal bytes; the fixed frame-size tail remains
-/// zero. The seed only affects bounded latency jitter, never arbitrary bytes.
+/// zero except for the PT-003 sample stamp (PTP-corrected node time) in its
+/// last 8 bytes when `stamp` is given. The seed only affects bounded latency
+/// jitter, never arbitrary bytes.
 fn event(
     node: Node,
     method: u16,
@@ -800,6 +822,7 @@ fn event(
     rng: &mut u64,
     ident: &mut u16,
     catalog: &Catalog,
+    stamp: Option<u64>,
 ) -> Vec<u8> {
     // NS-001: simulator events are fully serialized Ethernet II / IPv4 / UDP frames.
     let mut payload = vec![0u8; node.size];
@@ -809,6 +832,9 @@ fn event(
             let physical = waveform(signal, phase, rng);
             encode_signal(signal, physical, &mut payload);
         }
+    }
+    if let Some(stamp) = stamp {
+        gptp_clock::write_stamp(&mut payload, stamp);
     }
     let mut message = Vec::new();
     someip::build(
@@ -1052,33 +1078,10 @@ fn runt_frame() -> Vec<u8> {
     header.truncate(10);
     header
 }
-fn ptp(kind: u8, sequence: u16, stamp: u64) -> Vec<u8> {
-    // PT-005: direct Ethernet gPTP frame using the static grandmaster MAC.
-    let mut payload = Vec::new();
-    gptp::build(
-        &gptp::GptpMessage {
-            msg_type: kind,
-            domain: 0,
-            sequence_id: sequence,
-            correction_ns: 0,
-            origin_timestamp_ns: Some(stamp as u128),
-        },
-        &mut payload,
-    );
-    let mut out = Vec::new();
-    EthernetFrame::build(
-        gptp::GPTP_MULTICAST,
-        [2, 0x52, 0x41, 0x44, 0, 5],
-        gptp::ETHERTYPE_GPTP,
-        &payload,
-        &mut out,
-    );
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use radeau_proto::gptp;
     use std::{
         io::{BufRead, BufReader, Read},
         net::TcpStream,
@@ -1126,7 +1129,12 @@ mod tests {
         // ACKs) and one type/method-id mismatch. SD-007/SD-003: the 55
         // fixed offers became 195 lifecycle SD messages (offers, finds,
         // subscribes, acks) and 17 events fall before their first Ack.
-        assert_eq!(count, 12_116 - 9_000 + 3 + 250 + 234 + 1 - 55 + 195 - 17);
+        // PT-006: 31 gPTP frames a second (Pdelay both ways on 5 links,
+        // Announce) and the Follow_Up of the Sync at 10 s falls past the end.
+        assert_eq!(
+            count,
+            12_116 - 9_000 + 3 + 250 + 234 + 1 - 55 + 195 - 17 + 310 - 1
+        );
         assert_eq!(records.len() as u64, count);
         assert!(records.windows(2).all(|pair| pair[0].time <= pair[1].time));
         assert_eq!(records.first().unwrap().time, 0);
@@ -1264,7 +1272,8 @@ mod tests {
 
     #[test]
     fn accelerated_gptp_and_switch_timestamps_match_shipped_cadence_pt_001_pt_004() {
-        // PT-005 PT-007 (the SD cadence moved to sd_tests, SD-006/SD-007)
+        // PT-005 PT-007 (the SD cadence moved to sd_tests, SD-006/SD-007;
+        // Pdelay and Announce cadence: tests/gptp.rs, PT-006)
         let catalog =
             radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
                 .map(|(catalog, _)| catalog)
@@ -1289,6 +1298,10 @@ mod tests {
                 match gptp::parse(ethernet.payload).unwrap().msg_type {
                     gptp::MSG_SYNC => sync_times.push(record.time),
                     gptp::MSG_FOLLOW_UP => follow_up_times.push(record.time),
+                    gptp::MSG_PDELAY_REQ
+                    | gptp::MSG_PDELAY_RESP
+                    | gptp::MSG_PDELAY_RESP_FOLLOW_UP
+                    | gptp::MSG_ANNOUNCE => {}
                     other => panic!("unexpected gPTP message type {other}"),
                 }
             }
@@ -1297,7 +1310,15 @@ mod tests {
             sync_times,
             (0..=8).map(|tick| tick * 125_000_000).collect::<Vec<_>>()
         );
-        assert_eq!(follow_up_times, sync_times);
+        // The Follow_Up leaves 50 µs after its Sync; the one of the Sync at
+        // exactly 1 s falls past the export's end.
+        assert_eq!(
+            follow_up_times,
+            sync_times[..8]
+                .iter()
+                .map(|t| t + 50_000)
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1437,6 +1458,10 @@ mod tests {
                 gptp::ETHERTYPE_GPTP => match gptp::parse(ethernet.payload).unwrap().msg_type {
                     gptp::MSG_SYNC => saw_sync = true,
                     gptp::MSG_FOLLOW_UP => saw_follow_up = true,
+                    gptp::MSG_PDELAY_REQ
+                    | gptp::MSG_PDELAY_RESP
+                    | gptp::MSG_PDELAY_RESP_FOLLOW_UP
+                    | gptp::MSG_ANNOUNCE => {}
                     other => panic!("unexpected gPTP message type {other}"),
                 },
                 radeau_proto::avtp::ETHERTYPE => {
@@ -1505,7 +1530,7 @@ mod tests {
                 .expect("checked-in extract");
         let mut noise = 7;
         let mut ident = 1;
-        let wire = event(NODES[1], 0x8001, 10, &mut noise, &mut ident, &catalog);
+        let wire = event(NODES[1], 0x8001, 10, &mut noise, &mut ident, &catalog, None);
         let ethernet = EthernetFrame::parse(&wire).expect("ethernet");
         let ip = Ipv4Packet::parse(ethernet.payload).expect("ipv4");
         let udp = UdpDatagram::parse(ip.payload).expect("udp");
@@ -1533,12 +1558,12 @@ mod tests {
         let mut noise = 7;
         let mut ident = 1;
 
-        let camera = event(NODES[0], 0x8001, 1, &mut noise, &mut ident, &catalog);
+        let camera = event(NODES[0], 0x8001, 1, &mut noise, &mut ident, &catalog, None);
         let (port, payload) = udp_destination_and_payload(&camera).expect("camera UDP");
         assert_eq!(port, 30490);
         assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1101);
 
-        let lidar = event(NODES[2], 0x8001, 1, &mut noise, &mut ident, &catalog);
+        let lidar = event(NODES[2], 0x8001, 1, &mut noise, &mut ident, &catalog, None);
         let (port, payload) = udp_destination_and_payload(&lidar).expect("VLAN lidar UDP");
         assert_eq!(port, 30501);
         assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1103);
@@ -1555,7 +1580,10 @@ mod tests {
             someip::parse(payload).unwrap().0.service_id,
             someip::SD_SERVICE_ID
         );
-        assert!(udp_destination_and_payload(&ptp(gptp::MSG_SYNC, 1, 0)).is_none());
+        let mut domain = gptp_clock::GptpDomain::new(7, &[]);
+        domain.tick(0);
+        let sync = domain.due(u64::MAX).remove(0).frame;
+        assert!(udp_destination_and_payload(&sync).is_none());
     }
 
     #[test]
@@ -1627,3 +1655,8 @@ mod tests {
 #[cfg(test)]
 #[path = "tests/sd_lifecycle.rs"]
 mod sd_tests;
+
+// PT-002, PT-003, PT-006, NV-003 gPTP tests.
+#[cfg(test)]
+#[path = "tests/gptp.rs"]
+mod gptp_tests;

@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 68 · Planned 20 · Superseded 13 · Verified 274
+**375 requirements** — Implemented 68 · Planned 16 · Superseded 13 · Verified 278
 
 ## SRS_analysis.md
 
@@ -218,11 +218,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SD-007 | Verified | SD server initial-wait and doubling-repetition phases before the cyclic main phase | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/sd_lifecycle.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/tests/sd_lifecycle.rs` |
 | SD-008 | Verified | Trace shows the SD flags (reboot, unicast), every entry type (Find, Offer/StopOffer, Subscribe/StopSubscrib… | `crates/radeau-engine/src/dissect_auto.rs` | `crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/dissect_auto.rs` |
 | PT-001 | Superseded | Two-step gPTP: Sync/Follow_Up 125 ms, Pdelay 1 s, Announce 1 s, EtherType 0x88F7, domain 0, static GM | — | — |
-| PT-002 | Planned | Per-node clock model (offset, drift ppm) converges through the servo | — | — |
-| PT-003 | Planned | Sensor payload timestamps use PTP-corrected node time | — | — |
+| PT-002 | Verified | Per-node clock model (offset, drift ppm) converges through the servo | `crates/ecu-netsim/src/gptp_clock.rs`<br>`crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/sd_lifecycle.rs`<br>`crates/radeau-engine/src/ptp_state.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/tests/gptp.rs` |
+| PT-003 | Verified | Sensor payload timestamps use PTP-corrected node time | `crates/ecu-netsim/src/gptp_clock.rs`<br>`crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/tests/gptp.rs` |
 | PT-004 | Superseded | Every monitored frame carries a switch-time ns stamp; recordings persist it; replay preserves it | — | — |
-| PT-005 | Verified | Direct-Ethernet two-step gPTP Sync/Follow_Up every 125 ms (EtherType 0x88F7, domain 0, static GM); codec su… | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-proto/src/gptp.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-proto/src/gptp.rs` |
-| PT-006 | Planned | Simulator Pdelay (1 s) and Announce (1 s) cadence on Ethernet with correction fields consumed | — | — |
+| PT-005 | Verified | Direct-Ethernet two-step gPTP Sync/Follow_Up every 125 ms (EtherType 0x88F7, domain 0, static GM); codec su… | `crates/ecu-netsim/src/gptp_clock.rs`<br>`crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-proto/src/gptp.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/ecu-netsim/src/tests/gptp.rs`<br>`crates/radeau-proto/src/gptp.rs` |
+| PT-006 | Verified | Simulator Pdelay (1 s) and Announce (1 s) cadence on Ethernet with correction fields consumed | `crates/ecu-netsim/src/gptp_clock.rs`<br>`crates/ecu-netsim/src/main.rs`<br>`crates/radeau-proto/src/gptp.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/tests/gptp.rs`<br>`crates/radeau-proto/src/gptp.rs` |
 | PT-007 | Verified | Simulator monitor records carry a switch-time ns stamp; the accelerated pcap export persists epoch + switch… | `crates/ecu-netsim/src/main.rs` | `crates/ecu-netsim/src/main.rs` |
 | PT-008 | Verified | RadEAU recordings persist the network (switch) timestamp and replay preserves it | `crates/radeau-pcap/src/lib.rs` | `crates/radeau-pcap/src/lib.rs` |
 | PT-009 | Verified | Trace shows gPTP message bodies (Announce priorities, clock quality, grandmaster, steps removed; Pdelay tim… | `crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/dissect_auto.rs` | `crates/radeau-engine/src/dissect_auto.rs` |
@@ -235,7 +235,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | NS-006 | Planned | Scenario config is versioned, seeded YAML validated with precise errors | — | — |
 | NV-001 | Verified | Topology view: ECUs, offered services, subscription edges from passive observation | `crates/radeau-engine/src/topology.rs` | `crates/radeau-engine/src/topology.rs` |
 | NV-002 | Verified | SD monitor: per-service state machine with TTL countdown, correlated to Trace | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/topology.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/sdStateStore.ts`<br>`src/views/ProtocolsView.tsx`<br>`src/views/SdStatePanel.tsx` | `crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/views/SdStatePanel.render.test.tsx` |
-| NV-003 | Planned | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | — | — |
+| NV-003 | Verified | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | `crates/ecu-netsim/src/sd_lifecycle.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/topology.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/ptpFixture.ts`<br>`src/runtime/ptpStateStore.ts`<br>`src/runtime/viewSettings.ts`<br>`src/views/ProtocolsView.tsx`<br>`src/views/PtpChart.tsx`<br>`src/views/PtpStatePanel.tsx` | `crates/ecu-netsim/src/main.rs`<br>`crates/ecu-netsim/src/tests/gptp.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/ptpStateStore.test.ts`<br>`src/views/PtpStatePanel.render.test.tsx` |
 | NV-004 | Verified | Until NV-002..003 ship, the SD monitor and PTP panels (Network view; Protocols view from v0.1.36) show hone… | `src/runtime/networkDisplay.ts`<br>`src/views/NetworkView.tsx` | `src/runtime/networkDisplay.test.ts`<br>`src/views/NetworkView.render.test.tsx`<br>`src/views/SdStatePanel.render.test.tsx` |
 | NV-005 | Verified | The core folds every captured frame of every source (live NIC, simulator, pcap file or stream, replay, rest… | `crates/radeau-engine/src/topology.rs` | `crates/radeau-engine/src/topology.rs` |
 | NV-006 | Verified | `topology_snapshot` returns the session's topology with node names from the scenario's endpoint names (by I… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/topology.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/topologyStore.ts`<br>`src/views/NetworkView.tsx` | `crates/radeau-engine/src/topology.rs` |
@@ -248,7 +248,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 |---|---|---|---|---|
 | GR-001 | Implemented | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | `src/graph/engine/canvas2d.ts` | `src/graph/engine/pack.test.ts` |
 | GR-002 | Implemented | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | `src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
-| GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx` | — |
+| GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx`<br>`src/views/PtpChart.tsx` | — |
 | GR-004 | Implemented | Clip-space projection from a bounds uniform; clip to plot rect | `src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
 | GR-005 | Implemented | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
 | GR-006 | Verified | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/contextLossHotkey.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/graphStats.ts` | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.test.ts` |

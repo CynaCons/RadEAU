@@ -494,6 +494,18 @@ pub fn sd_state(
     )
 }
 
+/// NV-003: the PTP page's gPTP model.
+#[tauri::command]
+pub fn ptp_state(
+    engine: tauri::State<'_, Engine>,
+    path: Option<String>,
+) -> Result<radeau_engine::ptp_state::PtpSnapshot, String> {
+    radeau_engine::ptp_state::ptp_state(
+        engine.state(),
+        radeau_engine::ptp_state::PtpStateParams { path },
+    )
+}
+
 /// AU-027: the Signals view reports its plotted signals after every change.
 #[tauri::command]
 pub fn plot_report(engine: tauri::State<'_, Engine>, report: radeau_engine::plot::PlotReport) {

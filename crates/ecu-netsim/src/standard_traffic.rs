@@ -29,7 +29,8 @@ const CAMERA_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0, 1];
 const FUSION_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0, 5];
 const TESTER_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0, 0x99];
 const CLOCK_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0, 0x30];
-const SWITCH_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0xff, 1];
+/// The virtual switch (LLDP chassis; gPTP Pdelay on every port).
+pub const SWITCH_MAC: [u8; 6] = [0x02, 0x52, 0x41, 0x44, 0xff, 1];
 const CAMERA_IP: [u8; 4] = [10, 42, 0, 11];
 const FUSION_IP: [u8; 4] = [10, 42, 0, 20];
 const TESTER_IP: [u8; 4] = [10, 42, 0, 99];

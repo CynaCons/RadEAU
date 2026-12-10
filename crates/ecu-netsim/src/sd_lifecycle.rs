@@ -70,6 +70,9 @@ pub enum FaultKind {
     StopOffer,
     PauseNode,
     RebootNode,
+    /// PT-002 / NV-003: the node's clock steps by +500 µs (gPTP only; the
+    /// SD lifecycle ignores it).
+    ClockStep,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +87,7 @@ pub struct Fault {
 pub fn parse_fault(text: &str) -> Result<Fault, String> {
     let usage = || {
         format!(
-            "invalid fault {text:?}: expected VERB:NODE@SECONDS with VERB stop_offer, pause_node or reboot_node and NODE one of {}",
+            "invalid fault {text:?}: expected VERB:NODE@SECONDS with VERB stop_offer, pause_node, reboot_node or clock_step and NODE one of {} (clock_step: not fusion, the grandmaster)",
             NODE_NAMES.join(", ")
         )
     };
@@ -94,12 +97,16 @@ pub fn parse_fault(text: &str) -> Result<Fault, String> {
         "stop_offer" => FaultKind::StopOffer,
         "pause_node" => FaultKind::PauseNode,
         "reboot_node" => FaultKind::RebootNode,
+        "clock_step" => FaultKind::ClockStep,
         _ => return Err(usage()),
     };
     let node = NODE_NAMES
         .iter()
         .position(|name| *name == node)
         .ok_or_else(usage)?;
+    if kind == FaultKind::ClockStep && node == FUSION {
+        return Err(usage());
+    }
     let seconds: f64 = at.parse().map_err(|_| usage())?;
     if !seconds.is_finite() || seconds < 0.0 {
         return Err(usage());
@@ -380,6 +387,7 @@ impl SdLifecycle {
                 }
             }
             FaultKind::PauseNode => self.nodes[node].paused = true,
+            FaultKind::ClockStep => {}
             FaultKind::RebootNode => {
                 self.restarts[node] += 1;
                 let wait = initial_wait_ms(self.seed, node, self.restarts[node]);

@@ -30,6 +30,7 @@ pub mod host;
 pub mod log;
 pub mod msgstats;
 pub mod plot;
+pub mod ptp_state;
 pub mod recording;
 pub mod replay;
 pub mod restbus;
