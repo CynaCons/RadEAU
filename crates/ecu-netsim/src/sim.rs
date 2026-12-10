@@ -2,15 +2,20 @@
 //! (monitor link).
 
 use crate::{
+    control::{self, Call, RpcError},
     diagnostic,
-    frames::{arp_frame, event, next_id, router_solicitation, runt_frame},
-    gptp_clock,
+    faults::SwitchFaults,
+    frames::{arp_frame, event, next_id, node_mac, router_solicitation, runt_frame},
+    gptp_clock::{self, GM},
     monitor::{accept, fanout, Client, Record},
-    sd_lifecycle, someip_transport, standard_traffic,
-    topology::NODES,
+    scenario::Scenario,
+    sd_lifecycle::{self, Fault, NODE_NAMES},
+    someip_transport, standard_traffic,
+    topology::{NODES, PORT_NAMES, SERVICE_NAMES},
     udp_emit::UdpEmitter,
 };
 use radeau_catalog::Catalog;
+use serde_json::{json, Value};
 use std::{
     fs::File,
     io::{self, BufWriter},
@@ -18,7 +23,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        mpsc, Arc,
     },
     thread,
     time::{Duration, Instant},
@@ -31,29 +36,49 @@ pub(crate) const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 pub(crate) fn write_pcap(
     path: &PathBuf,
     duration_seconds: u64,
-    seed: u64,
+    scenario: &Scenario,
     catalog: &Catalog,
-    faults: &[sd_lifecycle::Fault],
 ) -> io::Result<u64> {
     let file = File::create(path)?;
     let mut writer = radeau_pcap::PcapWriter::new(BufWriter::new(file))?;
-    let frames = generate_accelerated(duration_seconds, seed, catalog, faults, |record| {
+    let frames = generate(duration_seconds, scenario, catalog, |record| {
         writer.write_record(PCAP_EPOCH_NS.saturating_add(record.time), &record.frame)
     })?;
     writer.flush()?;
     Ok(frames)
 }
 
+/// The built-in scenario with `seed` and `faults`, accelerated.
+#[cfg(test)]
 pub(crate) fn generate_accelerated<F>(
     duration_seconds: u64,
     seed: u64,
     catalog: &Catalog,
-    faults: &[sd_lifecycle::Fault],
+    faults: &[Fault],
+    emit: F,
+) -> io::Result<u64>
+where
+    F: FnMut(Record) -> io::Result<()>,
+{
+    generate(
+        duration_seconds,
+        &Scenario::with(seed, faults.to_vec()),
+        catalog,
+        emit,
+    )
+}
+
+pub(crate) fn generate<F>(
+    duration_seconds: u64,
+    scenario: &Scenario,
+    catalog: &Catalog,
     mut emit: F,
 ) -> io::Result<u64>
 where
     F: FnMut(Record) -> io::Result<()>,
 {
+    let seed = scenario.seed;
+    let faults = &scenario.faults;
     // NS-002: accelerated mode advances a virtual millisecond clock and seeded state only.
     let duration_ms = duration_seconds
         .checked_mul(1000)
@@ -69,10 +94,18 @@ where
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.to_vec());
     let mut ptp = gptp_clock::GptpDomain::new(seed, faults);
+    let mut plane = SwitchFaults::new(faults);
     let duration_ns = duration_ms.saturating_mul(1_000_000);
-    let mut send = |record: Record| -> io::Result<()> {
-        emit(record)?;
-        frames += 1;
+    // NS-005: every frame crosses the switch, where the switch faults act.
+    let mut send = |plane: &mut SwitchFaults, record: Record| -> io::Result<()> {
+        for held in plane.release(record.time) {
+            emit(held)?;
+            frames += 1;
+        }
+        if let Some(record) = plane.pass(record) {
+            emit(record)?;
+            frames += 1;
+        }
         Ok(())
     };
 
@@ -80,126 +113,174 @@ where
     // duration are included, matching a clock advanced to that instant.
     for time_ms in 0..=duration_ms {
         let time = time_ms.saturating_mul(1_000_000);
+        plane.tick(time_ms);
         for scheduled in diagnostic.frames_at(time_ms, &mut ident) {
-            send(Record {
-                time,
-                port: scheduled.port,
-                frame: scheduled.frame,
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: scheduled.port,
+                    frame: scheduled.frame,
+                },
+            )?;
         }
         for scheduled in standard.frames_at(time_ms, &mut ident) {
-            send(Record {
-                time,
-                port: scheduled.port,
-                frame: scheduled.frame,
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: scheduled.port,
+                    frame: scheduled.frame,
+                },
+            )?;
         }
         // SD-002/SD-003/SD-007: discovery first, so an Ack precedes the
         // events of the same millisecond.
         for scheduled in lifecycle.frames_at(time_ms, &mut ident) {
-            send(Record {
-                time,
-                port: scheduled.port,
-                frame: scheduled.frame,
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: scheduled.port,
+                    frame: scheduled.frame,
+                },
+            )?;
         }
         let allowed = |node: usize| lifecycle.events_allowed(node, time_ms);
         for scheduled in transport.frames_at(time_ms, &mut ident, catalog, allowed) {
-            send(Record {
-                time,
-                port: scheduled.port,
-                frame: scheduled.frame,
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: scheduled.port,
+                    frame: scheduled.frame,
+                },
+            )?;
         }
         for (i, node) in NODES.iter().enumerate() {
-            if time_ms % node.cycle == 0 && lifecycle.events_allowed(i, time_ms) {
+            if time_ms % scenario.cycles[i] == 0 && lifecycle.events_allowed(i, time_ms) {
                 let session = sessions[i];
                 let stamp = ptp.sample_stamp_ns(i, time);
-                send(Record {
-                    time,
-                    port: node.port,
-                    frame: event(
-                        *node,
-                        0x8001,
-                        session,
-                        &mut rng,
-                        &mut ident,
-                        catalog,
-                        Some(stamp),
-                    ),
-                })?;
+                send(
+                    &mut plane,
+                    Record {
+                        time,
+                        port: node.port,
+                        frame: event(
+                            *node,
+                            0x8001,
+                            session,
+                            &mut rng,
+                            &mut ident,
+                            catalog,
+                            Some(stamp),
+                        ),
+                    },
+                )?;
                 sessions[i] = next_id(session);
             }
         }
         if time_ms % 1000 == 0 && lifecycle.events_allowed(4, time_ms) {
             let session = sessions[4];
-            send(Record {
-                time,
-                port: 5,
-                frame: event(
-                    NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
-                ),
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: 5,
+                    frame: event(
+                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                    ),
+                },
+            )?;
             sessions[4] = next_id(session);
         }
         if time_ms != 0 && time_ms % 2000 == 0 {
             let asker = NODES[arp_node];
-            send(Record {
-                time,
-                port: asker.port,
-                frame: arp_frame(asker, NODES[4], false),
-            })?;
-            send(Record {
-                time,
-                port: 5,
-                frame: arp_frame(NODES[4], asker, true),
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: asker.port,
+                    frame: arp_frame(asker, NODES[4], false),
+                },
+            )?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: 5,
+                    frame: arp_frame(NODES[4], asker, true),
+                },
+            )?;
             arp_node = (arp_node + 1) % 4;
         }
         if time_ms != 0 && time_ms % 5000 == 0 {
-            send(Record {
-                time,
-                port: 5,
-                frame: router_solicitation(),
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: 5,
+                    frame: router_solicitation(),
+                },
+            )?;
         }
         if time_ms != 0 && time_ms % 10_000 == 0 {
-            send(Record {
-                time,
-                port: 4,
-                frame: runt_frame(),
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: 4,
+                    frame: runt_frame(),
+                },
+            )?;
         }
         // PT-002/PT-005/PT-006: the gPTP domain last, so its sub-millisecond
         // stamps keep the stream monotonic.
         ptp.tick(time_ms);
         let limit = (time + 999_999).min(duration_ns);
         for timed in ptp.due(limit) {
-            send(Record {
-                time: timed.time,
-                port: timed.port,
-                frame: timed.frame,
-            })?;
+            send(
+                &mut plane,
+                Record {
+                    time: timed.time,
+                    port: timed.port,
+                    frame: timed.frame,
+                },
+            )?;
         }
     }
     Ok(frames)
 }
 
-pub(crate) fn emit(clients: &mut [Client], udp: &mut Option<UdpEmitter>, record: Record) {
-    fanout(clients, record.clone());
-    if let Some(udp) = udp {
-        udp.send_record(&record);
+/// NS-005: one frame through the switch (and its faults) to the monitor
+/// clients and the UDP emitter; held events due by then go first.
+pub(crate) fn emit(
+    clients: &mut [Client],
+    udp: &mut Option<UdpEmitter>,
+    plane: &mut SwitchFaults,
+    record: Record,
+) {
+    let released = plane.release(record.time);
+    for record in released.into_iter().chain(plane.pass(record)) {
+        fanout(clients, record.clone());
+        if let Some(udp) = udp {
+            udp.send_record(&record);
+        }
     }
 }
 
 pub(crate) fn run(
     listener: TcpListener,
-    seed: u64,
+    scenario: &Scenario,
     running: Arc<AtomicBool>,
     catalog: &Catalog,
     mut udp: Option<UdpEmitter>,
-    faults: Vec<sd_lifecycle::Fault>,
+    control: Option<mpsc::Receiver<control::Request>>,
 ) {
+    let seed = scenario.seed;
+    let faults = scenario.faults.clone();
+    let mut plane = SwitchFaults::new(&faults);
+    let mut applied: Vec<Value> = Vec::new();
     if listener.set_nonblocking(true).is_err() {
         return;
     }
@@ -218,17 +299,33 @@ pub(crate) fn run(
     let mut standard = standard_traffic::StandardTraffic::default();
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut ptp = gptp_clock::GptpDomain::new(seed, &faults);
-    let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults);
+    let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.clone());
     let mut diagnostic_ms = 0u64;
     while running.load(Ordering::Relaxed) {
         accept(&listener, &mut clients);
+        // NS-005: control-channel calls, faults applied at the next millisecond.
+        if let Some(control) = &control {
+            while let Ok(request) = control.try_recv() {
+                let mut sim = Live {
+                    scenario,
+                    ms: diagnostic_ms,
+                    lifecycle: &mut lifecycle,
+                    ptp: &mut ptp,
+                    plane: &mut plane,
+                    applied: &mut applied,
+                };
+                let _ = request.reply.send(sim.answer(request.call));
+            }
+        }
         let now = Instant::now();
         let elapsed_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
         while diagnostic_ms <= elapsed_ms {
+            plane.tick(diagnostic_ms);
             for scheduled in diagnostic.frames_at(diagnostic_ms, &mut ident) {
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time: diagnostic_ms.saturating_mul(1_000_000),
                         port: scheduled.port,
@@ -240,6 +337,7 @@ pub(crate) fn run(
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time: diagnostic_ms.saturating_mul(1_000_000),
                         port: scheduled.port,
@@ -251,6 +349,7 @@ pub(crate) fn run(
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time: diagnostic_ms.saturating_mul(1_000_000),
                         port: scheduled.port,
@@ -263,6 +362,7 @@ pub(crate) fn run(
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time: diagnostic_ms.saturating_mul(1_000_000),
                         port: scheduled.port,
@@ -276,6 +376,7 @@ pub(crate) fn run(
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time: timed.time,
                         port: timed.port,
@@ -289,7 +390,7 @@ pub(crate) fn run(
         for (i, node) in NODES.iter().enumerate() {
             if now >= next[i] && !lifecycle.events_allowed(i, now_ms) {
                 // SD-003: no subscriber holds an Ack, the cycle passes silently.
-                next[i] += Duration::from_millis(node.cycle);
+                next[i] += Duration::from_millis(scenario.cycles[i]);
             } else if now >= next[i] {
                 let session = sessions[i];
                 let time = ns(start);
@@ -297,6 +398,7 @@ pub(crate) fn run(
                 emit(
                     &mut clients,
                     &mut udp,
+                    &mut plane,
                     Record {
                         time,
                         port: node.port,
@@ -312,7 +414,7 @@ pub(crate) fn run(
                     },
                 );
                 sessions[i] = next_id(sessions[i]);
-                next[i] += Duration::from_millis(node.cycle);
+                next[i] += Duration::from_millis(scenario.cycles[i]);
             }
         }
         if now >= fusion_stats_at && !lifecycle.events_allowed(4, now_ms) {
@@ -322,6 +424,7 @@ pub(crate) fn run(
             emit(
                 &mut clients,
                 &mut udp,
+                &mut plane,
                 Record {
                     time: ns(start),
                     port: 5,
@@ -338,6 +441,7 @@ pub(crate) fn run(
             emit(
                 &mut clients,
                 &mut udp,
+                &mut plane,
                 Record {
                     time: ns(start),
                     port: asker.port,
@@ -347,6 +451,7 @@ pub(crate) fn run(
             emit(
                 &mut clients,
                 &mut udp,
+                &mut plane,
                 Record {
                     time: ns(start),
                     port: 5,
@@ -360,6 +465,7 @@ pub(crate) fn run(
             emit(
                 &mut clients,
                 &mut udp,
+                &mut plane,
                 Record {
                     time: ns(start),
                     port: 5,
@@ -372,6 +478,7 @@ pub(crate) fn run(
             emit(
                 &mut clients,
                 &mut udp,
+                &mut plane,
                 Record {
                     time: ns(start),
                     port: 4,
@@ -393,4 +500,152 @@ pub(crate) fn run(
 
 pub(crate) fn ns(start: Instant) -> u64 {
     start.elapsed().as_nanos().min(u64::MAX as u128) as u64
+}
+
+/// NS-005: the live simulation as the control channel sees it.
+struct Live<'a> {
+    scenario: &'a Scenario,
+    /// The next simulated millisecond: where a fault lands.
+    ms: u64,
+    lifecycle: &'a mut sd_lifecycle::SdLifecycle,
+    ptp: &'a mut gptp_clock::GptpDomain,
+    plane: &'a mut SwitchFaults,
+    applied: &'a mut Vec<Value>,
+}
+
+/// Faults kept in `scenario_status`.
+const APPLIED_KEPT: usize = 64;
+
+fn target(fault: &Fault) -> Value {
+    match fault.kind {
+        sd_lifecycle::FaultKind::StopOffer
+        | sd_lifecycle::FaultKind::ResumeOffer
+        | sd_lifecycle::FaultKind::DropEvents { .. }
+        | sd_lifecycle::FaultKind::DelayEvents { .. } => json!({
+            "service": format!("0x{:04x}", NODES[fault.node].service),
+            "serviceName": SERVICE_NAMES[fault.node],
+        }),
+        sd_lifecycle::FaultKind::LinkFlap { .. } => json!({
+            "port": fault.node + 1,
+            "portName": PORT_NAMES[fault.node],
+        }),
+        _ => json!({ "node": NODE_NAMES[fault.node] }),
+    }
+}
+
+fn fault_json(fault: &Fault) -> Value {
+    let mut v = target(fault);
+    v["verb"] = json!(fault.kind.verb());
+    v["atMs"] = json!(fault.at_ms);
+    match fault.kind {
+        sd_lifecycle::FaultKind::DropEvents { count } => v["count"] = json!(count),
+        sd_lifecycle::FaultKind::DelayEvents {
+            delay_ms,
+            duration_ms,
+        } => {
+            v["ms"] = json!(delay_ms);
+            v["durationMs"] = json!(duration_ms);
+        }
+        sd_lifecycle::FaultKind::ClockStep { ns } => v["us"] = json!(ns as f64 / 1000.0),
+        sd_lifecycle::FaultKind::ClockDrift { ppb } => v["ppm"] = json!(ppb as f64 / 1000.0),
+        sd_lifecycle::FaultKind::LinkFlap { ms } => v["ms"] = json!(ms),
+        _ => {}
+    }
+    v
+}
+
+impl Live<'_> {
+    fn answer(&mut self, call: Call) -> Result<Value, RpcError> {
+        let now = self.ms.saturating_sub(1);
+        match call {
+            Call::Fault { kind, node } => {
+                let fault = Fault {
+                    kind,
+                    node,
+                    at_ms: self.ms,
+                };
+                self.lifecycle.inject(fault);
+                self.ptp.inject(fault);
+                self.plane.inject(fault);
+                let v = fault_json(&fault);
+                self.applied.push(v.clone());
+                if self.applied.len() > APPLIED_KEPT {
+                    self.applied.remove(0);
+                }
+                Ok(v)
+            }
+            Call::Status => {
+                let c = self.plane.counters;
+                Ok(json!({
+                    "scenario": self.scenario.name,
+                    "version": self.scenario.version,
+                    "seed": self.scenario.seed,
+                    "mode": "realtime",
+                    "running": true,
+                    "timeMs": now,
+                    "nodes": NODES.len(),
+                    "faultsApplied": self.applied,
+                    "faultsScheduled": self.plane.pending().iter().map(fault_json).collect::<Vec<_>>(),
+                    "counters": {
+                        "eventsDropped": c.events_dropped,
+                        "eventsDelayed": c.events_delayed,
+                        "framesLostLinkFlap": c.lost_link_flap,
+                        "framesLostPaused": c.lost_paused,
+                    },
+                }))
+            }
+            Call::NodesList => {
+                let t = now.saturating_mul(1_000_000);
+                let nodes: Vec<Value> = (0..NODES.len())
+                    .map(|i| {
+                        let node = NODES[i];
+                        let sd = self.lifecycle.state(i, now);
+                        let (offset, silent) = self.ptp.node_clock(i, t);
+                        let mac = node_mac(node)
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<Vec<_>>()
+                            .join(":");
+                        json!({
+                            "name": NODE_NAMES[i],
+                            "port": node.port,
+                            "ip": std::net::Ipv4Addr::from(node.ip).to_string(),
+                            "mac": mac,
+                            "service": format!("0x{:04x}", node.service),
+                            "serviceName": SERVICE_NAMES[i],
+                            "state": if self.plane.paused(i) || sd.paused { "paused" } else { "running" },
+                            "gptp": if i == GM { "grandmaster" } else if silent { "silent" } else { "slave" },
+                            "clockOffsetNs": offset.round(),
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "nodes": nodes }))
+            }
+            Call::ServicesList => {
+                let t = now.saturating_mul(1_000_000);
+                let services: Vec<Value> = (0..NODES.len())
+                    .map(|i| {
+                        let sd = self.lifecycle.state(i, now);
+                        let (drop_left, delay_ms) = self.plane.service_faults(i, t);
+                        json!({
+                            "service": format!("0x{:04x}", NODES[i].service),
+                            "name": SERVICE_NAMES[i],
+                            "node": NODE_NAMES[i],
+                            "instance": 1,
+                            "offering": sd.offering && !sd.paused,
+                            "eventsFlowing": sd.events_flowing,
+                            "cycleMs": self.scenario.cycles[i],
+                            "subscribers": sd.subscribers.iter().map(|(client, eventgroup)| json!({
+                                "client": NODE_NAMES[*client],
+                                "eventgroup": eventgroup,
+                            })).collect::<Vec<_>>(),
+                            "dropEventsLeft": drop_left,
+                            "delayMs": delay_ms,
+                        })
+                    })
+                    .collect();
+                Ok(json!({ "services": services }))
+            }
+        }
+    }
 }

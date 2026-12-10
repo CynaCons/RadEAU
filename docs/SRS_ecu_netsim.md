@@ -74,10 +74,11 @@ dynamics subscribes to fusion. Subscribe is answered 1 ms after the offer,
 Ack 1 ms after the Subscribe, and a service's events flow only while one
 subscriber holds an unexpired Ack (events keep the scenario's broadcast
 destination, so the gate is per service). Each node keeps one SD session
-counter for all its SD messages; the reboot flag clears when it wraps. Until
-the control channel (NS-005) the faults are scripted on the command line:
-`--fault VERB:NODE@SECONDS` with `stop_offer`, `pause_node` (SD and SOME/IP
-events fall silent; other traffic of the node continues) and `reboot_node`.
+counter for all its SD messages; the reboot flag clears when it wraps. The
+faults (§7) come from the control channel (NS-005), a scenario file's
+timeline (NS-006) or the command line (`--fault VERB:NODE@SECONDS` with
+`stop_offer`, `resume_offer`, `pause_node`, `resume_node`, `reboot_node`,
+`clock_step`).
 RadEAU's model (`sd_state`, the Protocols view's SOME/IP-SD page) keys
 service instances by (service, instance, server IPv4) and subscriptions by
 (service, instance, eventgroup, client IPv4); reboots are tracked per sender
@@ -154,6 +155,29 @@ mode: `stop_offer` / `resume_offer` (service), `drop_events` (service, count),
 `resume_node`, `link_flap` (port, ms). Every verb exists so RadEAU can *show*
 its consequence.
 
+As shipped (v0.1.55): every verb, from any source, becomes one fault applied
+at a simulated millisecond (the next one, from the control channel) by the
+part of the simulator that owns it, in the accelerated and wall-clock modes
+alike:
+
+| Verb | Parameters | Effect on the monitor stream |
+|---|---|---|
+| `stop_offer` | `service` | An OfferService with TTL 0 at once; subscriptions end, no further event of the service |
+| `resume_offer` | `service` | Offers again after a fresh seeded initial wait and the 30/60/120 ms repetitions; the clients subscribe, events flow after the Ack |
+| `drop_events` | `service`, `count` (1–1,000,000) | The next `count` events of the service are lost at the switch (their session ids leave the gap); SOME/IP-TP segments are not counted |
+| `delay_events` | `service`, `ms` (1–10,000), `duration_ms` | For the duration the service's events leave the switch `ms` late, payload (and PT-003 stamp) unchanged |
+| `clock_step` | `node`, `us` (±1,000,000, not 0) | The node's clock jumps; its payload stamps and gPTP timestamps step, then the servo reconverges. Not fusion (the grandmaster) |
+| `clock_drift` | `node`, `ppm` (±500, not 0) | The node's free-running frequency error changes; the offset wanders off until the servo retunes. Not fusion |
+| `reboot_node` | `node` | SD restarts at session 1 with the reboot flag and a new initial wait; a fresh clock; subscriptions relearned |
+| `pause_node` | `node` | The node falls silent: SD, events, gPTP and every other frame of its switch port |
+| `resume_node` | `node` | The node continues: an offer at once, its clock disciplined again, events after the next Ack |
+| `link_flap` | `port` (1–6 or name), `ms` (1–60,000) | Nothing enters the switch on the port for `ms`; the node's own state machines do not see the loss |
+
+`service` is an id (`4354`, `"0x1102"`), a service name (`RadarTargets`) or
+the node's name; `node` is `camera`, `radar`, `lidar`, `dynamics` or
+`fusion`; `port` 6 is the DoIP tester. Unknown or missing parameters are
+refused with the field named (`count: required for drop_events`).
+
 ## 8. Monitor, injection, and control links
 
 - **Monitor / inject data plane (TCP 5560):** version-checked handshake, then
@@ -167,6 +191,37 @@ its consequence.
   stop / status), node and service listing, fault verbs (§7). Same header and
   security discipline as the automation surface (PRD §8.1): loopback default;
   external bind requires token + allowlist or startup rejection.
+  As shipped (v0.1.55): JSON-RPC 2.0, one request per line, on
+  127.0.0.1:5561 (`--control-port N|off`): `scenario_status` (scenario name,
+  version, seed, simulated time, faults applied and still scheduled, switch
+  fault counters), `nodes_list` (port, IP, MAC, service, running or paused,
+  gPTP role and the clock's true offset), `services_list` (offering, events
+  flowing, subscribers, cycle, events left to drop, current delay) and the
+  verbs of §7. `--control-bind` other than loopback needs `--control-token`
+  (16+ characters) and `--control-allow IP[,IP...]` or the simulator refuses
+  to start; peers outside loopback and the allowlist are closed; with a
+  token, calls before `authenticate` are refused and three wrong tokens
+  close the connection. A control port already in use leaves the simulator
+  running without the channel (a second simulator), said on stderr. Scenario
+  load / start / stop stay on the command line in v1.
+
+## 8a. Scenario file (NS-006)
+
+As shipped (v0.1.55): `--scenario PATH` loads a YAML file (read with
+`serde_yaml_ng`); without it the simulator uses the checked-in
+`fixtures/scenarios/sensor-fusion.yaml`, built into the binary. Version 1
+holds `version: 1`, `name`, `seed` (`--seed` overrides it), the five
+`nodes` (each once: `name`, `port`, `ip`, `service`, `service_name`,
+`cycle_ms`) and an optional `faults` timeline (`at` seconds, `verb` and the
+verb's parameters exactly as on the control channel; `--fault` adds to it).
+The topology is fixed in version 1: port, address, service id and name must
+match the built-in sensor-fusion network and a different value is an error
+naming the expected one; the event cycles (1–60,000 ms), the seed and the
+fault timeline are the file's. Every error names its field —
+`nodes[3].cycle_ms: must be 1..=60000, got 0`,
+`faults[0].count: required for drop_events`,
+`nodes[1].ip: 10.42.0.99 differs from the radar node's 10.42.0.12` — and
+YAML syntax errors their line and column; the simulator exits with status 2.
 
 ## 9. Requirements
 
@@ -230,8 +285,8 @@ its consequence.
 | NS-002 | Determinism: same seed in accelerated pcap/export mode → byte-identical monitor stream | Must | Verified | Two accelerated exports with the same seed compare equal and records are monotonic in switch time |
 | NS-003 | Monitor-client queues are bounded; overflow emits explicit gap records instead of silently losing frames | Must | Verified | A forced full writer queue test produces a gap record with the dropped count and time span |
 | NS-004 | Real-time pacing accuracy at default scenario rates | Should | Implemented | Event jitter ≤ ±2 ms p99 over 60 s on a development laptop |
-| NS-005 | Every fault verb (§7) is exposed on the control channel with an observable effect | Must | Planned | One E2E per verb asserts its consequence on the monitor stream or Network view |
-| NS-006 | Scenario config is versioned, seeded YAML validated with precise errors | Must | Planned | Invalid configs are rejected with field-level messages; the default scenario is checked in and referenced by E2E |
+| NS-005 | Every fault verb (§7) is exposed on the control channel with an observable effect | Must | Verified | One E2E per verb asserts its consequence on the monitor stream or Network view — cargo `stop_offer_verb_ns_005`, `resume_offer_verb_ns_005`, `drop_events_verb_ns_005`, `delay_events_verb_ns_005`, `clock_step_verb_ns_005`, `clock_drift_verb_ns_005`, `reboot_node_verb_ns_005`, `pause_node_verb_ns_005`, `resume_node_verb_ns_005`, `link_flap_verb_ns_005` (each fault built by the channel's own parser and landed in a seeded accelerated stream: StopOffer then no events; offers and events back; exactly `count` events missing; events `ms` late; stamp step then reconvergence; offset excursion then reconvergence; session 1 + reboot flag; port silent; offer at once and events back; port gap), `control_channel_drives_the_live_simulator_ns_005` (TCP 5561 on the wall-clock simulator: listings, StopOffer seen on the monitor link, no event after, resume, field-named errors), `verb_parameters_are_checked_ns_005`, `control_bind_and_token_discipline_ns_005`; running-app check v0.1.55 (SD monitor) |
+| NS-006 | Scenario config is versioned, seeded YAML validated with precise errors | Must | Verified | Invalid configs are rejected with field-level messages; the default scenario is checked in and referenced by E2E — cargo `invalid_scenarios_name_the_field_ns_006` (15 invalid files, each refused with its field: version, name, seed, node name, IP, cycle, unknown field, fault parameter, verb, `at`, a missing and a duplicate node, YAML syntax with its line), `checked_in_scenario_is_the_default_ns_006` (`fixtures/scenarios/sensor-fusion.yaml` is the built-in default; its example timeline, one fault per verb, parses), `scenario_file_drives_the_simulation_ns_006` (seed, a 20 ms cycle and a stop_offer from the file shape the stream; the same as seed and fault from the command line) |
 | NV-001 | Topology view: ECUs, offered services, subscription edges from passive observation | Must | Verified | Matches the scenario definition after convergence; reflects changes within one SD cycle — delivered by NV-005..NV-008: a netsim session shows every simulated ECU (scenario name, IP, offered services) and the gPTP grandmaster within one SD cycle |
 | NV-002 | SD monitor: per-service state machine with TTL countdown, correlated to Trace | Must | Verified | Selecting a state transition selects its frame in the Trace view — vitest `SdStatePanel.render.test.tsx` (a transition's click / Enter asks the Trace for its frame, TR-024), `sd_state` over the automation endpoint and MCP; running-app check v0.1.53 |
 | NV-003 | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | Must | Verified | A `clock_step` fault is visible as an offset step followed by reconvergence — cargo `clock_step_is_an_offset_step_then_reconvergence_nv_003` (netsim `--fault clock_step:lidar@32.3` fed to RadEAU's `ptp_state` model: +500 µs seen, `converging`, back within 5 µs; tree fusion → RadEAU-Switch → each node by port), `paused_node_goes_silent_nv_003`, engine `ptp_state` unit tests; vitest `PtpStatePanel.render.test.tsx`, `ptpStateStore.test.ts`; `ptp_state` over the automation endpoint and MCP; running-app check v0.1.54 |

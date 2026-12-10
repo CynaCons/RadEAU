@@ -1,4 +1,5 @@
-//! Real-socket emission of the generated UDP datagrams (`--udp-target`).
+//! Real-socket emission of the generated UDP datagrams (`--udp-target`), so a
+//! live capture backend sees the simulator on a laptop (SRS_capture CP-012).
 
 use crate::{
     diagnostic,

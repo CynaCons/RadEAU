@@ -276,7 +276,14 @@ fn monitor_handshake_and_serialized_records() {
             radeau_catalog::from_arxml(include_str!("../../../../catalog/sensor-fusion.arxml"))
                 .map(|(catalog, _)| catalog)
                 .expect("checked-in extract");
-        run(listener, 7, stop, &catalog, None, Vec::new())
+        run(
+            listener,
+            &crate::scenario::Scenario::with(7, Vec::new()),
+            stop,
+            &catalog,
+            None,
+            None,
+        )
     });
     let stream = TcpStream::connect(address).unwrap();
     stream

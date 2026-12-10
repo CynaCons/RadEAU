@@ -16,9 +16,11 @@
 //!   acknowledged, unexpired subscription (`events_allowed`); events are
 //!   still sent to the scenario's broadcast address, so the gate is per
 //!   service, not per subscriber.
-//! - Scripted faults (`--fault VERB:NODE@SECONDS`): `stop_offer` sends a
-//!   StopOffer (TTL 0) and ends the node's subscriptions, `pause_node` makes
-//!   the node's SD and events fall silent (its services then die by TTL),
+//! - Faults (`--fault VERB:NODE@SECONDS`, a scenario file's `faults`, the
+//!   control channel): `stop_offer` sends a StopOffer (TTL 0) and ends the
+//!   node's subscriptions, `resume_offer` offers again from a fresh initial
+//!   wait, `pause_node` makes the node's SD and events fall silent (its
+//!   services then die by TTL) until `resume_node` (offer at once),
 //!   `reboot_node` restarts its SD: session id 1, reboot flag, a new initial
 //!   wait; its subscriptions are forgotten on both sides and relearned.
 //! - Each node has its own SD session counter (all its SD messages); the
@@ -65,29 +67,69 @@ pub const SUBSCRIPTIONS: [(usize, usize, u16); 6] = [
 
 pub const NODE_NAMES: [&str; 5] = ["camera", "radar", "lidar", "dynamics", "fusion"];
 
+/// The fault verbs (§7). Scripted with `--fault`, listed in a scenario file
+/// (NS-006) or sent over the control channel (NS-005); every path ends in a
+/// `Fault` applied at its millisecond by the SD lifecycle, the gPTP domain
+/// and the switch (`faults::SwitchFaults`), each taking the verbs it owns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultKind {
+    /// StopOffer (TTL 0); the node's subscriptions end, its events stop.
     StopOffer,
+    /// Offers again from a fresh initial wait and repetition phase.
+    ResumeOffer,
+    /// The node falls silent: SD, events, gPTP and every other frame of its
+    /// switch port.
     PauseNode,
+    /// A paused node continues where it stopped: offers at once, its clock
+    /// is disciplined again.
+    ResumeNode,
+    /// SD restart (session 1, reboot flag) and a fresh clock.
     RebootNode,
-    /// PT-002 / NV-003: the node's clock steps by +500 µs (gPTP only; the
-    /// SD lifecycle ignores it).
-    ClockStep,
+    /// The next `count` events of the node's service are lost.
+    DropEvents { count: u32 },
+    /// Events of the node's service leave `delay_ms` late for `duration_ms`.
+    DelayEvents { delay_ms: u64, duration_ms: u64 },
+    /// PT-002 / NV-003: the node's clock steps by `ns`.
+    ClockStep { ns: i64 },
+    /// The node's free-running frequency error changes by `ppb`.
+    ClockDrift { ppb: i64 },
+    /// Every frame of switch port `node + 1` is lost for `ms`.
+    LinkFlap { ms: u64 },
+}
+
+impl FaultKind {
+    pub fn verb(&self) -> &'static str {
+        match self {
+            FaultKind::StopOffer => "stop_offer",
+            FaultKind::ResumeOffer => "resume_offer",
+            FaultKind::PauseNode => "pause_node",
+            FaultKind::ResumeNode => "resume_node",
+            FaultKind::RebootNode => "reboot_node",
+            FaultKind::DropEvents { .. } => "drop_events",
+            FaultKind::DelayEvents { .. } => "delay_events",
+            FaultKind::ClockStep { .. } => "clock_step",
+            FaultKind::ClockDrift { .. } => "clock_drift",
+            FaultKind::LinkFlap { .. } => "link_flap",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fault {
     pub kind: FaultKind,
+    /// Node index (`NODE_NAMES`); for `link_flap` the switch port − 1, so
+    /// 5 is the tester port.
     pub node: usize,
     pub at_ms: u64,
 }
 
 /// Parses `VERB:NODE@SECONDS`, e.g. `pause_node:camera@8` or
-/// `stop_offer:radar@6.5`.
+/// `stop_offer:radar@6.5`. The verbs without arguments, and `clock_step`
+/// with its default +500 µs.
 pub fn parse_fault(text: &str) -> Result<Fault, String> {
     let usage = || {
         format!(
-            "invalid fault {text:?}: expected VERB:NODE@SECONDS with VERB stop_offer, pause_node, reboot_node or clock_step and NODE one of {} (clock_step: not fusion, the grandmaster)",
+            "invalid fault {text:?}: expected VERB:NODE@SECONDS with VERB stop_offer, resume_offer, pause_node, resume_node, reboot_node or clock_step and NODE one of {} (clock_step: not fusion, the grandmaster)",
             NODE_NAMES.join(", ")
         )
     };
@@ -95,16 +137,20 @@ pub fn parse_fault(text: &str) -> Result<Fault, String> {
     let (node, at) = rest.split_once('@').ok_or_else(usage)?;
     let kind = match verb {
         "stop_offer" => FaultKind::StopOffer,
+        "resume_offer" => FaultKind::ResumeOffer,
         "pause_node" => FaultKind::PauseNode,
+        "resume_node" => FaultKind::ResumeNode,
         "reboot_node" => FaultKind::RebootNode,
-        "clock_step" => FaultKind::ClockStep,
+        "clock_step" => FaultKind::ClockStep {
+            ns: crate::gptp_clock::CLOCK_STEP_NS as i64,
+        },
         _ => return Err(usage()),
     };
     let node = NODE_NAMES
         .iter()
         .position(|name| *name == node)
         .ok_or_else(usage)?;
-    if kind == FaultKind::ClockStep && node == FUSION {
+    if matches!(kind, FaultKind::ClockStep { .. }) && node == FUSION {
         return Err(usage());
     }
     let seconds: f64 = at.parse().map_err(|_| usage())?;
@@ -116,6 +162,15 @@ pub fn parse_fault(text: &str) -> Result<Fault, String> {
         node,
         at_ms: (seconds * 1000.0).round() as u64,
     })
+}
+
+/// The SD state of one node, for the control channel's listings.
+pub struct NodeSdState {
+    pub paused: bool,
+    pub offering: bool,
+    pub events_flowing: bool,
+    /// Acknowledged, unexpired subscribers (client node, eventgroup).
+    pub subscribers: Vec<(usize, u16)>,
 }
 
 /// One node's SD instance: its server schedule, its client Find schedule
@@ -164,6 +219,7 @@ pub struct SdLifecycle {
     seed: u64,
     nodes: Vec<NodeSd>,
     restarts: [u64; 5],
+    resumes: [u64; 5],
     pending: Vec<(u64, Pending)>,
     faults: Vec<Fault>,
 }
@@ -194,6 +250,7 @@ fn after(sent: u32, cyclic: bool) -> Option<u64> {
 
 impl SdLifecycle {
     pub fn new(seed: u64, mut faults: Vec<Fault>) -> Self {
+        faults.retain(|fault| fault.node < NODES.len());
         faults.sort_by_key(|fault| fault.at_ms);
         Self {
             seed,
@@ -201,8 +258,34 @@ impl SdLifecycle {
                 .map(|node| NodeSd::start(0, initial_wait_ms(seed, node, 0)))
                 .collect(),
             restarts: [0; 5],
+            resumes: [0; 5],
             pending: Vec::new(),
             faults,
+        }
+    }
+
+    /// NS-005: a fault from the control channel, applied at its `at_ms`
+    /// (the next simulated millisecond).
+    pub fn inject(&mut self, fault: Fault) {
+        if fault.node >= self.nodes.len() {
+            return;
+        }
+        let at = self.faults.partition_point(|f| f.at_ms <= fault.at_ms);
+        self.faults.insert(at, fault);
+    }
+
+    pub fn state(&self, node: usize, ms: u64) -> NodeSdState {
+        let sd = &self.nodes[node];
+        NodeSdState {
+            paused: sd.paused,
+            offering: sd.offering,
+            events_flowing: self.events_allowed(node, ms),
+            subscribers: sd
+                .subscribers
+                .iter()
+                .filter(|(_, _, expiry)| *expiry > ms)
+                .map(|(client, eventgroup, _)| (*client, *eventgroup))
+                .collect(),
         }
     }
 
@@ -386,8 +469,35 @@ impl SdLifecycle {
                     other.seen[node] = false;
                 }
             }
+            FaultKind::ResumeOffer => {
+                let sd = &self.nodes[node];
+                if !sd.offering {
+                    self.resumes[node] += 1;
+                    // A fresh epoch of the seeded initial wait, apart from
+                    // the reboot epochs.
+                    let wait = initial_wait_ms(self.seed, node, (1 << 32) + self.resumes[node]);
+                    let sd = &mut self.nodes[node];
+                    sd.offering = true;
+                    sd.offers = 0;
+                    sd.next_offer_ms = Some(ms + wait);
+                }
+            }
             FaultKind::PauseNode => self.nodes[node].paused = true,
-            FaultKind::ClockStep => {}
+            FaultKind::ResumeNode => {
+                let sd = &mut self.nodes[node];
+                if sd.paused {
+                    sd.paused = false;
+                    // The cyclic offer it missed goes out at once.
+                    if sd.offering {
+                        sd.next_offer_ms = Some(ms);
+                    }
+                }
+            }
+            FaultKind::DropEvents { .. }
+            | FaultKind::DelayEvents { .. }
+            | FaultKind::ClockStep { .. }
+            | FaultKind::ClockDrift { .. }
+            | FaultKind::LinkFlap { .. } => {}
             FaultKind::RebootNode => {
                 self.restarts[node] += 1;
                 let wait = initial_wait_ms(self.seed, node, self.restarts[node]);

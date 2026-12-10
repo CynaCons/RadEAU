@@ -1,10 +1,14 @@
-//! The sensor-fusion scenario's nodes (switch port, address, service, event cycle).
+//! The sensor-fusion scenario's nodes (switch port, address, service, event
+//! cycle): the topology a version-1 scenario file must state (NS-006).
 
 #[derive(Clone, Copy)]
 pub(crate) struct Node {
     pub(crate) port: u16,
     pub(crate) ip: [u8; 4],
     pub(crate) service: u16,
+    /// Built-in event cycle, ms; the running cycles come from the scenario
+    /// file (`Scenario::cycles`), whose checked-in default states these.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) cycle: u64,
     pub(crate) size: usize,
 }
@@ -46,3 +50,16 @@ pub(crate) const NODES: [Node; 5] = [
         size: 144,
     },
 ];
+
+/// The service each node offers, by name (in `NODES` order).
+pub(crate) const SERVICE_NAMES: [&str; 5] = [
+    "CameraObjects",
+    "RadarTargets",
+    "LidarClusters",
+    "VehicleDynamics",
+    "FusedObjects",
+];
+
+/// Switch port names (`link_flap`): the five nodes, then the tester (port 6).
+pub(crate) const PORT_NAMES: [&str; 6] =
+    ["camera", "radar", "lidar", "dynamics", "fusion", "tester"];

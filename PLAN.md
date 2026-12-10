@@ -390,9 +390,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.55 — Simulator control channel, fault verbs and scenario file
 **Goal:** ecu-netsim gets its JSON-RPC control channel (TCP 5561) with every §7 fault verb and a versioned, seeded scenario file, so RadEAU's SD, PTP and Trace views can be shown reacting to faults. IDs: NS-005, NS-006.
-- [ ] Control channel on 127.0.0.1:5561 (loopback only; external bind refused without token + allowlist): `scenario_status`, `nodes_list`, `services_list` and the verbs `stop_offer`, `resume_offer`, `drop_events`, `delay_events`, `clock_step`, `clock_drift`, `reboot_node`, `pause_node`, `resume_node`, `link_flap` (NS-005) [agent: claude]
-- [ ] Scenario file: the built-in sensor-fusion scenario moved to a checked-in versioned file (`fixtures/scenarios/sensor-fusion.yaml`), validated with field-level errors, `--scenario PATH` (NS-006) [agent: claude] *veto: YAML through `serde_yaml_ng` (serde_yaml is unmaintained); JSON with the same schema if cargo-deny refuses it*
-- [ ] One test per verb asserting its effect on the monitor stream (offers stop, events missing/late, offset step then reconvergence, reboot flag, silence, link gap) and invalid-scenario messages [agent: claude]
+- [x] Control channel on 127.0.0.1:5561 (loopback only; external bind refused without token + allowlist): `scenario_status`, `nodes_list`, `services_list` and the verbs `stop_offer`, `resume_offer`, `drop_events`, `delay_events`, `clock_step`, `clock_drift`, `reboot_node`, `pause_node`, `resume_node`, `link_flap` (NS-005) [agent: claude]
+- [x] Scenario file: the built-in sensor-fusion scenario moved to a checked-in versioned file (`fixtures/scenarios/sensor-fusion.yaml`), validated with field-level errors, `--scenario PATH` (NS-006) [agent: claude] *veto: YAML through `serde_yaml_ng` (serde_yaml is unmaintained); JSON with the same schema if cargo-deny refuses it*
+- [x] One test per verb asserting its effect on the monitor stream (offers stop, events missing/late, offset step then reconvergence, reboot flag, silence, link gap) and invalid-scenario messages [agent: claude]
 
 ### v0.1.56 — Fuller UDS decoding
 **Goal:** The Trace detail and the DoIP console decode UDS beyond SID and NRC: DID and RID values with the loaded database, transfer sequences as one row, DTC records and the remaining services' fields (the backlog's "fuller UDS decode"). IDs: DG-055, DG-056, DG-057 (new).

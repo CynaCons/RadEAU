@@ -23,8 +23,9 @@
 //!   measured mean path delay). Node timestamps carry ±8 ns of noise.
 //! - Sensor payloads carry the sample time in the node's PTP-corrected clock
 //!   (PT-003): the last 8 bytes of every sensor event, u64 big-endian ns.
-//! - Faults: `clock_step` steps a node's clock by +500 µs; `pause_node`
-//!   silences its gPTP (its clock free-runs); `reboot_node` restarts its
+//! - Faults: `clock_step` steps a node's clock (+500 µs from the command
+//!   line), `clock_drift` changes its free-running rate; `pause_node`
+//!   silences its gPTP (its clock free-runs) until `resume_node`; `reboot_node` restarts its
 //!   clock with a fresh seeded offset and drift and forgets the path delay.
 
 use crate::{
@@ -161,6 +162,13 @@ impl NodeClock {
         });
     }
 
+    /// `clock_drift`: the free-running frequency error changes by `ppb` at
+    /// reference time `t` (the servo then pulls the offset back).
+    pub fn drift_step(&mut self, t: f64, ppb: f64) {
+        self.rebase(t);
+        self.drift_ppb += ppb;
+    }
+
     /// `clock_step`: the clock jumps by `ns` at reference time `t`.
     pub fn step(&mut self, t: f64, ns: f64) {
         self.rebase(t);
@@ -224,17 +232,24 @@ fn link_for(seed: u64, node: usize, epoch: u64) -> Link {
     }
 }
 
+/// The verbs the gPTP domain acts on.
+fn owns(kind: FaultKind) -> bool {
+    matches!(
+        kind,
+        FaultKind::ClockStep { .. }
+            | FaultKind::ClockDrift { .. }
+            | FaultKind::PauseNode
+            | FaultKind::ResumeNode
+            | FaultKind::RebootNode
+    )
+}
+
 impl GptpDomain {
     pub fn new(seed: u64, faults: &[Fault]) -> Self {
         let mut faults: Vec<Fault> = faults
             .iter()
             .copied()
-            .filter(|fault| {
-                matches!(
-                    fault.kind,
-                    FaultKind::ClockStep | FaultKind::PauseNode | FaultKind::RebootNode
-                )
-            })
+            .filter(|fault| owns(fault.kind))
             .collect();
         faults.sort_by_key(|fault| fault.at_ms);
         Self {
@@ -250,6 +265,22 @@ impl GptpDomain {
             pending: Vec::new(),
             next_ms: 0,
         }
+    }
+
+    /// NS-005: a fault from the control channel, applied at its `at_ms`.
+    pub fn inject(&mut self, fault: Fault) {
+        if !owns(fault.kind) {
+            return;
+        }
+        let at = self.faults.partition_point(|f| f.at_ms <= fault.at_ms);
+        self.faults.insert(at, fault);
+    }
+
+    /// The true offset of node `node`'s clock at reference time `t_ns` and
+    /// whether its gPTP is silent (control channel listing).
+    pub fn node_clock(&self, node: usize, t_ns: u64) -> (f64, bool) {
+        let link = &self.links[node];
+        (link.clock.offset_at(t_ns as f64), link.paused)
     }
 
     /// Replaces node `node`'s clock (tests: a fixed initial offset and drift).
@@ -295,15 +326,17 @@ impl GptpDomain {
             let fault = self.faults.remove(0);
             let link = &mut self.links[fault.node];
             match fault.kind {
-                FaultKind::ClockStep => link.clock.step(t as f64, CLOCK_STEP_NS),
+                FaultKind::ClockStep { ns } => link.clock.step(t as f64, ns as f64),
+                FaultKind::ClockDrift { ppb } => link.clock.drift_step(t as f64, ppb as f64),
                 FaultKind::PauseNode => link.paused = true,
+                FaultKind::ResumeNode => link.paused = false,
                 FaultKind::RebootNode => {
                     self.reboots[fault.node] += 1;
                     let fresh = link_for(self.seed, fault.node, self.reboots[fault.node]);
                     link.clock = fresh.clock;
                     link.paused = false;
                 }
-                FaultKind::StopOffer => {}
+                _ => {}
             }
         }
         if ms.is_multiple_of(SYNC_MS) {

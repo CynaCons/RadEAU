@@ -10,6 +10,11 @@ description = "RadEAU's companion ECU network simulator: virtual switch, SOME/IP
 radeau-proto = { path = "../radeau-proto" }
 radeau-catalog = { path = "../radeau-catalog" }
 radeau-pcap = { path = "../radeau-pcap" }
+# NS-005: the JSON-RPC control channel. NS-006: the YAML scenario file
+# (serde_yaml_ng: serde_yaml is unmaintained; MIT, like its unsafe-libyaml).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
 
 [dev-dependencies]
 # SD-002/SD-004/SD-005: the simulator's SD traffic is checked against RadEAU's passive SD model.
