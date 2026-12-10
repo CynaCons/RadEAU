@@ -28,6 +28,7 @@ import {
   pickPcapFile,
   pickSavePath,
   type CaptureSummary,
+  type RecordingSet,
 } from "../runtime/desktop";
 import {
   RECORDER_DIR_CAPTION,
@@ -494,6 +495,7 @@ export function RecorderView() {
                   {replay.info.comment}
                 </Typography>
               ) : null}
+              {replay.info.set ? <RecordingSetLines set={replay.info.set} /> : null}
               {replay.info.summary ? <CaptureSummaryLines summary={replay.info.summary} /> : null}
             </Stack>
           ) : null}
@@ -507,6 +509,40 @@ export function RecorderView() {
       </RaisedPanel>
     </Stack>
   );
+}
+
+/** CP-043: a rotated recording opened as one — its parts, and where the set stops short. */
+function RecordingSetLines({ set }: { set: RecordingSet }) {
+  return (
+    <Stack spacing={0.25} data-testid="recorder-replay-set">
+      <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+        Rotated recording, {set.parts.length} {set.parts.length === 1 ? "part" : "parts"} read as one
+      </Typography>
+      {set.parts.map((part) => (
+        <Typography
+          key={part.path}
+          sx={{ ...MONO, fontSize: 12, color: "text.secondary" }}
+          data-testid="recorder-replay-set-part"
+        >
+          {baseName(part.path)} · from No. {(part.firstFrame + 1).toLocaleString("en-US")} ·{" "}
+          {part.frames.toLocaleString("en-US")} frames
+        </Typography>
+      ))}
+      {set.gaps.map((gap) => (
+        <Typography
+          key={gap}
+          sx={{ fontSize: 12, color: "var(--warning)" }}
+          data-testid="recorder-replay-set-gap"
+        >
+          Set stops at {gap}
+        </Typography>
+      ))}
+    </Stack>
+  );
+}
+
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
 }
 
 /** CP-041: what the opened file holds, like capinfos. */

@@ -89,6 +89,8 @@ export interface MirrorRow {
   da: number;
   sm: number;
   vl: number;
+  /** TR-027: SOME/IP return code (0 for the generator's notifications and offers), -1 otherwise. */
+  rc: number;
   po: number;
 }
 
@@ -152,6 +154,7 @@ export class DevGenMirror {
       da: endpointIp(4), // fusion as a stand-in destination
       sm: endpointMac(s.srcEp),
       vl: -1,
+      rc: 0,
       po: 42,
     };
     this.idx += 1;
@@ -178,6 +181,7 @@ export class DevGenMirror {
       da: 0xe0000010, // 224.0.0.16 SD multicast stand-in
       sm: endpointMac(s.srcEp),
       vl: -1,
+      rc: 0,
       po: 42,
     };
     this.idx += 1;
@@ -202,6 +206,7 @@ export class DevGenMirror {
       da: 0,
       sm: endpointMac(0),
       vl: -1,
+      rc: -1,
       po: 14,
     };
     this.idx += 1;
@@ -212,7 +217,7 @@ export class DevGenMirror {
 
 /** Columnar projection of mirror rows into the single batch event shape. */
 export function projectMirrorBatch(seq: number, rows: readonly MirrorRow[]): FrameBatchRaw {
-  const batch: FrameBatchRaw = {
+  const batch: FrameBatchRaw & { rc: number[] } = {
     seq,
     i: [],
     t: [],
@@ -230,6 +235,7 @@ export function projectMirrorBatch(seq: number, rows: readonly MirrorRow[]): Fra
     sm: [],
     vl: [],
     po: [],
+    rc: [],
   };
   for (const r of rows) {
     batch.i.push(r.idx);
@@ -248,6 +254,7 @@ export function projectMirrorBatch(seq: number, rows: readonly MirrorRow[]): Fra
     batch.sm.push(r.sm);
     batch.vl.push(r.vl);
     batch.po.push(r.po);
+    batch.rc.push(r.rc);
   }
   return batch;
 }

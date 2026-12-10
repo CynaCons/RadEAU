@@ -125,8 +125,8 @@ export abstract class EngineBase implements ChartEngine {
     this.diag.counters[name] = value;
   }
 
-  note(level: DiagLevel, context: string, message: string): void {
-    this.diag.log(level, context, message);
+  note(level: DiagLevel, context: string, message: string, error?: unknown): void {
+    this.diag.log(level, context, message, error);
   }
 
   dispose(): void {

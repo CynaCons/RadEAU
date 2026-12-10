@@ -39,6 +39,7 @@ function row(
     da: 0,
     sm: 0,
     vl: -1,
+    rc: -1,
     ...partial,
   };
 }

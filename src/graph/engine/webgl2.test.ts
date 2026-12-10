@@ -275,6 +275,29 @@ describe("WebGL2 context-loss recovery (GR-006)", () => {
     t.engine.dispose();
   });
 
+  it("LM-001: with a host loop (onRecovered) a recovered engine repaints only through a handle call", () => {
+    const parent = new FakeParent();
+    const host = new FakeCanvas();
+    parent.insertBefore(host, null);
+    let recovered = 0;
+    const engine = new WebGL2Engine(host as unknown as HTMLCanvasElement, {
+      onUnavailable: () => {},
+      onRecovered: () => recovered++,
+    });
+    engine.resize(400, 300);
+    engine.update(DATA, null);
+    const draws = () => host.gl?.calls["drawArraysInstanced"] ?? 0;
+    expect(draws()).toBe(1);
+    host.gl?.api.getExtension("WEBGL_lose_context")?.loseContext();
+    vi.advanceTimersByTime(1_000);
+    host.gl?.api.getExtension("WEBGL_lose_context")?.restoreContext();
+    expect(recovered).toBe(1);
+    expect(draws()).toBe(1); // no draw from the restore event itself
+    engine.redraw(); // the host's next frame
+    expect(draws()).toBe(2);
+    engine.dispose();
+  });
+
   it("records the plot's feed decisions in the engine diagnostics (LM-003)", () => {
     const t = setup();
     t.engine.count("feed.skip.unchanged");

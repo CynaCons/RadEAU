@@ -102,6 +102,8 @@ pub(crate) struct FrameBatch {
     sm: Vec<u64>,
     vl: Vec<i16>,
     po: Vec<u16>,
+    /// TR-027: SOME/IP return code, -1 when the row has none.
+    rc: Vec<i16>,
 }
 
 struct FrameAccumulator {
@@ -171,6 +173,7 @@ impl FrameBatch {
             sm: Vec::with_capacity(cap),
             vl: Vec::with_capacity(cap),
             po: Vec::with_capacity(cap),
+            rc: Vec::with_capacity(cap),
         }
     }
 
@@ -191,6 +194,7 @@ impl FrameBatch {
         self.sm.push(f.src_mac);
         self.vl.push(f.vlan);
         self.po.push(f.payload_off);
+        self.rc.push(f.rc);
     }
 
     #[cfg(test)]
@@ -1181,9 +1185,24 @@ pub(crate) fn start_session(
     if let Ok(mut messages) = state.message_stats.lock() {
         messages.clear();
     }
-    if let Ok(mut ring) = state.frame_ring.lock() {
-        ring.clear();
-    }
+    let cleared_frames = match state.frame_ring.lock() {
+        Ok(mut ring) => {
+            let frames = ring.len() as u64;
+            ring.clear();
+            frames
+        }
+        Err(_) => 0,
+    };
+    // TR-024: frame numbers restart with the session, so the WebView's rows
+    // of the previous session go too; a jump to a frame of this session
+    // would otherwise search rows whose numbers no longer ascend.
+    let _ = app.emit(
+        EVENT_TRACE_CLEARED,
+        TraceCleared {
+            cleared_frames,
+            running: true,
+        },
+    );
     if let Ok(mut topology) = state.topology.lock() {
         topology.clear();
     }
@@ -1631,6 +1650,7 @@ mod tests {
             src_mac: 0,
             vlan: -1,
             payload_off: 14,
+            rc: -1,
         }
     }
 
@@ -1736,6 +1756,7 @@ mod tests {
                 src_mac: 0x02004200000b,
                 vlan: -1,
                 payload_off: 42,
+                rc: -1,
             },
             GenFrame {
                 idx: 8,
@@ -1754,6 +1775,7 @@ mod tests {
                 src_mac: 0x02004200000c,
                 vlan: 17,
                 payload_off: 42,
+                rc: -1,
             },
             GenFrame {
                 idx: 9,
@@ -1772,10 +1794,11 @@ mod tests {
                 src_mac: 0x020042000001,
                 vlan: -1,
                 payload_off: 14,
+                rc: -1,
             },
         ];
         // PF-001: one frames:batch payload is columnar arrays, not row objects.
-        const EXPECTED: &str = r#"{"seq":12,"i":[7,8,9],"t":[1.25,1.5,2.0],"d":[1,0,1],"s":[2,3,0],"p":[0,1,2],"sv":[4353,65535,0],"m":[32769,33024,99],"ty":[0,0,0],"se":[42,-1,-1],"l":[128,90,58],"pb":[[0,1,2,3,4,5,6,7,8,9,10,11],[255,255,255,255,255,255,255,255,255,255,255,255],[0,0,0,0,0,0,0,0,0,0,0,0]],"sa":[170524683,170524684,0],"da":[170524692,4026531834,0],"sm":[2200130551819,2200130551820,2200130551809],"vl":[-1,17,-1],"po":[42,42,14]}"#;
+        const EXPECTED: &str = r#"{"seq":12,"i":[7,8,9],"t":[1.25,1.5,2.0],"d":[1,0,1],"s":[2,3,0],"p":[0,1,2],"sv":[4353,65535,0],"m":[32769,33024,99],"ty":[0,0,0],"se":[42,-1,-1],"l":[128,90,58],"pb":[[0,1,2,3,4,5,6,7,8,9,10,11],[255,255,255,255,255,255,255,255,255,255,255,255],[0,0,0,0,0,0,0,0,0,0,0,0]],"sa":[170524683,170524684,0],"da":[170524692,4026531834,0],"sm":[2200130551819,2200130551820,2200130551809],"vl":[-1,17,-1],"po":[42,42,14],"rc":[-1,-1,-1]}"#;
         assert_eq!(
             serde_json::to_string(&FrameBatch::from_frames(12, &frames)).unwrap(),
             EXPECTED

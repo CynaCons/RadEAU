@@ -4,6 +4,7 @@
  * Session-scoped state lives in the Trace view.
  */
 
+import { compiledFilterExpr } from "./filterExpr";
 import type { TraceFrame } from "./frameModel";
 import type { TraceRows } from "./traceStore";
 import {
@@ -45,6 +46,12 @@ export interface TraceFilter {
   names: ReadonlySet<string> | null;
   protocols: ReadonlySet<number> | null;
   dirs: ReadonlySet<TraceFilterDir> | null;
+  /**
+   * TR-027: the applied display filter expression (filterExpr.ts), ANDed
+   * with the columns; null / absent / blank = none. Only an expression that
+   * parsed is ever applied.
+   */
+  expr?: string | null;
 }
 
 export const EMPTY_FILTER: TraceFilter = Object.freeze({
@@ -52,7 +59,13 @@ export const EMPTY_FILTER: TraceFilter = Object.freeze({
   names: null,
   protocols: null,
   dirs: null,
+  expr: null,
 });
+
+/** TR-027: the applied expression, or null when none. */
+export function activeExpr(f: TraceFilter): string | null {
+  return f.expr != null && f.expr.trim() !== "" ? f.expr : null;
+}
 
 function isTraceRows(rows: readonly TraceFrame[] | TraceRows): rows is TraceRows {
   return !Array.isArray(rows);
@@ -120,7 +133,8 @@ export function isFilterActive(f: TraceFilter): boolean {
     f.services !== null ||
     f.names !== null ||
     f.protocols !== null ||
-    f.dirs !== null
+    f.dirs !== null ||
+    activeExpr(f) !== null
   );
 }
 
@@ -147,6 +161,9 @@ export function matches(row: TraceFrame, f: TraceFilter): boolean {
   if (f.names !== null && !f.names.has(nameFilterId(row))) return false;
   if (f.protocols !== null && !f.protocols.has(row.proto)) return false;
   if (f.dirs !== null && !f.dirs.has(row.dir)) return false;
+  // TR-027: the expression is ANDed with the column filters.
+  const expr = activeExpr(f);
+  if (expr !== null && !compiledFilterExpr(expr)(row)) return false;
   return true;
 }
 

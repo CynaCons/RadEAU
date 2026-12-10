@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { computeLayout } from "./layout";
 import {
   clampRange,
   exceedsDeadband,
   MIN_X_SPAN,
+  MIN_Y_SPAN,
   nearestIndex,
   padY,
   panRange,
@@ -94,5 +96,129 @@ describe("autoscale (AS-001..004)", () => {
     y[2] = 30.1;
     expect(s.fit(x, [y], 3, { min: 0, max: 2 }, [true])).toBe(first);
     expect(s.fit(x, [y], 3, { min: 0, max: 2 }, [true], true)?.max).toBeCloseTo(32.11);
+  });
+});
+
+describe("acceptance: wheel zoom (ZM-001)", () => {
+  it("ZM-001: one notch changes the span within 0.1 %; after 10 notches the value under the pointer stays within 1 px", () => {
+    const plotW = 937;
+    const px = 611; // pointer, plot-rect coordinates
+    let r = { min: 12.5, max: 72.5 };
+    const under = (q: { min: number; max: number }) => q.min + (px / plotW) * (q.max - q.min);
+    const anchor = under(r);
+    const one = zoomRange(r, px / plotW, ZOOM_IN);
+    expect(Math.abs((one.max - one.min) / (r.max - r.min) - 0.85)).toBeLessThan(0.85 * 1e-3);
+    const out = zoomRange(r, px / plotW, ZOOM_OUT);
+    expect(Math.abs((out.max - out.min) / (r.max - r.min) - 1.15)).toBeLessThan(1.15 * 1e-3);
+    for (let i = 0; i < 10; i++) r = zoomRange(r, px / plotW, i % 3 === 2 ? ZOOM_OUT : ZOOM_IN);
+    // The anchored value's pixel after the notches.
+    const after = ((anchor - r.min) / (r.max - r.min)) * plotW;
+    expect(Math.abs(after - px)).toBeLessThanOrEqual(1);
+    expect(Math.abs(under(r) - anchor)).toBeLessThan(1e-9 * 100);
+  });
+});
+
+describe("acceptance: clamping (ZM-002)", () => {
+  const bounds = { min: 0, max: 100 };
+  it("ZM-002: zoom-in halts at the 0.1 s minimum span", () => {
+    let r = { min: 40, max: 60 };
+    const spans: number[] = [];
+    for (let i = 0; i < 100; i++) {
+      r = clampRange(zoomRange(r, 0.3, ZOOM_IN), bounds, MIN_X_SPAN);
+      spans.push(r.max - r.min);
+    }
+    expect(Math.min(...spans)).toBeCloseTo(MIN_X_SPAN, 12);
+    expect(spans.slice(-10).every((s) => Math.abs(s - MIN_X_SPAN) < 1e-12)).toBe(true);
+    // Y: 1e-6 floor.
+    let y = { min: -1, max: 1 };
+    for (let i = 0; i < 200; i++) y = clampRange(zoomRange(y, 0.5, ZOOM_IN), null, MIN_Y_SPAN);
+    expect(y.max - y.min).toBeCloseTo(MIN_Y_SPAN, 15);
+  });
+
+  it("ZM-002: panning past the first sample shifts the window, its width unchanged within 1e-9", () => {
+    const start = { min: 3.25, max: 13.25 };
+    for (const f of [0.4, 0.5, 1, 3, 50]) {
+      const r = clampRange(panRange(start, f), bounds, MIN_X_SPAN);
+      expect(r.min).toBe(0);
+      expect(Math.abs(r.max - r.min - 10)).toBeLessThanOrEqual(1e-9);
+    }
+    const r = clampRange(panRange(start, -50), bounds, MIN_X_SPAN);
+    expect(r.max).toBe(100);
+    expect(Math.abs(r.max - r.min - 10)).toBeLessThanOrEqual(1e-9);
+  });
+});
+
+describe("acceptance: autoscale (AS-002, AS-003, AS-004)", () => {
+  /** Counts element reads of an array (the scan's cost). */
+  function counted(a: Float64Array): { arr: ArrayLike<number>; reads: () => number } {
+    let n = 0;
+    const arr = new Proxy(a, {
+      get(t, p) {
+        if (typeof p === "string" && /^\d+$/.test(p)) n++;
+        return Reflect.get(t, p) as unknown;
+      },
+    }) as unknown as ArrayLike<number>;
+    return { arr, reads: () => n };
+  }
+
+  it("AS-002: scan cost scales with the visible samples, not the history; hidden series cost nothing", () => {
+    for (const history of [10_000, 1_000_000]) {
+      const x = counted(Float64Array.from({ length: history }, (_, i) => i * 0.01));
+      const y = counted(Float64Array.from({ length: history }, (_, i) => Math.sin(i)));
+      const hidden = counted(Float64Array.from({ length: history }, () => 1e9));
+      const t = history * 0.01;
+      const r = scanY(x.arr, [y.arr, hidden.arr], history, { min: t - 10, max: t - 5 }, [true, false]);
+      expect(r).not.toBeNull();
+      // 5 s at 100 Hz: ~500 Y reads whatever the history; X by binary search.
+      expect(y.reads()).toBeLessThanOrEqual(502);
+      expect(y.reads()).toBeGreaterThanOrEqual(499);
+      expect(x.reads()).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(history)) + 2);
+      expect(hidden.reads()).toBe(0);
+    }
+  });
+
+  it("AS-003: a non-negative series never shows a bound below zero; a constant series is centred", () => {
+    for (const raw of [
+      { min: 0, max: 5 },
+      { min: 0.01, max: 900 },
+      { min: 0, max: 0 },
+      { min: 3, max: 3 },
+      { min: 1e-9, max: 2e-9 },
+    ]) {
+      expect(padY(raw).min).toBeGreaterThanOrEqual(0);
+    }
+    for (const v of [7, -7, 0.5, 1234, -0.001]) {
+      const p = padY({ min: v, max: v });
+      // Centred unless zero-snapping holds the axis at zero.
+      if (p.min !== 0 && p.max !== 0) expect((p.min + p.max) / 2).toBeCloseTo(v, 9);
+      expect(p.max - p.min).toBeCloseTo(Math.max(Math.abs(v) * 0.1, 1), 9);
+      expect(p.min).toBeLessThanOrEqual(v);
+      expect(p.max).toBeGreaterThanOrEqual(v);
+    }
+  });
+
+  it("AS-004: sub-1 % drift over 60 s at 60 Hz leaves the range and its labels unchanged", () => {
+    const s = new WindowAutoscaler();
+    const n = 600;
+    const x = Float64Array.from({ length: n }, (_, i) => i * 0.1);
+    const y = new Float64Array(n);
+    const fill = (k: number) => {
+      // A 100..200 signal whose extremes drift by up to 0.8 % of the span.
+      const drift = 0.8 * Math.sin(k / 180);
+      for (let i = 0; i < n; i++) y[i] = 150 + 50 * Math.sin(i / 20) + drift;
+    };
+    fill(0);
+    const first = s.fit(x, [y], n, { min: 0, max: 60 }, [true], true) as { min: number; max: number };
+    const labels = (r: { min: number; max: number }) => computeLayout(800, 300, { min: 0, max: 60 }, r).yTicks.map((t) => t.label);
+    const firstLabels = labels(first);
+    for (let k = 1; k <= 60 * 60; k++) {
+      fill(k);
+      const r = s.fit(x, [y], n, { min: 0, max: 60 }, [true]);
+      expect(r).toBe(first);
+    }
+    expect(labels(s.current() as { min: number; max: number })).toEqual(firstLabels);
+    // A real change (> 1 % of the span) still moves the range.
+    for (let i = 0; i < n; i++) y[i] = (y[i] as number) + 5;
+    expect(s.fit(x, [y], n, { min: 0, max: 60 }, [true])).not.toBe(first);
   });
 });

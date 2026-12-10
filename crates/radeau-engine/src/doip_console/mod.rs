@@ -240,6 +240,18 @@ impl DoipConsoleState {
         visited == FOLLOW_BATCH
     }
 
+    /// CP-043: `path` now reads differently (a set opened alone or as one):
+    /// its console is read again when next asked for.
+    pub fn forget_file(&self, path: &str) {
+        if let Ok(mut guard) = self.file.lock() {
+            if guard.as_ref().is_some_and(|f| f.path == path) {
+                if let Some(f) = guard.take() {
+                    f.cancel.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+
     /// The file console for `path`, started if it is not the current one.
     fn file_side(&self, path: &str, diagdb: &DiagDbState) -> Result<Arc<FileSide>, String> {
         let mut guard = self.file.lock().map_err(|_| "console state poisoned")?;
@@ -382,8 +394,8 @@ fn read_file(side: &FileSide, db: Option<Arc<DiagDb>>) {
         Err(e) => return fail(e),
     };
     // Progress counts the bytes read, so the total is the inflated size.
-    if let (Ok(meta), Ok(mut p)) = (file.metadata(), side.progress.lock()) {
-        p.total_bytes = meta.len();
+    if let Ok(mut p) = side.progress.lock() {
+        p.total_bytes = file.len();
     }
     if let Ok(mut c) = side.console.lock() {
         set_timings(&mut c, db);

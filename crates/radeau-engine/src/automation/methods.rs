@@ -34,6 +34,9 @@ struct ExportJsonlParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReplayOpenParams {
     path: String,
+    /// CP-043: false opens one part of a rotated recording alone.
+    #[serde(default)]
+    set: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -210,6 +213,7 @@ pub fn dispatch(
                     app.state::<crate::replay::ReplayState>().inner(),
                     app,
                     params.path,
+                    params.set,
                 )
                 .map_err(domain)?,
             )

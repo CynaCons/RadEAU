@@ -165,10 +165,7 @@ fn export_file_jsonl(
 ) -> Result<ExportJsonlResult, String> {
     // CP-024: pcap/pcapng export streams through the shared parser with bounded memory.
     let mut input = crate::capfile::open(&source)?;
-    let total = input
-        .metadata()
-        .map_err(|error| format!("metadata {source}: {error}"))?
-        .len();
+    let total = input.len();
     let mut out = JsonlWriter::create(&path)?;
     let mut reader = radeau_pcap::PcapReader::new();
     let mut endpoints = EndpointTable::default();

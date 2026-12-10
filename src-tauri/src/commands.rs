@@ -229,8 +229,9 @@ pub fn recording_list(
 pub async fn replay_open(
     engine: tauri::State<'_, Engine>,
     path: String,
+    set: Option<bool>,
 ) -> Result<radeau_engine::replay::ReplayInfo, String> {
-    radeau_engine::replay::replay_open(engine.state(), engine.inner().clone(), path).await
+    radeau_engine::replay::replay_open(engine.state(), engine.inner().clone(), path, set).await
 }
 
 #[tauri::command]

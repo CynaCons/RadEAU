@@ -25,6 +25,7 @@ pub mod doip;
 pub mod doip_console;
 pub mod endpoints;
 pub mod export;
+pub mod filter_expr;
 pub mod frame;
 pub mod host;
 pub mod log;

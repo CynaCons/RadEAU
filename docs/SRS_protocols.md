@@ -276,8 +276,60 @@ serialized offsets:
   alone; a declared `DATA-LENGTH` that disagrees with the layout (counted
   with or without the 8 upper header bytes) is warned, and so is a layout
   longer than `MAX-DATA-LENGTH`.
-- Classic System Description markers are fatal errors only when no adaptive
-  service was found; next to adaptive deployments they are info.
+- Classic System Description sections without a SOME/IP PDU route
+  (`SERVICE-INSTANCE-COLLECTION-SET`, `SOCKET-ADDRESS`, `PDU-TRIGGERING`,
+  `I-SIGNAL-I-PDU`) are fatal errors only when no service was found; next to
+  services they are info.
+
+**Classic System Descriptions (SP-036).** A classic extract describes an
+event's payload as an I-signal I-PDU. The importer follows the SoAd PDU
+routes: every `SOCKET-CONNECTION-IPDU-IDENTIFIER` (R4.0–4.4, inside a
+`SOCKET-CONNECTION-BUNDLE`, whose `SERVER-PORT-REF` names the socket
+address) and `SO-CON-I-PDU-IDENTIFIER` (R4.5+, in a
+`SOCKET-CONNECTION-IPDU-IDENTIFIER-SET`) with a `HEADER-ID`, read as the
+SOME/IP message id `service << 16 | id`, and a `PDU-TRIGGERING-REF` to the
+`PDU-TRIGGERING` whose `I-PDU-REF` names the PDU. An id with the event bit
+is an event, one without it a method (named only). Service ids 0xFFFF (SD)
+are noted once and skipped.
+
+- *Signals.* Each `I-SIGNAL-TO-I-PDU-MAPPING` of the `I-SIGNAL-I-PDU` is one
+  signal named after its I-signal. `START-POSITION` counts bits as
+  `byte * 8 + bit`, bit 0 the LSB of a byte, and names the LSB of a
+  little-endian signal (`MOST-SIGNIFICANT-BYTE-LAST`) and the MSB of a
+  big-endian one (`MOST-SIGNIFICANT-BYTE-FIRST`; `OPAQUE` is read as big
+  endian), which runs on into the following bytes. Whole aligned bytes
+  (8/16/32/64 bits) are plain values, anything else a bit slice (SP-022):
+  little endian at LSB0 index `start % 8`, big endian at MSB0 index
+  `7 − start % 8`. The width is the I-signal's `LENGTH`; its base type
+  (`NETWORK-REPRESENTATION-PROPS`) gives sign (`2C`…), float (32/64 bits on a
+  byte boundary only) and boolean; without one it is unsigned. The compu
+  method and unit come from the network representation, else from the
+  system signal's `PHYSICAL-PROPS`. The event's `payloadLength` is the PDU's
+  `LENGTH`.
+- *Services.* Name, instance id and version come from a
+  `PROVIDED-SOMEIP-SERVICE-INSTANCE` (or `REQUIRED-…`) and the
+  `SOMEIP-SERVICE-INTERFACE-DEPLOYMENT` it references (whose
+  `SERVICE-INTERFACE-ID` matches), event names from its event deployments by
+  `EVENT-ID`; else from an R4.0–4.4 `PROVIDED-SERVICE-INSTANCE` /
+  `CONSUMED-SERVICE-INSTANCE` (`SERVICE-IDENTIFIER`, `INSTANCE-IDENTIFIER`,
+  `MAJOR-VERSION`, `MINOR-VERSION`) inside an `APPLICATION-ENDPOINT`;
+  else the service is `Service_0xNNNN` (warning) and events take the PDU's
+  name. A deployment whose service has PDU routes is classic: its payloads
+  are the PDUs, never its interface's data types. Event groups
+  (`SOMEIP-EVENT-GROUP`, `EVENT-HANDLER`) and endpoints (`10.42.0.40 UDP
+  30600`, from the application endpoints and bundle server ports) are not
+  in the catalog model: they are one info diagnostic per service.
+- *Diagnosed, not read.* A route to a secured, container, multiplexed or
+  other non-signal PDU (the event is listed with no signals and
+  `layoutComplete: false`), I-signals serialized by a transformer chain,
+  signals over 64 bits, mappings without `START-POSITION` or running past
+  the PDU (or past 1 MiB, the largest message read, when the PDU has no
+  usable `LENGTH`), a PDU `LENGTH` over 1 MiB (ignored), misaligned floats, signal group mappings (their members map on
+  their own), unrouted I-signal I-PDUs (one info naming them), a header id
+  routed to two PDUs (the first kept). E2E and SecOC of classic PDUs are not
+  read. A file holding adaptive deployments and classic routes imports both.
+- Built on a synthetic extract only (`fixtures/arxml/classic-gateway-system.arxml`);
+  the shape of a real one is unknown.
 
 **Catalog data model (for consumers).** `Service {serviceId, name,
 instanceId, majorVersion, minorVersion, events, methods}`; `Event {eventId,

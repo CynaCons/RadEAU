@@ -318,6 +318,7 @@ impl DevGen {
             src_mac: mac_u64(endpoint_mac(s.src_ep)),
             vlan: -1,
             payload_off: 42,
+            rc: 0,
         }
     }
 
@@ -407,6 +408,7 @@ impl DevGen {
             src_mac: mac_u64(endpoint_mac(src_ep)),
             vlan: -1,
             payload_off: 42,
+            rc: 0,
         }
     }
 
@@ -456,6 +458,7 @@ impl DevGen {
             src_mac: mac_u64(endpoint_mac(gm_ep)),
             vlan: -1,
             payload_off: 14,
+            rc: -1,
         }
     }
 }

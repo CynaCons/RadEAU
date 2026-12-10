@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import SaveIcon from "@mui/icons-material/Save";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import RadioButtonCheckedIcon from "@mui/icons-material/RadioButtonChecked";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import StopIcon from "@mui/icons-material/Stop";
@@ -286,7 +287,8 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
           data-testid="appbar-autosave-toggle"
           sx={{ color: autosave ? "var(--accent-primary)" : "var(--text-secondary)" }}
         >
-          <SaveIcon fontSize="small" />
+          {/* VU-023: on and off differ in shape (filled / outline), not only in colour. */}
+          {autosave ? <SaveIcon fontSize="small" /> : <SaveOutlinedIcon fontSize="small" />}
         </IconButton>
       </Tooltip>
 

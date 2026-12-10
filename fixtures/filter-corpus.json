@@ -1,0 +1,1836 @@
+{
+ "about": "TR-027 shared display-filter corpus: run by crates/radeau-engine/src/filter_expr.rs and src/runtime/filterExpr.test.ts. Rows are the primitive Trace row columns (p proto class, sv/m, ty, se, sa/da IPv4, sm source MAC, vl VLAN or -1, rc SOME/IP return code (absent = -1), len wire length, po/pb payload offset and preview bytes) plus the Name and Type texts. pos counts characters from 0. regex: `matches` patterns and the ECMAScript each parser writes for them (portableRegex / portable_regex), or the refusal.",
+ "rows": [
+  {
+   "id": 1,
+   "p": 0,
+   "dir": "rx",
+   "len": 60,
+   "sv": 4660,
+   "m": 32769,
+   "ty": 0,
+   "se": 5,
+   "sa": "10.42.0.11",
+   "da": "10.42.0.20",
+   "sm": "02:00:00:00:00:11",
+   "vl": -1,
+   "rc": 0,
+   "po": 58,
+   "pb": [
+    0,
+    100
+   ],
+   "name": "Vehicle.Speed",
+   "info": "Notification"
+  },
+  {
+   "id": 2,
+   "p": 0,
+   "dir": "tx",
+   "len": 80,
+   "sv": 4660,
+   "m": 1,
+   "ty": 3,
+   "se": 6,
+   "sa": "10.42.0.12",
+   "da": "10.42.0.11",
+   "sm": "02:00:00:00:00:12",
+   "vl": 10,
+   "rc": 0,
+   "po": 62,
+   "pb": [
+    1,
+    2,
+    3
+   ],
+   "name": "Vehicle.GetSpeed",
+   "info": "Response"
+  },
+  {
+   "id": 3,
+   "p": 1,
+   "dir": "rx",
+   "len": 90,
+   "sv": 65535,
+   "m": 33024,
+   "ty": 0,
+   "se": 1,
+   "sa": "10.42.0.13",
+   "da": "224.224.224.245",
+   "sm": "02:00:00:00:00:13",
+   "vl": -1,
+   "rc": 0,
+   "po": 58,
+   "pb": [],
+   "name": "Offer · 10.42.0.13",
+   "info": "Offer"
+  },
+  {
+   "id": 4,
+   "p": 4,
+   "dir": "rx",
+   "len": 120,
+   "sv": 50000,
+   "m": 30490,
+   "ty": 0,
+   "se": -1,
+   "sa": "10.42.0.14",
+   "da": "10.42.0.15",
+   "sm": "02:00:00:00:00:14",
+   "vl": -1,
+   "po": 42,
+   "pb": [
+    222,
+    173
+   ],
+   "name": "10.42.0.14:50000 → 10.42.0.15:30490",
+   "info": ""
+  },
+  {
+   "id": 5,
+   "p": 5,
+   "dir": "unknown",
+   "len": 54,
+   "sv": 13400,
+   "m": 40000,
+   "ty": 0,
+   "se": -1,
+   "sa": "192.168.1.10",
+   "da": "10.42.0.11",
+   "sm": "02:00:00:00:00:20",
+   "vl": -1,
+   "po": 54,
+   "pb": [],
+   "name": "192.168.1.10:13400 → 10.42.0.11:40000",
+   "info": ""
+  },
+  {
+   "id": 6,
+   "p": 10,
+   "dir": "tx",
+   "len": 66,
+   "sv": 3712,
+   "m": 4097,
+   "ty": 13,
+   "se": 34,
+   "sa": "192.168.1.10",
+   "da": "10.42.0.11",
+   "sm": "02:00:00:00:00:20",
+   "vl": -1,
+   "po": 59,
+   "pb": [
+    14,
+    128,
+    16,
+    1,
+    34,
+    241,
+    144
+   ],
+   "name": "Diagnostic message",
+   "info": "ReadDataByIdentifier"
+  },
+  {
+   "id": 7,
+   "p": 10,
+   "dir": "rx",
+   "len": 67,
+   "sv": 4097,
+   "m": 3712,
+   "ty": 13,
+   "se": 127,
+   "sa": "10.42.0.11",
+   "da": "192.168.1.10",
+   "sm": "02:00:00:00:00:11",
+   "vl": -1,
+   "po": 60,
+   "pb": [
+    16,
+    1,
+    14,
+    128,
+    127,
+    34,
+    49
+   ],
+   "name": "Diagnostic message",
+   "info": "NRC"
+  },
+  {
+   "id": 8,
+   "p": 10,
+   "dir": "tx",
+   "len": 69,
+   "sv": 3712,
+   "m": 0,
+   "ty": 5,
+   "se": -1,
+   "sa": "192.168.1.10",
+   "da": "10.42.0.11",
+   "sm": "02:00:00:00:00:20",
+   "vl": -1,
+   "po": 62,
+   "pb": [
+    14,
+    128,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "name": "Routing activation request",
+   "info": "--"
+  },
+  {
+   "id": 9,
+   "p": 3,
+   "dir": "rx",
+   "len": 60,
+   "sv": 0,
+   "m": 0,
+   "ty": 0,
+   "se": -1,
+   "sa": "10.42.0.11",
+   "da": "10.42.0.1",
+   "sm": "02:00:00:00:00:11",
+   "vl": -1,
+   "po": 42,
+   "pb": [],
+   "name": "who-has 10.42.0.1",
+   "info": "Request"
+  },
+  {
+   "id": 10,
+   "p": 2,
+   "dir": "rx",
+   "len": 58,
+   "sv": 0,
+   "m": 0,
+   "ty": 0,
+   "se": -1,
+   "sa": "",
+   "da": "",
+   "sm": "02:00:00:00:00:99",
+   "vl": 5,
+   "po": 14,
+   "pb": [
+    16,
+    2
+   ],
+   "name": "Sync · 02:00:00:00:00:99",
+   "info": "Sync"
+  },
+  {
+   "id": 11,
+   "p": 15,
+   "dir": "rx",
+   "len": 100,
+   "sv": 5353,
+   "m": 5353,
+   "ty": 2,
+   "se": 1,
+   "sa": "10.42.0.15",
+   "da": "224.0.0.251",
+   "sm": "02:00:00:00:00:15",
+   "vl": -1,
+   "po": 42,
+   "pb": [
+    0,
+    0
+   ],
+   "name": "mDNS query · A",
+   "info": "A"
+  },
+  {
+   "id": 12,
+   "p": 0,
+   "dir": "rx",
+   "len": 70,
+   "sv": 22136,
+   "m": 3,
+   "ty": 4,
+   "se": 7,
+   "sa": "10.42.0.13",
+   "da": "10.42.0.12",
+   "sm": "02:00:00:00:00:13",
+   "vl": 10,
+   "rc": 2,
+   "po": 58,
+   "pb": [],
+   "name": "Service 0x5678",
+   "info": "Error"
+  }
+ ],
+ "valid": [
+  {
+   "expr": "someip",
+   "match": [
+    1,
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "SOMEIP",
+   "match": [
+    1,
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "sd",
+   "match": [
+    3
+   ]
+  },
+  {
+   "expr": "doip",
+   "match": [
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "expr": "proto == \"SOME/IP\"",
+   "match": [
+    1,
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "proto == someip",
+   "match": [
+    1,
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "proto != udp",
+   "match": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "proto contains \"ip\"",
+   "match": [
+    1,
+    2,
+    6,
+    7,
+    8,
+    12
+   ]
+  },
+  {
+   "expr": "proto in {arp gptp dns}",
+   "match": [
+    9,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "someip.service == 0x1234",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "someip.service == 4660 && someip.method == 0x8001",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "someip.service == 0xFFFF",
+   "match": [
+    3
+   ]
+  },
+  {
+   "expr": "someip.method >= 0x8000",
+   "match": [
+    1,
+    3
+   ]
+  },
+  {
+   "expr": "someip.type == 0x80",
+   "match": [
+    2
+   ]
+  },
+  {
+   "expr": "someip.type == response",
+   "match": [
+    2
+   ]
+  },
+  {
+   "expr": "someip.type == \"Notification\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "someip.type in {0x80 0x81}",
+   "match": [
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "someip.type >= 0x80",
+   "match": [
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "someip.session > 5",
+   "match": [
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "someip.rc == 0",
+   "match": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "expr": "someip.rc != 0",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.returncode == 0x02 && someip.type == error",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.rc in {1 2 3}",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.rc",
+   "match": [
+    1,
+    2,
+    3,
+    12
+   ]
+  },
+  {
+   "expr": "!someip.rc",
+   "match": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "dir == rx",
+   "match": [
+    1,
+    3,
+    4,
+    7,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "dir == tx || dir == unknown",
+   "match": [
+    2,
+    5,
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "len > 80",
+   "match": [
+    3,
+    4,
+    11
+   ]
+  },
+  {
+   "expr": "frame.len <= 60",
+   "match": [
+    1,
+    5,
+    9,
+    10
+   ]
+  },
+  {
+   "expr": "len >= 0x40 && len < 70",
+   "match": [
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "expr": "src == 10.42.0.11",
+   "match": [
+    1,
+    7,
+    9
+   ]
+  },
+  {
+   "expr": "src == \"10.42.0.11\"",
+   "match": [
+    1,
+    7,
+    9
+   ]
+  },
+  {
+   "expr": "ip.src == 10.42.0.0/24",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    7,
+    9,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "ip.dst == 10.42.0.11",
+   "match": [
+    2,
+    5,
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "ip.addr == 192.168.1.10",
+   "match": [
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "expr": "addr == 10.42.0.11",
+   "match": [
+    1,
+    2,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "expr": "src == 02:00:00:00:00:99",
+   "match": [
+    10
+   ]
+  },
+  {
+   "expr": "src == 02-00-00-00-00-11",
+   "match": [
+    1,
+    7,
+    9
+   ]
+  },
+  {
+   "expr": "dst == 02:00:00:00:00:11",
+   "match": []
+  },
+  {
+   "expr": "src contains \"192.168\"",
+   "match": [
+    5,
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "src contains \"00:99\"",
+   "match": [
+    10
+   ]
+  },
+  {
+   "expr": "src > 192.168.0.0",
+   "match": [
+    5,
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "ip",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "!ip",
+   "match": [
+    10
+   ]
+  },
+  {
+   "expr": "dst",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "udp.port == 30490",
+   "match": [
+    4
+   ]
+  },
+  {
+   "expr": "port == 5353",
+   "match": [
+    11
+   ]
+  },
+  {
+   "expr": "tcp.srcport == 13400",
+   "match": [
+    5
+   ]
+  },
+  {
+   "expr": "sport == 13400",
+   "match": [
+    5
+   ]
+  },
+  {
+   "expr": "dport in {30490, 40000}",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "port",
+   "match": [
+    4,
+    5,
+    11
+   ]
+  },
+  {
+   "expr": "!(port == 5353)",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    12
+   ]
+  },
+  {
+   "expr": "port != 5353",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "vlan == 10",
+   "match": [
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "vlan",
+   "match": [
+    2,
+    10,
+    12
+   ]
+  },
+  {
+   "expr": "vlan.id != 10",
+   "match": [
+    10
+   ]
+  },
+  {
+   "expr": "doip.type == 0x8001",
+   "match": [
+    6,
+    7
+   ]
+  },
+  {
+   "expr": "doip.type == 0x0005",
+   "match": [
+    8
+   ]
+  },
+  {
+   "expr": "doip.sa == 0x0e80",
+   "match": [
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "doip.ta == 0x0E80",
+   "match": [
+    7
+   ]
+  },
+  {
+   "expr": "doip.ta",
+   "match": [
+    6,
+    7
+   ]
+  },
+  {
+   "expr": "uds.sid == 0x22",
+   "match": [
+    6
+   ]
+  },
+  {
+   "expr": "uds",
+   "match": [
+    6,
+    7
+   ]
+  },
+  {
+   "expr": "uds.nrc == 0x31",
+   "match": [
+    7
+   ]
+  },
+  {
+   "expr": "uds.nrc",
+   "match": [
+    7
+   ]
+  },
+  {
+   "expr": "uds.sid == 0x7f && uds.nrc == 49",
+   "match": [
+    7
+   ]
+  },
+  {
+   "expr": "name contains \"speed\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "name == \"vehicle.speed\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "name matches \"^vehicle\\\\.(get)?speed$\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "info == \"Response\"",
+   "match": [
+    2
+   ]
+  },
+  {
+   "expr": "info contains \"data\"",
+   "match": [
+    6
+   ]
+  },
+  {
+   "expr": "info matches \"^(nrc|error)$\"",
+   "match": [
+    7,
+    12
+   ]
+  },
+  {
+   "expr": "name contains \"→\"",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "someip && dir == rx",
+   "match": [
+    1,
+    12
+   ]
+  },
+  {
+   "expr": "someip and not dir == rx",
+   "match": [
+    2
+   ]
+  },
+  {
+   "expr": "doip || arp && dir == tx",
+   "match": [
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "expr": "(doip || arp) && dir == tx",
+   "match": [
+    6,
+    8
+   ]
+  },
+  {
+   "expr": "!doip && !someip && len < 60",
+   "match": [
+    5,
+    10
+   ]
+  },
+  {
+   "expr": "!!sd",
+   "match": [
+    3
+   ]
+  },
+  {
+   "expr": "udp or tcp",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "someip.service == 0x1234 || someip.service == 0x5678 && vlan == 10",
+   "match": [
+    1,
+    2,
+    12
+   ]
+  },
+  {
+   "expr": "len eq 60",
+   "match": [
+    1,
+    9
+   ]
+  },
+  {
+   "expr": "len ne 60 and len lt 60",
+   "match": [
+    5,
+    10
+   ]
+  },
+  {
+   "expr": "src in {10.42.0.11 10.42.0.12}",
+   "match": [
+    1,
+    2,
+    7,
+    9
+   ]
+  },
+  {
+   "expr": "addr in {192.168.1.0/24}",
+   "match": [
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "expr": "name contains \"Service\" || info == \"\"",
+   "match": [
+    4,
+    5,
+    12
+   ]
+  },
+  {
+   "expr": "dir matches \"^(r|t)x$\"",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\d\"",
+   "match": [
+    3,
+    4,
+    5,
+    9,
+    10,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"^vehicle\\\\.\\\\w+$\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\bspeed\\\\b\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "info matches \"^[a-z]+$\"",
+   "match": [
+    1,
+    2,
+    3,
+    6,
+    7,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"[^\\\\x00-\\\\x7F]\"",
+   "match": [
+    3,
+    4,
+    5,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\u2192\"",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "name matches \"(?:get)?speed$\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\s·\\\\s\"",
+   "match": [
+    3,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "name matches \"^.{13}$\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "info matches \"\"",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\\\\\1\"",
+   "match": []
+  },
+  {
+   "expr": "info matches \"^-+$\" || name matches \"[-:]\"",
+   "match": [
+    4,
+    5,
+    8,
+    9,
+    10
+   ]
+  },
+  {
+   "expr": "len> 100",
+   "match": [
+    4
+   ]
+  },
+  {
+   "expr": "len >　100",
+   "match": [
+    4
+   ]
+  }
+ ],
+ "invalid": [
+  {
+   "expr": "",
+   "message": "expected a field, protocol or '('",
+   "pos": 0
+  },
+  {
+   "expr": "len >",
+   "message": "expected a value after '>'",
+   "pos": 5
+  },
+  {
+   "expr": "len = 5",
+   "message": "unexpected '=', use '=='",
+   "pos": 4
+  },
+  {
+   "expr": "someip & doip",
+   "message": "unexpected '&', use '&&'",
+   "pos": 7
+  },
+  {
+   "expr": "someip | doip",
+   "message": "unexpected '|', use '||'",
+   "pos": 7
+  },
+  {
+   "expr": "foo == 1",
+   "message": "unknown field or protocol 'foo'",
+   "pos": 0
+  },
+  {
+   "expr": "len == 1 && bar",
+   "message": "unknown field or protocol 'bar'",
+   "pos": 12
+  },
+  {
+   "expr": "(len == 1",
+   "message": "expected ')'",
+   "pos": 9
+  },
+  {
+   "expr": "len == 1)",
+   "message": "unexpected ')'",
+   "pos": 8
+  },
+  {
+   "expr": "len == \"abc\"",
+   "message": "'len' compares with numbers",
+   "pos": 7
+  },
+  {
+   "expr": "name == 5",
+   "message": "'name' compares with text",
+   "pos": 8
+  },
+  {
+   "expr": "src == 5",
+   "message": "'src' compares with addresses or text",
+   "pos": 7
+  },
+  {
+   "expr": "name > \"a\"",
+   "message": "'>' does not apply to 'name'",
+   "pos": 5
+  },
+  {
+   "expr": "len contains \"6\"",
+   "message": "'contains' does not apply to 'len'",
+   "pos": 4
+  },
+  {
+   "expr": "name contains 5",
+   "message": "'contains' needs text",
+   "pos": 14
+  },
+  {
+   "expr": "len > abc",
+   "message": "'>' needs a number",
+   "pos": 6
+  },
+  {
+   "expr": "src > 10.0.0.0/8",
+   "message": "'>' needs a single IPv4 address",
+   "pos": 6
+  },
+  {
+   "expr": "name matches \"(?=x)\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a)\\\\1\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "len == 0x100000000",
+   "message": "number out of range",
+   "pos": 7
+  },
+  {
+   "expr": "src == 10.0.0.256",
+   "message": "invalid value '10.0.0.256'",
+   "pos": 7
+  },
+  {
+   "expr": "src == 10.0.0.0/33",
+   "message": "invalid value '10.0.0.0/33'",
+   "pos": 7
+  },
+  {
+   "expr": "name == \"abc",
+   "message": "unterminated text",
+   "pos": 8
+  },
+  {
+   "expr": "udp == 1",
+   "message": "'udp' takes no comparison",
+   "pos": 4
+  },
+  {
+   "expr": "port in 80",
+   "message": "expected '{' after 'in'",
+   "pos": 8
+  },
+  {
+   "expr": "port in {}",
+   "message": "empty set",
+   "pos": 9
+  },
+  {
+   "expr": "port in {80",
+   "message": "expected '}'",
+   "pos": 11
+  },
+  {
+   "expr": "port in {80 ==}",
+   "message": "expected a value or '}'",
+   "pos": 12
+  },
+  {
+   "expr": "len == 1 &&",
+   "message": "expected a field, protocol or '('",
+   "pos": 11
+  },
+  {
+   "expr": "and len == 1",
+   "message": "expected a field, protocol or '('",
+   "pos": 0
+  },
+  {
+   "expr": "in",
+   "message": "expected a field, protocol or '('",
+   "pos": 0
+  },
+  {
+   "expr": "!",
+   "message": "expected a field, protocol or '('",
+   "pos": 1
+  },
+  {
+   "expr": "len == 1 len == 2",
+   "message": "unexpected 'len'",
+   "pos": 9
+  },
+  {
+   "expr": "len == 1 ^^ 2",
+   "message": "unexpected character '^'",
+   "pos": 9
+  },
+  {
+   "expr": "name contains \"🚗\" && foo",
+   "message": "unknown field or protocol 'foo'",
+   "pos": 21
+  },
+  {
+   "expr": "someip.rc ==",
+   "message": "expected a value after '=='",
+   "pos": 12
+  },
+  {
+   "expr": "name matches \"a\\\\-b\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"\\\\0\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(?i)x\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"[^]\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"\\\\pL\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"a**\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"[a-z&&b]\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(?<n>a)\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a+)+$\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a|ab)*\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(x?){2,}\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"x{1001}\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "len﻿== 1",
+   "message": "unexpected character '﻿'",
+   "pos": 3
+  },
+  {
+   "expr": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!udp",
+   "message": "expression nested too deeply",
+   "pos": 64
+  },
+  {
+   "expr": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((udp)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "message": "expression nested too deeply",
+   "pos": 64
+  },
+  {
+   "expr": "not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not udp",
+   "message": "expression nested too deeply",
+   "pos": 256
+  },
+  {
+   "expr": "udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp",
+   "message": "expression longer than 2000 characters",
+   "pos": 2000
+  },
+  {
+   "expr": "name matches \".*.*.*x\"",
+   "message": "too many repetitions in regular expression",
+   "pos": 13
+  }
+ ],
+ "regex": [
+  {
+   "pattern": "a\\-b",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\:",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{2",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "x{,3}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\0",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\cA",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?i)abc",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?i:abc)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?P<n>a)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?<n>a)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[[:alpha:]]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\pL",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{L}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\A",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\z",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\Z",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\h",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\e",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a-\\d]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\w-z]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\/",
+   "js": "\\u{2F}"
+  },
+  {
+   "pattern": "\\x41",
+   "js": "\\u{41}"
+  },
+  {
+   "pattern": "\\x{41}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "A",
+   "js": "\\u{41}"
+  },
+  {
+   "pattern": "\\u{41}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\101",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\8",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\B",
+   "js": "\\B"
+  },
+  {
+   "pattern": "(?:a)",
+   "js": "(?:\\u{61})"
+  },
+  {
+   "pattern": "a**",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a+?",
+   "js": "\\u{61}+?"
+  },
+  {
+   "pattern": "a{2}{3}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?s).",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[^]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[]a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\Q",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a&&b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a--b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a~~b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\k",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\\\1",
+   "js": "\\u{5C}\\u{31}"
+  },
+  {
+   "pattern": "\\N",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\R",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\X",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\G",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?#c)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\ ",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\#",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\ä",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{3,2}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\'",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\\"",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\%",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\@",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\<",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\>",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\_",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\!",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\=",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\,",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\;",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\&",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\~",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\`",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\-]",
+   "js": "[\\u{2D}]"
+  },
+  {
+   "pattern": "[\\:]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\t",
+   "js": "\\u{9}"
+  },
+  {
+   "pattern": "\\v",
+   "js": "\\u{B}"
+  },
+  {
+   "pattern": "\\f",
+   "js": "\\u{C}"
+  },
+  {
+   "pattern": "\\n",
+   "js": "\\u{A}"
+  },
+  {
+   "pattern": "\\r",
+   "js": "\\u{D}"
+  },
+  {
+   "pattern": "\\b",
+   "js": "\\b"
+  },
+  {
+   "pattern": "()",
+   "js": "()"
+  },
+  {
+   "pattern": "(|a)",
+   "js": "(|\\u{61})"
+  },
+  {
+   "pattern": "a||b",
+   "js": "\\u{61}||\\u{62}"
+  },
+  {
+   "pattern": "[z-a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{Greek}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{Script=Greek}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\P{L}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{0}",
+   "js": "\\u{61}{0}"
+  },
+  {
+   "pattern": "x{1,65536}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "x{1001}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(a+)+$",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(a|ab)*",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(?:ab)*",
+   "js": "(?:\\u{61}\\u{62})*"
+  },
+  {
+   "pattern": "((a)+)+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(a)+",
+   "js": "(\\u{61})+"
+  },
+  {
+   "pattern": "(a|b)?",
+   "js": "(\\u{61}|\\u{62})?"
+  },
+  {
+   "pattern": "a{2,1}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{1000}",
+   "js": "\\u{61}{1000}"
+  },
+  {
+   "pattern": "a{1001}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{2}a{999}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\d{3}-\\d+",
+   "js": "[0-9]{3}\\u{2D}[0-9]+"
+  },
+  {
+   "pattern": "[\\d-z]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[-a]",
+   "js": "[\\u{2D}\\u{61}]"
+  },
+  {
+   "pattern": "[a-]",
+   "js": "[\\u{61}\\u{2D}]"
+  },
+  {
+   "pattern": "[^-]",
+   "js": "[^\\u{2D}]"
+  },
+  {
+   "pattern": "é",
+   "js": "\\u{E9}"
+  },
+  {
+   "pattern": "\\uD83D",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "café",
+   "js": "\\u{63}\\u{61}\\u{66}\\u{E9}"
+  },
+  {
+   "pattern": "🚗+",
+   "js": "\\u{1F697}+"
+  },
+  {
+   "pattern": "\\bspeed\\b",
+   "js": "\\b\\u{73}\\u{70}\\u{65}\\u{65}\\u{64}\\b"
+  },
+  {
+   "pattern": ".+",
+   "js": ".+"
+  },
+  {
+   "pattern": "x{0,1}",
+   "js": "\\u{78}{0,1}"
+  },
+  {
+   "pattern": "(x{0,1})+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(x?)+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "a+?b??",
+   "js": "\\u{61}+?\\u{62}??"
+  },
+  {
+   "pattern": "^vehicle\\.(get)?speed$",
+   "js": "^\\u{76}\\u{65}\\u{68}\\u{69}\\u{63}\\u{6C}\\u{65}\\u{2E}(\\u{67}\\u{65}\\u{74})?\\u{73}\\u{70}\\u{65}\\u{65}\\u{64}$"
+  },
+  {
+   "pattern": "^(nrc|error)$",
+   "js": "^(\\u{6E}\\u{72}\\u{63}|\\u{65}\\u{72}\\u{72}\\u{6F}\\u{72})$"
+  },
+  {
+   "pattern": "a*a*a*b",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "a?a?a?a?a?",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "\\d+\\.\\d+",
+   "js": "[0-9]+\\u{2E}[0-9]+"
+  },
+  {
+   "pattern": ".*foo.*",
+   "js": ".*\\u{66}\\u{6F}\\u{6F}.*"
+  },
+  {
+   "pattern": "x{0,5}y{2,3}",
+   "js": "\\u{78}{0,5}\\u{79}{2,3}"
+  },
+  {
+   "pattern": "x{0,5}y{0,5}z{0,5}",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "(ab){2}",
+   "js": "(\\u{61}\\u{62}){2}"
+  },
+  {
+   "pattern": "(a+){1}",
+   "js": "(\\u{61}+){1}"
+  }
+ ]
+}

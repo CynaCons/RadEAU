@@ -1099,6 +1099,8 @@ mod tests {
 
     #[test]
     fn saved_plot_comes_back_in_its_colours_and_missing_signals_are_named_vu_040() {
+        // VU-040: panes, order, colours and visibility come back; a signal
+        // that no longer resolves is named.
         let cat = catalog();
         let svc = &cat.services[0];
         let ev = svc.events.iter().find(|e| e.signals.len() >= 2).unwrap();
@@ -1135,6 +1137,7 @@ mod tests {
 
     #[test]
     fn reports_are_saved_only_after_the_restore_and_only_when_changed_vu_040() {
+        // VU-040: the restore is not overwritten by the view's first report.
         let state = PlotState::default();
         let report = |layout: PlotLayout, applied: u64| PlotReport { layout, applied };
         let empty = PlotLayout::default();

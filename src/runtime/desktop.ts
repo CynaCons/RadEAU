@@ -743,6 +743,14 @@ const REPLAY_SEEK_EVENT = "replay:seek";
 const TRACE_CLEARED_EVENT = "trace:cleared";
 const REPLAY_PREPARE_EVENT = "replay:prepare";
 const REPLAY_OPENED_EVENT = "replay:opened";
+/** TR-027: progress of a file-mode filter pass (`tracefile.rs`). */
+const TRACE_FILE_FILTER_EVENT = "tracefile:filter";
+
+export interface TraceFileFilterProgress {
+  path: string;
+  done: number;
+  total: number;
+}
 const AUTOMATION_CLIENTS_EVENT = "automation:clients";
 
 export interface ExportRingResult {
@@ -769,6 +777,14 @@ export interface ReplayInfo {
   cut: boolean;
   /** CP-041: the open summary (absent from builds before v0.1.45). */
   summary?: CaptureSummary;
+  /** CP-043: the parts of a rotated recording opened as this one file. */
+  set?: RecordingSet;
+}
+
+/** CP-043: a rotated recording read as one: parts in order, and where it stops short. */
+export interface RecordingSet {
+  parts: { path: string; firstFrame: number; frames: number }[];
+  gaps: string[];
 }
 
 /** CP-041: what a capture file holds, like capinfos. */
@@ -789,6 +805,8 @@ export interface FileFilter {
   names: string[] | null;
   protocols: number[] | null;
   dirs: string[] | null;
+  /** TR-027: display filter expression, ANDed with the columns. */
+  expr?: string | null;
 }
 
 /** TR-025: one page of rows of an opened capture file. */
@@ -1059,12 +1077,13 @@ export function traceAnalyze(
   return invoke<AnalysisReport>("trace_analyze", args);
 }
 
-/** Opens/prepares a replay file (CP-020). Browser mode rejects honestly. */
-export function replayOpen(path: string): Promise<ReplayInfo> {
+/** Opens/prepares a replay file (CP-020); a part of a rotated recording opens
+ * its whole set unless `set` is false (CP-043). Browser mode rejects honestly. */
+export function replayOpen(path: string, set?: boolean): Promise<ReplayInfo> {
   if (!isDesktop()) {
     return Promise.reject(new Error("replay is desktop-app only"));
   }
-  return invoke<ReplayInfo>("replay_open", { path });
+  return invoke<ReplayInfo>("replay_open", set === undefined ? { path } : { path, set });
 }
 
 export function replayPlay(): Promise<void> {
@@ -1128,6 +1147,10 @@ export function onReplayPrepare(
 
 export function onReplayOpened(cb: (info: ReplayInfo) => void): () => void {
   return listenEvent<ReplayInfo>(REPLAY_OPENED_EVENT, cb);
+}
+
+export function onTraceFileFilterProgress(cb: (p: TraceFileFilterProgress) => void): () => void {
+  return listenEvent<TraceFileFilterProgress>(TRACE_FILE_FILTER_EVENT, cb);
 }
 
 export function onAutomationClients(

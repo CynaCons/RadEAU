@@ -8,6 +8,7 @@
 
 import {
   onReplayOpened,
+  onTraceFileFilterProgress,
   traceFileDistinct,
   traceFilePage,
   type FileFilter,
@@ -18,6 +19,7 @@ import { projectRow, type TraceFrame } from "./frameModel";
 import { sessionStore } from "./sessionStore";
 import type { DisplayRows } from "./traceDisplay";
 import {
+  activeExpr,
   distinctValues,
   isFilterActive,
   type TraceFilter,
@@ -46,6 +48,8 @@ export interface TraceFileSnapshot {
   readonly version: number;
   /** True while the filter's whole-file pass runs. */
   readonly filtering: boolean;
+  /** TR-027: share of the file the running filter pass has read (0..1), null before the first report. */
+  readonly filterProgress: number | null;
   readonly error: string | null;
   /** The last file opened, kept while back in ring mode (to return to it). */
   readonly lastPath: string | null;
@@ -64,6 +68,8 @@ export function toFileFilter(f: TraceFilter): FileFilter | null {
     names: f.names === null ? null : [...f.names],
     protocols: f.protocols === null ? null : [...f.protocols],
     dirs: f.dirs === null ? null : [...f.dirs],
+    // TR-027: the expression runs in the core over the file.
+    expr: activeExpr(f),
   };
 }
 
@@ -76,6 +82,7 @@ function filterKey(filter: FileFilter | null): string {
     sorted(filter.names),
     sorted(filter.protocols),
     sorted(filter.dirs),
+    filter.expr ?? null,
   ]);
 }
 
@@ -114,6 +121,7 @@ function pendingRow(frame: number): TraceFrame {
     da: 0,
     sm: 0,
     vl: -1,
+    rc: -1,
   };
 }
 
@@ -141,6 +149,7 @@ export class TraceFileStore {
   private total = 0;
   private version = 0;
   private filtering = false;
+  private filterProgress: number | null = null;
   private error: string | null = null;
   private filter: FileFilter | null = null;
   private filterId = "";
@@ -158,6 +167,12 @@ export class TraceFileStore {
     if (listen) {
       // TR-025: replay_open (Recorder, a dropped file or an agent) lists the file.
       onReplayOpened((info) => this.open(info));
+      // TR-027: the whole-file filter pass reports its progress.
+      onTraceFileFilterProgress((p) => {
+        if (!this.filtering || p.path !== this.path || p.total <= 0) return;
+        this.filterProgress = Math.min(1, p.done / p.total);
+        this.publish();
+      });
       // A capture from any other source shows its frames: back to the ring.
       let wasRunning = false;
       sessionStore.subscribe(() => {
@@ -208,6 +223,7 @@ export class TraceFileStore {
     this.reset();
     this.total = next === null ? (this.info?.frames ?? 0) : 0;
     this.filtering = next !== null;
+    this.filterProgress = null;
     this.publish();
     this.fetch(0);
   }
@@ -331,6 +347,7 @@ export class TraceFileStore {
       total: this.total,
       version: this.version,
       filtering: this.filtering,
+      filterProgress: this.filterProgress,
       error: this.error,
       lastPath: this.lastPath,
       filtered: this.filter !== null,

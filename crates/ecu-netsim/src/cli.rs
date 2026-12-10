@@ -4,7 +4,7 @@
 use crate::{control::ControlConfig, sd_lifecycle};
 use std::{net::Ipv4Addr, path::PathBuf};
 
-pub(crate) const USAGE: &str = "usage: ecu-netsim [--scenario PATH] [--monitor-port 5560] [--control-port 5561|off] [--control-bind IP --control-token TOKEN --control-allow IP[,IP...]] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS] [--fault VERB:NODE@SECONDS]...\n\n--scenario loads a scenario file (YAML, version 1; the default is the built-in fixtures/scenarios/sensor-fusion.yaml): seed, event cycles and a fault timeline. --seed overrides its seed; --fault adds to its faults.\n--control-port serves the JSON-RPC control channel (scenario_status, nodes_list, services_list and the fault verbs stop_offer, resume_offer, drop_events, delay_events, clock_step, clock_drift, reboot_node, pause_node, resume_node, link_flap) on 127.0.0.1; a non-loopback --control-bind needs --control-token (16+ characters) and --control-allow.\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.\n--fault schedules a fault (repeatable): VERB is stop_offer, resume_offer, pause_node, resume_node, reboot_node or clock_step (+500 us on the node's clock; not fusion, the gPTP grandmaster), NODE is camera, radar, lidar, dynamics or fusion, SECONDS counts from the start.";
+pub(crate) const USAGE: &str = "usage: ecu-netsim [--scenario PATH] [--monitor-port 5560] [--control-port 5561|off] [--control-bind IP --control-token TOKEN --control-allow IP[,IP...]] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS] [--fault VERB:NODE@SECONDS]... [--profile default|classic]\n\n--scenario loads a scenario file (YAML, version 1; the default is the built-in fixtures/scenarios/sensor-fusion.yaml): seed, event cycles and a fault timeline. --seed overrides its seed; --fault adds to its faults.\n--control-port serves the JSON-RPC control channel (scenario_status, nodes_list, services_list and the fault verbs stop_offer, resume_offer, drop_events, delay_events, clock_step, clock_drift, reboot_node, pause_node, resume_node, link_flap) on 127.0.0.1; a non-loopback --control-bind needs --control-token (16+ characters) and --control-allow.\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.\n--fault schedules a fault (repeatable): VERB is stop_offer, resume_offer, pause_node, resume_node, reboot_node or clock_step (+500 us on the node's clock; not fusion, the gPTP grandmaster), NODE is camera, radar, lidar, dynamics or fusion, SECONDS counts from the start.\n--profile classic adds a classic gateway ECU (10.42.0.40, behind the dynamics port) sending the four events of fixtures/arxml/classic-gateway-system.arxml (SP-036).";
 
 pub(crate) struct Args {
     pub(crate) port: u16,
@@ -17,6 +17,8 @@ pub(crate) struct Args {
     pub(crate) write_pcap: Option<PathBuf>,
     pub(crate) duration_seconds: Option<u64>,
     pub(crate) faults: Vec<sd_lifecycle::Fault>,
+    /// SP-036: `--profile classic`.
+    pub(crate) classic: bool,
 }
 
 pub(crate) fn args() -> Result<Args, String> {
@@ -31,6 +33,7 @@ pub(crate) fn args() -> Result<Args, String> {
     let mut write_pcap = None;
     let mut duration_seconds = None;
     let mut faults = Vec::new();
+    let mut classic = false;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         if flag == "--help" || flag == "-h" {
@@ -98,6 +101,13 @@ pub(crate) fn args() -> Result<Args, String> {
                     );
                 }
             }
+            "--profile" => {
+                classic = match value.as_str() {
+                    "default" => false,
+                    "classic" => true,
+                    _ => return Err(format!("unknown profile {value} (default or classic)")),
+                }
+            }
             "--write-pcap" => write_pcap = Some(PathBuf::from(value)),
             "--fault" => faults.push(sd_lifecycle::parse_fault(&value)?),
             "--duration" => {
@@ -130,5 +140,6 @@ pub(crate) fn args() -> Result<Args, String> {
         write_pcap,
         duration_seconds,
         faults,
+        classic,
     })
 }

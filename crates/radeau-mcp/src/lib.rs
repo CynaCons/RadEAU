@@ -531,10 +531,15 @@ fn export_jsonl_schema() -> Value {
 }
 
 fn replay_open_schema() -> Value {
-    object_schema(&[(
-        "path",
-        json!({ "type": "string", "description": "Absolute path of a .pcap or .pcapng file" }),
-    )])
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "Absolute path of a .pcap or .pcapng file" },
+            "set": { "type": "boolean", "description": "For a part of a rotated RadEAU recording (radeau-<start>.pcapng, -001, -002 ...): true (default) opens the whole set as one file, false opens this part alone" }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+    })
 }
 
 fn replay_seek_schema() -> Value {
@@ -570,7 +575,8 @@ fn trace_query_schema() -> Value {
             "toNs": { "type": "integer", "minimum": 0, "description": "Session-relative ns, inclusive" },
             "afterIdx": { "type": "integer", "minimum": 0, "description": "Return frames after this idx (the previous page's nextIdx)" },
             "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
-            "from": trace_from_schema()
+            "from": trace_from_schema(),
+            "filter": { "type": "string", "description": "TR-027 display filter expression, as typed in the Trace filter bar, e.g. someip.service == 0x1234 && dir == rx, ip.src == 10.42.0.0/24 || doip && uds.sid == 0x22, name contains \"speed\"" }
         },
         "additionalProperties": false
     })
@@ -663,7 +669,7 @@ fn catalog_import_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "path": { "type": "string", "description": "An ARXML file (adaptive AUTOSAR communication extract) on the app's machine" },
+            "path": { "type": "string", "description": "An ARXML file (adaptive communication extract or classic System Description) on the app's machine" },
             "text": { "type": "string", "description": "The ARXML itself (requests are capped at 1 MiB; use path for larger files)" }
         },
         "additionalProperties": false
@@ -1305,7 +1311,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "replay_open",
-        description: "Open a capture file for replay: RadEAU's own recordings and Wireshark files (.pcap, .pcapng, .cap, gzip-compressed .gz; link types Ethernet, Linux cooked SLL/SLL2, raw IP, loopback; several sections and interfaces). Prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment) and `summary`, like capinfos: format, compressed, sections, links (interface name, linkType, linkName, read), skipped frames by reason (interfaces of link types not read), oversizeCut, comments. It becomes the session source at 1x speed; call replay_play to start, or read it whole without playing through trace_query/trace_frame with from {kind:\"file\", path} and signal_samples.",
+        description: "Open a capture file for replay: RadEAU's own recordings and Wireshark files (.pcap, .pcapng, .cap, gzip-compressed .gz; link types Ethernet, Linux cooked SLL/SLL2, raw IP, loopback; several sections and interfaces). Prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment) and `summary`, like capinfos: format, compressed, sections, links (interface name, linkType, linkName, read), skipped frames by reason (interfaces of link types not read), oversizeCut, comments. A part of a rotated recording opens its whole set as one file (frame numbers and times run on; `set` lists the parts with their first frame and frame count, and `gaps` names a missing, unreadable or foreign part where the set stops); pass set:false to open one part alone. It becomes the session source at 1x speed; call replay_play to start, or read it whole without playing through trace_query/trace_frame with from {kind:\"file\", path} and signal_samples.",
         schema: replay_open_schema,
     },
     MethodSpec {
@@ -1380,7 +1386,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "catalog_import",
-        description: "Import a network description (adaptive AUTOSAR ARXML) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
+        description: "Import a network description (AUTOSAR ARXML: an adaptive communication extract, or a classic System Description whose SOME/IP PDU routes lead to I-signal I-PDUs) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
         schema: catalog_import_schema,
     },
     MethodSpec {

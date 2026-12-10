@@ -213,6 +213,7 @@ pub fn classify_captured(
         src_mac: fallback_mac,
         vlan: -1,
         payload_off: 0,
+        rc: -1,
     };
     let eth = match EthernetFrame::parse(frame) {
         Ok(e) => e,
@@ -245,6 +246,7 @@ pub fn classify_captured(
         src_mac,
         vlan,
         payload_off: l2off as u16,
+        rc: -1,
     };
     match eth.ethertype {
         ethernet::ETHERTYPE_GPTP => {
@@ -517,6 +519,8 @@ fn classify_udp(
         base.method = h.method_id;
         base.session = h.session_id as i32;
         base.msg_type = someip_columns_ty(&h, p);
+        // TR-027: the header return code (`someip.rc`).
+        base.rc = i16::from(h.return_code);
         if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID {
             base.proto = PROTO_SD;
             base.msg_type = sd_ty(p);
@@ -673,6 +677,7 @@ fn classify_tcp(
         base.method = h.method_id;
         base.session = i32::from(h.session_id);
         base.msg_type = someip_columns_ty(&h, p);
+        base.rc = i16::from(h.return_code);
         if base.msg_type != SOMEIP_TY_OTHER {
             base.msg_type |= SOMEIP_TY_FLAG_TCP;
         }
@@ -889,6 +894,33 @@ mod tests {
 
         let random = [0xde, 0xad, 0xbe, 0xef, 0, 0, 0, 9, 1, 2, 3, 4, 1, 1, 2, 0];
         assert_eq!(udp_frame(30_490, 30_490, &random).proto, PROTO_UDP);
+    }
+
+    #[test]
+    fn someip_return_code_is_carried_tr_027() {
+        // TR-027: the header return code reaches the row (`someip.rc`) over
+        // UDP and TCP; other classes carry -1.
+        let mut message = Vec::new();
+        someip::build(
+            &SomeIpHeader {
+                service_id: 0x1234,
+                method_id: 0x0001,
+                length: 0,
+                client_id: 1,
+                session_id: 2,
+                protocol_version: 1,
+                interface_version: 1,
+                message_type: someip::MSG_ERROR,
+                return_code: 0x02,
+            },
+            &[],
+            &mut message,
+        );
+        let udp = udp_frame(40_000, 30_501, &message);
+        assert_eq!((udp.proto, udp.rc), (PROTO_SOMEIP, 2));
+        let tcp = tcp_frame(40_000, 30_501, &message);
+        assert_eq!((tcp.proto, tcp.rc), (PROTO_SOMEIP, 2));
+        assert_eq!(udp_frame(40_000, 9, &[1, 2, 3]).rc, -1);
     }
 
     #[test]

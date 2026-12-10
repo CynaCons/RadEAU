@@ -258,7 +258,7 @@ struct FileSource {
 /// A reader left where the previous call stopped, so successive calls
 /// stream the file once instead of re-reading it from the start.
 struct FileCursor {
-    file: std::fs::File,
+    file: crate::capfile::CapFile,
     reader: radeau_pcap::PcapReader,
     /// Index of the next frame `next_record` returns.
     next_frame: u64,
@@ -341,6 +341,16 @@ impl SignalSourceState {
             .file
             .as_ref()
             .map(|f| f.path.clone())
+    }
+
+    /// CP-043: `path` now reads differently (a set opened alone or as one):
+    /// the next `set_file` reads it again.
+    pub fn forget_file(&self, path: &str) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.file.as_ref().is_some_and(|f| f.path == path) {
+                inner.file = None;
+            }
+        }
     }
 
     /// Any other capture source: back to the frame ring.
@@ -555,6 +565,7 @@ mod tests {
             src_mac: 0,
             vlan: -1,
             payload_off: 42,
+            rc: -1,
         };
         ring.push(frame, wire);
     }
@@ -831,6 +842,21 @@ mod tests {
             if !b.more {
                 return (t, v);
             }
+        }
+    }
+
+    #[test]
+    fn cp_043_a_rotated_set_plots_as_the_unrotated_recording() {
+        // CP-043: the Signals whole-file read of any part of a 3-part set
+        // gives the samples of the same frames recorded unrotated.
+        let (cat, _) =
+            radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
+                .unwrap();
+        let (whole, parts) = crate::capfile::test_rotated_recording();
+        let want = vehicle_speed(whole.to_str().unwrap(), &cat);
+        assert!(want.0.len() > 1_000, "{}", want.0.len());
+        for part in parts {
+            assert_eq!(vehicle_speed(part.to_str().unwrap(), &cat), want);
         }
     }
 

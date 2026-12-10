@@ -391,6 +391,7 @@ mod tests {
                     src_mac: 1,
                     vlan: -1,
                     payload_off: 42,
+                    rc: -1,
                 },
                 vec![0; 64],
             );

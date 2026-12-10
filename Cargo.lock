@@ -2670,6 +2670,7 @@ dependencies = [
  "radeau-relay",
  "radeau-restbus",
  "radeau-view",
+ "regex",
  "serde",
  "serde_json",
  "tokio",
