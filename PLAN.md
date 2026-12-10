@@ -331,8 +331,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.47 — Integration and release
 **Goal:** Close the 2026-12-10 requests: verify main end to end after v0.1.42–v0.1.46 merge and release one build.
-- [ ] Verify main (workspace tests, clippy, fmt, deny, typecheck, unit suite, trace matrix) and the running app: autosave on/off across restarts, auto refresh, DoIP console on a recording, a Wireshark SLL2 file browsed and plotted, recorder check; real numbers including failures [agent: claude]
-- [ ] Version bump and CHANGELOG section [agent: claude]
+- [x] Verify main (workspace tests, clippy, fmt, deny, typecheck, unit suite, trace matrix) and the running app: autosave on/off across restarts, auto refresh, DoIP console on a recording, a Wireshark SLL2 file browsed and plotted, recorder check; real numbers including failures [agent: claude] *(2026-12-10, Linux debug build under Xvfb: 617 Rust tests and 484 unit tests pass, clippy, fmt, trace matrix clean, cargo-deny green on CI. Autosave: title, view, plot and ARXML came back after restart; with autosave off the file stayed byte-identical and the last save was restored. Auto refresh at 1 s on the simulator: 59 fps, 3 long frames, max 46 ms. DoIP console paired 4 requests against doip-ecu-sim from a live capture on lo. SLL2 gzip, raw IP and merged Wireshark fixtures listed from No. 1; the DoIP console on the gzip file failed until fixed at merge. recorder-check.py sim and doip pass. Not run: Windows build, live/remote/rotated recorder modes in this pass, a 2 M-frame file, max-speed replay with auto refresh)*
+- [x] Version bump and CHANGELOG section [agent: claude]
 - [ ] Tag v0.1.47 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
