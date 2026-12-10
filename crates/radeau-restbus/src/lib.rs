@@ -774,9 +774,14 @@ mod tests {
             catalog_bind::someip_event_from_catalog(tracker, &tracker["events"][0], &opts).unwrap();
         let names: Vec<_> = message.signals.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Seq", "Tracks._ArrayLength"]);
-        assert!(notes
-            .iter()
-            .any(|n| n == "Tail: placed per message behind a variable-size member, skipped"));
+        // Every member behind Tracks (80 of them) in one note, not 80.
+        assert_eq!(
+            notes,
+            [
+                "80 members placed per message behind or inside a variable-size member, skipped \
+              (Tracks[0].Id, Tracks[0].Pos.X, Tracks[0].Pos.Y, …)"
+            ]
+        );
     }
 
     #[test]

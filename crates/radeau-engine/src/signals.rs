@@ -861,4 +861,42 @@ mod tests {
             assert!(t.windows(2).all(|w| w[0] <= w[1]), "{name}");
         }
     }
+
+    #[test]
+    fn vector_elements_and_members_behind_them_sample_per_message_sp_035() {
+        // SP-035 through signal_samples: the synthetic extract's Tracks
+        // vector (2 then 0 elements) shifts Tail per message; an element a
+        // message does not carry is a gap, not a stale or partial value.
+        let xml = include_str!("../../../fixtures/arxml/adaptive-variable-size.arxml");
+        let (cat, _) = radeau_catalog::from_arxml(xml).unwrap();
+        let hex = |s: &str| -> Vec<u8> {
+            let s: String = s.split_whitespace().collect();
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        let two = hex("0007 001C 000A 0064 FF38 07 EFBBBF 636172 00 \
+             000B 012C 0032 07 EFBBBF 706564 00 05 09 EFBBBF 66726F6E74 00 0000 DEADBEEF");
+        let none = hex("0008 0000 05 09 EFBBBF 66726F6E74 00 0000 00000010");
+        let mut ring = FrameRing::default();
+        push(&mut ring, 0, 0.1, someip_msg(0x5A01, 0x8001, &two));
+        push(&mut ring, 1, 0.2, someip_msg(0x5A01, 0x8001, &none));
+        let k = |signal: &str| SignalKey {
+            service: 0x5A01,
+            event: 0x8001,
+            signal: signal.into(),
+        };
+        let q = SignalQuery {
+            keys: vec![k("Tracks[1].Pos.X"), k("Tail"), k("Spare[63]")],
+            after: None,
+            generation: None,
+        };
+        let b = scan(&ring, &q, Some(&cat));
+        assert!(b.unknown.is_empty(), "{:?}", b.unknown);
+        assert_eq!(b.t, vec![0.1, 0.2]);
+        assert_eq!(b.values[0], vec![Some(3.0), None]);
+        assert_eq!(b.values[1], vec![Some(3_735_928_559.0), Some(16.0)]);
+        assert_eq!(b.values[2], vec![None, None]);
+    }
 }

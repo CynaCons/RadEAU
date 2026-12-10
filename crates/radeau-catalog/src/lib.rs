@@ -2381,7 +2381,14 @@ fn walk(steps: &[Step], payload: &[u8], pos: &mut usize, end: &mut usize) -> Opt
                     }
                     None => {
                         for _ in 0..*index {
+                            let before = *pos;
                             walk(each, payload, pos, end)?;
+                            // An element that takes no bytes (only from a
+                            // hand-written catalog) would loop `index` times
+                            // in place: up to 2^32 per signal per frame.
+                            if *pos <= before {
+                                return None;
+                            }
                         }
                         if *pos >= *end {
                             return None;
@@ -3845,6 +3852,25 @@ mod variable_size_tests {
                 "{name}: decode and decode_scaled differ"
             );
         }
+    }
+
+    #[test]
+    fn element_walk_that_takes_no_bytes_is_missing_sp_035() {
+        // SP-035: a hand-written catalog whose element walk takes no bytes
+        // and asks for element 2^32 - 1 is missing at once, not a 4-billion
+        // pass loop per frame.
+        let (c, _) = from_arxml(XML).unwrap();
+        let mut s = event(&c, 0x5A01, 0x8001).signals[0].clone();
+        s.steps = vec![Step::Element {
+            len_size: 1,
+            order: ByteOrder::Big,
+            index: u32::MAX,
+            stride: None,
+            walk: vec![Step::Fixed { bytes: 0 }],
+        }];
+        let started = std::time::Instant::now();
+        assert_eq!(decode_scaled(&s, &[8, 0, 1, 2, 3, 4, 5, 6, 7]), None);
+        assert!(started.elapsed().as_secs() < 1);
     }
 
     #[test]

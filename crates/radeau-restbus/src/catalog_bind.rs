@@ -67,6 +67,9 @@ pub fn someip_event_from_catalog(
     let mut notes = Vec::new();
     let mut signals = Vec::new();
     let mut span = 0usize;
+    // SP-035: one note for them all — a 64-element vector of structs would
+    // otherwise list hundreds of members.
+    let mut per_message: Vec<String> = Vec::new();
     for s in event
         .get("signals")
         .and_then(Value::as_array)
@@ -89,9 +92,7 @@ pub fn someip_event_from_catalog(
             .and_then(Value::as_array)
             .is_some_and(|v| !v.is_empty())
         {
-            notes.push(format!(
-                "{name}: placed per message behind a variable-size member, skipped"
-            ));
+            per_message.push(name);
             continue;
         }
         if s.get("base").and_then(Value::as_str) == Some("string") {
@@ -151,6 +152,18 @@ pub fn someip_event_from_catalog(
         let (lo, hi) = sig.range();
         sig.value = 0f64.clamp(lo, hi);
         signals.push(sig);
+    }
+    match per_message.len() {
+        0 => {}
+        1 => notes.push(format!(
+            "{}: placed per message behind a variable-size member, skipped",
+            per_message[0]
+        )),
+        n => notes.push(format!(
+            "{n} members placed per message behind or inside a variable-size member, skipped ({}{})",
+            per_message[..n.min(3)].join(", "),
+            if n > 3 { ", …" } else { "" }
+        )),
     }
     let payload_length = usize_of(event, "payloadLength").unwrap_or(span).max(span);
     if event.get("layoutComplete").and_then(Value::as_bool) == Some(false) {
