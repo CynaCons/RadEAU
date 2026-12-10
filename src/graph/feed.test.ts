@@ -104,6 +104,16 @@ describe("windowed feed and push dedup (LM-003)", () => {
     }
   });
 
+  it("feeds one row beyond each end of the guarded window, also when a row sits exactly on its edge", () => {
+    const s = store(100); // rows every 0.1 s, 0 … 99.9
+    const out = sink();
+    // View 10…30: guarded to 7…33, both edges exactly on rows.
+    const step = new PaneFeed().next(s, input({ live: false, shared: { min: 10, max: 30 } }), out);
+    const x = step.data?.x as Float64Array;
+    expect(x[0]).toBeCloseTo(6.9, 9);
+    expect(x[x.length - 1]).toBeCloseTo(33.1, 9);
+  });
+
   it("a paused feed stays frozen at the pause time across a front trim of the store", () => {
     // A store-shaped source that can drop its oldest rows like a full store does.
     let t = Array.from({ length: 100 }, (_, i) => i * 0.1);

@@ -123,7 +123,7 @@ export class PaneFeed {
         this.fetched !== null && !structural && view.min >= this.fetched.min && view.max <= this.fetched.max;
       want = inside && this.fetched !== null ? this.fetched : guarded(view);
       i0 = Math.max(0, lowerBound(x, rows, want.min) - 1);
-      i1 = Math.min(rows, lowerBound(x, rows, want.max) + 1);
+      i1 = Math.min(rows, upperBound(x, rows, want.max) + 1);
       const shown = upperBound(x, rows, view.max) - lowerBound(x, rows, view.min);
       if (shown <= 0 && rows > 0 && input.live && input.ids.length > 0) {
         // The one recovery path: an empty window while following live data.
