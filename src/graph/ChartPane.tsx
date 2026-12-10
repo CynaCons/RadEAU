@@ -15,7 +15,7 @@ import { replayStore } from "../runtime/replayStore";
 import { signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { Canvas2DEngine } from "./engine/canvas2d";
 import { DEFAULT_MARKER_FILL } from "./engine/pack";
-import { diagnosticsText } from "./engine/diagnostics";
+import { DiagnosticsLog, diagnosticsText } from "./engine/diagnostics";
 import type { ChartEngine, RendererKind } from "./engine/types";
 import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
 import { axesSvg } from "./axes";
@@ -23,12 +23,14 @@ import { TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
 import { MEASURE_DRAG_PX, measureReadout, measureStore } from "./measure";
 import { MeasureReadout } from "./MeasureReadout";
 import { PLAYHEAD_WIDTH_PX, playheadTime, playheadX } from "./playhead";
+import { HoverThrottle, SnapDedup } from "./hover";
 import { cursorStore, plotStore } from "./plotState";
 import { lineWidthSetting } from "./signalsSettings";
 import { dropEffectFor } from "./signalLists";
 import { PaneFeed } from "./feed";
 import {
   clampRange,
+  lowerBound,
   MIN_X_SPAN,
   MIN_Y_SPAN,
   nearestIndex,
@@ -38,6 +40,7 @@ import {
   ZOOM_IN,
   ZOOM_OUT,
   zoomRange,
+  upperBound,
   type Viewport,
 } from "./viewport";
 
@@ -69,8 +72,26 @@ function plotBackground(el: HTMLElement): string {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : DEFAULT_MARKER_FILL;
 }
 
+/**
+ * GR-008: the log "Copy logs" exports after a failure: the engine's
+ * diagnostics (its last 500 entries) ending with the fatal entry and stack,
+ * or that entry alone when no engine could be made.
+ */
+function failureLog(kind: RendererKind, context: string, err: unknown, engine: ChartEngine | null): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (engine) {
+    engine.note("fatal", context, message, err);
+    return diagnosticsText(engine.getDiagnostics());
+  }
+  const log = new DiagnosticsLog(kind);
+  log.log("fatal", context, message, err);
+  return diagnosticsText(log.snapshot());
+}
+
 /** Frame budget (LM-002): 16 ms, 33 ms at 200k visible points × series. */
-const HEAVY_POINTS = 200_000;
+export const HEAVY_POINTS = 200_000;
+const FRAME_BUDGET_MS = 16;
+const HEAVY_BUDGET_MS = 33;
 
 interface Props {
   paneId: string;
@@ -97,6 +118,8 @@ export function ChartPane(props: Props) {
   const dirtyRef = useRef(true);
   const manualYRef = useRef<Range | null>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  /** GR-008: the failed engine's log (its last 500 entries and the fatal stack), kept for "Copy logs". */
+  const failedLogRef = useRef<string | null>(null);
 
   const [kind, setKind] = useState<RendererKind>(() => resolveRenderer(rendererPref));
   const [failure, setFailure] = useState<string | null>(null);
@@ -143,6 +166,10 @@ export function ChartPane(props: Props) {
                 console.warn(`[graph] webgl2 unavailable: ${reason}; falling back to canvas2d`);
                 setKind("canvas2d");
               },
+              // GR-006 recovery: the loop repaints on its next frame (LM-001).
+              onRecovered: () => {
+                dirtyRef.current = true;
+              },
             })
           : new Canvas2DEngine(canvas);
     } catch (err) {
@@ -150,6 +177,7 @@ export function ChartPane(props: Props) {
         console.warn("[graph] webgl2 init failed; falling back to canvas2d", err);
         setKind("canvas2d");
       } else {
+        failedLogRef.current = failureLog(kind, "init", err, null);
         setFailure(err instanceof Error ? err.message : String(err));
       }
       return undefined;
@@ -350,7 +378,7 @@ export function ChartPane(props: Props) {
     let lastFit = -1;
     let lastView: Range | null = null;
     let lastLayout: ChartLayout | null = null;
-    let budgetMs = 16;
+    let budgetMs = FRAME_BUDGET_MS;
     // LM-005: the user's maximum frame rate caps this loop on fast displays.
     const gate = createFrameGate();
     const autoscaler = new WindowAutoscaler();
@@ -433,8 +461,11 @@ export function ChartPane(props: Props) {
         engine.setOptions({ lineWidth: lineWidthSetting.getSnapshot(), markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
         engine.update(step.data, viewport);
         const layout = engine.getLayout();
-        const visiblePoints = len * Math.max(1, sigs.length);
-        budgetMs = visiblePoints >= HEAVY_POINTS ? 33 : 16;
+        // LM-002: rows inside the shown window (not the fed guard band) ×
+        // the series drawn; the heavy budget halves the rate, never the data.
+        const shownRows = xRange === null ? len : upperBound(x, len, xRange.max) - lowerBound(x, len, xRange.min);
+        const shownSeries = data.series.reduce((n, st) => n + (st.visible ? 1 : 0), 0);
+        budgetMs = shownRows * Math.max(1, shownSeries) >= HEAVY_POINTS ? HEAVY_BUDGET_MS : FRAME_BUDGET_MS;
         if (layout !== lastLayout) {
           // The axis layer redraws only when the viewport or size changed;
           // with nothing to plot it stays empty rather than inventing a 0..1 scale.
@@ -447,7 +478,11 @@ export function ChartPane(props: Props) {
       } catch (err) {
         console.error("[graph] render loop failed", err);
         if (engine.kind === "webgl2") setKind("canvas2d");
-        else setFailure(err instanceof Error ? err.message : String(err));
+        else {
+          // GR-008: the engine is disposed with the panel up; its log is kept.
+          failedLogRef.current = failureLog(engine.kind, "render", err, engine);
+          setFailure(err instanceof Error ? err.message : String(err));
+        }
       }
     };
     raf = requestAnimationFrame(frame);
@@ -481,12 +516,15 @@ export function ChartPane(props: Props) {
       const k = e.deltaY < 0 ? ZOOM_IN : ZOOM_OUT;
       const vp = p.engine.getViewport();
       const mode = plotStore.getSnapshot().zoomMode;
-      if ((mode === "x" || mode === "xy") && vp.xRange) {
+      // ZM-002: zoom-in halts at the minimum span. There a notch is a no-op:
+      // re-centring the clamped span would creep the window toward the pointer.
+      const atMin = (r: Range, min: number) => k < 1 && r.max - r.min <= min * (1 + 1e-9);
+      if ((mode === "x" || mode === "xy") && vp.xRange && !atMin(vp.xRange, MIN_X_SPAN)) {
         const next = clampRange(zoomRange(vp.xRange, p.px / p.rect.w, k), dataBounds(), MIN_X_SPAN);
         // A no-op gesture applies nothing and keeps live follow (ZM-002).
         if (!rangesEqual(next, vp.xRange)) plotStore.setXRange(next);
       }
-      if ((mode === "y" || mode === "xy") && vp.yRange) {
+      if ((mode === "y" || mode === "xy") && vp.yRange && !atMin(vp.yRange, MIN_Y_SPAN)) {
         const next = clampRange(zoomRange(vp.yRange, 1 - p.py / p.rect.h, k), null, MIN_Y_SPAN);
         if (!rangesEqual(next, vp.yRange)) {
           // A Y zoom takes manual control of this pane's axis (AS-001).
@@ -572,37 +610,29 @@ export function ChartPane(props: Props) {
       }
       measureStore.clear();
     };
-    // Hover: coalesced per frame, deduplicated by snapped index (ZM-003).
-    let hoverRaf = 0;
-    let lastIdx = -2;
-    let pending: PointerEvent | null = null;
-    const onHover = (e: PointerEvent) => {
-      pending = e;
-      if (hoverRaf !== 0) return;
-      hoverRaf = requestAnimationFrame(() => {
-        hoverRaf = 0;
-        const ev = pending;
-        if (!ev) return;
-        const p = local(ev);
-        if (!p) return;
-        pointerRef.current = { x: p.px + p.rect.x, y: p.py + p.rect.y };
-        if (!p.inside) {
-          lastIdx = -2;
-          cursorStore.set(null, paneId);
-          return;
-        }
-        const t = p.engine.screenToData({ x: p.px, y: p.py }).x;
-        const idx = nearestIndex(signalSeries.x, signalSeries.length, t);
-        if (idx === lastIdx) {
-          drawCursorRef.current(); // horizontal line follows the pointer
-          return;
-        }
-        lastIdx = idx;
-        cursorStore.set(idx >= 0 ? (signalSeries.x[idx] as number) : null, paneId);
-      });
-    };
+    // Hover (ZM-003): ~60 Hz throttle, per-frame coalescing, snapped-index dedup.
+    const dedup = new SnapDedup();
+    const hover = new HoverThrottle<PointerEvent>((ev) => {
+      const p = local(ev);
+      if (!p) return;
+      pointerRef.current = { x: p.px + p.rect.x, y: p.py + p.rect.y };
+      if (!p.inside) {
+        dedup.reset();
+        cursorStore.set(null, paneId);
+        return;
+      }
+      const t = p.engine.screenToData({ x: p.px, y: p.py }).x;
+      const idx = nearestIndex(signalSeries.x, signalSeries.length, t);
+      if (!dedup.changed(idx, paneId)) {
+        drawCursorRef.current(); // horizontal line follows the pointer
+        return;
+      }
+      cursorStore.set(idx >= 0 ? (signalSeries.x[idx] as number) : null, paneId);
+    });
+    const onHover = (e: PointerEvent) => hover.push(e);
     const onLeave = () => {
-      lastIdx = -2;
+      hover.cancel();
+      dedup.reset();
       pointerRef.current = null;
       cursorStore.set(null, paneId);
     };
@@ -626,13 +656,13 @@ export function ChartPane(props: Props) {
       el.removeEventListener("pointerleave", onLeave);
       el.removeEventListener("dblclick", onDbl);
       onUp();
-      if (hoverRaf !== 0) cancelAnimationFrame(hoverRaf);
+      hover.cancel();
     };
   }, [paneId]);
 
   const copyLogs = () => {
     const engine = engineRef.current;
-    const text = engine ? diagnosticsText(engine.getDiagnostics()) : `renderer failed: ${failure ?? ""}`;
+    const text = failedLogRef.current ?? (engine ? diagnosticsText(engine.getDiagnostics()) : `renderer failed: ${failure ?? ""}`);
     void navigator.clipboard?.writeText(text).catch(() => {});
   };
 
@@ -741,20 +771,30 @@ export function ChartPane(props: Props) {
         >
           <Typography sx={{ fontSize: 13 }}>The chart renderer failed: {failure}</Typography>
           <Stack direction="row" spacing={1}>
-            <Button size="small" variant="outlined" onClick={() => setFailure(null)}>
+            <Button
+              size="small"
+              variant="outlined"
+              data-testid={`${testId}-retry`}
+              onClick={() => {
+                failedLogRef.current = null;
+                setFailure(null);
+              }}
+            >
               Retry
             </Button>
             <Button
               size="small"
               variant="outlined"
+              data-testid={`${testId}-switch`}
               onClick={() => {
+                failedLogRef.current = null;
                 setFailure(null);
                 setKind(kind === "webgl2" ? "canvas2d" : "webgl2");
               }}
             >
               Switch engine
             </Button>
-            <Button size="small" variant="outlined" onClick={copyLogs}>
+            <Button size="small" variant="outlined" data-testid={`${testId}-copy-logs`} onClick={copyLogs}>
               Copy logs
             </Button>
           </Stack>

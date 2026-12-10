@@ -380,7 +380,9 @@ export class WebGL2Engine extends EngineBase {
         "context",
         `webgl2 re-initialised (${mode === "replace" ? "new canvas" : "restored context"}, attempt ${attempt}/${INIT_ATTEMPTS})`,
       );
-      this.draw();
+      // LM-001: a host with a render loop repaints through a handle call.
+      if (this.callbacks.onRecovered) this.callbacks.onRecovered();
+      else this.draw();
     } catch (err) {
       this.diag.log("error", "context", `re-init attempt ${attempt}/${INIT_ATTEMPTS} failed`, err);
       if (attempt >= INIT_ATTEMPTS) {

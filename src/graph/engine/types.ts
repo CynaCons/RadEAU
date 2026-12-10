@@ -69,13 +69,20 @@ export interface ChartEngine {
   /** LM-003: the plot's feed decisions, kept in this engine's diagnostics. */
   count(name: string, by?: number): void;
   gauge(name: string, value: number): void;
-  note(level: DiagLevel, context: string, message: string): void;
+  /** An error or fatal entry keeps `error`'s stack (GR-008: the log export carries it). */
+  note(level: DiagLevel, context: string, message: string, error?: unknown): void;
   dispose(): void;
 }
 
 export interface EngineCallbacks {
   /** The engine can no longer draw; the host swaps to the fallback. */
   onUnavailable(reason: string): void;
+  /**
+   * GR-006: the context came back (restored or re-created). With this set
+   * the engine does not repaint by itself: the host redraws through a handle
+   * call on its next frame (LM-001). Without it the engine repaints at once.
+   */
+  onRecovered?(): void;
 }
 
 /** Resolves null ranges to the data extent ("fit to data"). */
