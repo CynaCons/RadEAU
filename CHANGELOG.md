@@ -5,18 +5,15 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## Unreleased
-
-- **App bar stays still (VU-044).** The Agent chip appearing when an agent connected, and going when it disconnected, pushed the record controls, the session title and the run control sideways, so the whole bar jumped every time; the frame-rate readout did the same at every session start and stop. Both now sit in slots of fixed width that are always laid out: the chip and the readout show and hide inside them and nothing else in the bar moves.
-
-## v0.1.67 — 2026-12-10
+## v0.1.68 — 2026-12-10
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to
-v0.1.66), built in one overnight run. Nothing since v0.1.16 was published as
+v0.1.66), built in one overnight run, and the app bar fix of v0.1.68. Nothing since v0.1.16 was published as
 a build, so this is also the first release with the v0.1.17 to v0.1.47
 changes. Not checked anywhere: the Windows build, the 8 h overnight soak
 (PF-007), a real ECU and a real project ARXML.
 
+- **App bar stays still (VU-044).** The Agent chip appearing when an agent connected, and going when it disconnected, pushed the record controls, the session title and the run control sideways, so the whole bar jumped every time; the frame-rate readout did the same at every session start and stop. Both now sit in slots of fixed width that are always laid out: the chip and the readout show and hide inside them and nothing else in the bar moves.
 - **States readable without colour (VU-023).** The grayscale review now covers every view. A selected toggle (renderer, Hex/Dec, PTP history) and a pressed Signals toolbar, legend-spectrum or detach button carry a 2 px bar along their foot; an invalid field's outline is dashed, and the Rest-bus cycle and payload fields say `invalid`; the Trace catalog badge shows `!` for warnings and `✕` for a failed import; a filtered Trace column shows a funnel. Rest-bus, SD monitor, PTP and DoIP outcome states already named themselves in words.
 - **DoIP history after a reconnect (DG-058).** After Disconnect and Connect on the DoIP page the request history skipped the first requests of the new connection: its event numbers started again at 1 while the page kept reading after the old connection's last one. Event numbers now keep rising across connections, so the page and any agent paging `doip_events` see every request.
 - **DoIP console fits at 1440 px (DG-052).** Long requests wrap at their byte spaces instead of pushing the Latency column and the expanded rows' **frame N** links off to the right.
