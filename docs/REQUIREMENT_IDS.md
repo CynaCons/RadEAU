@@ -11,24 +11,24 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
 | VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43) | 044 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 reserved (v0.1.45) | 020 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 (v0.1.45), 020–021 reserved (v0.1.50) | 022 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
-| MG- | Multi-pane graphing | SRS_graphing.md | 001–005 | 006 |
+| MG- | Multi-pane graphing | SRS_graphing.md | 001–005, 006 reserved (v0.1.49) | 007 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
-| PF- | Streaming / performance | SRS_streaming.md | 001–005 | 006 |
-| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032 | 033 |
+| PF- | Streaming / performance | SRS_streaming.md | 001–005, 006–007 reserved (v0.1.64) | 008 |
+| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032, 033–034 reserved (v0.1.52), 035 reserved (v0.1.57), 036 reserved (v0.1.58) | 037 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
-| TR- | Trace view | SRS_trace_view.md | 001–023, 024 reserved (v0.1.44), 025–026 reserved (v0.1.45) | 027 |
-| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 reserved (v0.1.46) | 043 |
-| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–028, 029 reserved (v0.1.45) | 030 |
+| TR- | Trace view | SRS_trace_view.md | 001–023, 024 reserved (v0.1.44), 025–026 (v0.1.45), 027–028 reserved (v0.1.59) | 029 |
+| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 reserved (v0.1.60) | 044 |
+| AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–028, 029 (v0.1.45), 030–032 reserved (v0.1.65), 033–035 reserved (v0.1.66) | 036 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |
-| DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34), 049–054 reserved (v0.1.44) | 055 |
+| DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34), 049–054 (v0.1.44), 055–057 reserved (v0.1.56) | 058 |
 | HL- | Headless mode (`radeau-headless`) and the engine split | SRS_headless.md | 001–007 | 008 |
 
 ## E2E test numbers

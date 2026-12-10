@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 69 · Planned 28 · Superseded 11 · Verified 246
+**375 requirements** — Implemented 69 · Planned 47 · Superseded 13 · Verified 246
 
 ## SRS_analysis.md
 
@@ -56,6 +56,12 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-027 | Implemented | A change answers once the window shows it (`applied: true`, colours filled) or after 1.5 s with `applied: f… | `src-tauri/src/commands.rs` | `src/graph/plotSync.test.ts` |
 | AU-028 | Implemented | `radeau-headless` keeps the four `plot_*` methods and answers `-32004` not supported (no Signals view), as … | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src/App.tsx`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs` |
 | AU-029 | Implemented | `trace_query` and `trace_frame` take `from: {kind:"file", path}` (same rows and detail as file mode, TR-025… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-mcp/src/lib.rs` | `crates/radeau-engine/src/tracefile.rs` |
+| AU-030 | Planned | Pushed signal updates: `signal_subscribe {signals, minIntervalMs?}` (catalog paths or ids, interval default… | — | — |
+| AU-031 | Planned | MCP has no push: `radeau-mcp` exposes `signal_subscribe` / `signal_unsubscribe` and `signal_poll {sub, wait… | — | — |
+| AU-032 | Planned | Script runner: `script_run {path, args?}` spawns `python3 -u` (or the interpreter set in Settings) with `RA… | — | — |
+| AU-033 | Planned | Node plane server (TCP 5562, loopback unless the §8.1 token and allowlist are set): JSON control messages `… | — | — |
+| AU-034 | Planned | Node fan-out and injection: an ACTIVE node receives every frame of the session except its own; a node's inj… | — | — |
+| AU-035 | Planned | Node visibility: the Trace shows the originating node of an injected frame (source column `node:<id>`), the… | — | — |
 
 ## SRS_capture.md
 
@@ -103,6 +109,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-040 | Verified | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
 | CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
+| CP-043 | Planned | A rotated recording plays as one: opening any part of a set (`radeau-<start>.pcapng`, `…-001.pcapng`, `…-00… | — | — |
 
 ## SRS_diagnostics.md
 
@@ -158,6 +165,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-052 | Implemented | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, re… | `src/views/DoipPage.tsx` | `src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 | DG-053 | Implemented | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` r… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` | — |
 | DG-054 | Implemented | Connection events seen in the trace (routing activation request/response and code, alive check, entity stat… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`src/views/DoipPage.tsx` | `src/views/DoipPage.render.test.tsx` |
+| DG-055 | Planned | UDS data in the Trace detail and the DoIP console is decoded: DIDs of 0x22 / 0x2E / 0x2F and RIDs of 0x31 a… | — | — |
+| DG-056 | Planned | Transfer sequences: 0x34 RequestDownload / 0x35 RequestUpload, 0x36 TransferData and 0x37 RequestTransferEx… | — | — |
+| DG-057 | Planned | Further services decoded with named fields: 0x10 session type and the P2 / P2* values of its response, 0x11… | — | — |
 
 ## SRS_ecu_netsim.md
 
@@ -195,6 +205,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-restbus/src/lib.rs` |
 | SP-031 | Verified | Catalog decode honours each signal's byte order and labels bitfield values | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SP-032 | Verified | A C++ fixed-width type (`uint8_t`…`uint64_t`, `int8_t`…`int64_t`, optionally `std::`; also `bool`, `float`,… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
+| SP-033 | Planned | SOME/IP-TP (message type with the TP flag 0x20): segments are reassembled per (addresses, ports, service, m… | — | — |
+| SP-034 | Planned | SOME/IP over TCP: messages are read from each TCP connection's reassembled byte stream (the bounded reassem… | — | — |
+| SP-035 | Planned | Variable-size members no longer end the layout: a `VECTOR` / variable `ARRAY` with its array length field, … | — | — |
+| SP-036 | Planned | Classic-platform System Description ingest: SOME/IP service instances (`PROVIDED-SOMEIP-SERVICE-INSTANCE` /… | — | — |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
 | SD-002 | Planned | TTL bookkeeping: no re-offer within TTL → service down | — | — |
 | SD-003 | Planned | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | — | — |
@@ -257,6 +271,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
 | MG-004 | Planned | Per-pane CSV export of the visible window with units | `src/views/SignalsView.tsx` | — |
 | MG-005 | Implemented | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the … | `src/graph/ChartPane.tsx`<br>`src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| MG-006 | Planned | In split view the 2 px rule between the panes is a resize grip (4 px hit area, `row-resize` cursor): draggi… | — | — |
 | GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
 | GR-010 | Implemented | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–72… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | GR-011 | Implemented | A search box above the signal list: a signal matches when its name contains every typed word, in any order,… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
@@ -268,6 +283,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
 | GR-018 | Verified | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 … | `src/graph/engine/pack.ts` | `src/graph/engine/pack.test.ts` |
 | GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs` | `crates/radeau-engine/src/signals.rs` |
+| GR-020 | Planned | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | — | — |
+| GR-021 | Planned | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | — | — |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |
 | FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |
@@ -338,6 +355,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | PF-003 | Verified | Credit-based backpressure: emission pauses at 3 unacked batches; the UI acks exactly once per animation fra… | `crates/radeau-engine/src/capture.rs` | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` |
 | PF-004 | Verified | Bounded accumulator: 4,000 frames, drop oldest; cleared per session stop; an empty read never flushes a wai… | `crates/radeau-engine/src/capture.rs` | `crates/radeau-engine/src/capture.rs` |
 | PF-005 | Verified | UI render and paint budgets are measured under the devgen stress profile with the ring at its cap (`npm run… | `crates/radeau-engine/src/capture.rs` | `scripts/e2e-perf.mjs` |
+| PF-006 | Planned | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb w… | — | — |
+| PF-007 | Planned | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h… | — | — |
 
 ## SRS_trace_view.md
 
@@ -369,6 +388,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-024 | Implemented | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history), selec… | `src/runtime/traceJump.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/traceJump.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 | TR-025 | Verified | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 a… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameModel.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/runtime/traceFilter.ts`<br>`src/runtime/traceJump.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts`<br>`src/runtime/traceJump.test.ts` |
 | TR-026 | Implemented | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per fr… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.ts`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts` |
+| TR-027 | Planned | Display filter expression: a filter bar above the Trace accepts an expression over row fields (`proto`, `sr… | — | — |
+| TR-028 | Planned | Filter history and agents: the last 20 applied expressions and named saved filters are `ui` settings (autos… | — | — |
 
 ## SRS_visual_ui.md
 
@@ -384,13 +405,13 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-008 | Verified | Run undecorated with an application-drawn title bar and drag region | `src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.render.test.tsx`<br>`src/theme/visualContract.test.ts` |
 | VU-009 | Verified | Default the window to 1440 × 900 and enforce a 1024 × 700 minimum | `src/shell/AppTopBar.tsx` | `src/theme/visualContract.test.ts` |
 | VU-010 | Implemented | Size the nav rail 65 px collapsed and 240 px expanded, labels hidden but present when collapsed | `src/shell/NavRail.tsx` | `src/shell/NavRail.test.tsx` |
-| VU-011 | Planned | Compute legend width from measured labels, clamped to [180, min(420, container − 320)] px | `src/views/SignalsView.tsx` | — |
+| VU-011 | Superseded | Compute legend width from measured labels, clamped to [180, min(420, container − 320)] px | `src/views/SignalsView.tsx` | — |
 | VU-012 | Implemented | Declare a constant row height on every virtualized list: 48 px legend, 32 px trace | `src/views/TraceView.tsx` | — |
 | VU-013 | Verified | Zero-pad frame identifiers to their format's digit count and right-align all numeric columns | `src/views/TraceView.tsx` | `src/runtime/frameModel.test.ts` |
 | VU-014 | Verified | Carry frame direction and error status by a text token as well as a color | `src/views/TraceView.tsx` | `src/runtime/frameModel.test.ts` |
 | VU-015 | Planned | Indicate the paused state inside the affected region, not only on its control | — | — |
 | VU-016 | Planned | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | — | — |
-| VU-017 | Planned | Draw point markers only below 2 samples per pixel, sized 4–8 px | — | — |
+| VU-017 | Superseded | Draw point markers only below 2 samples per pixel, sized 4–8 px | — | — |
 | VU-018 | Planned | Suppress the axis overlay when either pane dimension is below 32 CSS px | — | — |
 | VU-019 | Verified | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
 | VU-020 | Verified | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | `src/theme/muiTheme.ts` | `src/shell/NavRail.test.tsx` |

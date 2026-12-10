@@ -1028,13 +1028,13 @@ afford it.
 | VU-008 | Run undecorated with an application-drawn title bar and drag region | Must | Verified | Dragging the app bar background moves the window; dragging any control does not |
 | VU-009 | Default the window to 1440 × 900 and enforce a 1024 × 700 minimum | Must | Verified | Resizing below the minimum is refused; no app bar control clips at the minimum |
 | VU-010 | Size the nav rail 65 px collapsed and 240 px expanded, labels hidden but present when collapsed | Must | Implemented | Measured widths match; accessible names are available in both states |
-| VU-011 | Compute legend width from measured labels, clamped to [180, min(420, container − 320)] px | Must | Planned | Width matches the formula for 0, 1 and 16 signals at three container widths, and persists across restart |
+| VU-011 | Compute legend width from measured labels, clamped to [180, min(420, container − 320)] px | Must | Superseded (by GR-010) | Width matches the formula for 0, 1 and 16 signals at three container widths, and persists across restart |
 | VU-012 | Declare a constant row height on every virtualized list: 48 px legend, 32 px trace | Must | Implemented | No measurement callback fires during a 10,000-row scroll |
 | VU-013 | Zero-pad frame identifiers to their format's digit count and right-align all numeric columns | Must | Verified | Column width is stable across identifier lengths; decimal points align vertically |
 | VU-014 | Carry frame direction and error status by a text token as well as a color | Must | Verified | A grayscale capture of a mixed trace distinguishes received, transmitted and malformed frames |
 | VU-015 | Indicate the paused state inside the affected region, not only on its control | Must | Planned | A user viewing only the table area can determine the paused state without panning |
 | VU-016 | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | Must | Planned | A 200 px axis carries at most 3 ticks; no labels overlap at any pane size |
-| VU-017 | Draw point markers only below 2 samples per pixel, sized 4–8 px | Must | Planned | No markers above the threshold; size matches the formula at 0.5 and 1.5 samples/px |
+| VU-017 | Draw point markers only below 2 samples per pixel, sized 4–8 px | Must | Superseded (by GR-014, GR-018) | No markers above the threshold; size matches the formula at 0.5 and 1.5 samples/px |
 | VU-018 | Suppress the axis overlay when either pane dimension is below 32 CSS px | Must | Planned | Revealing a hidden pane produces no frame with oversized labels |
 | VU-019 | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | Must | Verified | Computed-style audit over table rows, legend rows and chart surfaces reports 0 s durations |
 | VU-020 | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | Must | Verified | An automated computed-style sweep finds no other non-zero transition or animation |

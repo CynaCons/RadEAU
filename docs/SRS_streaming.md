@@ -15,6 +15,8 @@ rows cite.
 | PF-003 | Credit-based backpressure: emission pauses at 3 unacked batches; the UI acks exactly once per animation frame; credits reset on session start/stop. | Verified | `cargo test --workspace` (`capture::tests`) + UI ack loop (`TraceView.tsx`) |
 | PF-004 | Bounded accumulator: 4,000 frames, drop oldest; cleared per session stop; an empty read never flushes a waiting batch. | Verified | `capture::tests::accumulator_evicts_oldest_at_cap` |
 | PF-005 | UI render and paint budgets are measured under the devgen stress profile with the ring at its cap (`npm run test:perf`, scenarios per view) and enforced against `perf/budgets.json`; a regression past a budget fails the run. | Verified | `scripts/e2e-perf.mjs --check` |
+| PF-006 | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb with the Signals view plotting) against ecu-netsim for a named profile (`smoke` 10 min, `hour` 60 min, `overnight` 8 h): after a 30 s warm-up it samples resident memory (and JS heap through `ui_stats` for the app) every 5 s, asserts that the frame count rises at every sample, and fails past 80 MB/min resident or 40 MB/min heap slope; it writes an evidence bundle (samples CSV, summary JSON, logs) (plan v0.1.64) | Planned | `node scripts/soak.mjs --profile hour` green in the cloud with the bundle attached to the plan entry |
+| PF-007 | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h for radeau-headless and 20 MB/h for the app, with no uncounted frame loss; the release checklist records the run (plan v0.1.64) | Planned | Overnight run on a bench or CI machine; evidence bundle linked from the release's CHANGELOG section |
 
 ---
 
