@@ -2610,6 +2610,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 name = "radeau"
 version = "0.1.47"
 dependencies = [
+ "libc",
  "radeau-catalog",
  "radeau-diagdb",
  "radeau-engine",
@@ -2682,6 +2683,7 @@ dependencies = [
 name = "radeau-headless"
 version = "0.1.47"
 dependencies = [
+ "doip-ecu-sim",
  "libc",
  "radeau-engine",
  "radeau-view",

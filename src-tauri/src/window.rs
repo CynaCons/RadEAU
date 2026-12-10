@@ -116,3 +116,54 @@ pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, event: tauri::RunEvent) {
         _ => {}
     }
 }
+
+/// CP-025: a kill (SIGTERM, SIGINT from a terminal, SIGHUP from a closing
+/// session) used to end the process with nothing in the log. The handler
+/// only records the signal; a watcher thread logs it (on disk before it goes
+/// on) and exits the app like `app_shutdown`, so `exit requested` and `exit`
+/// follow. The default action is restored first: a second signal still kills.
+#[cfg(unix)]
+pub fn exit_on_signal<R: Runtime>(app: AppHandle<R>) {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    static CAUGHT: AtomicI32 = AtomicI32::new(0);
+    extern "C" fn on_signal(signal: libc::c_int) {
+        // Async-signal-safe: one atomic store.
+        CAUGHT.store(signal, Ordering::SeqCst);
+    }
+    const SIGNALS: [libc::c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
+    for signal in SIGNALS {
+        // SAFETY: installs a handler that only stores an atomic.
+        unsafe {
+            libc::signal(signal, on_signal as *const () as libc::sighandler_t);
+        }
+    }
+    let _ = std::thread::Builder::new()
+        .name("exit-signal".into())
+        .spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let signal = CAUGHT.swap(0, Ordering::SeqCst);
+            if signal == 0 {
+                continue;
+            }
+            for s in SIGNALS {
+                // SAFETY: restores the default action.
+                unsafe {
+                    libc::signal(s, libc::SIG_DFL);
+                }
+            }
+            let name = match signal {
+                libc::SIGTERM => "SIGTERM",
+                libc::SIGINT => "SIGINT",
+                libc::SIGHUP => "SIGHUP",
+                _ => "signal",
+            };
+            log::log_now(
+                Level::Info,
+                "session",
+                "signal received",
+                serde_json::json!({ "signal": name }),
+            );
+            app.exit(0);
+            return;
+        });
+}

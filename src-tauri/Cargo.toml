@@ -19,3 +19,6 @@ radeau-diagdb = { path = "../crates/radeau-diagdb" }
 radeau-restbus = { path = "../crates/radeau-restbus" }
 radeau-view = { path = "../crates/radeau-view" }
 tauri-plugin-dialog = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

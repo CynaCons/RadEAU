@@ -64,6 +64,10 @@ fn main() {
             // AU-025: app_shutdown closes the desktop app like its close button.
             let handle = app.handle().clone();
             engine.set_shutdown_hook(move || handle.exit(0));
+            // CP-025: SIGTERM / SIGINT / SIGHUP close the app the same way,
+            // with the signal in the log first.
+            #[cfg(unix)]
+            window::exit_on_signal(app.handle().clone());
             app.manage(engine.clone());
             automation::start(engine);
             Ok(())
