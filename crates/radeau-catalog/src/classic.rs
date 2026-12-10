@@ -95,6 +95,30 @@ fn endpoint(n: &Node, idx: &Index<'_>, ds: &mut Vec<Diagnostic>) -> Option<Strin
     Some(format!("{ip} {proto} {port}"))
 }
 
+/// The largest PDU read, in bytes: the SOME/IP message size RadEAU
+/// reassembles (SP-033). A larger `LENGTH` or a signal placed past it comes
+/// from a broken or hostile file; it must not become a payload length that
+/// rest-bus binding or a decoder sizes buffers or offsets by.
+const MAX_PDU_BYTES: usize = 1 << 20;
+
+/// A PDU's `LENGTH` in bytes, `None` when absent or beyond [`MAX_PDU_BYTES`]
+/// (diagnosed).
+fn pdu_length(pdu: &Node, pdu_name: &str, ds: &mut Vec<Diagnostic>) -> Option<usize> {
+    let len = num(pdu, "LENGTH")?;
+    match usize::try_from(len) {
+        Ok(l) if l <= MAX_PDU_BYTES => Some(l),
+        _ => {
+            diag(
+                ds,
+                Severity::Error,
+                pdu,
+                format!("{pdu_name}: LENGTH {len} is over the {MAX_PDU_BYTES} bytes a message can carry; ignored"),
+            );
+            None
+        }
+    }
+}
+
 /// Byte offset, byte length and bit slice of a signal of `bits` bits whose
 /// `START-POSITION` is `start` in `order`; `None` when it does not fit the
 /// 64-bit window a bit slice reads.
@@ -177,7 +201,7 @@ fn pdu_layout(
     ds: &mut Vec<Diagnostic>,
 ) -> (Vec<Signal>, usize, bool) {
     let pdu_name = own_name(pdu).unwrap_or_default();
-    let len = num(pdu, "LENGTH").map(|x| x as usize);
+    let len = pdu_length(pdu, &pdu_name, ds);
     if len.is_none() {
         diag(
             ds,
@@ -298,6 +322,18 @@ fn pdu_layout(
             (false, true, _, 1 | 8) => BaseType::Bool,
             _ => int_of_bits(bits, signed),
         };
+        if byte_offset.saturating_add(byte_len) > MAX_PDU_BYTES {
+            skip(
+                ds,
+                m,
+                Severity::Error,
+                format!(
+                    "{bits} bits from start position {start} run past the {MAX_PDU_BYTES} bytes a message can carry"
+                ),
+            );
+            complete = false;
+            continue;
+        }
         if let Some(l) = len.filter(|l| byte_offset + byte_len > *l) {
             skip(
                 ds,
@@ -582,7 +618,11 @@ fn deployed_name(d: Option<&Node>, id: u16) -> Option<String> {
     let mut v = Vec::new();
     all(d, tag, &mut v);
     v.into_iter()
-        .find(|n| num(n, id_tag).is_some_and(|x| x as u16 | (id & 0x8000) == id))
+        .find(|n| {
+            num(n, id_tag)
+                .and_then(|x| u16::try_from(x).ok())
+                .is_some_and(|x| x | (id & 0x8000) == id)
+        })
         .and_then(|n| text(n, ref_tag).map(|r| last(&r)).or_else(|| own_name(n)))
 }
 
@@ -673,7 +713,8 @@ pub(super) fn import<'a>(
                             r.id, p.name
                         ),
                     );
-                    (Vec::new(), num(p, "LENGTH").unwrap_or(0) as usize, false)
+                    let len = pdu_length(p, &own_name(p).unwrap_or_default(), ds);
+                    (Vec::new(), len.unwrap_or(0), false)
                 }
                 None => (Vec::new(), 0, false),
             };
@@ -1060,6 +1101,59 @@ mod tests {
             ),
         ] {
             assert!(got.contains(&w), "missing {w:?} in {got:#?}");
+        }
+    }
+
+    // SP-036: hostile numbers (a PDU LENGTH of 2^64 − 1, start positions far
+    // past any PDU, ids wider than 16 bits) are diagnosed, never turned into
+    // payload lengths or offsets a consumer would size buffers by.
+    #[test]
+    fn hostile_lengths_and_positions_are_bounded_sp_036() {
+        let xml = r#"<AUTOSAR><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>P</SHORT-NAME><ELEMENTS>
+          <I-SIGNAL><SHORT-NAME>Far</SHORT-NAME><LENGTH>8</LENGTH></I-SIGNAL>
+          <I-SIGNAL><SHORT-NAME>Near</SHORT-NAME><LENGTH>8</LENGTH></I-SIGNAL>
+          <I-SIGNAL><SHORT-NAME>Wide</SHORT-NAME><LENGTH>18446744073709551615</LENGTH></I-SIGNAL>
+          <I-SIGNAL-I-PDU><SHORT-NAME>Huge</SHORT-NAME><LENGTH>18446744073709551615</LENGTH><I-SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-I-PDU-MAPPING><SHORT-NAME>M1</SHORT-NAME><I-SIGNAL-REF>/P/Far</I-SIGNAL-REF><PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-FIRST</PACKING-BYTE-ORDER><START-POSITION>18446744073709551615</START-POSITION></I-SIGNAL-TO-I-PDU-MAPPING>
+            <I-SIGNAL-TO-I-PDU-MAPPING><SHORT-NAME>M2</SHORT-NAME><I-SIGNAL-REF>/P/Near</I-SIGNAL-REF><PACKING-BYTE-ORDER>MOST-SIGNIFICANT-BYTE-FIRST</PACKING-BYTE-ORDER><START-POSITION>7</START-POSITION></I-SIGNAL-TO-I-PDU-MAPPING>
+            <I-SIGNAL-TO-I-PDU-MAPPING><SHORT-NAME>M3</SHORT-NAME><I-SIGNAL-REF>/P/Wide</I-SIGNAL-REF><START-POSITION>0</START-POSITION></I-SIGNAL-TO-I-PDU-MAPPING>
+            <I-SIGNAL-TO-I-PDU-MAPPING><SHORT-NAME>M4</SHORT-NAME><I-SIGNAL-REF>/P/Huge</I-SIGNAL-REF><START-POSITION>0</START-POSITION></I-SIGNAL-TO-I-PDU-MAPPING>
+          </I-SIGNAL-TO-PDU-MAPPINGS></I-SIGNAL-I-PDU>
+          <SECURED-I-PDU><SHORT-NAME>Sec</SHORT-NAME><LENGTH>99999999999</LENGTH></SECURED-I-PDU>
+          <PDU-TRIGGERING><SHORT-NAME>T</SHORT-NAME><I-PDU-REF>/P/Huge</I-PDU-REF></PDU-TRIGGERING>
+          <PDU-TRIGGERING><SHORT-NAME>TS</SHORT-NAME><I-PDU-REF>/P/Sec</I-PDU-REF></PDU-TRIGGERING>
+          <SO-CON-I-PDU-IDENTIFIER><SHORT-NAME>Id</SHORT-NAME><HEADER-ID>0x31008001</HEADER-ID><PDU-TRIGGERING-REF>/P/T</PDU-TRIGGERING-REF></SO-CON-I-PDU-IDENTIFIER>
+          <SO-CON-I-PDU-IDENTIFIER><SHORT-NAME>IdS</SHORT-NAME><HEADER-ID>0x31008002</HEADER-ID><PDU-TRIGGERING-REF>/P/TS</PDU-TRIGGERING-REF></SO-CON-I-PDU-IDENTIFIER>
+          <SO-CON-I-PDU-IDENTIFIER><SHORT-NAME>Big</SHORT-NAME><HEADER-ID>0x1FFFFFFFF</HEADER-ID><PDU-TRIGGERING-REF>/P/T</PDU-TRIGGERING-REF></SO-CON-I-PDU-IDENTIFIER>
+          <SOMEIP-SERVICE-INTERFACE-DEPLOYMENT><SHORT-NAME>D</SHORT-NAME><SERVICE-INTERFACE-ID>0x3100</SERVICE-INTERFACE-ID><EVENT-DEPLOYMENTS>
+            <SOMEIP-EVENT-DEPLOYMENT><SHORT-NAME>Wrapped</SHORT-NAME><EVENT-ID>0x10001</EVENT-ID></SOMEIP-EVENT-DEPLOYMENT>
+          </EVENT-DEPLOYMENTS></SOMEIP-SERVICE-INTERFACE-DEPLOYMENT>
+        </ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#;
+        let (c, ds) = from_arxml(xml).unwrap();
+        let s = &c.services[0];
+        let e = s.events.iter().find(|e| e.event_id == 0x8001).unwrap();
+        // EVENT-ID 0x10001 is not event 0x0001.
+        assert_eq!(e.name, "Huge");
+        assert_eq!(layout(e), "Near@0:U8");
+        assert_eq!((e.payload_length, e.layout_complete), (1, false));
+        let sec = s.events.iter().find(|e| e.event_id == 0x8002).unwrap();
+        assert_eq!(sec.payload_length, 0);
+        for e in &s.events {
+            for g in &e.signals {
+                assert!(g.byte_offset + g.byte_len <= super::MAX_PDU_BYTES, "{g:?}");
+            }
+        }
+        let text: Vec<String> = ds
+            .iter()
+            .map(|d| format!("{} {}", d.path, d.message))
+            .collect();
+        for want in [
+            "/P/Huge Huge: LENGTH 18446744073709551615 is over the 1048576 bytes a message can carry; ignored",
+            "/P/Huge/M1 Far: 8 bits from start position 18446744073709551615 run past the 1048576 bytes a message can carry; signal skipped",
+            "/P/Sec Sec: LENGTH 99999999999 is over the 1048576 bytes a message can carry; ignored",
+            "/P/Big PDU route without a valid HEADER-ID",
+        ] {
+            assert!(text.iter().any(|t| t == want), "missing {want} in {text:#?}");
         }
     }
 

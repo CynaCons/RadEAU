@@ -323,7 +323,8 @@ are noted once and skipped.
   other non-signal PDU (the event is listed with no signals and
   `layoutComplete: false`), I-signals serialized by a transformer chain,
   signals over 64 bits, mappings without `START-POSITION` or running past
-  the PDU, misaligned floats, signal group mappings (their members map on
+  the PDU (or past 1 MiB, the largest message read, when the PDU has no
+  usable `LENGTH`), a PDU `LENGTH` over 1 MiB (ignored), misaligned floats, signal group mappings (their members map on
   their own), unrouted I-signal I-PDUs (one info naming them), a header id
   routed to two PDUs (the first kept). E2E and SecOC of classic PDUs are not
   read. A file holding adaptive deployments and classic routes imports both.
