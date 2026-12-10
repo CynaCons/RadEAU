@@ -480,6 +480,11 @@ and every view — reproduced with static mock data before any protocol work.
   - Integrator numbers on the PR 54 head (= main): 671 vitest, 765 Rust tests (0 failed, 6 ignored), clippy, fmt and trace matrix clean, CI green incl. cargo-deny. Running app under Xvfb, checked per batch: FFT tab and CSV export (PR 51), SD/PTP pages under stop_offer, clock_step, reboot_node, UDS names in the console (PR 52), filter expressions, a 5-part rotated set of 19,879 frames as one, classic import (PR 53), HTTP POST to 5555 refused, signal_subscribe at 200 ms (11 updates in 2.2 s), script_run of watch_signals.py, two nodes on 5562 with no echo, recorder-check sim and doip (PR 54). Not run: PiP, playhead drag, Windows, the overnight soak.
 - [ ] Tag v0.1.67 on main and publish [agent: user — cloud sessions cannot push tags]
 
+### v0.1.68 — App bar stays still
+**Goal:** Constantin (2026-12-10): the Agent chip toggles all the other app-bar elements when it shows and hides. Give the live indicators fixed slots. IDs: VU-044 (new).
+- [x] Agent chip and frame-rate readout in fixed-width slots that are always laid out; render test (VU-044) [agent: claude]
+- [x] Running app: agent connect/disconnect over 5555 and session start/stop, control positions before and after [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.
