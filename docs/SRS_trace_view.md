@@ -44,3 +44,30 @@ filter, mode or history window may re-project the whole ring once.
 | TR-021 | The detail of a frame the capture cut (captured length below the length on the wire) starts with a Frame layer whose summary reads `n of m bytes captured`, with the length on the wire, the captured length and the missing bytes as fields; a frame captured whole has no such layer | Must | Verified | Unit: every frame of the 5 s fixture cut to 64 bytes starts with `64 of <len> bytes captured`; uncut frames keep their layer count |
 | TR-022 | Every data column header has a resize handle on its right edge (not the expand and pin icon columns): dragging sets the width between 40 and 2000 px, double-click restores the default, arrow keys step 10 px; the table scrolls sideways when the columns are wider than the region (an open frame detail stays pinned to the visible width); the widths are kept between starts (`radeau.trace.columnWidths`) | Must | Implemented | Unit: widths clamp and parse, a stored width survives a fresh parse, the handle resizes live through the wrapper's custom properties and stores once on release, double-click resets; Running app: Name widened to show the longest name, table scrolls sideways, width restored after reload |
 | TR-023 | Resizing a column never re-renders or remounts the virtual table: an expanded frame detail stays open, with its open layers, during and after the drag | Must | Implemented | Unit: a drag changes the custom properties with zero React renders of the handle's parent; Running app: the open detail row is the same DOM node before, during and after a 800 px drag |
+| TR-024 | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history) or an agent, selects it and opens its detail; a frame no longer in the ring says so | Must | Planned | Unit (TraceView): jump into the middle of 50,000 rows opens that row; evicted index shows the note |
+| TR-025 | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 as in Wireshark, paged from the file through a frame index built in one background pass (progress shown); scrolling, column filters (run over the whole file in the core) and frame detail work as on the ring; Play feeds the live views as before and the Trace follows the replay; closing the file returns to the ring | Must | Planned | Unit: paging and filters against a 200,000-frame file; running app: a Wireshark fixture listed whole, a frame's detail equal to its ring detail after a replay |
+| TR-026 | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per frame (checkpoint every 256 frames), scrolling end to end stays within the frame budget | Should | Planned | Release-build bench with a generated 2 M-frame pcapng: time to first rows, index memory, `ui_stats` while dragging the scrollbar |
+
+## 3. File mode (TR-025, TR-026)
+
+Requested 2026-12-10 (Constantin): "in the replay … similar to how Wireshark
+displays the traces, I can just see all the trace, all the frames one by one,
+in the Trace Explorer." The Trace shows the frame ring (65,536 frames in the
+core, TR-001's 200,000 rows in the UI), so a replay of a larger file keeps
+only its tail and nothing is listed until it plays. In file mode the Trace is
+a window onto the file itself:
+
+- `replay_open` (Recorder › Open, a file dropped on the window, or an agent)
+  switches the Trace to the file: a header strip names the file, its frame
+  count (growing while the index pass runs) and **Back to live**.
+- The core builds a frame index in one background pass: the byte offset of
+  every 256th record plus per-frame timestamps in a compact column; a page
+  of rows is read by seeking to the nearest checkpoint and decoding forward.
+  Rows carry the same fields as ring rows, plus the file frame number.
+- Column filters run over the whole file in the core, with progress, and
+  return matching frame numbers; the detail of a frame is dissected from the
+  file.
+- **Play** keeps today's behaviour: frames flow into the ring and the live
+  views (Signals, Protocols, DoIP console); the Trace follows the playhead
+  in the file list rather than switching to the ring.
+

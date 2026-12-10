@@ -522,6 +522,12 @@ remote automation clients need an explicit setting for diagnostics.
 | DG-046 | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | Must | Verified | Unit (`failed_import_keeps_the_previous_database`); running app over radeau-mcp |
 | DG-047 | `diag_services` word search and `diag_service` detail | Must | Verified | Unit (`word_search_and_service_detail`); running app over radeau-mcp: `diag_services {query:"read VIN"}` after `diag_db_import` |
 | DG-048 | Loaded database supplies per-target P2/P2\* defaults | Should | Verified | Unit (`database_timings_by_target_address`, `dg_048_database_timings_sit_between_target_config_and_defaults`); `uds_request` over MCP with a PDX loaded |
+| DG-049 | DoIP messages are extracted from captured frames on TCP and UDP 13400 (IPv4, IPv6, VLAN): per connection and direction a bounded reassembly (64 KiB per direction, 256 connections, least recently used evicted) yields messages split over segments and several per segment; retransmitted bytes are dropped; a gap or an implausible header resynchronises on the next valid header and is counted | Must | Planned | Unit: split, coalesced, retransmitted, out-of-order and gapped streams against expected messages; random-prefix no-panic |
+| DG-050 | Diagnostic messages are paired into requests: tester→ECU request with ACK/NACK, every 0x78 and the final response(s) ECU→tester matched by connection, addresses and SID; functional requests collect every responder; suppress-positive requests expect none; no final answer after P2\* (database, else 5 s) is `noResponse`; latency is capture time request → final answer | Must | Planned | Unit against doip-ecu-sim recordings: positive, NRC, 3 × 0x78 then positive, functional with 3 responders, suppressed, unanswered |
+| DG-051 | The console source is the frame ring while live or replaying (incremental, new rows as frames arrive) or a whole pcap/pcapng file without playing it; traffic from any tester counts, RadEAU's own included | Must | Planned | Running app: live capture with RadEAU's tester and a second scripted tester; the same file opened, not played, gives the same rows |
+| DG-052 | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, request bytes, outcome, latency) with filters and follow, expanded rows with every message, and **Show in Trace** on each message | Must | Planned | Unit (DoipPage); running app |
+| DG-053 | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` returns the console rows and a `nextSeq`; it takes the `view` filter | Must | Planned | Running app over radeau-mcp on a recording with two testers |
+| DG-054 | Connection events seen in the trace (routing activation request/response and code, alive check, entity status, vehicle announcement, TCP open/close) are rows of their own kind in the same list, hidden by default | Should | Planned | Unit |
 
 ## 14. As built (v0.1.32)
 
@@ -650,3 +656,48 @@ remote automation clients need an explicit setting for diagnostics.
     tester. A second, non-silent connection with no traffic was closed by
     the simulator after 300 s: `idleClosedByEntity` (quiet 300006 ms), no
     reconnect in the following 90 s (one SYN in the capture).
+
+## 16. Diagnostic console from the trace (DG-049..054)
+
+Requested 2026-12-10 (Constantin): "I would have a trace running, and at some
+point I need to see what were the DoIP requests and responses that took place
+in that trace … not just send a request and read the response, but, like the
+diagnostic console, see the overview of all the requests and responses that
+have happened." The tester's own history (§11, `doip_events`) knows only what
+RadEAU sent. The console is built from the captured frames instead, so it
+shows any tester on the bench (CANoe, a flashing tool, a script) and works
+on a recording or a Wireshark file after the fact.
+
+**Extraction (DG-049).** Today a TCP segment is dissected on its own
+(SP-011: a message that starts in one segment and ends in the next shows as
+a prefix). The console keeps a per-connection, per-direction byte stream:
+sequence numbers place each payload, bytes already seen are dropped,
+out-of-order data waits within the 64 KiB window, a hole that is never filled
+skips forward and the parser looks for the next plausible header (`plausible`
+in radeau-proto). Streams are keyed by the 4-tuple; at most 256 are held,
+least recently used evicted; a FIN or RST closes one. Bounded work per frame,
+on the analysis thread, never on the capture reader.
+
+**Pairing (DG-050).** A request is a Diagnostic Message (0x8001) from a tester
+address to an ECU or functional address. Its answers are the ACK (0x8002) or
+NACK (0x8003) and the Diagnostic Messages back from the ECU addresses with the
+same SID + 0x40 (positive) or `7F SID NRC` (negative); `7F SID 78` extends the
+wait to P2\* and stays on the row. One outstanding request per (connection,
+tester, target, SID); a new request with the same key closes the old one as
+`superseded`. Timings come from the loaded diagnostic database by target
+(DG-048), else P2 50 ms / P2\* 5 s for the `noResponse` verdict only; the
+latency shown is always measured, never a timeout.
+
+**Row.** `{seq, tNs, epochNs, conn, tester, target, functional, sid, service,
+requestHex, outcome: positive|negative|pending|noResponse|superseded|nack,
+nrc?, nrcName?, pendings, latencyMs?, messages: [{kind, tNs, frameIdx,
+hex}]}`; request bytes shown up to 64, full bytes in the detail. Service names
+come from the database (`diag_service` match on the request prefix), else the
+SID name table.
+
+**Sources (DG-051).** While a session runs (live or replay) the console
+follows the ring: new frames extend it, rows are final once answered or timed
+out. With a file opened and not playing it reads the whole file once (the
+GR-017 pattern, a background pass with progress). A ring that wrapped keeps
+console rows already built (up to 20,000 rows, oldest dropped, counted).
+
