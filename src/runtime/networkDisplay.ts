@@ -14,7 +14,7 @@ import {
   type SourceKind,
   type TimestampSource,
 } from "./captureSource";
-import type { AnalysisReport, AnalysisStats } from "./desktop";
+import type { AnalysisReport, AnalysisStats, NodesList } from "./desktop";
 import { PROTO_LABELS } from "./wireCodes";
 
 /** Honest empty / deferred copy for panels that have no live feed yet. */
@@ -30,6 +30,57 @@ export const NETWORK_EMPTY = {
   ptp: "derived from observed PTP traffic — live decode arrives v0.5",
   analysis: "run Analyze buffered trace to show this snapshot table",
 } as const;
+
+/** AU-035: one row of the Network view's external node list. */
+export interface NodeRow {
+  readonly key: string;
+  /** The Trace source label of the node's frames. */
+  readonly node: string;
+  readonly name: string;
+  readonly state: string;
+  readonly peer: string;
+  readonly injected: string;
+  readonly received: string;
+  readonly dropped: string;
+  readonly reason: string;
+  readonly attached: boolean;
+}
+
+const COUNT = (n: number): string => n.toLocaleString("en-US");
+
+/**
+ * AU-035: attached nodes first (as the core lists them), then the ones that
+ * ended, each with its reason. Null when there is nothing to show.
+ */
+export function nodeRows(list: NodesList | null): readonly NodeRow[] | null {
+  if (!list || list.nodes.length === 0) return null;
+  return list.nodes.map((n) => {
+    const attached = n.state !== "CLOSED" && n.state !== "REJECTED";
+    return {
+      key: `${n.serial}`,
+      node: n.id ? `node:${n.id}` : `#${n.serial}`,
+      name: n.name || "—",
+      state: n.state,
+      peer: n.peer,
+      injected: n.injectErrors > 0 ? `${COUNT(n.injected)} (${COUNT(n.injectErrors)} refused)` : COUNT(n.injected),
+      received: COUNT(n.delivered),
+      dropped: COUNT(n.dropped),
+      reason: n.reason ?? "",
+      attached,
+    };
+  });
+}
+
+/** AU-035: the line above the node list. */
+export function nodesCaption(list: NodesList | null): string {
+  if (!list) return NETWORK_EMPTY.externalNodes;
+  const port = list.port > 0 ? `node plane on port ${list.port}` : "node plane not listening";
+  const nodes = `${list.attached}/${list.max} attached`;
+  const channel = list.injectChannel
+    ? `injecting on the ${list.injectChannel === "sim" ? "simulator link" : "virtual bus"}`
+    : "no session that can carry node frames";
+  return `${port} · ${nodes} · ${channel}`;
+}
 
 export const SESSION_STOPPED_HINT = "session stopped — press Start";
 

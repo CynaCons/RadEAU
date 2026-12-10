@@ -199,7 +199,12 @@ refused with the field named (`count: required for drop_events`).
   an explicit **gap record** (dropped count + time span) — RadEAU renders a
   capture-gap marker, never silently missing data. Injection uses the same
   connection with framed inject records; injected frames enter the switch as a
-  tagged port and are routed like any node's traffic.
+  tagged port and are routed like any node's traffic. As shipped (v0.1.66,
+  SRS_automation AU-034): inject records use the monitor record layout (gap
+  and control records and frames under 14 bytes are skipped, a length over
+  64 KiB ends the reader); the frame enters on port 7 and reaches every
+  monitor client, the sender included; injected frames are never sent to
+  `--udp-target`.
 - **Control channel (JSON-RPC, TCP 5561):** scenario lifecycle (load / start /
   stop / status), node and service listing, fault verbs (§7). Same header and
   security discipline as the automation surface (PRD §8.1): loopback default;

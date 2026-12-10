@@ -2,11 +2,17 @@
 //! writer queues and gap records.
 
 use std::{
-    io::{self, Write},
-    net::TcpListener,
+    io::{self, Read, Write},
+    net::{TcpListener, TcpStream},
     sync::mpsc,
     thread,
 };
+
+/// AU-034: frames RadEAU injects on a monitor connection enter the switch
+/// on this port (one past the tester), routed like any node's traffic.
+pub(crate) const INJECT_PORT: u16 = 7;
+/// Largest inject record body (as RadEAU's `simlink::MAX_RECORD_LEN`).
+const MAX_INJECT_RECORD: usize = 64 * 1024;
 
 // NS-003: monitor clients have bounded writer queues; overflow is reported as a gap record.
 pub(crate) const QUEUE: usize = 4096;
@@ -27,10 +33,19 @@ pub(crate) struct Client {
     pub(crate) first: u64,
 }
 
-pub(crate) fn accept(listener: &TcpListener, clients: &mut Vec<Client>) {
+pub(crate) fn accept(
+    listener: &TcpListener,
+    clients: &mut Vec<Client>,
+    inject: &mpsc::SyncSender<Vec<u8>>,
+) {
     loop {
         match listener.accept() {
             Ok((mut stream, _)) => {
+                // AU-034: the same connection carries inject records back.
+                if let Ok(reader) = stream.try_clone() {
+                    let inject = inject.clone();
+                    thread::spawn(move || read_injects(reader, inject));
+                }
                 // The writer owns every potentially blocking operation.  In
                 // particular, a peer that does not read its handshake cannot
                 // delay either the virtual switch or other monitor clients.
@@ -54,6 +69,57 @@ pub(crate) fn accept(listener: &TcpListener, clients: &mut Vec<Client>) {
             Err(_) => return,
         }
     }
+}
+
+/// AU-034: reads `{u32 length, u64 time, u16 port, u8 direction, frame}`
+/// records from a monitor client; frame bodies go to the switch. Gap and
+/// control records are skipped; a bad length ends the reader.
+pub(crate) fn read_injects(mut stream: TcpStream, inject: mpsc::SyncSender<Vec<u8>>) {
+    let _ = stream.set_read_timeout(None);
+    let mut buf = Vec::new();
+    let mut scratch = [0u8; 8192];
+    loop {
+        while let Some(record) = next_inject(&mut buf) {
+            match record {
+                Ok(Some(frame)) => {
+                    // A full switch queue drops the frame, as a busy port would.
+                    if let Err(mpsc::TrySendError::Disconnected(_)) = inject.try_send(frame) {
+                        return;
+                    }
+                }
+                Ok(None) => {}
+                Err(()) => return,
+            }
+        }
+        match stream.read(&mut scratch) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => buf.extend_from_slice(&scratch[..n]),
+        }
+    }
+}
+
+/// The next complete record in `buf`: `Some(Ok(Some(frame)))` for a frame,
+/// `Some(Ok(None))` for a gap or control record, `Some(Err)` for a bad length,
+/// `None` when more bytes are needed.
+#[allow(clippy::type_complexity)]
+pub(crate) fn next_inject(buf: &mut Vec<u8>) -> Option<Result<Option<Vec<u8>>, ()>> {
+    if buf.len() < 4 {
+        return None;
+    }
+    let length = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
+    if !(11..=MAX_INJECT_RECORD).contains(&length) {
+        return Some(Err(()));
+    }
+    if buf.len() < 4 + length {
+        return None;
+    }
+    let record: Vec<u8> = buf.drain(..4 + length).collect();
+    let port = u16::from_be_bytes([record[12], record[13]]);
+    let frame = &record[15..];
+    if port >= 0xfffe || frame.len() < 14 {
+        return Some(Ok(None));
+    }
+    Some(Ok(Some(frame.to_vec())))
 }
 
 pub(crate) fn fanout(clients: &mut [Client], record: Record) {

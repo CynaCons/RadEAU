@@ -30,6 +30,7 @@ pub mod frame;
 pub mod host;
 pub mod log;
 pub mod msgstats;
+pub mod nodeplane;
 pub mod plot;
 pub mod ptp_state;
 pub mod recording;

@@ -469,9 +469,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.66 — Node plane (TCP 5562)
 **Goal:** External processes attach as nodes through RadEAU's core (PRD §8.3): handshake and state machine, fan-out without echo, injection into the pipeline and onto the virtual bus or simulator link. Physical NIC transmit is left out. IDs: AU-033, AU-034, AU-035 (new).
-- [ ] Node plane server with the PRD §8.3 state machine, shared framing with the simulator monitor link, 16-node cap, loopback default (AU-033) [agent: claude]
-- [ ] Origin-tagged fan-out without echo, injection tagged `remote` + node id into the pipeline, onto the virtual bus / simulator link; bounded per-node queues with drops (AU-034) [agent: claude] *veto: no injection onto a live NIC (as declined for replay onto the network)*
-- [ ] Trace source column, Network view node list, `nodes_list` (AU-035); integration test with two Python/Rust test nodes over both backends [agent: claude]
+- [x] Node plane server with the PRD §8.3 state machine, shared framing with the simulator monitor link, 16-node cap, loopback default (AU-033) [agent: claude]
+- [x] Origin-tagged fan-out without echo, injection tagged `remote` + node id into the pipeline, onto the virtual bus / simulator link; bounded per-node queues with drops (AU-034) [agent: claude] *veto: no injection onto a live NIC (as declined for replay onto the network)*
+- [x] Trace source column, Network view node list, `nodes_list` (AU-035); integration test with two Python/Rust test nodes over both backends [agent: claude]
 
 ### v0.1.67 — Integration and release
 **Goal:** Verify main end to end after v0.1.48–v0.1.66 merge and release one build.

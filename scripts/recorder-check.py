@@ -429,6 +429,9 @@ def main():
     ap.add_argument("--file", help="reopen: a recording with DoIP traffic")
     ap.add_argument("--signals-file", help="reopen: a simulator recording (VehicleSpeed)")
     args = ap.parse_args()
+    if args.source == "reopen" and not args.file:
+        ap.error("reopen needs --file RECORDING (a recording with DoIP traffic); "
+                 "--signals-file SIM.pcapng (a simulator recording) is optional")
     rpc = Rpc(args.port)
     extra = {"doip": check_doip, "rotated": check_rotated, "reopen": check_reopen}
     if args.source in extra:

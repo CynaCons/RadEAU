@@ -1731,6 +1731,11 @@ const METHODS: &[MethodSpec] = &[
         description: "Stop a running script: SIGTERM, then SIGKILL after 2 s, and reap it. Answers once it has ended with its exit code (or the signal that ended it) and stopped: true.",
         schema: script_stop_schema,
     },
+    MethodSpec {
+        name: "nodes_list",
+        description: "External nodes on the node plane (TCP 5562, PRD §8.3): attached ones first, then the last 16 that closed or were rejected. Per node {serial, id, name, peer, state CONNECTED|DECLARED|ACTIVE|CLOSED|REJECTED, reason, connectedMs, stateMs, injected, injectErrors, delivered, dropped}, plus {attached, active, max (16), queueFrames (4096), port, injectChannel (virtual|sim while a session can carry node frames, else null)}. A node's frames show in the trace with source node:<id>.",
+        schema: empty_object_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -1821,6 +1826,8 @@ mod tests {
         "script_run",
         "script_status",
         "script_stop",
+        // AU-035: the node plane's nodes.
+        "nodes_list",
     ];
 
     fn env_lock() -> &'static Mutex<()> {

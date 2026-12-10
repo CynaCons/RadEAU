@@ -839,7 +839,12 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   terminal states) as a fixed-width state chip, plus per-node injected/received
   counters and drop count. Automation clients (PRD §8.1) list the same way when
   that surface lands. Empty states name what is absent ("no external nodes
-  attached").
+  attached"). As built (v0.1.66, AU-035): a caption (`node plane on port
+  5562 · 2/16 attached · injecting on the simulator link`) over a table of
+  Node (`node:<id>`), Name, State (mono text, not a chip), Peer, Injected
+  (with refused injections in brackets), Received, Dropped and Reason;
+  attached nodes first, then the last 16 that ended; state changes arrive as
+  `nodes:state`, counters refresh once a second while a node is attached.
 - **Topology panel:** a 640 px canvas of every MAC address seen on the wire
   and who talks to whom, derived live from the session's traffic
   (SRS_ecu_netsim NV-005..NV-008), with a 300 px details column on the right.

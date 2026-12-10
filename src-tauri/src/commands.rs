@@ -485,6 +485,12 @@ pub fn restbus_export_file(
     radeau_engine::settings::restbus_export_file(engine.state(), path)
 }
 
+/// AU-035: the node plane's nodes for the Network view.
+#[tauri::command]
+pub fn nodes_list(engine: tauri::State<'_, Engine>) -> radeau_engine::nodeplane::NodesList {
+    radeau_engine::nodeplane::nodes_list(&engine)
+}
+
 #[tauri::command]
 pub fn topology_snapshot(
     engine: tauri::State<'_, Engine>,

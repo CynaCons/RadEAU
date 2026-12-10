@@ -21,6 +21,8 @@ const READ_TIMEOUT: Duration = Duration::from_millis(100);
 /// short for it (a slow or busy simulator surfaced as "Resource temporarily
 /// unavailable" instead of its real outcome).
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
+/// AU-034: longest a node's inject record may wait on the simulator link.
+const INJECT_WRITE_TIMEOUT: Duration = Duration::from_millis(500);
 const BACKOFF_START: Duration = Duration::from_millis(250);
 const BACKOFF_MAX: Duration = Duration::from_secs(2);
 
@@ -60,6 +62,37 @@ pub enum SourceSpec {
     Virtual,
     #[serde(rename = "stub")]
     Stub,
+}
+
+/// AU-034: a channel's transmit path for node plane frames.
+#[derive(Clone)]
+pub enum Injector {
+    /// The in-process virtual bus (RB-013).
+    Virtual,
+    /// The simulator monitor link: inject records on the same connection.
+    Sim(Arc<std::sync::Mutex<Option<TcpStream>>>),
+}
+
+impl Injector {
+    pub fn send(&self, frame: &[u8]) -> Result<(), String> {
+        match self {
+            Injector::Virtual => crate::restbus::virtual_bus_send(now_ns(), frame),
+            Injector::Sim(writer) => {
+                let mut guard = writer
+                    .lock()
+                    .map_err(|_| "simulator link writer poisoned".to_string())?;
+                let Some(stream) = guard.as_mut() else {
+                    return Err("the simulator link is down".into());
+                };
+                let mut record = Vec::with_capacity(frame.len() + 15);
+                crate::simlink::encode_frame_record(0, 0, 0, frame, &mut record);
+                std::io::Write::write_all(stream, &record).map_err(|e| {
+                    *guard = None;
+                    format!("simulator link write: {e}")
+                })
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -186,6 +219,17 @@ impl Source {
             )?)),
             SourceSpec::Virtual => Ok(Self::Virtual(VirtualSource::open())),
             SourceSpec::Stub => Err("no link available".into()),
+        }
+    }
+
+    /// AU-034: where node plane frames go out on this channel: the virtual
+    /// bus or the simulator link. Every other source (files, a live NIC, a
+    /// relay) takes none: node frames are never put on a real network.
+    pub fn injector(&self) -> Option<Injector> {
+        match self {
+            Self::Virtual(_) => Some(Injector::Virtual),
+            Self::Sim(source) => Some(Injector::Sim(Arc::clone(&source.writer))),
+            _ => None,
         }
     }
 
@@ -425,6 +469,8 @@ impl DevgenSource {
 pub struct SimSource {
     addr: String,
     stream: Option<TcpStream>,
+    /// AU-034: the write half of the link, for node plane inject records.
+    writer: Arc<std::sync::Mutex<Option<TcpStream>>>,
     deframer: RecordDeframer,
     scratch: [u8; 8192],
     first_switch: Option<u64>,
@@ -440,6 +486,7 @@ impl SimSource {
         Self {
             addr,
             stream: None,
+            writer: Arc::default(),
             deframer: RecordDeframer::new(),
             scratch: [0; 8192],
             first_switch: None,
@@ -479,6 +526,11 @@ impl SimSource {
             .collect();
         self.deframer = RecordDeframer::new();
         self.deframer.push(&leftover);
+        if let Ok(mut writer) = self.writer.lock() {
+            *writer = stream.try_clone().ok().inspect(|w| {
+                let _ = w.set_write_timeout(Some(INJECT_WRITE_TIMEOUT));
+            });
+        }
         self.stream = Some(stream);
         self.backoff = BACKOFF_START;
         self.status = ChannelStatus::Up;
@@ -486,6 +538,9 @@ impl SimSource {
     }
     fn fail(&mut self, detail: String) {
         self.stream = None;
+        if let Ok(mut writer) = self.writer.lock() {
+            *writer = None;
+        }
         self.status = ChannelStatus::Down(detail);
         self.next_connect = Instant::now() + self.backoff;
         self.backoff = (self.backoff * 2).min(BACKOFF_MAX);

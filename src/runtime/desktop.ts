@@ -1159,6 +1159,48 @@ export function onAutomationClients(
   return listenEvent<AutomationClientsEvent>(AUTOMATION_CLIENTS_EVENT, cb);
 }
 
+/** AU-033: a node plane state change carries the whole list. */
+const NODES_STATE_EVENT = "nodes:state";
+
+/** AU-033..AU-035: one external node on the node plane (TCP 5562). */
+export interface NodeInfo {
+  readonly serial: number;
+  readonly id: string;
+  readonly name: string;
+  readonly peer: string;
+  readonly state: "CONNECTED" | "DECLARED" | "ACTIVE" | "CLOSED" | "REJECTED";
+  readonly reason: string | null;
+  readonly connectedMs: number;
+  readonly stateMs: number;
+  readonly injected: number;
+  readonly injectErrors: number;
+  readonly delivered: number;
+  readonly dropped: number;
+}
+
+/** AU-035: `nodes_list`. */
+export interface NodesList {
+  readonly nodes: readonly NodeInfo[];
+  readonly attached: number;
+  readonly active: number;
+  readonly max: number;
+  readonly queueFrames: number;
+  readonly port: number;
+  readonly injectChannel: string | null;
+}
+
+export function onNodesState(cb: (list: NodesList) => void): () => void {
+  return listenEvent<NodesList>(NODES_STATE_EVENT, cb);
+}
+
+/** AU-035: the node plane's nodes. */
+export function nodesList(): Promise<NodesList> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the node plane runs in the desktop core"));
+  }
+  return invoke<NodesList>("nodes_list");
+}
+
 /**
  * Opens a URL in the system browser via `open_url`, falling back to
  * `window.open` when the command is unavailable.

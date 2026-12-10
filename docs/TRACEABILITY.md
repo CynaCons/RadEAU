@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 4 · Planned 5 · Superseded 13 · Verified 353
+**375 requirements** — Implemented 4 · Planned 2 · Superseded 13 · Verified 356
 
 ## SRS_analysis.md
 
@@ -59,9 +59,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-030 | Verified | Pushed signal updates: `signal_subscribe {signals, minIntervalMs?}` (catalog paths or ids, interval default… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/subs.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/signals.rs` |
 | AU-031 | Verified | MCP has no push: `radeau-mcp` exposes `signal_subscribe` / `signal_unsubscribe` and `signal_poll {sub, wait… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/subs.rs` | `crates/radeau-mcp/src/subs.rs` |
 | AU-032 | Verified | Script runner: `script_run {path, args?}` spawns `python3 -u` (or the interpreter set in Settings) with `RA… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/mod.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/host.rs`<br>`crates/radeau-engine/src/scripts.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/automationDisplay.ts`<br>`src/runtime/desktop.ts`<br>`src/views/AutomationView.tsx` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/runtime/automationDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
-| AU-033 | Planned | Node plane server (TCP 5562, loopback unless the §8.1 token and allowlist are set): JSON control messages `… | — | — |
-| AU-034 | Planned | Node fan-out and injection: an ACTIVE node receives every frame of the session except its own; a node's inj… | — | — |
-| AU-035 | Planned | Node visibility: the Trace shows the originating node of an injected frame (source column `node:<id>`), the… | — | — |
+| AU-033 | Verified | Node plane server (TCP 5562, loopback unless the §8.1 token and allowlist are set): JSON control messages `… | `crates/radeau-engine/src/nodeplane.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-headless/src/main.rs`<br>`src-tauri/src/main.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/nodeplane/tests.rs` |
+| AU-034 | Verified | Node fan-out and injection: an ACTIVE node receives every frame of the session except its own; a node's inj… | `crates/ecu-netsim/src/monitor.rs`<br>`crates/ecu-netsim/src/sim.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/nodeplane.rs`<br>`crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-engine/src/simlink.rs` | `crates/ecu-netsim/src/tests/sim.rs` |
+| AU-035 | Verified | Node visibility: the Trace shows the originating node of an injected frame (source column `node:<id>`), the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/endpoints.rs`<br>`crates/radeau-engine/src/nodeplane.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/networkDisplay.ts`<br>`src/runtime/nodesStore.ts`<br>`src/views/NetworkView.tsx` | `crates/radeau-engine/src/nodeplane/tests.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/frameModel.test.ts`<br>`src/runtime/networkDisplay.test.ts` |
 
 ## SRS_capture.md
 
@@ -445,15 +445,13 @@ Implemented requirements with no test trace yet (1): VU-012.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (44). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (42). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/radeau-diagdb/src/common.rs`
 - `crates/radeau-diagdb/src/zip.rs`
 - `crates/radeau-doip/src/lib.rs`
 - `crates/radeau-engine/src/devgen.rs`
-- `crates/radeau-engine/src/endpoints.rs`
-- `crates/radeau-engine/src/simlink.rs`
 - `crates/radeau-proto/src/arp.rs`
 - `crates/radeau-proto/src/dhcp.rs`
 - `crates/radeau-proto/src/dns.rs`

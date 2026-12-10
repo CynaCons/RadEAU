@@ -36,7 +36,11 @@ import {
   buildNetworkAnalysisTables,
   connectionPanelModel,
   NETWORK_EMPTY,
+  nodeRows,
+  nodesCaption,
+  type NodeRow,
 } from "../runtime/networkDisplay";
+import { NODES_POLL_MS, nodesStore } from "../runtime/nodesStore";
 import { sessionStore } from "../runtime/sessionStore";
 import {
   automationClientsStore,
@@ -51,6 +55,7 @@ import {
   endpointColumns,
   MONO,
   SnapshotTable,
+  type TextColumn,
 } from "./AnalysisTables";
 import { openProtocolPage } from "./protocolsNavigation";
 
@@ -125,6 +130,60 @@ function NetworkStatsDetails(props: { active: boolean }) {
         <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="network-stats-caption">{stats.caption}</Typography>
       ) : null}
     </>
+  );
+}
+
+const nodeColumns: readonly TextColumn<NodeRow>[] = [
+  { key: "node", label: "Node", mono: true },
+  { key: "name", label: "Name" },
+  { key: "state", label: "State", mono: true },
+  { key: "peer", label: "Peer", mono: true },
+  { key: "injected", label: "Injected", align: "right", mono: true },
+  { key: "received", label: "Received", align: "right", mono: true },
+  { key: "dropped", label: "Dropped", align: "right", mono: true },
+  { key: "reason", label: "Reason" },
+];
+
+/**
+ * AU-035: external nodes on the node plane (TCP 5562) with their state.
+ * State changes arrive as `nodes:state`; the counters refresh once a second
+ * while a node is attached and the view is visible.
+ */
+function ExternalNodes({ active }: { active: boolean }) {
+  const list = useStoreSelector(nodesStore, (s) => s, Object.is, active);
+  const attached = list?.attached ?? 0;
+  useEffect(() => {
+    if (!active || !isDesktop()) return;
+    void nodesStore.refresh();
+    if (attached === 0) return;
+    const id = window.setInterval(() => void nodesStore.refresh(), NODES_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [active, attached]);
+  const rows = useMemo(() => nodeRows(list), [list]);
+  if (!rows) {
+    return (
+      <Box sx={{ position: "relative", height: 36 }}>
+        <EmptyState
+          text={NETWORK_EMPTY.externalNodes}
+          inset
+          testId="network-external-nodes-empty"
+        />
+      </Box>
+    );
+  }
+  return (
+    <Stack spacing={1} data-testid="network-external-nodes">
+      <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="network-external-nodes-caption">
+        {nodesCaption(list)}
+      </Typography>
+      <SnapshotTable
+        testId="network-external-nodes-table"
+        columns={nodeColumns}
+        rows={rows}
+        rowKey={(row) => row.key}
+        rowTestId={(row) => `network-node-${row.key}`}
+      />
+    </Stack>
   );
 }
 
@@ -336,13 +395,7 @@ export function NetworkView() {
             </Alert>
           ) : null}
 
-          <Box sx={{ position: "relative", height: 36 }}>
-            <EmptyState
-              text={NETWORK_EMPTY.externalNodes}
-              inset
-              testId="network-external-nodes-empty"
-            />
-          </Box>
+          <ExternalNodes active={active} />
           <AutomationStatus active={active} />
         </Stack>
       </RaisedPanel>

@@ -693,6 +693,11 @@ pub fn dispatch(
                 _ => scripts.status(parse(params)?),
             }
         }
+        // AU-035: the node plane's nodes (PRD §8.3).
+        "nodes_list" => {
+            let _: Empty = parse(params)?;
+            serde_json::to_value(crate::nodeplane::nodes_list(app)).map_err(encode)
+        }
         _ => Err((-32601, "unknown method".into())),
     }
 }

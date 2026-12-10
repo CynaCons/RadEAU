@@ -69,6 +69,8 @@ fn main() {
             #[cfg(unix)]
             window::exit_on_signal(app.handle().clone());
             app.manage(engine.clone());
+            // AU-033: the node plane on 5562 (PRD §8.3).
+            radeau_engine::nodeplane::start(engine.clone());
             automation::start(engine);
             Ok(())
         })
@@ -146,6 +148,7 @@ fn main() {
             window::ui_close_clicked,
             window::ui_close_confirmed,
             commands::topology_snapshot,
+            commands::nodes_list,
             commands::sd_state,
             commands::ptp_state,
         ])

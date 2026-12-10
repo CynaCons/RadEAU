@@ -862,6 +862,7 @@ fn reader_loop_core(
     topology: Arc<Mutex<crate::topology::Topology>>,
     stats: Arc<CaptureStats>,
     attached: Arc<AtomicBool>,
+    nodes: Option<(&crate::nodeplane::NodeHub, u64)>,
 ) {
     let start = Instant::now();
     let mut first_ts_ns = None;
@@ -881,6 +882,11 @@ fn reader_loop_core(
     let mut recording_handle: Option<crate::recording::RecordingHandle> = None;
     // HL-002: with no window, frames go to the ring and the recording only.
     let windowed = events.windowed();
+    // AU-034: node plane frames go out on this channel (virtual bus or
+    // simulator link only) and every frame fans out to the nodes.
+    if let Some((hub, session)) = nodes {
+        hub.set_session(session, source_kind, source.injector());
+    }
 
     while !stop.load(Ordering::Relaxed) {
         let status = source.status();
@@ -949,7 +955,20 @@ fn reader_loop_core(
                 let idx = stats.received.load(Ordering::Relaxed);
                 let t_s = ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
                 // CP-026: sizes and rates use the length on the wire.
-                let frame = classify_captured(&wire, orig_len, idx, t_s, dir, &mut endpoints);
+                let mut frame = classify_captured(&wire, orig_len, idx, t_s, dir, &mut endpoints);
+                // AU-035: a node's frame back from the channel shows its node.
+                let origin = nodes.and_then(|(hub, _)| hub.take_origin(&wire));
+                if let Some((serial, label)) = &origin {
+                    frame.src_ep = endpoints.assign_node(*serial, label) as usize;
+                }
+                if let Some((hub, _)) = nodes {
+                    hub.fanout(
+                        ts_ns,
+                        dir,
+                        &wire,
+                        origin.as_ref().map(|(serial, _)| *serial),
+                    );
+                }
                 stats.observe(&frame);
                 stats.observe_message(&frame, ts_ns);
                 if recording.is_active() {
@@ -1048,6 +1067,9 @@ fn reader_loop_core(
                     serde_json::json!({ "detail": detail }),
                 );
                 emit_link(events, "closed", Some(detail));
+                if let Some((hub, session)) = nodes {
+                    hub.end_session(session);
+                }
                 return;
             }
         }
@@ -1067,6 +1089,9 @@ fn reader_loop_core(
             emit_stats(events, &stats, start, &mut stats_seq);
             last_stats = Instant::now();
         }
+    }
+    if let Some((hub, session)) = nodes {
+        hub.end_session(session);
     }
     source.close();
     stats.update_source_losses(&mut source);
@@ -1096,7 +1121,9 @@ fn reader_loop(
     topology: Arc<Mutex<crate::topology::Topology>>,
     stats: Arc<CaptureStats>,
     attached: Arc<AtomicBool>,
+    session: u64,
 ) {
+    let hub = app.state::<crate::nodeplane::NodePlaneState>().hub();
     reader_loop_core(
         &app,
         &app,
@@ -1108,6 +1135,7 @@ fn reader_loop(
         topology,
         stats,
         attached,
+        Some((&hub, session)),
     );
 }
 
@@ -1272,6 +1300,7 @@ pub(crate) fn start_session(
                 thread_topology,
                 thread_stats,
                 thread_attached,
+                id,
             );
             if let Ok(mut guard) = sessions.lock() {
                 if guard.as_ref().map(|session| session.id) == Some(id) {
@@ -1581,6 +1610,7 @@ mod tests {
             Arc::default(),
             Arc::clone(&stats),
             attached,
+            None,
         );
 
         (events, stats)
@@ -2123,6 +2153,7 @@ mod tests {
                 Arc::default(),
                 thread_stats,
                 attached,
+                None,
             );
         });
 
@@ -2172,6 +2203,7 @@ mod tests {
                 Arc::default(),
                 stats,
                 attached,
+                None,
             );
         });
 

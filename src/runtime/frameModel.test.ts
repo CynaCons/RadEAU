@@ -184,6 +184,18 @@ describe("endpoint resolution", () => {
     });
   });
 
+  it("AU-035 shows a node plane frame's source as node:<id>", () => {
+    // The core names a node's endpoint node:<id> (no IP) and points the
+    // node's frames at it.
+    setSessionEndpoints([
+      { name: "camera", ip: "10.42.0.11" },
+      { name: "node:ecu-a", ip: "" },
+    ]);
+    const row = projectRow(oneRowBatch(1), 0, null, new Map());
+    expect(row.source).toBe("node:ecu-a");
+    expect(row.sourceTitle).toBe("node:ecu-a");
+  });
+
   it("projects the resolved label into TraceFrame.source / sourceTitle", () => {
     setSessionEndpoints([{ name: "camera", ip: "10.42.0.11" }]);
     const row = projectRow(oneRowBatch(0), 0, null, new Map());

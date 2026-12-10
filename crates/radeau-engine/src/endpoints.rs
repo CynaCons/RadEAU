@@ -8,6 +8,8 @@ use crate::codes::{ENDPOINT_MAX_INDEX, ENDPOINT_OVERFLOW};
 pub enum EndpointKey {
     Ipv4(u32),
     Mac(u64),
+    /// AU-035: a node plane node by serial; its name is `node:<id>`.
+    Node(u32),
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +60,15 @@ impl EndpointTable {
         }
     }
 
+    /// AU-035: the endpoint a node's frames show as their source.
+    pub fn assign_node(&mut self, serial: u32, label: &str) -> u8 {
+        let (index, grew) = self.assign(EndpointKey::Node(serial));
+        if grew && index != ENDPOINT_OVERFLOW {
+            self.entries[index as usize].hint = Some(label.to_string());
+        }
+        index
+    }
+
     pub fn to_dtos(&self) -> Vec<EndpointDto> {
         self.entries
             .iter()
@@ -71,6 +82,13 @@ impl EndpointTable {
                 }
                 EndpointKey::Mac(mac) => EndpointDto {
                     name: entry.hint.clone().unwrap_or_else(|| mac_text(mac)),
+                    ip: String::new(),
+                },
+                EndpointKey::Node(serial) => EndpointDto {
+                    name: entry
+                        .hint
+                        .clone()
+                        .unwrap_or_else(|| format!("node:{serial}")),
                     ip: String::new(),
                 },
             })
@@ -110,6 +128,16 @@ mod tests {
             assert_eq!(t.assign(EndpointKey::Ipv4(n)).0, n as u8);
         }
         assert_eq!(t.assign(EndpointKey::Ipv4(999)), (ENDPOINT_OVERFLOW, false));
+    }
+    #[test]
+    fn au_035_node_endpoint_is_named_node_id() {
+        let mut t = EndpointTable::default();
+        t.with_hint(u32::from_be_bytes([10, 42, 0, 11]), "camera".into());
+        let index = t.assign_node(7, "node:ecu-a");
+        assert_eq!(index, 1);
+        assert_eq!(t.assign_node(7, "node:ecu-a"), 1);
+        assert_eq!(t.to_dtos()[1].name, "node:ecu-a");
+        assert_eq!(t.to_dtos()[1].ip, "");
     }
     #[test]
     fn hint_precedes_address() {

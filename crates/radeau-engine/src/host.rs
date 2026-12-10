@@ -59,6 +59,7 @@ pub struct Inner {
     ui: crate::ui::UiState,
     plot: crate::plot::PlotState,
     tracefile: crate::tracefile::TraceFileState,
+    nodes: crate::nodeplane::NodePlaneState,
 }
 
 /// A piece of engine state reachable through [`Engine::state`].
@@ -93,6 +94,7 @@ managed! {
     crate::ui::UiState => ui,
     crate::plot::PlotState => plot,
     crate::tracefile::TraceFileState => tracefile,
+    crate::nodeplane::NodePlaneState => nodes,
 }
 
 /// A borrowed piece of engine state, shaped like `crate::host::State`.
@@ -147,6 +149,7 @@ impl Engine {
             ui: Default::default(),
             plot: Default::default(),
             tracefile: Default::default(),
+            nodes: Default::default(),
         }))
     }
 
