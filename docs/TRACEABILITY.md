@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 4 · Planned 2 · Superseded 13 · Verified 356
+**375 requirements** — Implemented 5 · Superseded 13 · Verified 357
 
 ## SRS_analysis.md
 
@@ -355,8 +355,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | PF-003 | Verified | Credit-based backpressure: emission pauses at 3 unacked batches; the UI acks exactly once per animation fra… | `crates/radeau-engine/src/capture.rs` | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` |
 | PF-004 | Verified | Bounded accumulator: 4,000 frames, drop oldest; cleared per session stop; an empty read never flushes a wai… | `crates/radeau-engine/src/capture.rs` | `crates/radeau-engine/src/capture.rs` |
 | PF-005 | Verified | UI render and paint budgets are measured under the devgen stress profile with the ring at its cap (`npm run… | `crates/radeau-engine/src/capture.rs` | `scripts/e2e-perf.mjs` |
-| PF-006 | Planned | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb w… | — | — |
-| PF-007 | Planned | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h… | — | — |
+| PF-006 | Verified | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb w… | `crates/radeau-engine/src/msgstats.rs`<br>`crates/radeau-engine/src/ui.rs`<br>`scripts/soak-verdict.mjs`<br>`scripts/soak.mjs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/msgstats.rs`<br>`crates/radeau-engine/src/ui.rs`<br>`scripts/soak-verdict.test.mjs` |
+| PF-007 | Implemented | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h… | `scripts/soak-verdict.mjs`<br>`scripts/soak.mjs` | `scripts/soak-verdict.test.mjs` |
 
 ## SRS_trace_view.md
 

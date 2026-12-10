@@ -148,10 +148,22 @@ export interface UiFrameStats {
   graph?: GraphStats;
 }
 
+/** PF-006: used JS heap where the WebView exposes it (Chromium/WebView2 only). */
+function jsHeapBytes(): number | undefined {
+  const memory = (performance as Performance & { memory?: { usedJSHeapSize?: unknown } }).memory;
+  const used = memory?.usedJSHeapSize;
+  return typeof used === "number" && Number.isFinite(used) && used >= 0 ? Math.round(used) : undefined;
+}
+
 export function reportUiStats(stats: UiFrameStats): void {
   if (!isDesktop()) return;
   void invoke<void>("ui_stats_report", {
-    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)), graph: graphStats() },
+    stats: {
+      ...stats,
+      longFrames: Math.max(0, Math.round(stats.longFrames)),
+      graph: graphStats(),
+      jsHeapBytes: jsHeapBytes(),
+    },
   }).catch(() => undefined);
 }
 

@@ -455,9 +455,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.64 — Soak harness and memory gates
 **Goal:** The overnight resident-memory gate of SRS_streaming §8 has never existed. Build the harness, run the hour profile in the cloud, leave the 8 h run to a bench machine. IDs: PF-006, PF-007 (new).
-- [ ] `scripts/soak.mjs`: profiles smoke/hour/overnight, radeau-headless + ecu-netsim (and `--app` under Xvfb with plotting), RSS and heap sampling, progress assertion, slope gates, evidence bundle (PF-006) [agent: claude]
-- [ ] Run `hour` headless and app in the cloud; record slopes and any leak found; fix leaks found (PF-006) [agent: claude]
-- [ ] Release checklist line for the overnight run with the PF-007 thresholds (PF-007) [agent: claude] *veto: 5 MB/h headless, 20 MB/h app*
+- [x] `scripts/soak.mjs`: profiles smoke/hour/overnight, radeau-headless + ecu-netsim (and `--app` under Xvfb with plotting), RSS and heap sampling, progress assertion, slope gates, evidence bundle (PF-006) [agent: claude]
+- [x] Run `hour` headless and app in the cloud; record slopes and any leak found; fix leaks found (PF-006) [agent: claude] — headless hour twice (before and after the fix of the gPTP message-stats leak), app 25 min (debug build); numbers in SRS_streaming §9.1
+- [x] Release checklist line for the overnight run with the PF-007 thresholds (PF-007) [agent: claude] *veto: 5 MB/h headless, 20 MB/h app*
 - [ ] Overnight run on a bench or CI machine (PF-007) [agent: user]
 
 ### v0.1.65 — Pushed signal updates and the script runner

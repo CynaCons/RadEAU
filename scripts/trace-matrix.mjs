@@ -78,7 +78,7 @@ const files = [
   ...walk(join(root, "src"), []),
   ...walk(join(root, "src-tauri", "src"), []),
   ...walk(join(root, "crates"), []),
-  ...walk(join(root, "scripts"), []).filter((p) => /[\\/]e2e-[^\\/]*\.mjs$/.test(p)),
+  ...walk(join(root, "scripts"), []).filter((p) => /[\\/](e2e|soak)-?[^\\/]*\.mjs$/.test(p)),
 ];
 
 const impl = new Map(); // id -> Set(file)
@@ -107,7 +107,7 @@ for (const abs of files) {
   const rel = relative(root, abs).replaceAll("\\", "/");
   const text = readFileSync(abs, "utf8");
   const wholeTest =
-    /\.test\.tsx?$/.test(rel) ||
+    /\.test\.(tsx?|mjs)$/.test(rel) ||
     /\/tests\//.test(rel) ||
     /^scripts\/e2e-/.test(rel) ||
     rustTestFiles.has(abs);
