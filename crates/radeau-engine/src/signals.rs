@@ -278,6 +278,17 @@ impl SignalSourceState {
         });
     }
 
+    /// DG-051: the recording that is the source, if any (the DoIP console
+    /// reads the same file).
+    pub fn file_path(&self) -> Option<String> {
+        self.inner
+            .lock()
+            .ok()?
+            .file
+            .as_ref()
+            .map(|f| f.path.clone())
+    }
+
     /// Any other capture source: back to the frame ring.
     pub fn clear_file(&self) {
         if let Ok(mut inner) = self.inner.lock() {

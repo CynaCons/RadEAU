@@ -313,6 +313,39 @@ impl DiagDb {
         })
     }
 
+    /// DG-050: the service a captured request calls, by the fixed leading
+    /// bytes of each request template (`22 F1 90` beats `22`). ECUs at
+    /// `address` are tried first, then every ECU. Returns (ECU id, service).
+    pub fn match_request(&self, address: Option<u16>, request: &[u8]) -> Option<(String, String)> {
+        let at = |e: &Ecu| {
+            address.is_some_and(|a| e.logical_address == Some(a) || e.functional_address == Some(a))
+        };
+        let best = |only_at: bool| {
+            let mut best: Option<(usize, &Ecu, &Service)> = None;
+            for e in self.ecus.iter().filter(|e| !only_at || at(e)) {
+                for s in &e.services {
+                    let prefix = template_prefix(&s.request_template);
+                    let n = if prefix.is_empty() {
+                        // No template: the SID alone, the weakest match.
+                        match s.sid {
+                            Some(sid) if request.first() == Some(&sid) => 1,
+                            _ => continue,
+                        }
+                    } else if request.starts_with(&prefix) {
+                        prefix.len()
+                    } else {
+                        continue;
+                    };
+                    if best.is_none_or(|(m, _, _)| n > m) {
+                        best = Some((n, e, s));
+                    }
+                }
+            }
+            best.map(|(_, e, s)| (e.id().to_string(), s.name.clone()))
+        };
+        best(true).or_else(|| best(false))
+    }
+
     /// Finds an ECU by variant name, then by base name (base variant first).
     pub fn ecu(&self, name: &str) -> Option<&Ecu> {
         self.ecus
@@ -328,6 +361,15 @@ impl DiagDb {
                     .find(|e| e.variant.is_none() && e.name.eq_ignore_ascii_case(name))
             })
     }
+}
+
+/// The fixed bytes a request template starts with: hex tokens up to the
+/// first `{Name:N}` parameter.
+pub fn template_prefix(template: &str) -> Vec<u8> {
+    template
+        .split_whitespace()
+        .map_while(|t| u8::from_str_radix(t, 16).ok().filter(|_| t.len() == 2))
+        .collect()
 }
 
 impl Ecu {

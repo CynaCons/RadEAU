@@ -88,6 +88,18 @@ pub fn dispatch(
     params: Option<Value>,
     client_loopback: bool,
 ) -> RpcResult {
+    // DG-053: the console from the trace only reads the capture.
+    if method == "doip_trace_history" {
+        return crate::doip_console::trace_history(app, params.unwrap_or(Value::Null)).map_err(
+            |e| {
+                if e.starts_with("invalid params") {
+                    (-32602, e)
+                } else {
+                    domain(e)
+                }
+            },
+        );
+    }
     // DG-007, SRS_diagnostics §11: the DoIP tester and raw UDS.
     if crate::doip::is_doip_method(method) {
         let settings = app.state::<crate::settings::SettingsState>();

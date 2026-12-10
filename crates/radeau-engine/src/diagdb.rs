@@ -176,6 +176,12 @@ impl DiagDbState {
         self.db()?.service(p.ecu.as_deref(), &p.name)
     }
 
+    /// DG-050: the loaded database, for the DoIP console (service names,
+    /// P2* by target) without holding the lock while it runs.
+    pub fn snapshot(&self) -> Option<Arc<DiagDb>> {
+        self.inner.read().ok()?.db.clone()
+    }
+
     /// DG-048: P2 / P2* defaults for a DoIP target, for the tester to apply
     /// when the request or connection does not set its own.
     pub fn timings_for_address(&self, address: u16) -> Option<Timings> {

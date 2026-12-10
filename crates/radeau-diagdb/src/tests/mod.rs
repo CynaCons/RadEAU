@@ -862,3 +862,20 @@ fn database_timings_by_target_address() {
     let (nocp, _) = load("odx/synthetic-nocp.odx-d");
     assert!(nocp.timings_for_address(0x1A01).is_none());
 }
+
+#[test]
+// DG-050: the DoIP console names a captured request from the database.
+fn dg_050_captured_request_matches_the_longest_template() {
+    let (db, _) = load("odx/synthetic-bcm.pdx");
+    assert_eq!(template_prefix("2E F1 90 {VIN:17}"), [0x2e, 0xf1, 0x90]);
+    assert_eq!(template_prefix("{X:2} 01"), Vec::<u8>::new());
+    let vin = svc(&db, "BCM", "VIN_Read").request_template.clone();
+    let bytes = template_prefix(&vin);
+    let addr = db.ecu("BCM").unwrap().logical_address;
+    let (_, name) = db.match_request(addr, &bytes).unwrap();
+    assert_eq!(name, "VIN_Read");
+    // Unknown address: every ECU is searched.
+    let (_, name) = db.match_request(Some(0x7777), &[0x3e, 0x00]).unwrap();
+    assert_eq!(name, "TesterPresent");
+    assert!(db.match_request(None, &[0xba]).is_none());
+}
