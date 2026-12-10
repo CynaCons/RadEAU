@@ -42,6 +42,7 @@ pub mod someip_stream;
 pub mod tcp_stream;
 pub mod topology;
 pub mod tracefile;
+pub mod uds_decode;
 pub mod ui;
 
 pub use host::{Engine, EventSink, Paths, State};

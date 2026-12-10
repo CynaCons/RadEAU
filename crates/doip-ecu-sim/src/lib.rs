@@ -296,7 +296,21 @@ struct EcuState {
     challenge: Option<[u8; 16]>,
     authenticated: bool,
     rule_uses: HashMap<usize, u32>,
+    /// DG-056: a RequestDownload / RequestUpload in progress.
+    transfer: Option<SimTransfer>,
 }
+
+/// Built-in transfer: the counter the next 0x36 must carry and the bytes
+/// still to move.
+struct SimTransfer {
+    upload: bool,
+    next: u8,
+    remaining: u64,
+}
+
+/// maxNumberOfBlockLength the built-in transfer offers (SID and counter
+/// included): 0x0102, so 256 data bytes per block.
+pub const SIM_MAX_BLOCK: u16 = 0x0102;
 
 struct Inner {
     cfg: Mutex<SimConfig>,
@@ -510,6 +524,7 @@ fn fresh_ecu(now: Instant) -> EcuState {
         challenge: None,
         authenticated: false,
         rule_uses: HashMap::new(),
+        transfer: None,
     }
 }
 
@@ -1367,27 +1382,32 @@ fn auto_uds(inner: &Inner, ecu: &EcuConfig, uds: &[u8], functional: bool) -> Opt
             pos(vec![sub & 0x7F, 0x00, 0x32, 0x01, 0xF4])
         }
         0x11 | 0x3E | 0x28 | 0x85 => pos(vec![sub & 0x7F]),
-        0x22 if uds.len() >= 3 => {
-            let did = hex(&uds[1..3]);
-            if did == "F190" {
-                let cfg = inner.cfg.lock().expect("cfg");
-                let mut out = uds[1..3].to_vec();
-                out.extend_from_slice(cfg.vin.as_bytes());
-                return pos(out);
-            }
-            match ecu
-                .dids
-                .get(&did)
-                .or_else(|| ecu.dids.get(&did.to_lowercase()))
-            {
-                Some(data) => {
-                    let mut out = uds[1..3].to_vec();
-                    out.extend(parse_hex(data));
-                    pos(out)
+        0x22 if uds.len() >= 3 && uds.len() % 2 == 1 => {
+            // DG-055: several DIDs in one request, answered in order; the
+            // unknown ones are left out, none known is requestOutOfRange.
+            let mut out = Vec::new();
+            for pair in uds[1..].as_chunks::<2>().0 {
+                let did = hex(pair);
+                let data = if did == "F190" {
+                    Some(inner.cfg.lock().expect("cfg").vin.as_bytes().to_vec())
+                } else {
+                    ecu.dids
+                        .get(&did)
+                        .or_else(|| ecu.dids.get(&did.to_lowercase()))
+                        .map(|d| parse_hex(d))
+                };
+                if let Some(data) = data {
+                    out.extend_from_slice(pair);
+                    out.extend(data);
                 }
-                None => neg(0x31),
+            }
+            if out.is_empty() {
+                neg(0x31)
+            } else {
+                pos(out)
             }
         }
+        0x22 => neg(0x13),
         0x2E if uds.len() >= 3 => pos(uds[1..3].to_vec()),
         0x27 => match sub & 0x7F {
             n if n % 2 == 1 => {
@@ -1452,6 +1472,59 @@ fn auto_uds(inner: &Inner, ecu: &EcuConfig, uds: &[u8], functional: bool) -> Opt
         },
         0x31 if uds.len() >= 4 => pos(uds[1..4].iter().copied().chain([0x00]).collect()),
         0x19 => pos(vec![sub, 0xFF]),
+        // DG-056: RequestDownload / RequestUpload, TransferData, exit.
+        0x34 | 0x35 => {
+            let alfid = uds.get(2).copied().unwrap_or(0);
+            let (na, ns) = (usize::from(alfid & 0x0F), usize::from(alfid >> 4));
+            if na == 0 || ns == 0 || ns > 8 || uds.len() != 3 + na + ns {
+                return neg(0x13);
+            }
+            let size = uds[3 + na..]
+                .iter()
+                .fold(0u64, |a, &b| (a << 8) | u64::from(b));
+            st.transfer = Some(SimTransfer {
+                upload: sid == 0x35,
+                next: 0x01,
+                remaining: size,
+            });
+            let [hi, lo] = SIM_MAX_BLOCK.to_be_bytes();
+            pos(vec![0x20, hi, lo])
+        }
+        0x36 => {
+            let Some(t) = st.transfer.as_mut() else {
+                return neg(0x24);
+            };
+            let Some(&c) = uds.get(1) else {
+                return neg(0x13);
+            };
+            let data = &uds[2..];
+            if c == t.next.wrapping_sub(1) {
+                // A repeated block: accepted again, not written twice.
+                return pos(vec![c]);
+            }
+            if c != t.next {
+                return neg(0x73);
+            }
+            let max = usize::from(SIM_MAX_BLOCK) - 2;
+            if t.upload {
+                let n = (t.remaining as usize).min(max);
+                t.remaining -= n as u64;
+                t.next = c.wrapping_add(1);
+                let mut out = vec![c];
+                out.extend((0..n).map(|i| (i as u8) ^ c));
+                return pos(out);
+            }
+            if data.is_empty() || data.len() > max || data.len() as u64 > t.remaining {
+                return neg(0x71);
+            }
+            t.remaining -= data.len() as u64;
+            t.next = c.wrapping_add(1);
+            pos(vec![c])
+        }
+        0x37 => match st.transfer.take() {
+            Some(t) if t.remaining == 0 => pos(vec![]),
+            _ => neg(0x24),
+        },
         0x14 => pos(vec![]),
         _ => neg(0x11),
     }

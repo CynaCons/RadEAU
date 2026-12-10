@@ -8,7 +8,9 @@ import {
   matchesFilter,
   mergeRows,
   sourceText,
+  transferText,
   type ConsoleRow,
+  type ConsoleTransfer,
 } from "./doipConsole";
 
 const row = (seq: number, extra: Partial<ConsoleRow> = {}): ConsoleRow => ({
@@ -94,5 +96,41 @@ describe("DoIP console (DG-052)", () => {
     expect(
       countersNote({ frames: 1, doipFrames: 1, messages: 1, gaps: 2, resyncs: 0, retransmittedBytes: 0, evictedConns: 0, droppedRows: 0, unmatched: 1 }),
     ).toBe("2 TCP gaps skipped · 1 answer without a request");
+  });
+
+  it("shows the decoded content of a row and finds it by words (DG-055, DG-057)", () => {
+    const r = row(1, { detail: 'VIN = "WVWZZZ1KZ6W000001" · ECUSerialNumber = "SN-0042"' });
+    expect(consoleRowView(r).detail).toBe('VIN = "WVWZZZ1KZ6W000001" · ECUSerialNumber = "SN-0042"');
+    expect(matchesFilter(r, { ...EMPTY_CONSOLE_FILTER, text: "sn-0042" })).toBe(true);
+    expect(consoleRowView(row(2)).detail).toBe("");
+  });
+
+  it("words a transfer: blocks, bytes against announced, throughput, counter problems (DG-056)", () => {
+    const t: ConsoleTransfer = {
+      direction: "download",
+      state: "complete",
+      dataFormat: 0,
+      addressBytes: 4,
+      sizeBytes: 4,
+      memoryAddress: 0x80000,
+      memorySize: 16_384,
+      maxBlockLength: 258,
+      blocks: 64,
+      bytes: 16_384,
+      firstCounter: 1,
+      lastCounter: 0x40,
+      wraps: 0,
+      repeats: 0,
+      skips: 0,
+      sizeMatches: true,
+      durationMs: 652,
+      bytesPerSecond: 25_128.8,
+      messagesNotListed: 0,
+    };
+    const r = row(1, { sid: 0x34, transfer: t, detail: "0x00080000, 16384 bytes" });
+    expect(consoleRowView(r).detail).toBe("download complete · 64 blocks · 16.4 kB of 16.4 kB · 25.1 kB/s");
+    expect(
+      transferText({ ...t, state: "aborted", blocks: 300, bytes: 2400, memorySize: 2400, wraps: 1, skips: 1, repeats: 2, sizeMatches: false }),
+    ).toBe("download aborted · 300 blocks · 2,400 B of 2,400 B · 25.1 kB/s · counter wrapped 1× · counter: 1 skipped, 2 repeated · size differs from announced");
   });
 });

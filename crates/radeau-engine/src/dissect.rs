@@ -917,8 +917,20 @@ fn add_doip_message(
         ),
         fields,
     });
-    if let Ok(doip::DoipPayload::Diagnostic { uds, .. }) = doip::parse_payload(header, body) {
-        add_uds_layer(layers, uds, body_offset + 4);
+    if let Ok(doip::DoipPayload::Diagnostic {
+        uds,
+        source_address,
+        target_address,
+    }) = doip::parse_payload(header, body)
+    {
+        // The ECU is the answer's source and the request's target.
+        let response = uds.first().is_some_and(|&s| s == 0x7f || s & 0x40 != 0);
+        let ecu = if response {
+            source_address
+        } else {
+            target_address
+        };
+        add_uds_layer(layers, uds, body_offset + 4, Some(ecu));
     }
 }
 
@@ -1074,89 +1086,31 @@ fn add_doip_payload_fields(
     }
 }
 
-fn add_uds_layer(layers: &mut Vec<FrameLayer>, uds: &[u8], offset: usize) {
-    let Some(&sid) = uds.first() else {
-        layers.push(FrameLayer {
-            protocol: "UDS".into(),
-            summary: "empty".into(),
-            fields: vec![],
-        });
-        return;
-    };
-    let mut fields = Vec::new();
-    let mut consumed = 1;
-    let summary;
-    if sid == 0x7f {
-        let rejected = uds.get(1).copied();
-        let nrc = uds.get(2).copied();
-        let rejected_name = rejected.and_then(doip::uds_sid_name).unwrap_or("Unknown");
-        let nrc_name = nrc.and_then(doip::uds_nrc_name).unwrap_or("Unknown");
-        summary = format!("Negative response · {rejected_name} · {nrc_name}");
-        fields.push(doip_field("SID", "0x7F · NegativeResponse", offset, 1));
-        if let Some(value) = rejected {
-            fields.push(doip_field(
-                "Rejected SID",
-                format!("0x{value:02X} · {rejected_name}"),
-                offset + 1,
-                1,
-            ));
-        }
-        if let Some(value) = nrc {
-            fields.push(doip_field(
-                "NRC",
-                format!("0x{value:02X} · {nrc_name}"),
-                offset + 2,
-                1,
-            ));
-        }
-        consumed = uds.len().min(3);
+/// DG-055, DG-057: the UDS layer, decoded with the loaded diagnostic
+/// database when there is one (`ecu`: the ECU's address on the message).
+fn add_uds_layer(layers: &mut Vec<FrameLayer>, uds: &[u8], offset: usize, ecu: Option<u16>) {
+    let db = crate::uds_decode::active_db();
+    let d = crate::uds_decode::decode(
+        uds,
+        &crate::uds_decode::Ctx {
+            db: db.as_deref(),
+            ecu,
+            request: None,
+        },
+    );
+    let summary = if d.detail.is_empty() {
+        d.summary
     } else {
-        let (name, positive) = doip::uds_sid_display(sid).unwrap_or(("Unknown", false));
-        let base_sid = if positive { sid - 0x40 } else { sid };
-        summary = if positive {
-            format!("{name} positive response")
-        } else {
-            name.into()
-        };
-        fields.push(doip_field(
-            "SID",
-            format!("0x{sid:02X} · {summary}"),
-            offset,
-            1,
-        ));
-        if matches!(
-            base_sid,
-            0x10 | 0x11 | 0x19 | 0x27 | 0x28 | 0x31 | 0x3e | 0x85
-        ) {
-            if let Some(value) = uds.get(1) {
-                fields.push(doip_field(
-                    "Sub-function",
-                    format!("0x{value:02X}"),
-                    offset + 1,
-                    1,
-                ));
-                consumed = 2;
-            }
-        } else if matches!(base_sid, 0x22 | 0x2e) && uds.len() >= 3 {
-            let did = u16::from_be_bytes([uds[1], uds[2]]);
-            fields.push(doip_field("DID", format!("0x{did:04X}"), offset + 1, 2));
-            consumed = 3;
-        }
-    }
-    if let Some(remaining) = uds.get(consumed..) {
-        if !remaining.is_empty() {
-            fields.push(doip_field(
-                "Remaining bytes",
-                hex(remaining),
-                offset + consumed,
-                remaining.len(),
-            ));
-        }
-    }
+        format!("{} · {}", d.summary, d.detail)
+    };
     layers.push(FrameLayer {
         protocol: "UDS".into(),
         summary,
-        fields,
+        fields: d
+            .fields
+            .into_iter()
+            .map(|f| doip_field(&f.name, f.value, offset + f.offset, f.len))
+            .collect(),
     });
 }
 
@@ -3021,6 +2975,44 @@ mod tests {
         assert_eq!(
             (uds.fields[3].offset, uds.fields[3].value.as_str()),
             (69, "AA")
+        );
+    }
+
+    #[test]
+    fn dg_055_trace_detail_splits_a_multi_did_read_with_and_without_the_database() {
+        let mut uds = vec![0x62, 0xF1, 0x90];
+        uds.extend_from_slice(b"WVWZZZ1KZ6W000001");
+        uds.extend_from_slice(&[0xF1, 0x8C]);
+        uds.extend_from_slice(b"SN-0042\0");
+        // The synthetic BCM (0x1A01) answers tester 0x0E80.
+        let mut body = vec![0x1a, 0x01, 0x0e, 0x80];
+        body.extend_from_slice(&uds);
+        let wire = doip_tcp_payload(&doip_message(0x8001, &body));
+        let layer = |d: FrameDetail| {
+            d.layers
+                .into_iter()
+                .find(|layer| layer.protocol == "UDS")
+                .unwrap()
+        };
+        let plain = crate::uds_decode::with_db(None, || layer(dissect(0, 0.0, &wire)));
+        assert_eq!(
+            plain.summary,
+            "ReadDataByIdentifier positive response · VIN = \"WVWZZZ1KZ6W000001\" · ECUSerialNumber = \"SN-0042\""
+        );
+        // Offsets are frame offsets: the UDS message starts at 66.
+        let serial = plain
+            .fields
+            .iter()
+            .find(|f| f.name == "ECUSerialNumber")
+            .unwrap();
+        assert_eq!((serial.offset, serial.len), (66 + 22, 8));
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/odx/synthetic-bcm.pdx");
+        let db = std::sync::Arc::new(radeau_diagdb::import_path(&path).unwrap().0);
+        let named = crate::uds_decode::with_db(Some(db), || layer(dissect(0, 0.0, &wire)));
+        assert_eq!(
+            named.summary,
+            "ReadDataByIdentifier positive response · VIN = \"WVWZZZ1KZ6W000001\" · SerialNumber = \"SN-0042\""
         );
     }
 

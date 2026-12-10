@@ -69,6 +69,7 @@ import {
   addr,
   captureTime,
   consoleRowView,
+  counterIssueText,
   countersNote,
   doipConsoleStore,
   ecusSeen,
@@ -77,6 +78,7 @@ import {
   sourceText,
   type ConsoleFilter,
   type ConsoleRow,
+  type ConsoleTransfer,
   type OutcomeFilter,
 } from "../runtime/doipConsole";
 import { traceJumpStore } from "../runtime/traceJump";
@@ -594,6 +596,35 @@ function ShowInTrace({ frameIdx, testId, file = null }: { frameIdx: number; test
   );
 }
 
+/** DG-056: what a transfer row knows besides its messages. */
+function TransferFacts({ transfer: t, seq }: { transfer: ConsoleTransfer; seq: number }) {
+  const hexAddr =
+    t.memoryAddress === null
+      ? "?"
+      : `0x${t.memoryAddress.toString(16).toUpperCase().padStart((t.addressBytes ?? 4) * 2, "0")}`;
+  const facts = [
+    `address ${hexAddr}`,
+    t.memorySize === null ? null : `${t.memorySize.toLocaleString("en-US")} bytes announced`,
+    `${t.bytes.toLocaleString("en-US")} bytes moved`,
+    t.maxBlockLength === null ? null : `max block ${t.maxBlockLength} bytes`,
+    t.firstCounter === null
+      ? null
+      : `counter 0x${t.firstCounter.toString(16).toUpperCase().padStart(2, "0")} → 0x${(t.lastCounter ?? 0).toString(16).toUpperCase().padStart(2, "0")}`,
+    t.durationMs === null ? null : `${t.durationMs.toFixed(3)} ms`,
+    t.messagesNotListed > 0 ? `${t.messagesNotListed.toLocaleString("en-US")} block messages not listed` : null,
+  ].filter((x): x is string => x !== null);
+  return (
+    <Box sx={{ mb: 0.75 }} data-testid={`doip-trace-transfer-${seq}`}>
+      <Typography sx={{ ...MONO, fontSize: 12 }}>{facts.join(" · ")}</Typography>
+      {(t.counterIssues ?? []).map((i) => (
+        <Typography key={`${i.block}-${i.kind}`} sx={{ ...MONO, fontSize: 12, color: "var(--warning)" }}>
+          {counterIssueText(i)}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
+
 function ConsoleMessages({ row, file }: { row: ConsoleRow; file: string | null }) {
   return (
     <Box sx={{ py: 1, pl: 4 }} data-testid={`doip-trace-detail-${row.seq}`}>
@@ -601,6 +632,7 @@ function ConsoleMessages({ row, file }: { row: ConsoleRow; file: string | null }
         {row.conn} · {row.transport.toUpperCase()}
         {row.ecuName ? ` · database ECU ${row.ecuName}` : ""}
       </Typography>
+      {row.transfer ? <TransferFacts transfer={row.transfer} seq={row.seq} /> : null}
       <Table size="small">
         <TableBody>
           {row.messages.map((m, i) => (
@@ -620,7 +652,16 @@ function ConsoleMessages({ row, file }: { row: ConsoleRow; file: string | null }
               </TableCell>
               <TableCell sx={{ ...CELL_SX, ...MONO, wordBreak: "break-all" }}>
                 {m.hex}
-                {m.len > 4096 ? ` … (${m.len} bytes)` : ""}
+                {m.len > m.hex.split(" ").length ? ` … (${m.len} bytes)` : ""}
+                {m.decoded?.detail ? (
+                  <Typography
+                    component="div"
+                    sx={{ fontSize: 12, color: "text.secondary", wordBreak: "normal" }}
+                    data-testid={`doip-trace-decoded-${row.seq}-${i}`}
+                  >
+                    {m.decoded.detail}
+                  </Typography>
+                ) : null}
               </TableCell>
               <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }} align="right">
                 {fromRequestMs(row, m)}
@@ -815,6 +856,22 @@ function TraceConsole({ active }: { active: boolean }) {
                         </TableCell>
                         <TableCell sx={{ ...CELL_SX, whiteSpace: event ? "normal" : "nowrap" }} colSpan={event ? 2 : 1}>
                           {v.service}
+                          {v.detail ? (
+                            <Typography
+                              component="div"
+                              title={v.detail}
+                              sx={{
+                                fontSize: 11,
+                                color: "text.secondary",
+                                maxWidth: 420,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                              data-testid={`doip-trace-detail-line-${r.seq}`}
+                            >
+                              {v.detail}
+                            </Typography>
+                          ) : null}
                         </TableCell>
                         {event ? null : <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{v.request}</TableCell>}
                         <TableCell sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>

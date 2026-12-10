@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 68 · Planned 23 · Superseded 13 · Verified 271
+**375 requirements** — Implemented 68 · Planned 20 · Superseded 13 · Verified 274
 
 ## SRS_analysis.md
 
@@ -165,9 +165,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-052 | Implemented | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, re… | `src/views/DoipPage.tsx` | `src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 | DG-053 | Implemented | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` r… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` | — |
 | DG-054 | Implemented | Connection events seen in the trace (routing activation request/response and code, alive check, entity stat… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`src/views/DoipPage.tsx` | `src/views/DoipPage.render.test.tsx` |
-| DG-055 | Planned | UDS data in the Trace detail and the DoIP console is decoded: DIDs of 0x22 / 0x2E / 0x2F and RIDs of 0x31 a… | — | — |
-| DG-056 | Planned | Transfer sequences: 0x34 RequestDownload / 0x35 RequestUpload, 0x36 TransferData and 0x37 RequestTransferEx… | — | — |
-| DG-057 | Planned | Further services decoded with named fields: 0x10 session type and the P2 / P2* values of its response, 0x11… | — | — |
+| DG-055 | Verified | UDS data in the Trace detail and the DoIP console is decoded: DIDs of 0x22 / 0x2E / 0x2F and RIDs of 0x31 a… | `crates/doip-ecu-sim/src/lib.rs`<br>`crates/radeau-diagdb/src/query.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/uds_decode.rs`<br>`crates/radeau-engine/src/uds_decode/tests.rs`<br>`crates/radeau-proto/src/doip.rs`<br>`src/runtime/doipConsole.ts` | `crates/radeau-doip/tests/sim.rs`<br>`src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
+| DG-056 | Verified | Transfer sequences: 0x34 RequestDownload / 0x35 RequestUpload, 0x36 TransferData and 0x37 RequestTransferEx… | `crates/doip-ecu-sim/src/lib.rs`<br>`crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`src/runtime/doipConsole.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-doip/tests/sim.rs`<br>`src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
+| DG-057 | Verified | Further services decoded with named fields: 0x10 session type and the P2 / P2* values of its response, 0x11… | `crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/uds_decode.rs`<br>`crates/radeau-engine/src/uds_decode/tests.rs`<br>`crates/radeau-proto/src/doip.rs`<br>`src/runtime/doipConsole.ts` | `crates/radeau-doip/tests/sim.rs`<br>`src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 
 ## SRS_ecu_netsim.md
 
@@ -269,7 +269,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts` | `src/graph/plotState.test.ts` |
 | MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
-| MG-004 | Verified | Per-pane CSV export of the visible window with units: the Export button (Session cluster; split, a menu pic… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src-tauri/src/commands.rs`<br>`src/App.tsx`<br>`src/graph/plotExport.ts`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts`<br>`src/runtime/desktop.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/graph/plotExport.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| MG-004 | Verified | Per-pane CSV export of the visible window with units: the Export button (Session cluster; split, a menu pic… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src-tauri/src/commands.rs`<br>`src/App.tsx`<br>`src/graph/plotExport.ts`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts`<br>`src/runtime/desktop.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`src/graph/plotExport.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | MG-005 | Implemented | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the … | `src/graph/ChartPane.tsx`<br>`src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | MG-006 | Verified | In split view the 2 px rule between the panes is a resize grip (4 px hit area, `row-resize` cursor): draggi… | `src/graph/signalsSettings.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalsSettings.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
@@ -445,9 +445,8 @@ Implemented requirements with no test trace yet (21): DG-016, DG-036, DG-049, DG
 
 ## Untraced source files
 
-Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (48). Each is either covered by a requirement that should name it, or is infrastructure.
 
-- `crates/doip-ecu-sim/src/lib.rs`
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/radeau-diagdb/src/common.rs`
 - `crates/radeau-diagdb/src/zip.rs`

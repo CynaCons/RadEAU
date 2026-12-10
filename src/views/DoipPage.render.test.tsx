@@ -332,6 +332,45 @@ describe("DoipPage", () => {
     await act(async () => root.unmount());
   });
 
+  it("shows decoded UDS content and a download as one transfer row (DG-055, DG-056, DG-057)", async () => {
+    const msg = (kind: string, frameIdx: number, hex: string, source: number, decoded?: unknown) => ({ kind, frameIdx, tNs: 1_000_000, hex, len: hex.split(" ").length, source, decoded });
+    tester.console = [
+      {
+        seq: 1, kind: "request", tNs: 1_000_000, conn: "c", transport: "tcp", tester: 0x0e80, target: 0x1a01, functional: false, sid: 0x19,
+        service: "ReadDTCInformation", requestHex: "19 02 09", requestLen: 3, pendings: 0, open: false, rev: 11, outcome: "positive",
+        detail: "reportDTCByStatusMask · P0123-45 [0x09 · testFailed, confirmedDTC]",
+        messages: [
+          msg("request", 1, "19 02 09", 0x0e80),
+          msg("positive", 2, "59 02 FF 01 23 45 09", 0x1a01, { summary: "ReadDTCInformation positive response", detail: "reportDTCByStatusMask · P0123-45 [0x09 · testFailed, confirmedDTC]", fields: [] }),
+        ],
+      },
+      {
+        seq: 2, kind: "request", tNs: 2_000_000, conn: "c", transport: "tcp", tester: 0x0e80, target: 0x1a01, functional: false, sid: 0x34,
+        service: "RequestDownload", requestHex: "34 00 44 00 08 00 00 00 00 06 00", requestLen: 11, pendings: 0, open: false, rev: 12, outcome: "positive",
+        detail: "0x00080000, 1536 bytes",
+        transfer: {
+          direction: "download", state: "complete", dataFormat: 0, addressBytes: 4, sizeBytes: 4, memoryAddress: 0x80000, memorySize: 1536,
+          maxBlockLength: 258, blocks: 7, bytes: 1536, firstCounter: 1, lastCounter: 6, wraps: 0, repeats: 1, skips: 0,
+          counterIssues: [{ block: 4, kind: "repeat", expected: 4, seen: 3 }], sizeMatches: true, durationMs: 40, bytesPerSecond: 38_400, messagesNotListed: 0,
+        },
+        messages: [msg("request", 3, "34 00 44 00 08 00 00 00 00 06 00", 0x0e80)],
+      },
+    ];
+    // Revisions above the previous test's: the console store is shared.
+    tester.consoleRev = 12;
+    const { root, q } = await renderPage();
+    expect(q("doip-trace-detail-line-1")?.textContent).toBe("reportDTCByStatusMask · P0123-45 [0x09 · testFailed, confirmedDTC]");
+    expect(q("doip-trace-detail-line-2")?.textContent).toBe(
+      "download complete · 7 blocks · 1,536 B of 1,536 B · 38.4 kB/s · counter: 1 repeated",
+    );
+    await act(async () => q("doip-trace-row-1")!.click());
+    expect(q("doip-trace-decoded-1-1")?.textContent).toContain("P0123-45");
+    await act(async () => q("doip-trace-row-2")!.click());
+    expect(q("doip-trace-transfer-2")?.textContent).toContain("address 0x00080000 · 1,536 bytes announced · 1,536 bytes moved");
+    expect(q("doip-trace-transfer-2")?.textContent).toContain("block 4: repeated counter 0x03 (expected 0x04)");
+    await act(async () => root.unmount());
+  });
+
   it("fills the request with a picked service's template and refuses an unfilled placeholder (VU-036)", async () => {
     const { root, q } = await renderPage();
     expect(q("doip-db-status")?.textContent).toBe("ODX 2.2.0 · BCM, BCM_HW2_SW5 · 2 services");

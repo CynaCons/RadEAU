@@ -396,10 +396,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.56 — Fuller UDS decoding
 **Goal:** The Trace detail and the DoIP console decode UDS beyond SID and NRC: DID and RID values with the loaded database, transfer sequences as one row, DTC records and the remaining services' fields (the backlog's "fuller UDS decode"). IDs: DG-055, DG-056, DG-057 (new).
-- [ ] DID/RID decode in `radeau-engine/src/dissect.rs` and the console through `radeau-diagdb` (database) or the ISO 0xF180–0xF19F names (DG-055) [agent: claude]
-- [ ] Transfer folding (0x34/0x35/0x36/0x37) in `doip_console`: counter continuity, bytes vs announced, throughput; console transfer row; `doip_trace_history` returns it (DG-056) [agent: claude]
-- [ ] Field decoders for 0x10 (P2/P2*), 0x11, 0x14, 0x19 (01, 02, 04, 06, 0A; DTC records and named status bits), 0x27, 0x28, 0x85 (DG-057) [agent: claude]
-- [ ] doip-ecu-sim scripts for a 64-block download and a 0x19 02 answer; unit vectors per criterion [agent: claude]
+- [x] DID/RID decode in `radeau-engine/src/dissect.rs` and the console through `radeau-diagdb` (database) or the ISO 0xF180–0xF19F names (DG-055) [agent: claude]
+- [x] Transfer folding (0x34/0x35/0x36/0x37) in `doip_console`: counter continuity, bytes vs announced, throughput; console transfer row; `doip_trace_history` returns it (DG-056) [agent: claude]
+- [x] Field decoders for 0x10 (P2/P2*), 0x11, 0x14, 0x19 (01, 02, 04, 06, 0A; DTC records and named status bits), 0x27, 0x28, 0x85 (DG-057) [agent: claude]
+- [x] doip-ecu-sim scripts for a 64-block download and a 0x19 02 answer; unit vectors per criterion [agent: claude]
 
 ### v0.1.57 — ARXML: variable-size members, MSB0 bit slices, byte-order override
 **Goal:** Adaptive events whose types hold vectors, strings or dynamic structs decode past those members, and classic-style packed bit slices and per-service byte order decode exactly. IDs: SP-035 (new), SP-022.

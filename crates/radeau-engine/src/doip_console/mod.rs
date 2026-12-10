@@ -525,7 +525,7 @@ impl Filter {
         })
     }
 
-    fn keep(&self, row: &Row, service: Option<&str>) -> bool {
+    fn keep(&self, row: &Row, service: Option<&str>, detail: &str) -> bool {
         if row.kind == "event" && !self.events {
             return false;
         }
@@ -552,9 +552,10 @@ impl Filter {
         }
         if !self.text.is_empty() {
             let hay = format!(
-                "{} {} {} {} {} {}",
+                "{} {} {} {} {} {} {}",
                 row.request_hex,
                 service.unwrap_or(""),
+                detail,
                 row.event.as_deref().unwrap_or(""),
                 row.conn,
                 row.target.map(|t| format!("0x{t:04x}")).unwrap_or_default(),
@@ -584,6 +585,66 @@ fn service_name(row: &Row, db: Option<&DiagDb>) -> (Option<String>, Option<Strin
     (name, None)
 }
 
+struct RowDecoded {
+    /// The answer's decoded content in one line (the request's when there
+    /// is no answer): DIDs with values, DTCs, session timings (DG-055/057).
+    detail: String,
+    messages: Vec<Option<crate::uds_decode::UdsDecoded>>,
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    text.split_whitespace()
+        .filter_map(|t| u8::from_str_radix(t, 16).ok())
+        .collect()
+}
+
+/// DG-055, DG-057: each UDS message of a row decoded, answers with their
+/// request as context (a multi-DID read splits by the DIDs asked for).
+fn decode_row(row: &Row, db: Option<&DiagDb>) -> RowDecoded {
+    use crate::uds_decode::{decode, Ctx};
+    let mut out = RowDecoded {
+        detail: String::new(),
+        messages: Vec::with_capacity(row.messages.len()),
+    };
+    if row.kind != "request" {
+        return out;
+    }
+    let mut request_detail = String::new();
+    let mut answer_detail: Option<String> = None;
+    for m in &row.messages {
+        let bytes = unhex(&m.hex);
+        // Messages kept short (transfer blocks) are not decoded.
+        if !matches!(m.kind, "request" | "positive" | "negative" | "pending")
+            || bytes.len() != m.len
+            || bytes.is_empty()
+        {
+            out.messages.push(None);
+            continue;
+        }
+        let request = m.kind == "request";
+        let d = decode(
+            &bytes,
+            &Ctx {
+                db,
+                ecu: if request { row.target } else { m.source },
+                request: (!request).then_some(row.request_bytes.as_slice()),
+            },
+        );
+        if request && request_detail.is_empty() {
+            request_detail = d.detail.clone();
+        } else if m.kind == "positive" && answer_detail.is_none() && !d.detail.is_empty() {
+            answer_detail = Some(d.detail.clone());
+        }
+        out.messages.push(Some(d));
+    }
+    out.detail = if row.transfer.is_some() {
+        request_detail
+    } else {
+        answer_detail.unwrap_or(request_detail)
+    };
+    out
+}
+
 fn answer(
     console: &Console,
     p: &HistoryParams,
@@ -604,7 +665,8 @@ fn answer(
             continue;
         }
         let (service, ecu_name) = service_name(row, db);
-        if !filter.keep(row, service.as_deref()) {
+        let decoded = decode_row(row, db);
+        if !filter.keep(row, service.as_deref(), &decoded.detail) {
             continue;
         }
         matched += 1;
@@ -631,8 +693,20 @@ fn answer(
             if let Some(z) = zero_ns {
                 o.insert("epochNs".into(), json!(z.saturating_add(row.t_ns)));
             }
+            if !decoded.detail.is_empty() {
+                o.insert("detail".into(), json!(decoded.detail));
+            }
             if brief {
                 o.remove("messages");
+            } else if let Some(Value::Array(ms)) = o.get_mut("messages") {
+                for (m, d) in ms.iter_mut().zip(decoded.messages) {
+                    if let (Some(m), Some(d)) = (m.as_object_mut(), d) {
+                        m.insert(
+                            "decoded".into(),
+                            serde_json::to_value(d).unwrap_or(Value::Null),
+                        );
+                    }
+                }
             }
         }
         rows.push(v);

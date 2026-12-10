@@ -528,9 +528,9 @@ remote automation clients need an explicit setting for diagnostics.
 | DG-052 | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, request bytes, outcome, latency) with filters and follow, expanded rows with every message, and **Show in Trace** on each message | Must | Implemented | Unit (DoipPage); running app |
 | DG-053 | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` returns the console rows and a `nextSeq`; it takes the `view` filter | Must | Implemented | Running app over radeau-mcp on a recording with two testers |
 | DG-054 | Connection events seen in the trace (routing activation request/response and code, alive check, entity status, vehicle announcement, TCP open/close) are rows of their own kind in the same list, hidden by default | Should | Implemented | Unit |
-| DG-055 | UDS data in the Trace detail and the DoIP console is decoded: DIDs of 0x22 / 0x2E / 0x2F and RIDs of 0x31 are named and their parameters decoded with the loaded diagnostic database (name, value, unit); without a database, ISO 14229-1 identification DIDs (0xF180–0xF19F) are named and ASCII ones shown as text; several DIDs in one 0x22 are split (plan v0.1.56) | Must | Planned | Unit: a 0x22 F1 90 + F1 8C multi-DID response decoded with and without the synthetic ODX fixture; a 0x31 01 response names its routine and result |
-| DG-056 | Transfer sequences: 0x34 RequestDownload / 0x35 RequestUpload, 0x36 TransferData and 0x37 RequestTransferExit are folded per connection into one transfer: address and length format, memory address and size, maxNumberOfBlockLength, block sequence counter continuity (wrap 0xFF → 0x00; a repeat or skip is flagged), bytes moved against the announced size, duration and throughput; the console shows one transfer row that expands to its blocks, `doip_trace_history` returns it (plan v0.1.56) | Must | Planned | Unit: a 64-block download with a counter wrap, one with a skipped block and one aborted by NRC; doip-ecu-sim script for a download; console row with bytes and throughput |
-| DG-057 | Further services decoded with named fields: 0x10 session type and the P2 / P2* values of its response, 0x11 reset type, 0x14 group of DTC, 0x19 sub-functions 0x01, 0x02, 0x04, 0x06, 0x0A with DTC records (3-byte DTC as hex and P/C/B/U code, status bits named), 0x27 level and seed/key direction, 0x28 control and communication type, 0x85 setting type (plan v0.1.56) | Should | Planned | Unit: one vector per sub-function; a 0x19 02 response with three DTCs lists them with named status bits |
+| DG-055 | UDS data in the Trace detail and the DoIP console is decoded: DIDs of 0x22 / 0x2E / 0x2F and RIDs of 0x31 are named and their parameters decoded with the loaded diagnostic database (name, value, unit); without a database, ISO 14229-1 identification DIDs (0xF180–0xF19F) are named and ASCII ones shown as text; several DIDs in one 0x22 are split (plan v0.1.56; §17) | Must | Verified | Unit: a 0x22 F1 90 + F1 8C multi-DID response decoded with and without the synthetic ODX fixture, in the decoder, the Trace detail and the console rows; a 0x31 01 response names its routine and result; sim: the multi-DID answer; radeau-headless `doip_trace_history` transcript |
+| DG-056 | Transfer sequences: 0x34 RequestDownload / 0x35 RequestUpload, 0x36 TransferData and 0x37 RequestTransferExit are folded per connection into one transfer: address and length format, memory address and size, maxNumberOfBlockLength, block sequence counter continuity (wrap 0xFF → 0x00; a repeat or skip is flagged), bytes moved against the announced size, duration and throughput; the console shows one transfer row that expands to its blocks, `doip_trace_history` returns it (plan v0.1.56; §17) | Must | Verified | Unit: a 64-block download, a 300-block download whose counter wraps, one with a skipped and a repeated block, one aborted by NRC, one cut by the connection closing; doip-ecu-sim runs a 64-block download; console row with bytes and throughput (page render test); radeau-headless `doip_trace_history` returns the transfer row |
+| DG-057 | Further services decoded with named fields: 0x10 session type and the P2 / P2* values of its response, 0x11 reset type, 0x14 group of DTC, 0x19 sub-functions 0x01, 0x02, 0x04, 0x06, 0x0A with DTC records (3-byte DTC as hex and P/C/B/U code, status bits named), 0x27 level and seed/key direction, 0x28 control and communication type, 0x85 setting type (plan v0.1.56; §17) | Should | Verified | Unit: one vector per sub-function; a 0x19 02 response with three DTCs lists them with named status bits (decoder and console row); sim: the three-DTC answer |
 
 ## 14. As built (v0.1.32)
 
@@ -745,3 +745,75 @@ time) and the two sources (`mod.rs`). Decisions taken while building:
 - *Service name*: the database service whose request template's fixed bytes
   are the longest prefix of the request (ECUs at the target address first),
   else the ISO 14229 SID name.
+
+## 17. Fuller UDS decoding (DG-055..057), as built (v0.1.56)
+
+Backlog item "fuller UDS decode": the Trace detail and the console showed the
+SID, a sub-function or DID byte and the NRC, and left the rest as bytes. One
+decoder (`crates/radeau-engine/src/uds_decode.rs`, pure: bytes and an
+optional database in, named fields out) now feeds both the Trace detail's UDS
+layer and the console rows.
+
+**DIDs and RIDs (DG-055).** A DID is named from the loaded database (the
+ECUs at the message's ECU address first: the target of a request, the source
+of an answer, then every ECU), else from the ISO 14229-1 Annex C.1 table
+(0xF180–0xF19F, the `DataIdentifier` suffix dropped: `VIN`,
+`ECUSerialNumber`), else `DID 0xNNNN`. Values: the database record's
+parameters with byte and bit position, sign, LINEAR / SCALE-LINEAR factor and
+offset, text tables and unit (`radeau_diagdb::decode_params`); without a
+database, a record of printable characters is shown as text (NUL / 0xFF
+padding dropped), anything else as hex. Several DIDs in one 0x22 answer are
+split by, in order: the database record length (fixed, or a zero-terminated
+string up to its maximum), the length the standard fixes (0xF190 17 bytes,
+0xF186 1 byte), the position of the next DID the request asked for (the
+console knows the request), or, in the Trace detail where the request is
+another frame, a text run followed by a DID the database or the ISO table
+knows; the last DID takes the rest. RoutineControl names its routine from the
+database (else the ISO routines 0xE200, 0xFF00, 0xFF01) and decodes the
+status record with the database service for that routine and control type.
+A database import also becomes the Trace detail's database.
+
+**Transfers (DG-056).** In the console, a 0x34 / 0x35 request row becomes the
+transfer row (`transfer` object on the row, `kind` stays `request`, `sid`
+0x34 / 0x35): the 0x36 and 0x37 requests on the same connection, tester and
+ECU, their acknowledgements and answers, fold into it instead of making rows
+of their own. The row carries the data format, address and size lengths,
+memory address and size, `maxNumberOfBlockLength` from the 0x74 / 0x75, the
+blocks, the data bytes (a repeated block counted once; upload bytes from the
+0x76 answers), first and last counter, wraps (0xFF → 0x00, not a problem),
+repeats (the previous counter again: a retransmission) and skips, the first
+32 counter problems with block number, expected and seen counter, the
+duration from the request to the latest answer, bytes per second, and
+`sizeMatches` once complete. States: `requested`, `active` (the row stays
+`open`), `complete` (0x77), `aborted` (an NRC other than 0x78 or a NACK on
+0x34 / 0x36 / 0x37; the row's outcome and `nrc` say which), `incomplete`
+(the connection closed, the file ended, or a new 0x34 / 0x35 started first).
+Block messages keep 16 bytes and at most 1,024 are listed (the rest counted
+in `messagesNotListed`); problems and the exit are always listed. Block
+acknowledgements are not kept. The page shows the transfer in one line under
+the service (`download complete · 64 blocks · 16.4 kB of 16.4 kB · 25.1
+kB/s`), and the expanded row its address, sizes, counters and each counter
+problem. doip-ecu-sim answers 0x34 / 0x35 / 0x36 / 0x37 itself (counter
+checked, NRC 0x73 on a wrong one, 256 data bytes per block) and several DIDs
+in one 0x22; `fixtures/doip-sim/uds-decoding.json` is the script for these
+checks (BCM 0x1A01 as in the synthetic ODX, three DTCs for 0x19 02).
+
+**Fields (DG-057).** Named: 0x10 session (and P2 in ms, P2\* = value × 10 ms
+in the answer), 0x11 reset type (power-down time for 0x04), 0x14 group of DTC
+(0xFFFFFF all groups) and memory selection, 0x19 report type with the status
+mask, DTC, snapshot or extended-record number in the request and, in the
+answer, availability mask, DTC format and count (0x01), DTC records with
+named status bits (0x02, 0x0A and the other list reports), DTC, status and
+record number with the record bytes (0x04, 0x06), 0x27 level with seed or key
+and its direction, 0x28 control and communication type (message kind and
+subnet), 0x2F control parameter, 0x34 / 0x35 / 0x36 / 0x37 fields, 0x3E,
+0x85 setting type, the suppress-positive bit where it applies, and every ISO
+14229-1 Annex A NRC by name (`reserved` for the unallocated ones;
+`radeau_proto::doip::uds_nrc_name` is now the one table). A 3-byte DTC reads
+`0x012345 · P0123-45`: SAE J2012 letter from bits 7–6, the two-byte code,
+then the failure-type byte.
+
+**Agents.** `doip_trace_history` rows carry `detail` (the answer's decoded
+content in one line, else the request's; the text filter searches it), each
+message `decoded {summary, detail, fields}` (left out with `brief`), and the
+transfer row its `transfer`.

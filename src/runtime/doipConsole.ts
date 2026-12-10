@@ -25,6 +25,13 @@ export type ConsoleOutcome =
   | "nack"
   | "suppressed";
 
+/** DG-055, DG-057: one UDS message decoded by the engine. */
+export interface UdsDecoded {
+  readonly summary: string;
+  readonly detail: string;
+  readonly fields: readonly { name: string; value: string; offset: number; len: number }[];
+}
+
 export interface ConsoleMessage {
   readonly kind: string;
   readonly tNs: number;
@@ -32,6 +39,32 @@ export interface ConsoleMessage {
   readonly source?: number;
   readonly hex: string;
   readonly len: number;
+  readonly decoded?: UdsDecoded;
+}
+
+/** DG-056: a RequestDownload / RequestUpload with its blocks folded in. */
+export interface ConsoleTransfer {
+  readonly direction: "download" | "upload";
+  readonly state: "requested" | "active" | "complete" | "aborted" | "incomplete";
+  readonly dataFormat: number | null;
+  readonly addressBytes: number | null;
+  readonly sizeBytes: number | null;
+  readonly memoryAddress: number | null;
+  readonly memorySize: number | null;
+  readonly maxBlockLength: number | null;
+  readonly blocks: number;
+  readonly bytes: number;
+  readonly firstCounter: number | null;
+  readonly lastCounter: number | null;
+  readonly wraps: number;
+  readonly repeats: number;
+  readonly skips: number;
+  readonly counterIssues?: readonly { block: number; kind: "repeat" | "skip"; expected: number; seen: number }[];
+  readonly sizeMatches: boolean | null;
+  readonly durationMs: number | null;
+  readonly bytesPerSecond: number | null;
+  readonly abortSid?: number;
+  readonly messagesNotListed: number;
 }
 
 export interface ConsoleRow {
@@ -59,6 +92,9 @@ export interface ConsoleRow {
   readonly open: boolean;
   readonly messages: readonly ConsoleMessage[];
   readonly rev: number;
+  /** DG-055/057: the answer's decoded content in one line. */
+  readonly detail?: string;
+  readonly transfer?: ConsoleTransfer;
 }
 
 export interface ConsoleCounters {
@@ -227,6 +263,40 @@ export interface ConsoleRowView {
   readonly tone: StateTone;
   readonly latency: string;
   readonly pendings: string;
+  /** Decoded DIDs, DTCs, fields (DG-055, DG-057); for a transfer its facts. */
+  readonly detail: string;
+}
+
+const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, "0");
+
+/** `16,384 B`, `1.2 MB` (decimal units, as throughput). */
+function bytesText(n: number): string {
+  if (n < 10_000) return `${n.toLocaleString("en-US")} B`;
+  if (n < 10_000_000) return `${(n / 1000).toFixed(1)} kB`;
+  return `${(n / 1_000_000).toFixed(1)} MB`;
+}
+
+/**
+ * DG-056: a transfer in one line: direction and state, blocks, bytes moved
+ * against announced, throughput, counter problems.
+ */
+export function transferText(t: ConsoleTransfer): string {
+  const parts = [`${t.direction} ${t.state}`];
+  parts.push(`${t.blocks.toLocaleString("en-US")} block${t.blocks === 1 ? "" : "s"}`);
+  parts.push(t.memorySize === null ? bytesText(t.bytes) : `${bytesText(t.bytes)} of ${bytesText(t.memorySize)}`);
+  if (t.bytesPerSecond !== null && t.bytesPerSecond > 0) parts.push(`${bytesText(Math.round(t.bytesPerSecond))}/s`);
+  if (t.wraps > 0) parts.push(`counter wrapped ${t.wraps}×`);
+  const problems: string[] = [];
+  if (t.skips > 0) problems.push(`${t.skips} skipped`);
+  if (t.repeats > 0) problems.push(`${t.repeats} repeated`);
+  if (problems.length > 0) parts.push(`counter: ${problems.join(", ")}`);
+  if (t.sizeMatches === false) parts.push("size differs from announced");
+  return parts.join(" · ");
+}
+
+/** DG-056: the counter problems, one line each. */
+export function counterIssueText(i: { block: number; kind: string; expected: number; seen: number }): string {
+  return `block ${i.block}: ${i.kind === "repeat" ? "repeated" : "skipped"} counter 0x${hex2(i.seen)} (expected 0x${hex2(i.expected)})`;
 }
 
 /** Capture time in seconds, as the Trace's Time column. */
@@ -256,6 +326,7 @@ export function consoleRowView(r: ConsoleRow): ConsoleRowView {
     tone: r.kind === "event" ? "idle" : outcomeTone(r.outcome),
     latency: r.latencyMs === undefined ? "" : `${r.latencyMs.toFixed(3)} ms`,
     pendings: r.pendings > 0 ? String(r.pendings) : "",
+    detail: r.transfer ? transferText(r.transfer) : (r.detail ?? ""),
   };
 }
 
@@ -308,6 +379,7 @@ export function matchesFilter(r: ConsoleRow, f: ConsoleFilter): boolean {
     const hay = [
       r.requestHex,
       r.service ?? "",
+      r.detail ?? "",
       r.event ?? "",
       r.nrcName ?? "",
       r.conn,
