@@ -1,7 +1,7 @@
 //! Bounded AUTOSAR communication-extract import and SOME/IP signal decoding.
 
 use quick_xml::{events::Event as XmlEvent, Reader, XmlVersion};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     error::Error,
@@ -52,7 +52,7 @@ impl fmt::Display for ImportError {
 }
 impl Error for ImportError {}
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum BaseType {
     U8,
@@ -66,10 +66,16 @@ pub enum BaseType {
     F32,
     F64,
     Bool,
+    /// SP-035: a SOME/IP string behind its length field (BOM and NUL
+    /// terminator included in the counted bytes). `byte_len` of such a
+    /// signal is the length field's size; it has no numeric value.
+    String,
 }
 impl BaseType {
+    /// Bytes of a whole-byte value (0 for [`BaseType::String`]).
     pub fn byte_len(self) -> usize {
         match self {
+            Self::String => 0,
             Self::U8 | Self::I8 | Self::Bool => 1,
             Self::U16 | Self::S16 => 2,
             Self::U32 | Self::I32 | Self::F32 => 4,
@@ -81,7 +87,7 @@ impl BaseType {
 /// Byte order of a signal on the wire. SOME/IP defaults to big endian; an
 /// adaptive extract can switch an event to little endian through the
 /// `BYTE-ORDER` of the SOME/IP transformation props mapped to it.
-#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ByteOrder {
     #[default]
@@ -92,7 +98,7 @@ pub enum ByteOrder {
 /// One entry of a `BITFIELD_TEXTTABLE` compu method: the label applies when
 /// `raw & mask == value`. The signal itself keeps its full container width;
 /// to set a flag, OR `value` into the raw container under `mask`.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BitfieldEntry {
     pub mask: u64,
@@ -100,14 +106,78 @@ pub struct BitfieldEntry {
     pub label: String,
 }
 
-/// A fixed-offset field of an event payload.
+/// SP-022: a packed bit slice of `bit_len` bits inside the bytes
+/// `byte_offset..byte_offset + byte_len` of its signal. For a big-endian
+/// signal `bit_offset` is the MSB0 index of the slice's first (most
+/// significant) bit in the first byte: 0 is that byte's MSB, and the slice
+/// runs on into the following bytes. For a little-endian signal it is the
+/// LSB0 index of the slice's least significant bit (classic Intel packing).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BitSlice {
+    pub bit_offset: u8,
+    pub bit_len: u8,
+    /// LSB index of the slice inside the container the signal's bytes form
+    /// when read in its byte order (derived; what a rest-bus encoder needs).
+    #[serde(default)]
+    pub bit_position: u8,
+}
+impl BitSlice {
+    /// The slice and the number of bytes it spans.
+    pub fn new(order: ByteOrder, bit_offset: u8, bit_len: u8) -> (Self, usize) {
+        let span = (usize::from(bit_offset) + usize::from(bit_len)).div_ceil(8);
+        let bit_position = match order {
+            ByteOrder::Big => (span * 8) as u8 - bit_offset - bit_len,
+            ByteOrder::Little => bit_offset,
+        };
+        (
+            Self {
+                bit_offset,
+                bit_len,
+                bit_position,
+            },
+            span,
+        )
+    }
+}
+
+/// SP-035: one step of the per-message walk from the start of the payload
+/// to the base a signal's `byte_offset` counts from, for members behind or
+/// inside a variable-size member. Length fields count bytes and are read in
+/// the step's byte order.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Step {
+    /// Advance a fixed number of bytes.
+    Fixed { bytes: usize },
+    /// Read the length field at the cursor and advance past it and the
+    /// bytes it counts (a vector, a string or a dynamic struct).
+    Skip { len_size: u8, order: ByteOrder },
+    /// Enter element `index` of the array whose length field is at the
+    /// cursor. Elements are `stride` bytes each, or, when their size varies,
+    /// each is passed by running `walk` once. Later steps and the field must
+    /// stay inside the array (else the signal is missing in that message).
+    Element {
+        len_size: u8,
+        order: ByteOrder,
+        index: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stride: Option<usize>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        walk: Vec<Step>,
+    },
+}
+
+/// A field of an event payload.
 ///
 /// `byte_offset` counts from the first byte after the 16-byte SOME/IP
-/// header. `name` is the element path inside the event's data type, joined
-/// with `.` and indexed with `[i]` for fixed arrays (for example
-/// `Objects[2].PosX`); E2E header fields are named `E2E_CRC`, `E2E_Length`,
-/// `E2E_Counter` and `E2E_DataID`.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// header, or, when `steps` is not empty, from the position those steps
+/// reach in each message (SP-035). `name` is the element path inside the
+/// event's data type, joined with `.` and indexed with `[i]` for arrays and
+/// vectors (for example `Objects[2].PosX`); E2E header fields are named
+/// `E2E_CRC`, `E2E_Length`, `E2E_Counter` and `E2E_DataID`, length fields
+/// `_StructLength` and `_ArrayLength`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Signal {
     pub name: String,
@@ -116,13 +186,26 @@ pub struct Signal {
     pub base: BaseType,
     #[serde(default)]
     pub byte_order: ByteOrder,
+    #[serde(default = "one")]
     pub factor: f64,
+    #[serde(default)]
     pub offset: f64,
+    #[serde(default)]
     pub unit: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub value_table: BTreeMap<i64, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bitfield: Vec<BitfieldEntry>,
+    /// SP-022: a packed bit slice instead of a whole-byte value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<BitSlice>,
+    /// SP-035: where `byte_offset` counts from in each message; empty for a
+    /// fixed offset.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<Step>,
+}
+fn one() -> f64 {
+    1.0
 }
 impl Signal {
     /// True for the E2E header fields the E2E stamper writes (`E2E_*`).
@@ -184,10 +267,13 @@ pub struct Event {
     #[serde(default)]
     pub byte_order: ByteOrder,
     /// Bytes spanned by all signals, E2E header included: the payload length
-    /// a sender must emit. A lower bound when `layout_complete` is false.
+    /// a sender must emit. With variable-size members (SP-035) it is the
+    /// length with every vector and string empty; a lower bound when
+    /// `layout_complete` is false.
     pub payload_length: usize,
-    /// False when a variable-size member (vector, string, dynamic array)
-    /// stopped the layout; later members have no fixed offset.
+    /// False when a member the layout cannot follow (map, variant, union,
+    /// an error) stopped it; later members have no offset. Vectors, strings
+    /// and dynamic structs are laid out per message (SP-035).
     pub layout_complete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub e2e: Option<E2eProtection>,
@@ -694,7 +780,22 @@ fn parse_compu(n: &Node, idx: &Index<'_>, ds: &mut Vec<Diagnostic>) -> Compu {
     }
     c
 }
-fn base_type(n: &Node, ds: &mut Vec<Diagnostic>) -> Option<BaseType> {
+/// A base type and its width in bits: a whole-byte value, or (SP-022) an
+/// integer of 1 to 63 bits that is packed as a bit slice.
+type Prim = (BaseType, u8);
+fn int_of_bits(bits: u64, signed: bool) -> BaseType {
+    match (bits, signed) {
+        (..=8, false) => BaseType::U8,
+        (..=16, false) => BaseType::U16,
+        (..=32, false) => BaseType::U32,
+        (_, false) => BaseType::U64,
+        (..=8, true) => BaseType::I8,
+        (..=16, true) => BaseType::S16,
+        (..=32, true) => BaseType::I32,
+        (_, true) => BaseType::I64,
+    }
+}
+fn base_type(n: &Node, ds: &mut Vec<Diagnostic>) -> Option<Prim> {
     let size = text(n, "BASE-TYPE-SIZE").and_then(|x| parse_num(&x));
     let enc = text(n, "BASE-TYPE-ENCODING")
         .unwrap_or_else(|| "NONE".into())
@@ -714,6 +815,10 @@ fn base_type(n: &Node, ds: &mut Vec<Diagnostic>) -> Option<BaseType> {
         (Some(64), true, false, false) => Some(BaseType::I64),
         (Some(32), _, true, _) => Some(BaseType::F32),
         (Some(64), _, true, _) => Some(BaseType::F64),
+        // SP-022: a sub-byte or odd-width integer is a packed bit slice.
+        (Some(w @ 1..=63), _, false, false) => {
+            return Some((int_of_bits(w, signed), w as u8));
+        }
         _ => None,
     };
     if b.is_none() {
@@ -724,15 +829,30 @@ fn base_type(n: &Node, ds: &mut Vec<Diagnostic>) -> Option<BaseType> {
             format!("unsupported base type size/encoding {:?}/{enc}", size),
         )
     }
-    b
+    b.map(|b| (b, (b.byte_len() * 8) as u8))
 }
 
-/// SOME/IP serialization settings of one event (SP-029).
-#[derive(Clone, Copy, Default)]
+/// SOME/IP serialization settings of one event (SP-029, SP-035).
+#[derive(Clone, Copy)]
 struct Serialization {
     order: ByteOrder,
     /// `SIZE-OF-STRUCT-LENGTH-FIELD` in bytes (0, 1, 2 or 4).
     struct_len: usize,
+    /// `SIZE-OF-ARRAY-LENGTH-FIELD` of vectors and variable arrays (1, 2 or
+    /// 4; a variable-size array always has one, 4 by default).
+    array_len: usize,
+    /// `SIZE-OF-STRING-LENGTH-FIELD` (1, 2 or 4; 4 by default).
+    string_len: usize,
+}
+impl Default for Serialization {
+    fn default() -> Self {
+        Self {
+            order: ByteOrder::Big,
+            struct_len: 0,
+            array_len: 4,
+            string_len: 4,
+        }
+    }
 }
 fn serialization(n: &Node) -> Serialization {
     let order = match text(n, "BYTE-ORDER")
@@ -747,7 +867,18 @@ fn serialization(n: &Node) -> Serialization {
         .and_then(|x| parse_num(&x))
         .filter(|x| matches!(x, 1 | 2 | 4))
         .unwrap_or(0) as usize;
-    Serialization { order, struct_len }
+    let len_field = |tag: &str| {
+        text(n, tag)
+            .and_then(|x| parse_num(&x))
+            .filter(|x| matches!(x, 1 | 2 | 4))
+            .unwrap_or(4) as usize
+    };
+    Serialization {
+        order,
+        struct_len,
+        array_len: len_field("SIZE-OF-ARRAY-LENGTH-FIELD"),
+        string_len: len_field("SIZE-OF-STRING-LENGTH-FIELD"),
+    }
 }
 
 const MAX_TYPE_DEPTH: usize = 32;
@@ -762,11 +893,15 @@ struct Layout<'a, 'b> {
     compus: &'b HashMap<String, Compu>,
     /// Application data type path to implementation data type reference.
     maps: &'b HashMap<String, String>,
-    bases: &'b mut HashMap<String, Option<BaseType>>,
+    bases: &'b mut HashMap<String, Option<Prim>>,
     ds: &'b mut Vec<Diagnostic>,
     ser: Serialization,
     root_name: String,
+    /// SP-035: the per-message walk to the base `at` counts from.
+    steps: Vec<Step>,
     at: usize,
+    /// SP-022: bits used of the bit-slice run that starts at `at`.
+    bits: usize,
     signals: Vec<Signal>,
 }
 fn join(prefix: &str, name: &str) -> String {
@@ -842,7 +977,7 @@ impl<'a> Layout<'a, '_> {
             }
         }
     }
-    fn base(&mut self, n: &Node) -> Option<BaseType> {
+    fn base(&mut self, n: &Node) -> Option<Prim> {
         if let Some(b) = self.bases.get(&n.path) {
             return *b;
         }
@@ -904,62 +1039,52 @@ impl<'a> Layout<'a, '_> {
             return self.application(n, name, &label, compu, depth);
         }
         let cat = text(n, "CATEGORY").unwrap_or_default().to_ascii_uppercase();
-        let semantics = text(n, "ARRAY-SIZE-SEMANTICS")
-            .unwrap_or_default()
-            .to_ascii_uppercase();
         if matches!(
             cat.as_str(),
-            "VECTOR" | "STRING" | "MAP" | "ASSOCIATIVE_MAP" | "VARIANT" | "UNION"
-        ) || semantics.contains("VARIABLE")
-        {
+            "MAP" | "ASSOCIATIVE_MAP" | "VARIANT" | "UNION"
+        ) {
+            self.flush_bits();
             diag(
                 self.ds,
                 Severity::Warn,
                 n,
                 format!(
-                    "{label}: variable-size {} ends the fixed layout at payload byte {}",
-                    if cat.is_empty() {
-                        "array"
-                    } else {
-                        cat.as_str()
-                    },
+                    "{label}: variable-size {cat} ends the layout at payload byte {}",
                     self.at
                 ),
             );
             return false;
         }
+        if cat == "STRING" {
+            self.string(label, compu);
+            return true;
+        }
+        if cat == "VECTOR" {
+            return self.vector_type(n, &label, name, compu, depth);
+        }
         if cat == "ARRAY" {
             return self.array(n, &label, name, compu, depth);
         }
         if let Some(subs) = child(n, "SUB-ELEMENTS") {
-            if self.ser.struct_len > 0 {
-                let len = self.ser.struct_len;
-                self.push(join(name, "_StructLength"), base_len(len), len, None);
-            }
-            for el in subs.children.iter().filter(|c| c.name.ends_with("ELEMENT")) {
-                let Some(en) = own_name(el) else {
-                    diag(
-                        self.ds,
-                        Severity::Error,
-                        el,
-                        "structure member without SHORT-NAME",
-                    );
-                    return false;
-                };
-                if !self.lay(el, &join(name, &en), None, depth + 1) {
-                    return false;
-                }
-            }
-            return true;
+            let els: Vec<&'a Node> = subs
+                .children
+                .iter()
+                .filter(|c| c.name.ends_with("ELEMENT"))
+                .collect();
+            return self.structure(name, &els, depth);
         }
         if let Some(br) = scoped_text(n, "BASE-TYPE-REF") {
             let Some(bn) = self.idx.resolve(&br, "base type", n, self.ds) else {
                 return false;
             };
-            let Some(base) = self.base(bn) else {
+            let Some((base, bits)) = self.base(bn) else {
                 return false;
             };
-            self.push(label, base, base.byte_len(), compu);
+            if usize::from(bits) == base.byte_len() * 8 {
+                self.push(label, base, base.byte_len(), compu);
+            } else {
+                self.push_bits(label, base, bits, compu);
+            }
             return true;
         }
         for tag in [
@@ -996,6 +1121,169 @@ impl<'a> Layout<'a, '_> {
         );
         false
     }
+    /// A structure's members in order, behind its length field when the
+    /// transformation props give one (SP-029). A structure holding
+    /// variable-size members with a length field is passed by that length
+    /// field, so a member list that grew in a newer version is skipped too
+    /// (SP-035).
+    fn structure(&mut self, name: &str, els: &[&'a Node], depth: usize) -> bool {
+        self.flush_bits();
+        let (outer, outer_at) = (self.steps.clone(), self.at);
+        let len = self.ser.struct_len;
+        if len > 0 {
+            self.push(join(name, "_StructLength"), base_len(len), len, None);
+        }
+        for el in els {
+            let Some(en) = own_name(el) else {
+                diag(
+                    self.ds,
+                    Severity::Error,
+                    el,
+                    "structure member without SHORT-NAME",
+                );
+                return false;
+            };
+            if !self.lay(el, &join(name, &en), None, depth + 1) {
+                return false;
+            }
+        }
+        self.flush_bits();
+        if len > 0 && self.steps != outer {
+            self.skip_from(outer, outer_at, len);
+        }
+        true
+    }
+    /// The cursor `(steps, at)` as one walk.
+    fn walk_to(steps: &[Step], at: usize) -> Vec<Step> {
+        let mut w = steps.to_vec();
+        if at > 0 {
+            w.push(Step::Fixed { bytes: at });
+        }
+        w
+    }
+    /// Moves the cursor past the length-prefixed member whose length field
+    /// starts at `(steps, at)`.
+    fn skip_from(&mut self, steps: Vec<Step>, at: usize, len_size: usize) {
+        self.steps = Self::walk_to(&steps, at);
+        self.steps.push(Step::Skip {
+            len_size: len_size as u8,
+            order: self.ser.order,
+        });
+        self.at = 0;
+        self.bits = 0;
+    }
+    /// SP-035: a string behind its length field. The signal carries the
+    /// text; members after it are placed per message.
+    fn string(&mut self, label: String, compu: Option<Compu>) {
+        self.flush_bits();
+        let (outer, outer_at) = (self.steps.clone(), self.at);
+        let len = self.ser.string_len;
+        self.push(label, BaseType::String, len, compu);
+        self.skip_from(outer, outer_at, len);
+    }
+    /// A `VECTOR` implementation type: its element type is the template
+    /// argument or its one sub-element; `ARRAY-SIZE` is a maximum.
+    fn vector_type(
+        &mut self,
+        n: &'a Node,
+        label: &str,
+        name: &str,
+        compu: Option<Compu>,
+        depth: usize,
+    ) -> bool {
+        let item_el = child(n, "SUB-ELEMENTS").and_then(|s| s.children.first());
+        let max = text(n, "ARRAY-SIZE")
+            .or_else(|| item_el.and_then(|e| text(e, "ARRAY-SIZE")))
+            .and_then(|x| parse_num(&x));
+        let item = if let Some(r) = scoped_text(n, "TEMPLATE-TYPE-REF") {
+            match self.type_ref(&r, n) {
+                Some(t) => t,
+                None => return false,
+            }
+        } else if let Some(e) = item_el {
+            TypeRef::Node(e)
+        } else {
+            diag(
+                self.ds,
+                Severity::Error,
+                n,
+                format!("{label}: vector without element type"),
+            );
+            return false;
+        };
+        self.vector(n, item, max, label, name, compu, depth)
+    }
+    /// SP-035: a vector or variable-size array behind its array length
+    /// field. Elements up to the declared maximum (at most
+    /// [`MAX_EXPANDED_ARRAY`]) get signals placed per message; those a
+    /// message does not carry are missing. Members after it are placed by
+    /// skipping the length the field gives.
+    #[allow(clippy::too_many_arguments)]
+    fn vector(
+        &mut self,
+        n: &Node,
+        item: TypeRef<'a>,
+        max: Option<u64>,
+        label: &str,
+        name: &str,
+        compu: Option<Compu>,
+        depth: usize,
+    ) -> bool {
+        self.flush_bits();
+        let (outer, outer_at) = (self.steps.clone(), self.at);
+        let len = self.ser.array_len;
+        self.push(join(name, "_ArrayLength"), base_len(len), len, None);
+        // The element's size: fixed (a stride), or a walk over one element.
+        let mark = (self.signals.len(), self.ds.len());
+        self.steps = Vec::new();
+        self.at = 0;
+        let ok = self.lay_ref(item, &format!("{label}[0]"), compu.clone(), depth + 1);
+        self.flush_bits();
+        let (stride, walk) = if self.steps.is_empty() {
+            (Some(self.at), Vec::new())
+        } else {
+            (None, Self::walk_to(&self.steps, self.at))
+        };
+        self.signals.truncate(mark.0);
+        if !ok {
+            return false;
+        }
+        self.ds.truncate(mark.1);
+        let expand = max.unwrap_or(MAX_EXPANDED_ARRAY).min(MAX_EXPANDED_ARRAY);
+        if max.is_none_or(|m| m > MAX_EXPANDED_ARRAY) {
+            diag(
+                self.ds,
+                Severity::Info,
+                n,
+                format!(
+                    "{label}: elements beyond {MAX_EXPANDED_ARRAY} of the variable-size array are not expanded into signals"
+                ),
+            );
+        }
+        let base = Self::walk_to(&outer, outer_at);
+        for i in 0..expand {
+            self.steps = base.clone();
+            self.steps.push(Step::Element {
+                len_size: len as u8,
+                order: self.ser.order,
+                index: i as u32,
+                stride,
+                walk: walk.clone(),
+            });
+            self.at = 0;
+            let item_name = if name.is_empty() {
+                format!("{label}[{i}]")
+            } else {
+                format!("{name}[{i}]")
+            };
+            if !self.lay_ref(item, &item_name, compu.clone(), depth + 1) {
+                return false;
+            }
+            self.flush_bits();
+        }
+        self.skip_from(outer, outer_at, len);
+        true
+    }
     fn array(
         &mut self,
         n: &'a Node,
@@ -1009,6 +1297,31 @@ impl<'a> Layout<'a, '_> {
         let count = text(n, "ARRAY-SIZE")
             .or_else(|| item_el.and_then(|e| text(e, "ARRAY-SIZE")))
             .and_then(|x| parse_num(&x));
+        let variable = [Some(n), item_el].into_iter().flatten().any(|x| {
+            text(x, "ARRAY-SIZE-SEMANTICS")
+                .unwrap_or_default()
+                .to_ascii_uppercase()
+                .contains("VARIABLE")
+        });
+        if variable {
+            let item = match (template, item_el) {
+                (Some(r), _) => match self.type_ref(&r, n) {
+                    Some(t) => t,
+                    None => return false,
+                },
+                (None, Some(e)) => TypeRef::Node(e),
+                (None, None) => {
+                    diag(
+                        self.ds,
+                        Severity::Error,
+                        n,
+                        format!("{label}: array without element type"),
+                    );
+                    return false;
+                }
+            };
+            return self.vector(n, item, count, label, name, compu, depth);
+        }
         let Some(count) = count else {
             diag(
                 self.ds,
@@ -1049,28 +1362,17 @@ impl<'a> Layout<'a, '_> {
         depth: usize,
     ) -> bool {
         let mapped = self.maps.get(&n.path).cloned();
-        let mark = (self.at, self.signals.len(), self.ds.len());
+        self.flush_bits();
+        let mark = (
+            self.at,
+            self.steps.clone(),
+            self.signals.len(),
+            self.ds.len(),
+        );
         let structural = match n.name.as_str() {
             "APPLICATION-RECORD-DATA-TYPE" => child(n, "ELEMENTS").map(|els| {
-                if self.ser.struct_len > 0 {
-                    let len = self.ser.struct_len;
-                    self.push(join(name, "_StructLength"), base_len(len), len, None);
-                }
-                for el in children(els, "APPLICATION-RECORD-ELEMENT") {
-                    let Some(en) = own_name(el) else {
-                        diag(
-                            self.ds,
-                            Severity::Error,
-                            el,
-                            "record element without SHORT-NAME",
-                        );
-                        return false;
-                    };
-                    if !self.lay(el, &join(name, &en), None, depth + 1) {
-                        return false;
-                    }
-                }
-                true
+                let els: Vec<&'a Node> = children(els, "APPLICATION-RECORD-ELEMENT").collect();
+                self.structure(name, &els, depth)
             }),
             "APPLICATION-ARRAY-DATA-TYPE" => child(n, "ELEMENT").map(|el| {
                 let semantics = text(el, "ARRAY-SIZE-SEMANTICS")
@@ -1080,16 +1382,15 @@ impl<'a> Layout<'a, '_> {
                 if semantics.contains("VARIABLE")
                     || child(n, "DYNAMIC-ARRAY-SIZE-PROFILE").is_some()
                 {
-                    diag(
-                        self.ds,
-                        Severity::Warn,
+                    return self.vector(
                         n,
-                        format!(
-                            "{label}: variable-size array ends the fixed layout at payload byte {}",
-                            self.at
-                        ),
+                        TypeRef::Node(el),
+                        count,
+                        label,
+                        name,
+                        compu.clone(),
+                        depth,
                     );
-                    return false;
                 }
                 let Some(count) = count else {
                     diag(
@@ -1119,15 +1420,17 @@ impl<'a> Layout<'a, '_> {
             // retried from the mapped implementation type, which still gives
             // the offsets.
             Some(false) => {
-                let error = self.ds[mark.2..]
+                let error = self.ds[mark.3..]
                     .iter()
                     .any(|d| d.severity == Severity::Error);
                 if mapped.is_none() || !error {
                     return false;
                 }
                 self.at = mark.0;
-                self.signals.truncate(mark.1);
-                self.ds.truncate(mark.2);
+                self.steps = mark.1;
+                self.bits = 0;
+                self.signals.truncate(mark.2);
+                self.ds.truncate(mark.3);
                 diag(
                     self.ds,
                     Severity::Warn,
@@ -1141,16 +1444,8 @@ impl<'a> Layout<'a, '_> {
         }
         let cat = text(n, "CATEGORY").unwrap_or_default().to_ascii_uppercase();
         if cat == "STRING" {
-            diag(
-                self.ds,
-                Severity::Warn,
-                n,
-                format!(
-                    "{label}: variable-size STRING ends the fixed layout at payload byte {}",
-                    self.at
-                ),
-            );
-            return false;
+            self.string(label.to_string(), compu);
+            return true;
         }
         let Some(mapped) = mapped else {
             diag(
@@ -1182,13 +1477,26 @@ impl<'a> Layout<'a, '_> {
         depth: usize,
     ) -> bool {
         if count > MAX_EXPANDED_ARRAY {
-            let (start, mark) = (self.at, self.signals.len());
+            self.flush_bits();
+            let (start, steps, mark) = (self.at, self.steps.clone(), self.signals.len());
             let ok = self.lay_ref(item, &format!("{label}[0]"), compu, depth + 1);
-            let size = self.at - start;
+            self.flush_bits();
             self.signals.truncate(mark);
             if !ok {
                 return false;
             }
+            if self.steps != steps {
+                diag(
+                    self.ds,
+                    Severity::Warn,
+                    n,
+                    format!(
+                        "{label}[{count}]: a long fixed array of variable-size elements ends the layout"
+                    ),
+                );
+                return false;
+            }
+            let size = self.at - start;
             self.at = start + size * count as usize;
             diag(
                 self.ds,
@@ -1214,6 +1522,7 @@ impl<'a> Layout<'a, '_> {
         true
     }
     fn push(&mut self, name: String, base: BaseType, len: usize, compu: Option<Compu>) {
+        self.flush_bits();
         let c = compu.unwrap_or_default();
         self.signals.push(Signal {
             name,
@@ -1226,8 +1535,42 @@ impl<'a> Layout<'a, '_> {
             unit: c.unit,
             value_table: c.table,
             bitfield: c.bitfield,
+            bits: None,
+            steps: self.steps.clone(),
         });
         self.at += len;
+    }
+    /// SP-022: consecutive members of a width that is not a whole number of
+    /// bytes are packed, in order, into one run of bits that starts at the
+    /// MSB of the current byte (big endian, MSB0) or at its LSB (little
+    /// endian, LSB0) and is padded to a whole byte by the next whole-byte
+    /// member or the end of the structure.
+    fn push_bits(&mut self, name: String, base: BaseType, width: u8, compu: Option<Compu>) {
+        if (self.bits % 8) + usize::from(width) > 64 {
+            self.flush_bits();
+        }
+        let byte = self.at + self.bits / 8;
+        let (slice, span) = BitSlice::new(self.ser.order, (self.bits % 8) as u8, width);
+        let c = compu.unwrap_or_default();
+        self.signals.push(Signal {
+            name,
+            byte_offset: byte,
+            byte_len: span,
+            base,
+            byte_order: self.ser.order,
+            factor: c.factor,
+            offset: c.offset,
+            unit: c.unit,
+            value_table: c.table,
+            bitfield: c.bitfield,
+            bits: Some(slice),
+            steps: self.steps.clone(),
+        });
+        self.bits += usize::from(width);
+    }
+    fn flush_bits(&mut self) {
+        self.at += self.bits.div_ceil(8);
+        self.bits = 0;
     }
 }
 
@@ -1428,15 +1771,61 @@ fn e2e_protections(
     out
 }
 
-/// Inserts the E2E header at `header_offset`, shifting data signals behind it.
-fn apply_e2e(signals: &mut Vec<Signal>, e2e: &E2eProtection) {
-    for s in signals.iter_mut() {
-        if s.byte_offset >= e2e.header_offset {
-            s.byte_offset += e2e.header_len;
+/// The payload end of `s` when every vector and string is empty; `None`
+/// for an element of a vector (an empty vector has none).
+fn min_end(s: &Signal) -> Option<usize> {
+    let mut at = 0usize;
+    for step in &s.steps {
+        match step {
+            Step::Fixed { bytes } => at += bytes,
+            Step::Skip { len_size, .. } => at += usize::from(*len_size),
+            Step::Element { .. } => return None,
         }
     }
-    for (name, at, base, order) in e2e.profile.header() {
-        signals.push(Signal {
+    Some(at + s.byte_offset + s.byte_len)
+}
+
+/// Inserts the E2E header at `header_offset`, shifting data signals behind
+/// it. A signal placed per message (SP-035) shifts when its walk starts at
+/// or behind the header.
+fn apply_e2e(signals: &mut Vec<Signal>, e2e: &E2eProtection) {
+    let mut first_shifted = None;
+    for (i, s) in signals.iter_mut().enumerate() {
+        let lead = s
+            .steps
+            .iter()
+            .map_while(|st| match st {
+                Step::Fixed { bytes } => Some(*bytes),
+                _ => None,
+            })
+            .sum::<usize>();
+        let start = if s.steps.is_empty() {
+            s.byte_offset
+        } else {
+            lead
+        };
+        if start < e2e.header_offset {
+            continue;
+        }
+        first_shifted.get_or_insert(i);
+        if s.steps.is_empty() {
+            s.byte_offset += e2e.header_len;
+        } else if let Some(Step::Fixed { bytes }) = s.steps.first_mut() {
+            *bytes += e2e.header_len;
+        } else {
+            s.steps.insert(
+                0,
+                Step::Fixed {
+                    bytes: e2e.header_len,
+                },
+            );
+        }
+    }
+    let header: Vec<Signal> = e2e
+        .profile
+        .header()
+        .iter()
+        .map(|(name, at, base, order)| Signal {
             name: (*name).into(),
             byte_offset: e2e.header_offset + at,
             byte_len: base.byte_len(),
@@ -1447,9 +1836,12 @@ fn apply_e2e(signals: &mut Vec<Signal>, e2e: &E2eProtection) {
             unit: String::new(),
             value_table: BTreeMap::new(),
             bitfield: Vec::new(),
-        });
-    }
-    signals.sort_by_key(|s| (s.byte_offset, !s.is_e2e_header()));
+            bits: None,
+            steps: Vec::new(),
+        })
+        .collect();
+    let at = first_shifted.unwrap_or(signals.len());
+    signals.splice(at..at, header);
 }
 
 pub fn from_arxml_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
@@ -1563,7 +1955,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             );
         }
     }
-    let mut bases: HashMap<String, Option<BaseType>> = HashMap::new();
+    let mut bases: HashMap<String, Option<Prim>> = HashMap::new();
     let mut compus: HashMap<String, Compu> = HashMap::new();
     let mut nodes = Vec::new();
     all(&root, "COMPU-METHOD", &mut nodes);
@@ -1782,6 +2174,9 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 diag(&mut ds, Severity::Error, idn, "invalid event id");
                 continue;
             };
+            // SP-022: props mapped onto the event win; props mapped onto the
+            // whole service (its interface or its deployment) override the
+            // big-endian default for every event of it.
             let ser = ser_of
                 .get(&p.path)
                 .or_else(|| ser_of.get(&d.path))
@@ -1789,6 +2184,12 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 .or_else(|| {
                     first_text(d, "TRANSFORMATION-PROPS-REF")
                         .and_then(|r| idx.abs.get(&r).and_then(|x| sers.get(&x.path)).copied())
+                })
+                .or_else(|| {
+                    ser_of
+                        .get(&inode.path)
+                        .or_else(|| ser_of.get(&n.path))
+                        .copied()
                 })
                 .unwrap_or_default();
             let mut layout = Layout {
@@ -1799,7 +2200,9 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 ds: &mut ds,
                 ser,
                 root_name: p.name.clone(),
+                steps: Vec::new(),
                 at: 0,
+                bits: 0,
                 signals: Vec::new(),
             };
             let complete = match layout.type_ref(&p.ty, d) {
@@ -1815,11 +2218,11 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             if let Some(e) = &protection {
                 apply_e2e(&mut signals, e);
             }
-            let payload_length = signals
+            // SP-035: with every vector and string empty.
+            let payload_length = signals.iter().filter_map(min_end).max().unwrap_or(0);
+            let fixed = signals
                 .iter()
-                .map(|s| s.byte_offset + s.byte_len)
-                .max()
-                .unwrap_or(0);
+                .all(|s| s.steps.is_empty() && s.base != BaseType::String);
             if let Some((bits, exact)) = protection
                 .as_ref()
                 .and_then(|e| Some((e.data_length_bits? as usize, e.data_length_exact)))
@@ -1827,7 +2230,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 // Extracts count the protected data with or without the 8
                 // SOME/IP header bytes the transformer shifts in front of it.
                 let spans = [payload_length * 8, (payload_length + 8) * 8];
-                if complete && exact && !spans.contains(&bits) {
+                if complete && fixed && exact && !spans.contains(&bits) {
                     diag(
                         &mut ds,
                         Severity::Warn,
@@ -1837,7 +2240,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                             p.name, spans[0]
                         ),
                     );
-                } else if complete && !exact && bits < spans[0] {
+                } else if complete && fixed && !exact && bits < spans[0] {
                     diag(
                         &mut ds,
                         Severity::Warn,
@@ -1924,18 +2327,190 @@ fn read_uint(b: &[u8], order: ByteOrder) -> u64 {
     }
 }
 
-// SP-021/SP-005/SP-031: fixed-offset catalog decode in each signal's byte
-// order; truncated fields are skipped.
+/// Reads the length field at `at` and returns `(first byte after the field,
+/// first byte after the counted bytes)`, both inside `end`.
+fn length_field(
+    payload: &[u8],
+    at: usize,
+    len_size: u8,
+    order: ByteOrder,
+    end: usize,
+) -> Option<(usize, usize)> {
+    let start = at.checked_add(usize::from(len_size))?;
+    if start > end {
+        return None;
+    }
+    let len = usize::try_from(read_uint(payload.get(at..start)?, order)).ok()?;
+    let stop = start.checked_add(len)?;
+    (stop <= end).then_some((start, stop))
+}
+
+/// SP-035: runs `steps` from `pos` with the limit `end`. `None` when a
+/// length field points past its limit or an element is not in the message.
+fn walk(steps: &[Step], payload: &[u8], pos: &mut usize, end: &mut usize) -> Option<()> {
+    for step in steps {
+        match step {
+            Step::Fixed { bytes } => {
+                *pos = pos.checked_add(*bytes)?;
+                if *pos > *end {
+                    return None;
+                }
+            }
+            Step::Skip { len_size, order } => {
+                *pos = length_field(payload, *pos, *len_size, *order, *end)?.1;
+            }
+            Step::Element {
+                len_size,
+                order,
+                index,
+                stride,
+                walk: each,
+            } => {
+                let (start, stop) = length_field(payload, *pos, *len_size, *order, *end)?;
+                *end = stop;
+                *pos = start;
+                match stride {
+                    Some(stride) => {
+                        let at = start.checked_add(stride.checked_mul(*index as usize)?)?;
+                        let item_end = at.checked_add(*stride)?;
+                        if item_end > stop {
+                            return None;
+                        }
+                        *pos = at;
+                        *end = item_end;
+                    }
+                    None => {
+                        for _ in 0..*index {
+                            let before = *pos;
+                            walk(each, payload, pos, end)?;
+                            // An element that takes no bytes (only from a
+                            // hand-written catalog) would loop `index` times
+                            // in place: up to 2^32 per signal per frame.
+                            if *pos <= before {
+                                return None;
+                            }
+                        }
+                        if *pos >= *end {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Some(())
+}
+
+/// The bytes of `s` in this payload: its value bytes, or for a string the
+/// counted bytes behind its length field. `None` when the message does not
+/// carry the whole field (missing, never partial: SP-005, SP-035).
+fn field<'p>(s: &Signal, payload: &'p [u8]) -> Option<&'p [u8]> {
+    let (mut pos, mut end) = (0usize, payload.len());
+    walk(&s.steps, payload, &mut pos, &mut end)?;
+    let at = pos.checked_add(s.byte_offset)?;
+    if s.base == BaseType::String {
+        if !matches!(s.byte_len, 1 | 2 | 4) {
+            return None;
+        }
+        let (start, stop) = length_field(payload, at, s.byte_len as u8, s.byte_order, end)?;
+        return payload.get(start..stop);
+    }
+    let stop = at.checked_add(s.byte_len)?;
+    if stop > end {
+        return None;
+    }
+    let bytes = payload.get(at..stop)?;
+    match s.bits {
+        Some(b)
+            if b.bit_len == 0
+                || usize::from(b.bit_offset) + usize::from(b.bit_len) > s.byte_len * 8
+                || s.byte_len > 8 =>
+        {
+            None
+        }
+        Some(_) => Some(bytes),
+        None if s.byte_len != s.base.byte_len() => None,
+        None => Some(bytes),
+    }
+}
+
+/// The raw bits of a numeric signal, a bit slice sign-extended to 64 bits
+/// when its base type is signed (SP-022).
+fn raw_bits(s: &Signal, bytes: &[u8]) -> Option<u64> {
+    let u = read_uint(bytes, s.byte_order);
+    let Some(b) = s.bits else {
+        return Some(u);
+    };
+    if matches!(s.base, BaseType::F32 | BaseType::F64 | BaseType::String) {
+        return None;
+    }
+    let lsb = match s.byte_order {
+        ByteOrder::Big => bytes.len() * 8 - usize::from(b.bit_offset) - usize::from(b.bit_len),
+        ByteOrder::Little => usize::from(b.bit_offset),
+    };
+    let width = u32::from(b.bit_len);
+    let v = (u >> lsb) & (u64::MAX >> (64 - width));
+    let signed = matches!(
+        s.base,
+        BaseType::I8 | BaseType::S16 | BaseType::I32 | BaseType::I64
+    );
+    Some(if signed && width < 64 && v >> (width - 1) & 1 == 1 {
+        v | (u64::MAX << width)
+    } else {
+        v
+    })
+}
+
+/// SP-035: the text of a SOME/IP string: a UTF-8 or UTF-16 byte-order mark
+/// picks the encoding (UTF-8 without one), and the NUL terminator ends it.
+fn string_text(b: &[u8]) -> String {
+    let text = if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(rest).into_owned()
+    } else if b.starts_with(&[0xFE, 0xFF]) || b.starts_with(&[0xFF, 0xFE]) {
+        let big = b[0] == 0xFE;
+        let words: Vec<u16> = b[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|x| {
+                if big {
+                    u16::from_be_bytes(*x)
+                } else {
+                    u16::from_le_bytes(*x)
+                }
+            })
+            .collect();
+        String::from_utf16_lossy(&words)
+    } else {
+        String::from_utf8_lossy(b).into_owned()
+    };
+    match text.find('\0') {
+        Some(i) => text[..i].to_string(),
+        None => text,
+    }
+}
+
+// SP-021/SP-005/SP-031/SP-022/SP-035: catalog decode in each signal's byte
+// order, bit slices included, at the offset each message gives; fields a
+// message does not wholly carry are skipped.
 pub fn decode(signals: &[Signal], payload: &[u8]) -> Vec<DecodedSignal> {
     signals
         .iter()
         .filter_map(|s| {
-            if s.byte_len != s.base.byte_len() {
-                return None;
-            }
-            let b = payload.get(s.byte_offset..s.byte_offset + s.byte_len)?;
+            let b = field(s, payload)?;
             let hex = b.iter().map(|x| format!("{x:02X}")).collect::<String>();
-            let u = read_uint(b, s.byte_order);
+            if s.base == BaseType::String {
+                let text = string_text(b);
+                return Some(DecodedSignal {
+                    name: s.name.clone(),
+                    raw_hex: hex,
+                    raw_dec: text.clone(),
+                    scaled: b.len() as f64,
+                    unit: s.unit.clone(),
+                    label: Some(text),
+                });
+            }
+            let u = raw_bits(s, b)?;
             let (raw_dec, raw, lookup) = match s.base {
                 BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 => {
                     (u.to_string(), u as f64, i64::try_from(u).ok())
@@ -1968,6 +2543,7 @@ pub fn decode(signals: &[Signal], payload: &[u8]) -> Vec<DecodedSignal> {
                     let v = u != 0;
                     (v.to_string(), if v { 1.0 } else { 0.0 }, Some(i64::from(v)))
                 }
+                BaseType::String => return None,
             };
             let label = lookup
                 .and_then(|v| s.value_table.get(&v).cloned())
@@ -1994,14 +2570,14 @@ pub fn decode(signals: &[Signal], payload: &[u8]) -> Vec<DecodedSignal> {
 /// Scaled physical value of one signal, without the string formatting
 /// `decode` does for the detail panel. The time-series path calls this once
 /// per signal per frame, so it allocates nothing. Reads in the signal's byte
-/// order (SP-031). `None` when the payload is too short for the signal
-/// (missing on truncation, SP-005).
+/// order (SP-031), bit slices (SP-022) and per-message offsets (SP-035).
+/// `None` when the payload does not carry the whole field (missing on
+/// truncation, SP-005) and for strings, which have no numeric value.
 pub fn decode_scaled(s: &Signal, payload: &[u8]) -> Option<f64> {
-    if s.byte_len != s.base.byte_len() {
+    if s.base == BaseType::String {
         return None;
     }
-    let b = payload.get(s.byte_offset..s.byte_offset.checked_add(s.byte_len)?)?;
-    let u = read_uint(b, s.byte_order);
+    let u = raw_bits(s, field(s, payload)?)?;
     let raw = match s.base {
         BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64 => u as f64,
         BaseType::I8 => f64::from(u as u8 as i8),
@@ -2017,6 +2593,7 @@ pub fn decode_scaled(s: &Signal, payload: &[u8]) -> Option<f64> {
                 0.0
             }
         }
+        BaseType::String => return None,
     };
     Some(raw * s.factor + s.offset)
 }
@@ -2220,6 +2797,8 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
             value_table: BTreeMap::new(),
             byte_order: ByteOrder::Big,
             bitfield: Vec::new(),
+            bits: None,
+            steps: Vec::new(),
         };
         assert_eq!(
             decode(&[mk(BaseType::I32)], &(-7i32).to_be_bytes())[0].raw_dec,
@@ -2245,6 +2824,8 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
             value_table: BTreeMap::new(),
             byte_order: ByteOrder::Big,
             bitfield: Vec::new(),
+            bits: None,
+            steps: Vec::new(),
         };
         assert!(decode(std::slice::from_ref(&signal), &[0]).is_empty());
         let decoded = decode(&[signal], &[0, 0x01, 0x2c]);
@@ -2278,6 +2859,8 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
                 value_table: BTreeMap::new(),
                 byte_order: ByteOrder::Big,
                 bitfield: Vec::new(),
+                bits: None,
+                steps: Vec::new(),
             };
             let payload = [0x00, 0x3f, 0x80, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
             // SP-031: both byte orders agree with the detail path.
@@ -2307,13 +2890,38 @@ mod adaptive_tests {
 
     const XML: &str = include_str!("../../../fixtures/arxml/adaptive-r19.arxml");
 
-    fn layout(event: &Event) -> String {
+    /// `name@offset:Base[:le]`; a signal placed per message (SP-035) shows
+    /// its walk in brackets: `n` fixed bytes, `s` a skipped length-prefixed
+    /// member, `eI/S` element I of stride S (`eI/w` walked); a bit slice
+    /// (SP-022) adds `.bit+width`.
+    pub(crate) fn layout(event: &Event) -> String {
         event
             .signals
             .iter()
             .map(|s| {
+                let walk = if s.steps.is_empty() {
+                    String::new()
+                } else {
+                    let steps: Vec<String> = s
+                        .steps
+                        .iter()
+                        .map(|st| match st {
+                            Step::Fixed { bytes } => bytes.to_string(),
+                            Step::Skip { .. } => "s".into(),
+                            Step::Element { index, stride, .. } => match stride {
+                                Some(st) => format!("e{index}/{st}"),
+                                None => format!("e{index}/w"),
+                            },
+                        })
+                        .collect();
+                    format!("[{}]", steps.join(" "))
+                };
+                let bits = s
+                    .bits
+                    .map(|b| format!(".{}+{}", b.bit_offset, b.bit_len))
+                    .unwrap_or_default();
                 format!(
-                    "{}@{}:{:?}{}",
+                    "{}@{walk}{}{bits}:{:?}{}",
                     s.name,
                     s.byte_offset,
                     s.base,
@@ -2370,16 +2978,23 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
         assert_eq!(list.signals[5].bitfield.len(), 3);
 
         let diag_event = &s.events[1];
-        assert_eq!(
-            layout(diag_event),
-            "Voltage@0:U16:le,Temps[0]@2:I8:le,Temps[1]@3:I8:le"
+        // SP-035: the trailing `Log` vector (no declared maximum) is laid
+        // out per message, 64 elements of it.
+        assert!(
+            layout(diag_event).starts_with(
+                "Voltage@0:U16:le,Temps[0]@2:I8:le,Temps[1]@3:I8:le,\
+                 Log._ArrayLength@4:U32:le,Log[0]@[4 e0/1]0:U8:le,Log[1]@[4 e1/1]0:U8:le,"
+            ),
+            "{}",
+            layout(diag_event)
         );
+        assert_eq!(diag_event.signals.len(), 4 + 64);
         // EVENT-ID 2 in the extract: the notification bit is added.
         assert_eq!(diag_event.event_id, 0x8002);
         assert_eq!(diag_event.byte_order, ByteOrder::Little);
         assert_eq!(
             (diag_event.payload_length, diag_event.layout_complete),
-            (4, false)
+            (8, true)
         );
         assert_eq!(diag_event.signals[0].unit, "V");
 
@@ -2438,6 +3053,8 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             unit: String::new(),
             value_table: BTreeMap::new(),
             bitfield: Vec::new(),
+            bits: None,
+            steps: Vec::new(),
         }];
         signals.push(Signal {
             name: "B".into(),
@@ -2560,10 +3177,10 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             "<SIZE-OF-STRUCT-LENGTH-FIELD>2</SIZE-OF-STRUCT-LENGTH-FIELD>",
         );
         let (c, _) = from_arxml(&xml).unwrap();
-        assert_eq!(
-            layout(&c.services[0].events[1]),
-            "_StructLength@0:U16:le,Voltage@2:U16:le,Temps[0]@4:I8:le,Temps[1]@5:I8:le"
-        );
+        assert!(layout(&c.services[0].events[1]).starts_with(
+            "_StructLength@0:U16:le,Voltage@2:U16:le,Temps[0]@4:I8:le,Temps[1]@5:I8:le,\
+             Log._ArrayLength@6:U32:le,Log[0]@[6 e0/1]0:U8:le,"
+        ));
     }
 
     #[test]
@@ -2611,9 +3228,9 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             got,
             [
                 "Warn E2E profile PROFILE_11 is not supported (P04 to P07 are)",
-                "Warn ActiveDtcs: variable-size array ends the fixed layout at payload byte 0",
                 "Info Spectrum[128] occupies 128 bytes and is not expanded into signals",
-                "Warn Detections: variable-size VECTOR ends the fixed layout at payload byte 0",
+                // SP-035: vectors are laid out per message now.
+                "Info Detections: elements beyond 64 of the variable-size array are not expanded into signals",
             ],
             "{d:#?}"
         );
@@ -2661,7 +3278,9 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             .flat_map(|s| &s.events)
             .map(|e| e.signals.len())
             .sum();
-        assert_eq!(signals, 19 + 29 + 10 + 4 + 10 + 7);
+        // SP-035: ActiveDtcs (length + 32 elements) and Detections (length
+        // + 64 elements of 7 members) now have signals.
+        assert_eq!(signals, 19 + 29 + 10 + 4 + 10 + 7 + (1 + 32) + (1 + 64 * 7));
     }
 
     #[test]
@@ -2719,9 +3338,18 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             Some("RearRight")
         );
 
-        // A variable-size application array ends the layout, and says so.
+        // SP-035: a variable-size application array (at most 32 elements)
+        // is laid out per message behind its 4-byte length field.
         let dtcs = event(&c, 0x4D01, 0x8002);
-        assert!(!dtcs.layout_complete && dtcs.signals.is_empty());
+        assert!(dtcs.layout_complete);
+        assert_eq!(dtcs.signals.len(), 1 + 32);
+        assert!(
+            layout(dtcs).starts_with(
+                "_ArrayLength@0:U32,ActiveDtcs[0]@[e0/4]0:U32,ActiveDtcs[1]@[e1/4]0:U32,"
+            ),
+            "{}",
+            layout(dtcs)
+        );
     }
 
     #[test]
@@ -2868,5 +3496,401 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             ),
             "{d:#?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod variable_size_tests {
+    use super::adaptive_tests::layout;
+    use super::*;
+
+    // SP-035, SP-022: see the comment at the top of the fixture.
+    const XML: &str = include_str!("../../../fixtures/arxml/adaptive-variable-size.arxml");
+
+    fn event(c: &Catalog, service: u16, event: u16) -> &Event {
+        c.event(service, event).unwrap()
+    }
+    fn hex(s: &str) -> Vec<u8> {
+        let s: String = s.split_whitespace().collect();
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    }
+    /// `name -> decode_scaled` over every signal, checked against `decode`.
+    fn values(e: &Event, payload: &[u8]) -> BTreeMap<String, Option<f64>> {
+        let detail = decode(&e.signals, payload);
+        e.signals
+            .iter()
+            .map(|s| {
+                let v = decode_scaled(s, payload);
+                let d = detail.iter().find(|d| d.name == s.name);
+                if s.base != BaseType::String {
+                    assert_eq!(v, d.map(|d| d.scaled), "{} detail/scaled", s.name);
+                }
+                (s.name.clone(), v)
+            })
+            .collect()
+    }
+    fn text(e: &Event, payload: &[u8], name: &str) -> Option<String> {
+        decode(&e.signals, payload)
+            .into_iter()
+            .find(|d| d.name == name)
+            .and_then(|d| d.label)
+    }
+
+    /// The Tracks message, hand-built: Seq 7; two tracks (Id 10 at
+    /// (1.00, -2.00) m named "car", Id 11 at (3.00, 0.50) m named "ped",
+    /// both with a UTF-8 BOM and a NUL); Status 5; Sensor "front"; an empty
+    /// Spare vector; Tail 0xDEADBEEF. 2-byte array and 1-byte string length
+    /// fields, big endian.
+    const TRACKS: &str = "0007 001C \
+        000A 0064 FF38 07 EFBBBF 636172 00 \
+        000B 012C 0032 07 EFBBBF 706564 00 \
+        05 09 EFBBBF 66726F6E74 00 0000 DEADBEEF";
+
+    #[test]
+    fn vector_of_structs_then_scalars_and_strings_sp_035() {
+        // SP-035: a vector of structs (each with a nested struct and a
+        // string), then a scalar, a string, an empty vector and a scalar.
+        let (c, d) = from_arxml(XML).unwrap();
+        let got: Vec<_> = d
+            .iter()
+            .map(|x| format!("{:?} {}", x.severity, x.message))
+            .collect();
+        assert_eq!(
+            got,
+            ["Info Spare: elements beyond 64 of the variable-size array are not expanded into signals"],
+            "{d:#?}"
+        );
+        let e = event(&c, 0x5A01, 0x8001);
+        assert!(e.layout_complete);
+        // Every vector and string empty: 2 + 2 + 1 + 1 + 2 + 4.
+        assert_eq!(e.payload_length, 12);
+        let l = layout(e);
+        assert!(
+            l.starts_with(
+                "Seq@0:U16,Tracks._ArrayLength@2:U16,\
+                 Tracks[0].Id@[2 e0/w]0:U16,Tracks[0].Pos.X@[2 e0/w]2:S16,\
+                 Tracks[0].Pos.Y@[2 e0/w]4:S16,Tracks[0].Name@[2 e0/w]6:String,\
+                 Tracks[1].Id@[2 e1/w]0:U16,"
+            ),
+            "{l}"
+        );
+        assert!(
+            l.contains(
+                "Tracks[2].Name@[2 e2/w]6:String,Status@[2 s]0:U8,Sensor@[2 s]1:String,\
+                 Spare._ArrayLength@[2 s 1 s]0:U16,Spare[0]@[2 s 1 s e0/4]0:U32,"
+            ),
+            "{l}"
+        );
+        assert!(l.ends_with(",Tail@[2 s 1 s s]0:U32"), "{l}");
+        assert_eq!(e.signals.len(), 2 + 3 * 4 + 2 + 1 + 64 + 1);
+        // Tracks elements hold a string, so each is passed by a walk.
+        let walk = e.signals[2].steps.last().unwrap();
+        assert_eq!(
+            walk,
+            &Step::Element {
+                len_size: 2,
+                order: ByteOrder::Big,
+                index: 0,
+                stride: None,
+                walk: vec![
+                    Step::Fixed { bytes: 6 },
+                    Step::Skip {
+                        len_size: 1,
+                        order: ByteOrder::Big
+                    }
+                ],
+            }
+        );
+        let x = e
+            .signals
+            .iter()
+            .find(|s| s.name == "Tracks[1].Pos.X")
+            .unwrap();
+        assert_eq!((x.factor, x.unit.as_str()), (0.01, "m"));
+
+        let p = hex(TRACKS);
+        assert_eq!(p.len(), 49);
+        let v = values(e, &p);
+        let close = |n: &str, want: f64| {
+            let got = v[n].unwrap_or_else(|| panic!("{n} missing"));
+            assert!((got - want).abs() < 1e-9, "{n}: {got} != {want}");
+        };
+        close("Seq", 7.0);
+        close("Tracks._ArrayLength", 28.0);
+        close("Tracks[0].Id", 10.0);
+        close("Tracks[0].Pos.X", 1.0);
+        close("Tracks[0].Pos.Y", -2.0);
+        close("Tracks[1].Id", 11.0);
+        close("Tracks[1].Pos.X", 3.0);
+        close("Tracks[1].Pos.Y", 0.5);
+        close("Status", 5.0);
+        close("Spare._ArrayLength", 0.0);
+        close("Tail", 3_735_928_559.0);
+        // The third track and every Spare element are not in this message.
+        assert_eq!(v["Tracks[2].Id"], None);
+        assert_eq!(v["Spare[0]"], None);
+        assert_eq!(text(e, &p, "Tracks[0].Name").as_deref(), Some("car"));
+        assert_eq!(text(e, &p, "Tracks[1].Name").as_deref(), Some("ped"));
+        assert_eq!(text(e, &p, "Sensor").as_deref(), Some("front"));
+        assert_eq!(text(e, &p, "Tracks[2].Name"), None);
+        // Strings have no numeric value to plot.
+        assert_eq!(v["Sensor"], None);
+
+        // An empty Tracks vector: every later member shifts back 28 bytes.
+        let empty = hex("0007 0000 05 09 EFBBBF 66726F6E74 00 0000 DEADBEEF");
+        let v = values(e, &empty);
+        assert_eq!(v["Tracks[0].Id"], None);
+        assert_eq!(v["Status"], Some(5.0));
+        assert_eq!(v["Tail"], Some(3_735_928_559.0));
+        assert_eq!(text(e, &empty, "Sensor").as_deref(), Some("front"));
+    }
+
+    #[test]
+    fn length_past_the_payload_makes_the_rest_missing_sp_035() {
+        // SP-035: never partial. A Tracks length of 0xFF (past the end) or a
+        // message cut inside the vector leaves Seq and the length itself,
+        // and nothing after.
+        let (c, _) = from_arxml(XML).unwrap();
+        let e = event(&c, 0x5A01, 0x8001);
+        let mut p = hex(TRACKS);
+        p[3] = 0xFF;
+        let v = values(e, &p);
+        assert_eq!(v["Seq"], Some(7.0));
+        assert_eq!(v["Tracks._ArrayLength"], Some(255.0));
+        for n in [
+            "Tracks[0].Id",
+            "Tracks[1].Pos.X",
+            "Status",
+            "Spare._ArrayLength",
+            "Tail",
+        ] {
+            assert_eq!(v[n], None, "{n}");
+        }
+        assert_eq!(text(e, &p, "Sensor"), None);
+        let cut = &hex(TRACKS)[..20];
+        let v = values(e, cut);
+        assert_eq!(v["Seq"], Some(7.0));
+        assert!(
+            v.iter()
+                .filter(|(n, _)| !matches!(n.as_str(), "Seq" | "Tracks._ArrayLength"))
+                .all(|(_, x)| x.is_none()),
+            "{v:?}"
+        );
+        // A string whose length runs past the payload is missing too.
+        let mut p = hex(TRACKS);
+        let at = p.len() - 4 - 2 - 10;
+        assert_eq!(p[at], 0x09);
+        p[at] = 0x40;
+        assert_eq!(text(e, &p, "Sensor"), None);
+        assert_eq!(values(e, &p)["Tail"], None);
+        assert_eq!(values(e, &p)["Status"], Some(5.0));
+    }
+
+    #[test]
+    fn dynamic_struct_is_passed_by_its_length_field_sp_035() {
+        // SP-035, SP-029: 2-byte struct length fields; the inner struct holds
+        // a string (4-byte length field by default) and two bytes a newer
+        // version added. Uptime is read behind the inner struct's length.
+        let (c, _) = from_arxml(XML).unwrap();
+        let e = event(&c, 0x5A01, 0x8003);
+        assert_eq!(
+            layout(e),
+            "_StructLength@0:U16,Build._StructLength@2:U16,Build.Version@4:String,\
+             Build.Rev@[4 s]0:U8,Uptime@[2 s]0:U32"
+        );
+        assert_eq!(e.payload_length, 2 + 2 + 4 + 1);
+        let p = hex("0011 000B 00000004 312E3200 03 AABB 00010000");
+        let v = values(e, &p);
+        assert_eq!(v["Build.Rev"], Some(3.0));
+        assert_eq!(v["Uptime"], Some(65_536.0));
+        assert_eq!(text(e, &p, "Build.Version").as_deref(), Some("1.2"));
+    }
+
+    #[test]
+    fn msb0_bit_slices_pack_and_decode_sp_022() {
+        // SP-022: 3 + 1 + 13 + 6 bits packed MSB0 from byte 0 (Level spans
+        // three bytes), padded; a whole byte; a 5-bit slice. Big endian by
+        // default. Mode 5, Active 1, Level 0x1ABC, Temp -3 (x0.5 degC),
+        // Count 200, Spare 0b10110.
+        let (c, _) = from_arxml(XML).unwrap();
+        let e = event(&c, 0x5A01, 0x8002);
+        assert_eq!(
+            layout(e),
+            "Mode@0.0+3:U8,Active@0.3+1:U8,Level@0.4+13:U16,Temp@2.1+6:I8,\
+             Count@3:U8,Spare@4.0+5:U8"
+        );
+        assert_eq!(e.payload_length, 5);
+        let level = e.signals.iter().find(|s| s.name == "Level").unwrap();
+        assert_eq!(level.byte_len, 3);
+        assert_eq!(level.bits.unwrap().bit_position, 7);
+        let p = hex("BD 5E 7A C8 B0");
+        let v = values(e, &p);
+        assert_eq!(v["Mode"], Some(5.0));
+        assert_eq!(v["Active"], Some(1.0));
+        assert_eq!(v["Level"], Some(6844.0));
+        assert_eq!(v["Temp"], Some(-1.5));
+        assert_eq!(v["Count"], Some(200.0));
+        assert_eq!(v["Spare"], Some(22.0));
+        assert_eq!(text(e, &p, "Mode").as_deref(), Some("kTracking"));
+        let d = decode(&e.signals, &p);
+        assert_eq!(d.iter().find(|x| x.name == "Temp").unwrap().raw_dec, "-3");
+        // Missing on truncation, never partial: Level needs three bytes.
+        let v = values(e, &p[..2]);
+        assert_eq!((v["Active"], v["Level"]), (Some(1.0), None));
+    }
+
+    #[test]
+    fn per_service_byte_order_override_and_intel_slices_sp_022() {
+        // SP-022: little endian mapped onto the Body service applies to
+        // Pack; PackBE's own event mapping (big endian) wins over it.
+        let (c, _) = from_arxml(XML).unwrap();
+        let pack = event(&c, 0x5A02, 0x8001);
+        assert_eq!(pack.byte_order, ByteOrder::Little);
+        assert_eq!(
+            layout(pack),
+            "Speed@0:U16:le,Odo@2:U32:le,Gear@6.0+4:U8:le,Torque@6.4+10:S16:le,Tail@8:U8:le"
+        );
+        let v = values(pack, &hex("3412 A0860100 C639 7F"));
+        assert_eq!(
+            (v["Speed"], v["Odo"], v["Gear"], v["Torque"], v["Tail"]),
+            (
+                Some(4660.0),
+                Some(100_000.0),
+                Some(6.0),
+                Some(-100.0),
+                Some(127.0)
+            )
+        );
+        let be = event(&c, 0x5A02, 0x8002);
+        assert_eq!(be.byte_order, ByteOrder::Big);
+        assert_eq!(
+            layout(be),
+            "Speed@0:U16,Odo@2:U32,Gear@6.0+4:U8,Torque@6.4+10:S16,Tail@8:U8"
+        );
+        let v = values(be, &hex("1234 000186A0 6E70 7F"));
+        assert_eq!(
+            (v["Speed"], v["Odo"], v["Gear"], v["Torque"], v["Tail"]),
+            (
+                Some(4660.0),
+                Some(100_000.0),
+                Some(6.0),
+                Some(-100.0),
+                Some(127.0)
+            )
+        );
+        // The Tracker service has no service-level props: big endian.
+        assert_eq!(event(&c, 0x5A01, 0x8002).byte_order, ByteOrder::Big);
+    }
+
+    #[test]
+    fn e2e_header_shifts_members_placed_per_message_sp_035() {
+        // SP-035, SP-030: an E2E header in front moves the walk's start, and
+        // the header fields go before the first moved signal.
+        let (c, _) = from_arxml(XML).unwrap();
+        let mut signals = event(&c, 0x5A01, 0x8003).signals.clone();
+        apply_e2e(
+            &mut signals,
+            &E2eProtection {
+                profile: E2eProfile::P05,
+                data_id: 1,
+                offset_bits: 64,
+                header_offset: 0,
+                header_len: 3,
+                data_length_bits: None,
+                data_length_exact: false,
+            },
+        );
+        let e = Event {
+            signals,
+            ..event(&c, 0x5A01, 0x8003).clone()
+        };
+        assert_eq!(
+            layout(&e),
+            "E2E_CRC@0:U16:le,E2E_Counter@2:U8,_StructLength@3:U16,\
+             Build._StructLength@5:U16,Build.Version@7:String,\
+             Build.Rev@[7 s]0:U8,Uptime@[5 s]0:U32"
+        );
+        let p = hex("AAAA 01 0011 000B 00000004 312E3200 03 AABB 00010000");
+        let v = values(&e, &p);
+        assert_eq!((v["Build.Rev"], v["Uptime"]), (Some(3.0), Some(65_536.0)));
+    }
+
+    #[test]
+    fn decode_vector_corpus_sp_022() {
+        // SP-022, SP-005, SP-021, SP-035: the shared corpus in fixtures/.
+        let corpus: serde_json::Value =
+            serde_json::from_str(include_str!("../../../fixtures/decode-vectors.json")).unwrap();
+        let cases = corpus["cases"].as_array().unwrap();
+        assert!(cases.len() >= 25);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let signal: Signal = serde_json::from_value(case["signal"].clone()).unwrap();
+            let payload = hex(case["payload"].as_str().unwrap());
+            let detail = decode(std::slice::from_ref(&signal), &payload);
+            if let Some(want) = case.get("text") {
+                assert_eq!(
+                    detail.first().and_then(|d| d.label.clone()).as_deref(),
+                    want.as_str(),
+                    "{name}"
+                );
+                assert_eq!(decode_scaled(&signal, &payload), None, "{name}");
+                continue;
+            }
+            let want = case["scaled"].as_f64();
+            let got = decode_scaled(&signal, &payload);
+            assert_eq!(
+                got.map(f64::to_bits),
+                want.map(f64::to_bits),
+                "{name}: {got:?} != {want:?}"
+            );
+            assert_eq!(
+                detail.first().map(|d| d.scaled.to_bits()),
+                got.map(f64::to_bits),
+                "{name}: decode and decode_scaled differ"
+            );
+        }
+    }
+
+    #[test]
+    fn element_walk_that_takes_no_bytes_is_missing_sp_035() {
+        // SP-035: a hand-written catalog whose element walk takes no bytes
+        // and asks for element 2^32 - 1 is missing at once, not a 4-billion
+        // pass loop per frame.
+        let (c, _) = from_arxml(XML).unwrap();
+        let mut s = event(&c, 0x5A01, 0x8001).signals[0].clone();
+        s.steps = vec![Step::Element {
+            len_size: 1,
+            order: ByteOrder::Big,
+            index: u32::MAX,
+            stride: None,
+            walk: vec![Step::Fixed { bytes: 0 }],
+        }];
+        let started = std::time::Instant::now();
+        assert_eq!(decode_scaled(&s, &[8, 0, 1, 2, 3, 4, 5, 6, 7]), None);
+        assert!(started.elapsed().as_secs() < 1);
+    }
+
+    #[test]
+    fn signals_round_trip_through_json_sp_035() {
+        // The catalog JSON (catalog_signals) carries the bit slice and the
+        // per-message walk, and reads back to the same signal.
+        let (c, _) = from_arxml(XML).unwrap();
+        for e in c.services.iter().flat_map(|s| &s.events) {
+            for s in &e.signals {
+                let json = serde_json::to_value(s).unwrap();
+                let back: Signal = serde_json::from_value(json).unwrap();
+                assert_eq!(&back, s);
+            }
+        }
+        let json = serde_json::to_value(&event(&c, 0x5A01, 0x8002).signals[2]).unwrap();
+        assert_eq!(json["bits"]["bitOffset"], 4);
+        assert_eq!(json["bits"]["bitLen"], 13);
+        let json = serde_json::to_value(&event(&c, 0x5A01, 0x8001).signals[3]).unwrap();
+        assert_eq!(json["steps"][0]["op"], "fixed");
+        assert_eq!(json["steps"][1]["op"], "element");
+        assert_eq!(json["steps"][1]["lenSize"], 2);
     }
 }

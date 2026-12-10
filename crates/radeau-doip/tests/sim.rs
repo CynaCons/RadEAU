@@ -774,3 +774,63 @@ fn dg_025_tester_present_holds_the_authenticated_session_across_a_pause() {
     let lost = auth(4000);
     assert_eq!(lost.outcome, Some(Outcome::Negative), "{lost:?}");
 }
+
+/// The simulator script for SRS_diagnostics DG-055..057
+/// (fixtures/doip-sim/uds-decoding.json), on a free port.
+fn uds_decoding_sim() -> Sim {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/doip-sim/uds-decoding.json");
+    let mut cfg: SimConfig = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    cfg.listen = "127.0.0.1:0".parse().unwrap();
+    Sim::start(cfg, false).unwrap()
+}
+
+#[test]
+// DG-056
+fn dg_056_simulator_runs_a_64_block_download() {
+    let sim = uds_decoding_sim();
+    let conn = tester(&sim, &[0x1A01]);
+    assert_eq!(open(&conn), "active");
+    // 64 blocks of 256 bytes to 0x00080000.
+    let r = request(
+        &conn,
+        &[0x34, 0x00, 0x44, 0, 8, 0, 0, 0, 0, 0x40, 0x00],
+        None,
+    );
+    assert_eq!(r.responses[0].hex, "74200102");
+    for i in 1..=64u8 {
+        let mut b = vec![0x36, i];
+        b.extend(std::iter::repeat_n(i, 256));
+        let r = request(&conn, &b, None);
+        assert_eq!(r.responses[0].hex, format!("76{i:02X}"));
+    }
+    let r = request(&conn, &[0x37], None);
+    assert_eq!(r.outcome, Some(Outcome::Positive));
+    assert_eq!(r.responses[0].hex, "77");
+    // A wrong counter is refused, an exit without a transfer too.
+    request(&conn, &[0x34, 0x00, 0x11, 0x10, 0x02], None);
+    let r = request(&conn, &[0x36, 0x02, 0xAA], None);
+    assert_eq!(r.responses[0].hex, "7F3673");
+    let r = request(&conn, &[0x36, 0x01, 0xAA, 0xBB], None);
+    assert_eq!(r.responses[0].hex, "7601");
+    assert_eq!(request(&conn, &[0x37], None).responses[0].hex, "77");
+    assert_eq!(request(&conn, &[0x37], None).responses[0].hex, "7F3724");
+}
+
+#[test]
+// DG-055, DG-057
+fn dg_055_dg_057_simulator_answers_multi_did_and_three_dtcs() {
+    let sim = uds_decoding_sim();
+    let conn = tester(&sim, &[0x1A01]);
+    assert_eq!(open(&conn), "active");
+    let r = request(&conn, &[0x22, 0xF1, 0x90, 0xF1, 0x8C], None);
+    assert_eq!(
+        r.responses[0].hex,
+        format!(
+            "62F190{}F18C534E2D3030343200",
+            radeau_doip::codec::hex(b"RADEAUSIM00000001")
+        )
+    );
+    let r = request(&conn, &[0x19, 0x02, 0xFF], None);
+    assert_eq!(r.responses[0].hex, "5902FF012345095210002FC1008704");
+}

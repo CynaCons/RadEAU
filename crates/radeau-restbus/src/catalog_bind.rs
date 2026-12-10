@@ -67,6 +67,9 @@ pub fn someip_event_from_catalog(
     let mut notes = Vec::new();
     let mut signals = Vec::new();
     let mut span = 0usize;
+    // SP-035: one note for them all — a 64-element vector of structs would
+    // otherwise list hundreds of members.
+    let mut per_message: Vec<String> = Vec::new();
     for s in event
         .get("signals")
         .and_then(Value::as_array)
@@ -83,6 +86,19 @@ pub fn someip_event_from_catalog(
             notes.push(format!("{name}: no byte layout, skipped"));
             continue;
         };
+        // SP-035: a member placed per message (behind or inside a vector,
+        // string or dynamic struct) and a string have no fixed bytes to set.
+        if s.get("steps")
+            .and_then(Value::as_array)
+            .is_some_and(|v| !v.is_empty())
+        {
+            per_message.push(name);
+            continue;
+        }
+        if s.get("base").and_then(Value::as_str) == Some("string") {
+            notes.push(format!("{name}: a string, skipped"));
+            continue;
+        }
         span = span.max(byte_offset + byte_len);
         if byte_len == 0 || byte_len > 8 {
             notes.push(format!(
@@ -96,11 +112,20 @@ pub fn someip_event_from_catalog(
             byte_len,
             encoding: encoding(s.get("base").and_then(Value::as_str).unwrap_or("u8")),
             byte_order: byte_order(s.get("byteOrder"), event_order),
+            // SP-022: the importer's bit slice (`bits.bitPosition` is the
+            // LSB index in the container) or a flat hand-written one.
             bit_position: s
-                .get("bitPosition")
+                .get("bits")
+                .and_then(|b| b.get("bitPosition"))
+                .or_else(|| s.get("bitPosition"))
                 .and_then(Value::as_u64)
                 .map(|n| n as u8),
-            bit_length: s.get("bitLength").and_then(Value::as_u64).map(|n| n as u8),
+            bit_length: s
+                .get("bits")
+                .and_then(|b| b.get("bitLen"))
+                .or_else(|| s.get("bitLength"))
+                .and_then(Value::as_u64)
+                .map(|n| n as u8),
             factor: s
                 .get("factor")
                 .and_then(Value::as_f64)
@@ -127,6 +152,18 @@ pub fn someip_event_from_catalog(
         let (lo, hi) = sig.range();
         sig.value = 0f64.clamp(lo, hi);
         signals.push(sig);
+    }
+    match per_message.len() {
+        0 => {}
+        1 => notes.push(format!(
+            "{}: placed per message behind a variable-size member, skipped",
+            per_message[0]
+        )),
+        n => notes.push(format!(
+            "{n} members placed per message behind or inside a variable-size member, skipped ({}{})",
+            per_message[..n.min(3)].join(", "),
+            if n > 3 { ", …" } else { "" }
+        )),
     }
     let payload_length = usize_of(event, "payloadLength").unwrap_or(span).max(span);
     if event.get("layoutComplete").and_then(Value::as_bool) == Some(false) {

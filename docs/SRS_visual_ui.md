@@ -289,6 +289,7 @@ WebView localStorage (`radeau.*`).
 | Protocols › rail expanded (VU-033) | `ui.protocols.railExpanded` | expanded | WebView before first paint |
 | Protocols › Auto refresh (VU-042) | `ui.protocols.autoRefresh` | off | WebView before first paint |
 | Protocols › Auto refresh period (VU-042) | `ui.protocols.refreshPeriodMs` | 2000 | WebView before first paint |
+| Protocols › PTP › chart window (NV-003) | `ui.protocols.ptpWindowS` | 120 s (30 / 120 / 600) | WebView before first paint |
 | Simulation › rail expanded | `ui.simulation.railExpanded` | expanded | WebView before first paint |
 | Simulation › selected page | `ui.simulation.page` | Rest-bus | WebView before first paint |
 | DoIP › connection fields (entity, addresses, activation, version) | `ui.doip.connectForm` | tester 0x0E80, functional 0xE400, v3 | WebView before first paint |
@@ -842,12 +843,37 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   and the PTP panel live in Protocols (§5.6). One `text-secondary` line
   between the Connection and Topology panels names them, each name a link
   that opens its Protocols page.
-- **SD monitor panel** (in Protocols since v0.1.36): per-service state
-  machine rows with TTL countdowns; selecting a state transition selects its
-  frame in Trace.
-- **PTP panel** (in Protocols since v0.1.36): sync tree plus per-node
-  offset/rate charts through the standard chart stack
-  ([SRS_graphing.md](SRS_graphing.md)).
+- **SD monitor panel** (in Protocols since v0.1.36; live since v0.1.53,
+  SRS_ecu_netsim NV-002): the core's passive SD state machine, polled once a
+  second while a session runs and the SOME/IP-SD page is visible. A caption
+  (services up of total, subscriptions, SD messages, model time, reboots),
+  the service-instance table (service.instance with catalog name, server
+  with scenario name, state dot and word in `success` for up / `error` for
+  down with the reason Offer, StopOffer, TTL expired, TTL left of the offered
+  TTL, since, offers), the subscription table (eventgroup, client, state
+  requested `warning` / acked `success` / nacked, expired `error` / stopped,
+  TTL left) and the transitions list, newest first (time, subject, from →
+  to, reason, `#frame` in `info`). Selecting a transition (click, Enter or
+  Space) opens its frame in the Trace (TR-024). The analysis snapshot's SD
+  table follows as "SD offer statistics" (AN-008).
+- **PTP panel** (in Protocols since v0.1.36; live since v0.1.54,
+  SRS_ecu_netsim NV-003): the core's passive gPTP model (`ptp_state`),
+  polled once a second while a session runs and the PTP page is visible. A
+  caption (grandmaster, end stations within ±5 µs of total, Sync interval,
+  domain, model time), the sync tree table — grandmaster at the root, the
+  bridge that measured it below ("GM on port N"), each end station under the
+  bridge port that measured it, indented with `└`; columns clock (name, then
+  identity in mono `text-secondary`), role, state dot and word (synced
+  `success`, converging `warning`, silent `error`, others
+  `text-secondary`), offset to GM, rate (ppm), path delay, last measured —
+  then a History row with a 30 s / 2 min / 10 min window toggle (a setting,
+  §4.3a) over two charts side by side on the standard chart stack
+  ([SRS_graphing.md](SRS_graphing.md): the same engine handle with the
+  Canvas2D fallback and the same axis layer): offset to the grandmaster in
+  µs and rate ratio in ppm, one series per measured clock in palette order
+  with a legend, 1.5 px lines, markers on each clock's own measurements,
+  window-fitted Y. The analysis snapshot's PTP table follows as "PTP sender
+  statistics" (AN-005).
 
 ### 5.9 Replay time bar
 

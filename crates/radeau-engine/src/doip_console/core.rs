@@ -25,6 +25,15 @@ pub const ROW_HEX_BYTES: usize = 64;
 pub const MESSAGE_HEX_BYTES: usize = 4096;
 /// The `noResponse` verdict without a database timing (§16).
 pub const DEFAULT_P2_STAR_NS: u64 = 5_000_000_000;
+/// DG-056: block messages listed on a transfer row (the rest are counted).
+pub const TRANSFER_MAX_MESSAGES: usize = 1024;
+/// DG-056: bytes of each 0x36 message kept on a transfer row.
+pub const BLOCK_HEX_BYTES: usize = 16;
+/// DG-056: problems and exits listed on a transfer row past
+/// [`TRANSFER_MAX_MESSAGES`] (the rest are counted).
+pub const TRANSFER_MAX_EXTRA: usize = 256;
+/// DG-056: counter repeats and skips listed (the rest are counted).
+pub const TRANSFER_MAX_ISSUES: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +112,10 @@ pub struct Row {
     /// Still waiting for an answer.
     pub open: bool,
     pub messages: Vec<Message>,
+    /// DG-056: a 0x34 / 0x35 request with its 0x36 blocks and 0x37 exit
+    /// folded in: one row per transfer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<Transfer>,
     /// Bumped with every change; `changedSince` reads it.
     pub rev: u64,
     #[serde(skip)]
@@ -113,6 +126,62 @@ pub struct Row {
     pub(crate) acked: bool,
     #[serde(skip)]
     pub(crate) request_bytes: Vec<u8>,
+}
+
+/// DG-056: one RequestDownload / RequestUpload and what followed it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Transfer {
+    /// `download` (0x34) or `upload` (0x35).
+    pub direction: &'static str,
+    /// `requested` (no answer yet), `active`, `complete` (0x77 received),
+    /// `aborted` (an NRC or a NACK), `incomplete` (the connection or the
+    /// file ended first, or another transfer started).
+    pub state: &'static str,
+    pub data_format: Option<u8>,
+    pub address_bytes: Option<u8>,
+    pub size_bytes: Option<u8>,
+    pub memory_address: Option<u64>,
+    /// Bytes announced by the request.
+    pub memory_size: Option<u64>,
+    /// From the positive 0x74 / 0x75 (includes SID and counter).
+    pub max_block_length: Option<u64>,
+    /// TransferData requests seen (a repeat counts).
+    pub blocks: u64,
+    /// Data bytes moved, a repeated block counted once.
+    pub bytes: u64,
+    pub first_counter: Option<u8>,
+    pub last_counter: Option<u8>,
+    /// Times the counter went 0xFF → 0x00.
+    pub wraps: u32,
+    pub repeats: u32,
+    pub skips: u32,
+    /// The first counter problems: block number (from 1), expected, seen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub counter_issues: Vec<CounterIssue>,
+    /// `bytes == memorySize` once complete; `None` while running or when no
+    /// size was announced.
+    pub size_matches: Option<bool>,
+    /// From the request to the latest answer (to 0x77 once complete).
+    pub duration_ms: Option<f64>,
+    pub bytes_per_second: Option<f64>,
+    /// The service whose NRC or NACK aborted it (the code is the row's `nrc`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abort_sid: Option<u8>,
+    /// Block messages over [`TRANSFER_MAX_MESSAGES`], not listed.
+    pub messages_not_listed: u64,
+    #[serde(skip)]
+    awaiting_ack: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CounterIssue {
+    pub block: u64,
+    /// `repeat` (the previous counter again: a retransmission) or `skip`.
+    pub kind: &'static str,
+    pub expected: u8,
+    pub seen: u8,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
@@ -205,6 +274,8 @@ pub struct Console {
     next_seq: u64,
     rev: u64,
     open: HashMap<OpenKey, u64>,
+    /// DG-056: the transfer row per (connection, tester, ECU).
+    transfers: HashMap<(u64, u16, u16), u64>,
     pub counters: Counters,
     /// Capture time of the latest frame seen.
     pub last_t_ns: u64,
@@ -232,6 +303,7 @@ impl Console {
             next_seq: 1,
             rev: 0,
             open: HashMap::new(),
+            transfers: HashMap::new(),
             counters: Counters::default(),
             last_t_ns: 0,
             p2_star,
@@ -280,6 +352,10 @@ impl Console {
     /// The source ended (a file read to its end): nothing more can answer.
     pub fn finish(&mut self) {
         self.expire(u64::MAX);
+        let all: Vec<(u64, u16, u16)> = self.transfers.keys().copied().collect();
+        for k in all {
+            self.end_transfer(k, "incomplete");
+        }
     }
 
     fn conn_id(&mut self, client: Endpoint, server: Endpoint, udp: bool) -> u64 {
@@ -320,6 +396,15 @@ impl Console {
             return;
         };
         self.conns.remove(&(c.client, c.server));
+        let ended: Vec<(u64, u16, u16)> = self
+            .transfers
+            .keys()
+            .filter(|k| k.0 == id)
+            .copied()
+            .collect();
+        for k in ended {
+            self.end_transfer(k, "incomplete");
+        }
         if let Some((idx, t_ns, how)) = ev {
             self.event_row(
                 t_ns,
@@ -563,6 +648,10 @@ impl Console {
         uds: &[u8],
     ) {
         let sid = uds[0];
+        if matches!(sid, 0x36 | 0x37) && self.transfers.contains_key(&(conn, tester, target)) {
+            self.transfer_request(conn, tester, target, idx, t_ns, uds);
+            return;
+        }
         let key = OpenKey {
             conn,
             tester,
@@ -608,6 +697,7 @@ impl Console {
                 hex: hex(uds, MESSAGE_HEX_BYTES),
                 len: uds.len(),
             }],
+            transfer: None,
             rev: 0,
             deadline_ns: t_ns.saturating_add(p2_star),
             suppress,
@@ -615,6 +705,40 @@ impl Console {
             request_bytes: uds[..uds.len().min(ROW_HEX_BYTES)].to_vec(),
         });
         self.open.insert(key, seq);
+        if matches!(sid, 0x34 | 0x35) {
+            let tkey = (conn, tester, target);
+            if self.transfers.contains_key(&tkey) {
+                self.end_transfer(tkey, "incomplete");
+            }
+            let parsed = crate::uds_decode::transfer_request(uds);
+            if let Some(row) = self.row_mut(seq) {
+                row.transfer = Some(Transfer {
+                    direction: if sid == 0x34 { "download" } else { "upload" },
+                    state: "requested",
+                    data_format: uds.get(1).copied(),
+                    address_bytes: parsed.map(|p| p.1),
+                    size_bytes: parsed.map(|p| p.2),
+                    memory_address: parsed.map(|p| p.3),
+                    memory_size: parsed.map(|p| p.4),
+                    max_block_length: None,
+                    blocks: 0,
+                    bytes: 0,
+                    first_counter: None,
+                    last_counter: None,
+                    wraps: 0,
+                    repeats: 0,
+                    skips: 0,
+                    counter_issues: Vec::new(),
+                    size_matches: None,
+                    duration_ms: None,
+                    bytes_per_second: None,
+                    abort_sid: None,
+                    messages_not_listed: 0,
+                    awaiting_ack: false,
+                });
+            }
+            self.transfers.insert(tkey, seq);
+        }
     }
 
     /// The open request an answer from `ecu` to `tester` about `sid` belongs
@@ -659,6 +783,23 @@ impl Console {
         nack: Option<u8>,
         mut m: Message,
     ) {
+        if let Some(&seq) = self.transfers.get(&(conn, tester, ecu)) {
+            let waiting = self
+                .row(seq)
+                .and_then(|r| r.transfer.as_ref())
+                .is_some_and(|t| t.awaiting_ack);
+            if waiting {
+                if let Some(t) = self.row_mut(seq).and_then(|r| r.transfer.as_mut()) {
+                    t.awaiting_ack = false;
+                }
+                if let Some(code) = nack {
+                    m.kind = "nack";
+                    self.transfer_message(seq, m);
+                    self.abort_transfer((conn, tester, ecu), None, Outcome::Nack, code);
+                }
+                return;
+            }
+        }
         // An acknowledgement answers the newest request from that tester to
         // that address, whatever its service.
         let found = self
@@ -703,6 +844,10 @@ impl Console {
             self.counters.unmatched += 1;
             return;
         };
+        if matches!(sid, 0x36 | 0x37) && self.transfers.contains_key(&(conn, tester, ecu)) {
+            self.transfer_response(conn, tester, ecu, t_ns, uds, nrc, m);
+            return;
+        }
         let Some((key, seq)) = self.find_open(conn, ecu, tester, Some(sid)) else {
             self.counters.unmatched += 1;
             return;
@@ -758,6 +903,197 @@ impl Console {
         }
         if close {
             self.open.remove(&key);
+        }
+        if matches!(sid, 0x34 | 0x35) && nrc != Some(0x78) {
+            let tkey = (conn, tester, ecu);
+            if self.transfers.get(&tkey) == Some(&seq) {
+                if let Some(n) = nrc {
+                    // Refused: the transfer never started.
+                    self.abort_transfer(tkey, None, Outcome::Negative, n);
+                } else if let Some(row) = self.row_mut(seq) {
+                    row.open = true;
+                    if let Some(t) = row.transfer.as_mut() {
+                        t.state = "active";
+                        t.max_block_length = crate::uds_decode::max_block_length(uds);
+                    }
+                }
+            }
+        }
+        self.touch(seq);
+    }
+
+    // -------------------------------------------------------------- DG-056
+
+    /// A row message on a transfer row, within the listing cap.
+    fn transfer_message(&mut self, seq: u64, m: Message) {
+        if let Some(row) = self.row_mut(seq) {
+            // Problems and the exit are always listed; blocks up to the cap.
+            let block = m.kind == "request" || m.kind == "positive";
+            let exit = m.hex.starts_with("37") || m.hex.starts_with("77");
+            // Problems and exits are listed past the block cap, but within a
+            // hard one: an ECU answering 0x78 forever must not grow the row.
+            let listed = row.messages.len();
+            if listed < TRANSFER_MAX_MESSAGES
+                || ((!block || exit) && listed < TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA)
+            {
+                row.messages.push(m);
+            } else if let Some(t) = row.transfer.as_mut() {
+                t.messages_not_listed += 1;
+            }
+        }
+        self.touch(seq);
+    }
+
+    fn transfer_request(
+        &mut self,
+        conn: u64,
+        tester: u16,
+        target: u16,
+        idx: u64,
+        t_ns: u64,
+        uds: &[u8],
+    ) {
+        let Some(&seq) = self.transfers.get(&(conn, tester, target)) else {
+            return;
+        };
+        let cap = if uds[0] == 0x36 {
+            BLOCK_HEX_BYTES
+        } else {
+            MESSAGE_HEX_BYTES
+        };
+        let m = Message {
+            kind: "request",
+            t_ns,
+            frame_idx: idx,
+            source: Some(tester),
+            hex: hex(uds, cap),
+            len: uds.len(),
+        };
+        if let Some(t) = self.row_mut(seq).and_then(|r| r.transfer.as_mut()) {
+            t.awaiting_ack = true;
+            if uds[0] == 0x36 {
+                if let Some(&c) = uds.get(1) {
+                    t.blocks += 1;
+                    let expected = t.last_counter.map_or(0x01, |l| l.wrapping_add(1));
+                    let mut count_bytes = true;
+                    if t.first_counter.is_none() {
+                        t.first_counter = Some(c);
+                    } else if c != expected {
+                        let kind = if Some(c) == t.last_counter {
+                            t.repeats += 1;
+                            count_bytes = false;
+                            "repeat"
+                        } else {
+                            t.skips += 1;
+                            "skip"
+                        };
+                        if t.counter_issues.len() < TRANSFER_MAX_ISSUES {
+                            t.counter_issues.push(CounterIssue {
+                                block: t.blocks,
+                                kind,
+                                expected,
+                                seen: c,
+                            });
+                        }
+                    }
+                    if t.last_counter == Some(0xFF) && c == 0x00 {
+                        t.wraps += 1;
+                    }
+                    t.last_counter = Some(c);
+                    if count_bytes && t.direction == "download" {
+                        t.bytes += (uds.len() - 2) as u64;
+                    }
+                }
+            }
+        }
+        self.transfer_message(seq, m);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn transfer_response(
+        &mut self,
+        conn: u64,
+        tester: u16,
+        ecu: u16,
+        t_ns: u64,
+        uds: &[u8],
+        nrc: Option<u8>,
+        mut m: Message,
+    ) {
+        let tkey = (conn, tester, ecu);
+        let Some(&seq) = self.transfers.get(&tkey) else {
+            return;
+        };
+        let sid = if uds[0] == 0x7f {
+            uds[1]
+        } else {
+            uds[0] - 0x40
+        };
+        if sid == 0x36 && m.hex.len() > BLOCK_HEX_BYTES * 3 {
+            m.hex = hex(uds, BLOCK_HEX_BYTES);
+        }
+        match nrc {
+            Some(0x78) => {
+                m.kind = "pending";
+                if let Some(row) = self.row_mut(seq) {
+                    row.pendings += 1;
+                }
+                self.transfer_message(seq, m);
+            }
+            Some(n) => {
+                m.kind = "negative";
+                self.transfer_message(seq, m);
+                self.abort_transfer(tkey, Some(sid), Outcome::Negative, n);
+            }
+            None => {
+                m.kind = "positive";
+                if let Some(row) = self.row_mut(seq) {
+                    let t0 = row.t_ns;
+                    if let Some(t) = row.transfer.as_mut() {
+                        if sid == 0x36 && t.direction == "upload" && uds.len() > 2 {
+                            t.bytes += (uds.len() - 2) as u64;
+                        }
+                        let dur = t_ns.saturating_sub(t0);
+                        t.duration_ms = Some(ms(dur));
+                        t.bytes_per_second = (dur > 0)
+                            .then(|| (t.bytes as f64 / (dur as f64 / 1e9) * 10.0).round() / 10.0);
+                    }
+                }
+                self.transfer_message(seq, m);
+                if sid == 0x37 {
+                    self.end_transfer(tkey, "complete");
+                }
+            }
+        }
+    }
+
+    fn abort_transfer(&mut self, tkey: (u64, u16, u16), sid: Option<u8>, how: Outcome, code: u8) {
+        if let Some(&seq) = self.transfers.get(&tkey) {
+            if let Some(row) = self.row_mut(seq) {
+                row.outcome = Some(how);
+                row.nrc = Some(code);
+                if let Some(t) = row.transfer.as_mut() {
+                    t.abort_sid = sid.or(row.sid);
+                }
+            }
+        }
+        self.end_transfer(tkey, "aborted");
+    }
+
+    /// The transfer is over: its row closes in `state`.
+    fn end_transfer(&mut self, tkey: (u64, u16, u16), state: &'static str) {
+        let Some(seq) = self.transfers.remove(&tkey) else {
+            return;
+        };
+        if let Some(row) = self.row_mut(seq) {
+            row.open = false;
+            if let Some(t) = row.transfer.as_mut() {
+                t.state = state;
+                t.awaiting_ack = false;
+                if state == "complete" {
+                    t.size_matches = t.memory_size.map(|s| s == t.bytes);
+                }
+            }
         }
         self.touch(seq);
     }
@@ -822,6 +1158,7 @@ impl Console {
             event: Some(text),
             open: false,
             messages: vec![m],
+            transfer: None,
             rev: 0,
             deadline_ns: 0,
             suppress: false,
@@ -841,6 +1178,7 @@ impl Console {
             if let Some(old) = self.rows.pop_front() {
                 self.counters.dropped_rows += 1;
                 self.open.retain(|_, s| *s != old.seq);
+                self.transfers.retain(|_, s| *s != old.seq);
             }
         }
         seq

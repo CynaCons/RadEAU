@@ -13,7 +13,7 @@ pub mod query;
 mod zip;
 
 pub use common::nrc_name;
-pub use query::{ServiceQuery, ServiceSummary, ServicesResult};
+pub use query::{decode_params, DecodedParam, ServiceQuery, ServiceSummary, ServicesResult};
 pub use radeau_catalog::{Diagnostic, ImportError, Severity};
 
 use serde::Serialize;

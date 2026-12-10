@@ -1,0 +1,59 @@
+# ecu-netsim scenario (SRS_ecu_netsim NS-006). This file is the simulator's
+# default scenario: it is built into the binary and used when no
+# `--scenario PATH` is given. Copy it to make your own.
+#
+# version 1: the topology (port, ip, service) is fixed and must match the
+# values below; the event cycles, the seed and the fault timeline are yours.
+version: 1
+name: sensor-fusion
+# One seeded RNG drives every model; `--seed N` overrides this value.
+seed: 1
+
+nodes:
+  - name: camera
+    port: 1
+    ip: 10.42.0.11
+    service: 0x1101
+    service_name: CameraObjects
+    cycle_ms: 33
+  - name: radar
+    port: 2
+    ip: 10.42.0.12
+    service: 0x1102
+    service_name: RadarTargets
+    cycle_ms: 50
+  - name: lidar
+    port: 3
+    ip: 10.42.0.13
+    service: 0x1103
+    service_name: LidarClusters
+    cycle_ms: 100
+  - name: dynamics
+    port: 4
+    ip: 10.42.0.14
+    service: 0x1104
+    service_name: VehicleDynamics
+    cycle_ms: 10
+  - name: fusion   # gPTP grandmaster
+    port: 5
+    ip: 10.42.0.20
+    service: 0x1201
+    service_name: FusedObjects
+    cycle_ms: 50
+
+# Scheduled faults: `at` seconds from the start, a verb and its parameters,
+# exactly as on the control channel (TCP 5561). The default demo runs clean;
+# for example:
+#
+# faults:
+#   - { at: 20, verb: stop_offer, service: RadarTargets }
+#   - { at: 26, verb: resume_offer, service: RadarTargets }
+#   - { at: 30, verb: drop_events, service: CameraObjects, count: 10 }
+#   - { at: 35, verb: delay_events, service: LidarClusters, ms: 40, duration_ms: 3000 }
+#   - { at: 40, verb: clock_step, node: lidar, us: 500 }
+#   - { at: 50, verb: clock_drift, node: radar, ppm: 20 }
+#   - { at: 60, verb: reboot_node, node: camera }
+#   - { at: 70, verb: pause_node, node: dynamics }
+#   - { at: 75, verb: resume_node, node: dynamics }
+#   - { at: 80, verb: link_flap, port: radar, ms: 500 }
+faults: []

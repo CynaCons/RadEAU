@@ -141,6 +141,8 @@ fn main() {
             window::ui_close_clicked,
             window::ui_close_confirmed,
             commands::topology_snapshot,
+            commands::sd_state,
+            commands::ptp_state,
         ])
         .build(tauri::generate_context!())
         .expect("error while building RadEAU");

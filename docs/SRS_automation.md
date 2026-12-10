@@ -79,6 +79,8 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `diag_services` | `{ecu?, query?, sid?, limit?}` (DG-047; limit 1..2000, default 50) | `{total, truncated, services: [{ecu, name, longName, sid, subfunction, did, rid, requestTemplate, addressing, sessions, security, matchedDids?}]}` | `DiagDbState::services` |
 | `diag_service` | `{ecu?, name}` (DG-047) | `{ecu, service, dids}` | `DiagDbState::service` |
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
+| `sd_state` | `{path?}` (SRS_ecu_netsim NV-002; a whole capture file instead of the session) | `SdSnapshot`: `{source, path, live, nowS, messages, reboots, services, subscriptions, transitions, droppedTransitions, droppedKeys}` | `CaptureState::sd_state` |
+| `ptp_state` | `{path?}` (SRS_ecu_netsim NV-003; a whole capture file instead of the session) | `PtpSnapshot`: `{source, path, live, nowS, domain, grandmaster, clocks: [{identity, mac, name, role, ports, state, offsetNs, ratePpm, pathDelayNs, lastS, measurements, upstream, series: {tS, offsetNs, ratePpm}}], links, messages, droppedKeys}` | `CaptureState::ptp_state` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |
@@ -104,7 +106,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `doip_tester_present` | `{conn?, enabled, periodMs?, addressing?, target?, suppressResponse?}` (DG-020, DG-021, DG-024) | `{conn, testerPresent}` (null when off) | `Tester::set_tester_present` |
 | `doip_silent` | `{conn?, silent}` (DG-022) | connection status | `Tester::set_silent` |
 | `doip_recovery_arm` | `{conn?, target?, probe?}` (DG-030) | `{conn, target, recovering}` | `Tester::recovery_arm` |
-| `doip_trace_history` | `{from?: {kind:"ring"} \| {kind:"file", path}, ecu?, tester?, sid?, outcome?, text?, events?, afterSeq?, changedSince?, limit?, wait?, brief?}` (SRS_diagnostics DG-049..054) | `{rows, matched, more, nextSeq, rev, total, counters, source, generation, progress?}`; read-only, not behind DG-007 | `DoipConsoleState::history` |
+| `doip_trace_history` | `{from?: {kind:"ring"} \| {kind:"file", path}, ecu?, tester?, sid?, outcome?, text?, events?, afterSeq?, changedSince?, limit?, wait?, brief?}` (SRS_diagnostics DG-049..054) | `{rows, matched, more, nextSeq, rev, total, counters, source, generation, progress?}`; rows carry the decoded `detail`, messages `decoded` (DG-055, DG-057), a download / upload its `transfer` (DG-056); read-only, not behind DG-007 | `DoipConsoleState::history` |
 | `app_shutdown` | — (AU-025) | `{shuttingDown: true}` | `Engine::stop_all` + the host's shutdown hook |
 | `ui_stats` | — | AU-011 (radeau-headless: `-32004` not supported, SRS_headless HL-005) | WebView frame-rate report |
 

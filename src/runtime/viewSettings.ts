@@ -49,6 +49,13 @@ export const transmitOnlySetting = uiSetting("settings.transmitOnly", false, par
 
 export const topologyGroupsSetting = uiSetting("network.showGroups", true, parseBool(true), { sample: false });
 
+/** Protocols › PTP › chart window, seconds (NV-003). */
+export const PTP_WINDOWS_S = [30, 120, 600] as const;
+export type PtpWindowS = (typeof PTP_WINDOWS_S)[number];
+export const ptpWindowSetting = uiSetting<PtpWindowS>("protocols.ptpWindowS", 120, parseOneOf<PtpWindowS>(PTP_WINDOWS_S, 120), {
+  sample: 30,
+});
+
 // Protocols › DoIP -------------------------------------------------------------
 
 export function parseConnectForm(v: unknown): ConnectForm {

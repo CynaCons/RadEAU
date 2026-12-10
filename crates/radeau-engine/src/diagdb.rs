@@ -101,7 +101,10 @@ impl DiagDbState {
                         .cloned()
                         .collect(),
                 };
-                i.db = Some(Arc::new(db));
+                let db = Arc::new(db);
+                // DG-055: the Trace detail decodes DIDs and RIDs with it.
+                crate::uds_decode::set_active_db(Some(Arc::clone(&db)));
+                i.db = Some(db);
                 i.source = Some(path);
                 i.diagnostics = diagnostics;
                 i.last_error = None;

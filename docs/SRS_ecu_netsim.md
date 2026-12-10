@@ -66,6 +66,24 @@ RadEAU's own SD model (Network view) is a **passive observer**: it derives
 service and subscription state purely from observed traffic, never by
 participating.
 
+As shipped (v0.1.53): every scenario node offers its one service instance
+(instance 1, eventgroup 1) on that lifecycle, the initial wait drawn from the
+seed; fusion subscribes to the four sensor services and asks the lidar also
+for eventgroup 2, which the lidar does not provide (the configured Nack);
+dynamics subscribes to fusion. Subscribe is answered 1 ms after the offer,
+Ack 1 ms after the Subscribe, and a service's events flow only while one
+subscriber holds an unexpired Ack (events keep the scenario's broadcast
+destination, so the gate is per service). Each node keeps one SD session
+counter for all its SD messages; the reboot flag clears when it wraps. The
+faults (§7) come from the control channel (NS-005), a scenario file's
+timeline (NS-006) or the command line (`--fault VERB:NODE@SECONDS` with
+`stop_offer`, `resume_offer`, `pause_node`, `resume_node`, `reboot_node`,
+`clock_step`).
+RadEAU's model (`sd_state`, the Protocols view's SOME/IP-SD page) keys
+service instances by (service, instance, server IPv4) and subscriptions by
+(service, instance, eventgroup, client IPv4); reboots are tracked per sender
+and channel (multicast / unicast).
+
 ## 5. Time synchronization (gPTP / IEEE 802.1AS)
 
 Layer-2 transport: EtherType 0x88F7 to the multicast address
@@ -137,6 +155,29 @@ mode: `stop_offer` / `resume_offer` (service), `drop_events` (service, count),
 `resume_node`, `link_flap` (port, ms). Every verb exists so RadEAU can *show*
 its consequence.
 
+As shipped (v0.1.55): every verb, from any source, becomes one fault applied
+at a simulated millisecond (the next one, from the control channel) by the
+part of the simulator that owns it, in the accelerated and wall-clock modes
+alike:
+
+| Verb | Parameters | Effect on the monitor stream |
+|---|---|---|
+| `stop_offer` | `service` | An OfferService with TTL 0 at once; subscriptions end, no further event of the service |
+| `resume_offer` | `service` | Offers again after a fresh seeded initial wait and the 30/60/120 ms repetitions; the clients subscribe, events flow after the Ack |
+| `drop_events` | `service`, `count` (1–1,000,000) | The next `count` events of the service are lost at the switch (their session ids leave the gap); SOME/IP-TP segments are not counted |
+| `delay_events` | `service`, `ms` (1–10,000), `duration_ms` | For the duration the service's events leave the switch `ms` late, payload (and PT-003 stamp) unchanged |
+| `clock_step` | `node`, `us` (±1,000,000, not 0) | The node's clock jumps; its payload stamps and gPTP timestamps step, then the servo reconverges. Not fusion (the grandmaster) |
+| `clock_drift` | `node`, `ppm` (±500, not 0) | The node's free-running frequency error changes; the offset wanders off until the servo retunes. Not fusion |
+| `reboot_node` | `node` | SD restarts at session 1 with the reboot flag and a new initial wait; a fresh clock; subscriptions relearned |
+| `pause_node` | `node` | The node falls silent: SD, events, gPTP and every other frame of its switch port |
+| `resume_node` | `node` | The node continues: an offer at once, its clock disciplined again, events after the next Ack |
+| `link_flap` | `port` (1–6 or name), `ms` (1–60,000) | Nothing enters the switch on the port for `ms`; the node's own state machines do not see the loss |
+
+`service` is an id (`4354`, `"0x1102"`), a service name (`RadarTargets`) or
+the node's name; `node` is `camera`, `radar`, `lidar`, `dynamics` or
+`fusion`; `port` 6 is the DoIP tester. Unknown or missing parameters are
+refused with the field named (`count: required for drop_events`).
+
 ## 8. Monitor, injection, and control links
 
 - **Monitor / inject data plane (TCP 5560):** version-checked handshake, then
@@ -150,6 +191,37 @@ its consequence.
   stop / status), node and service listing, fault verbs (§7). Same header and
   security discipline as the automation surface (PRD §8.1): loopback default;
   external bind requires token + allowlist or startup rejection.
+  As shipped (v0.1.55): JSON-RPC 2.0, one request per line, on
+  127.0.0.1:5561 (`--control-port N|off`): `scenario_status` (scenario name,
+  version, seed, simulated time, faults applied and still scheduled, switch
+  fault counters), `nodes_list` (port, IP, MAC, service, running or paused,
+  gPTP role and the clock's true offset), `services_list` (offering, events
+  flowing, subscribers, cycle, events left to drop, current delay) and the
+  verbs of §7. `--control-bind` other than loopback needs `--control-token`
+  (16+ characters) and `--control-allow IP[,IP...]` or the simulator refuses
+  to start; peers outside loopback and the allowlist are closed; with a
+  token, calls before `authenticate` are refused and three wrong tokens
+  close the connection. A control port already in use leaves the simulator
+  running without the channel (a second simulator), said on stderr. Scenario
+  load / start / stop stay on the command line in v1.
+
+## 8a. Scenario file (NS-006)
+
+As shipped (v0.1.55): `--scenario PATH` loads a YAML file (read with
+`serde_yaml_ng`); without it the simulator uses the checked-in
+`fixtures/scenarios/sensor-fusion.yaml`, built into the binary. Version 1
+holds `version: 1`, `name`, `seed` (`--seed` overrides it), the five
+`nodes` (each once: `name`, `port`, `ip`, `service`, `service_name`,
+`cycle_ms`) and an optional `faults` timeline (`at` seconds, `verb` and the
+verb's parameters exactly as on the control channel; `--fault` adds to it).
+The topology is fixed in version 1: port, address, service id and name must
+match the built-in sensor-fusion network and a different value is an error
+naming the expected one; the event cycles (1–60,000 ms), the seed and the
+fault timeline are the file's. Every error names its field —
+`nodes[3].cycle_ms: must be 1..=60000, got 0`,
+`faults[0].count: required for drop_events`,
+`nodes[1].ip: 10.42.0.99 differs from the radar node's 10.42.0.12` — and
+YAML syntax errors their line and column; the simulator exits with status 2.
 
 ## 9. Requirements
 
@@ -176,7 +248,7 @@ its consequence.
 | SP-019 | Message-type semantics as shipped: 0x00/0x01/0x02/0x80/0x81 are preserved in the Trace type columns; simulator event method ids carry the high bit | Must | Verified | Known message types map to stable Trace type codes; generated event frames carry high-bit method ids |
 | SP-020 | Type/method-id inconsistencies (an event type without the method high bit, or a request type with it) are flagged in Trace, not dropped | Must | Verified | A crafted inconsistent frame renders with a visible flag and stays in the trace |
 | SP-021 | Whole-byte payload decode against the catalog: big-endian base types at fixed offsets; physical = raw × factor + offset in f64 | Must | Verified | Catalog and simulator tests cover signed and float vectors plus the sensor-fusion catalog payload decode |
-| SP-022 | Per-service byte-order override and MSB0 bit slices in payload decode, core and UI decoders bit-identical | Must | Planned | Core and UI decoders agree bit-for-bit on the shared vector corpus (bit slices, byte straddles, little-endian override) |
+| SP-022 | Per-service byte-order override and MSB0 bit slices in payload decode, core and UI decoders bit-identical. Bit slices: byte offset + bit offset + width, MSB0 for big endian and LSB0 (Intel) for little endian, straddling up to 8 bytes; an extract declares them as integer base types of 1–63 bits, packed in order (plan v0.1.57). Byte order: transformation props mapped onto the event win over props mapped onto the service interface or deployment, which win over the big-endian default | Must | Verified | Core decoder (`decode` and `decode_scaled`) agrees bit-for-bit on the shared vector corpus `fixtures/decode-vectors.json` (bit slices, byte straddles, little-endian override, sign boundaries, truncation); the UI no longer decodes payloads (GR-009), so the core is the only decoder. Unit: synthetic adaptive extract with MSB0 and Intel slices and a per-service override decodes to hand-computed values; the rest-bus encodes the bound slices to the same bytes |
 | SP-023 | AUTOSAR UdpNm on the UDP ports a loaded rest-bus config names: source node id, control bit vector with named bits, user data | Should | Verified | Unit: the example rest-bus NM frame dissects as node 0x21, CBV 0x10 (Active Wakeup); without the config it stays data |
 | SP-024 | SoAd PDU containers (id 4 + length 4 + data, repeated, tiling the datagram exactly) on the ports a loaded rest-bus config names: one layer per PDU | Should | Verified | Unit: container tiling, rejection of a non-tiling datagram; the example container dissects as two PDUs |
 | SP-025 | SecOC on container PDUs, SOME/IP event payloads and UDP ports a loaded rest-bus config declares: authentic PDU, truncated freshness and MAC split out, MAC verified with the configured key (freshness reconstructed from the last verified value, else searched over 1,024 windows) | Should | Verified | Unit: every SecOC PDU of the example verifies; a corrupted byte reports MAC FAILED |
@@ -189,22 +261,22 @@ its consequence.
 | SP-032 | A C++ fixed-width type (`uint8_t`…`uint64_t`, `int8_t`…`int64_t`, optionally `std::`; also `bool`, `float`, `double`) declared without a base type, or referenced but not declared in the file, takes its size and sign from its name; an exact path to a declared type still wins | Must | Verified | Unit: `adaptive-fixed-width.arxml` (adaptive-r19 with no SW-BASE-TYPE, three std types declared without base type and two only referenced) imports with no errors and the same signals, offsets, sizes and signs as adaptive-r19; name table test |
 | SP-033 | SOME/IP-TP (message type with the TP flag 0x20): segments are reassembled per (addresses, ports, service, method, client, session) from the TP header (offset in 16-byte units, More flag); each segment row names its offset and More flag; the last segment's detail carries the reassembled message and signals decode from it; bounds 1 MiB per message, 64 open reassemblies (LRU), 2 s timeout; gaps, overlaps and timeouts are counted and never decoded (plan v0.1.52) | Must | Verified | Unit: in-order, out-of-order, duplicate, gap and timeout vectors; a 5-segment event decodes the same signals as the unsegmented one; ecu-netsim emits one TP event so the running app shows it |
 | SP-034 | SOME/IP over TCP: messages are read from each TCP connection's reassembled byte stream (the bounded reassembly of DG-049), several per segment or one split over segments; magic cookies are recognised and skipped; a segment starting on a message boundary classifies as SOME/IP, a mid-message segment stays `TCP` with a note naming the message it continues; signals decode from TCP events like UDP ones (plan v0.1.52) | Must | Verified | Unit: two messages in one segment, one message over three segments, a retransmission, a magic cookie; ecu-netsim TCP event stream plotted in the running app |
-| SP-035 | Variable-size members no longer end the layout: a `VECTOR` / variable `ARRAY` with its array length field, a `STRING` with its length field (and BOM) and dynamic-length structs are laid out per message at decode time using the length-field sizes of the SOME/IP transformation props (default 4 bytes); members after them decode at their per-message offset; elements beyond 64 are not expanded (info); a length field pointing past the payload makes the rest missing, never partial (plan v0.1.57) | Must | Planned | Unit: synthetic adaptive extract with a vector of structs then a scalar, a UTF-8 string and an empty vector; decoded values at the shifted offsets; `layoutComplete: true` |
+| SP-035 | Variable-size members no longer end the layout: a `VECTOR` / variable `ARRAY` with its array length field, a `STRING` with its length field (and BOM) and dynamic-length structs are laid out per message at decode time using the length-field sizes of the SOME/IP transformation props (default 4 bytes); members after them decode at their per-message offset; elements beyond 64 are not expanded (info); a length field pointing past the payload makes the rest missing, never partial (plan v0.1.57) | Must | Verified | Unit: synthetic adaptive extract with a vector of structs then a scalar, a UTF-8 string and an empty vector; decoded values at the shifted offsets; `layoutComplete: true`; also: a vector of structs that each hold a string (walked per element), a length past the payload (the rest missing), a dynamic struct passed by its length field, signal_samples over JSON-RPC on a synthetic recording |
 | SP-036 | Classic-platform System Description ingest: SOME/IP service instances (`PROVIDED-SOMEIP-SERVICE-INSTANCE` / consumed instances, `SOMEIP-SERVICE-INTERFACE-DEPLOYMENT` where present, `SERVICE-INSTANCE-COLLECTION-SET`), event groups, socket addresses and application endpoints, `PDU-TRIGGERING` → `I-SIGNAL-I-PDU` with `I-SIGNAL-TO-I-PDU-MAPPING` (`START-POSITION`, `PACKING-BYTE-ORDER`, bit length) and the I-signals' compu methods and units become the same catalog model (services, events, signals with bit positions); constructs not read are diagnosed per element; a file holding both flavours imports both (plan v0.1.58) | Should | Planned | Unit: synthetic classic extract (two services, four events, packed signals in both byte orders) imports with the expected ids, offsets and scaling; signals decode from ecu-netsim traffic built to match it |
 | SD-001 | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | Must | Superseded (by SD-006, SD-007) | Offer cadence on the monitor stream matches configured phases within jitter bounds |
-| SD-002 | TTL bookkeeping: no re-offer within TTL → service down | Must | Planned | Killing a node marks its services down within TTL + one cycle in the Network view |
-| SD-003 | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | Must | Planned | No event frames toward a subscriber precede its Ack on the monitor stream |
-| SD-004 | Reboot detection (flag + session-id regression) discards learned state | Must | Planned | `reboot_node` → offers and subscriptions relearned; no stale subscription edges |
-| SD-005 | RadEAU's SD model is derived passively from observed traffic only | Must | Planned | Network view converges to identical state whether RadEAU attached before or after scenario start (within one TTL) |
+| SD-002 | TTL bookkeeping: no re-offer within TTL → service down | Must | Verified | Killing a node marks its services down within TTL + one cycle in the SD monitor (Protocols view, NV-002) — cargo `killed_or_stop_offered_node_is_down_within_ttl_plus_one_cycle_sd_002` (netsim `--fault pause_node` / `stop_offer` fed to RadEAU's `sd_state` model) and `sd_state` unit tests; running-app check v0.1.53 |
+| SD-003 | Subscribe / Ack handshake precedes event flow; Nack surfaces as an error state | Must | Verified | No event frames toward a subscriber precede its Ack on the monitor stream — cargo `no_event_precedes_the_subscribe_ack_sd_003`, `events_stop_with_the_subscription_or_the_offer_sd_003`; the configured bad eventgroup (fusion → lidar eventgroup 2) is Nacked and shown `nacked` |
+| SD-004 | Reboot detection (flag + session-id regression) discards learned state | Must | Verified | `reboot_node` → offers and subscriptions relearned; no stale subscription edges — cargo `reboot_is_detected_and_state_relearnt_sd_004` (netsim `--fault reboot_node:lidar@6`) and `reboot_by_flag_and_session_regression_sd_004` |
+| SD-005 | RadEAU's SD model is derived passively from observed traffic only | Must | Verified | Network view converges to identical state whether RadEAU attached before or after scenario start (within one TTL) — cargo `late_attach_converges_to_the_same_state_sd_005` (netsim stream, attached at 0 s vs 4 s) and `late_attach_converges_sd_005` |
 | SD-006 | Shipped SD server traffic: cyclic OfferService every 1 s with TTL 3; the shared SD codec preserves StopOffer as OfferService with TTL 0 | Must | Verified | Simulator tests assert the cyclic monitor cadence; codec vectors assert TTL 0 StopOffer preservation |
-| SD-007 | SD server initial-wait and doubling-repetition phases before the cyclic main phase | Must | Planned | Offer cadence on the monitor stream matches the configured phases within jitter bounds |
+| SD-007 | SD server initial-wait and doubling-repetition phases before the cyclic main phase | Must | Verified | Offer cadence on the monitor stream matches the configured phases within jitter bounds — cargo `offer_and_find_cadence_follows_the_configured_phases_sd_006_sd_007`: seeded initial wait 10–100 ms, repetitions 30/60/120 ms, cyclic 1 s, TTL 3; clients Find on the same cadence until offered |
 | SD-008 | Trace shows the SD flags (reboot, unicast), every entry type (Find, Offer/StopOffer, Subscribe/StopSubscribe, SubscribeAck/Nack) with its option runs, and every option (IPv4/IPv6 endpoint, multicast and SD endpoint, configuration, load balancing) | Must | Verified | Unit: an offer + subscribe-ack with an IPv4 endpoint option renders both entries and the endpoint at its byte offset |
 | PT-001 | Two-step gPTP: Sync/Follow_Up 125 ms, Pdelay 1 s, Announce 1 s, EtherType 0x88F7, domain 0, static GM | Must | Superseded (by PT-005, PT-006) | Cadence and field contents match checked-in vectors; correction fields consumed |
-| PT-002 | Per-node clock model (offset, drift ppm) converges through the servo | Must | Planned | 500 µs initial offset + 50 ppm drift converges below 5 µs within 30 simulated seconds (seeded, accelerated) |
-| PT-003 | Sensor payload timestamps use PTP-corrected node time | Must | Planned | Post-convergence, payload-stamp-derived input latency is stable within the configured jitter bounds |
+| PT-002 | Per-node clock model (offset, drift ppm) converges through the servo | Must | Verified | 500 µs initial offset + 50 ppm drift converges below 5 µs within 30 simulated seconds (seeded, accelerated) — cargo `offset_500us_with_50ppm_drift_converges_below_5us_within_30s_pt_002` (±500 µs × ±50 ppm on four nodes, seeds 1/7/42: last sample outside ±5 µs at 8.8–9.1 s; RadEAU's wire-derived offset agrees) and `seeded_default_clocks_converge_within_30s_pt_002` (seeds 1–20: 8.5–9.1 s). PI servo on every Sync/Follow_Up (KP 0.1, KI 0.005 per 125 ms), plan v0.1.54 |
+| PT-003 | Sensor payload timestamps use PTP-corrected node time | Must | Verified | Post-convergence, payload-stamp-derived input latency is stable within the configured jitter bounds — cargo `payload_stamp_latency_is_stable_after_convergence_pt_003`: the last 8 bytes of every sensor event carry the sample time (u64 ns) in the node's disciplined clock; after 30 s switch time − stamp stays within the node's configured latency ± 20 µs jitter (+ the 5 µs bound), at the start it is off by the clock's offset (plan v0.1.54) |
 | PT-004 | Every monitored frame carries a switch-time ns stamp; recordings persist it; replay preserves it | Must | Superseded (by PT-007, PT-008) | Recording lines include the stamp; a replayed session shows identical network timestamps |
 | PT-005 | Direct-Ethernet two-step gPTP Sync/Follow_Up every 125 ms (EtherType 0x88F7, domain 0, static GM); codec support for Pdelay and Announce headers | Must | Verified | Simulator tests assert the Sync/Follow_Up cadence; codec vectors cover Sync, Follow_Up, Pdelay and Announce headers |
-| PT-006 | Simulator Pdelay (1 s) and Announce (1 s) cadence on Ethernet with correction fields consumed | Must | Planned | Cadence and field contents match checked-in vectors; correction fields consumed |
+| PT-006 | Simulator Pdelay (1 s) and Announce (1 s) cadence on Ethernet with correction fields consumed | Must | Verified | Cadence and field contents match checked-in vectors; correction fields consumed — cargo `pdelay_and_announce_cadence_and_fields_match_the_vectors_pt_006` (Pdelay both ways on every link each second, Announce each second, byte-exact Announce and Pdelay_Req frames), `correction_fields_are_consumed_pt_006` (preciseOrigin + correction = the Sync's switch time; node and RadEAU path delays within 20 ns of the true delay, which ignoring the PHY-latency corrections misses by ≥ 80 ns) and the codec vectors `pdelay_resp_follow_up_vector_is_byte_exact_pt_006`, `full_messages_round_trip_with_their_lengths_pt_006` (plan v0.1.54) |
 | PT-007 | Simulator monitor records carry a switch-time ns stamp; the accelerated pcap export persists epoch + switch time | Must | Verified | Unit coverage checks serialized monitor record timestamps and generated pcap timestamps |
 | PT-008 | RadEAU recordings persist the network (switch) timestamp and replay preserves it | Must | Verified | A recorded then replayed session shows identical network timestamps (PLAN v0.1.14) |
 | PT-009 | Trace shows gPTP message bodies (Announce priorities, clock quality, grandmaster, steps removed; Pdelay timestamps and requesting port; log message interval) and TLVs: 802.1AS Follow_Up information (rate ratio, GM time base, phase and frequency change), path trace, unknown TLVs as data | Must | Verified | Unit: a Follow_Up TLV with a 2^21 rate offset renders ratio 1.000000954; Announce renders the grandmaster identity |
@@ -213,11 +285,11 @@ its consequence.
 | NS-002 | Determinism: same seed in accelerated pcap/export mode → byte-identical monitor stream | Must | Verified | Two accelerated exports with the same seed compare equal and records are monotonic in switch time |
 | NS-003 | Monitor-client queues are bounded; overflow emits explicit gap records instead of silently losing frames | Must | Verified | A forced full writer queue test produces a gap record with the dropped count and time span |
 | NS-004 | Real-time pacing accuracy at default scenario rates | Should | Implemented | Event jitter ≤ ±2 ms p99 over 60 s on a development laptop |
-| NS-005 | Every fault verb (§7) is exposed on the control channel with an observable effect | Must | Planned | One E2E per verb asserts its consequence on the monitor stream or Network view |
-| NS-006 | Scenario config is versioned, seeded YAML validated with precise errors | Must | Planned | Invalid configs are rejected with field-level messages; the default scenario is checked in and referenced by E2E |
+| NS-005 | Every fault verb (§7) is exposed on the control channel with an observable effect | Must | Verified | One E2E per verb asserts its consequence on the monitor stream or Network view — cargo `stop_offer_verb_ns_005`, `resume_offer_verb_ns_005`, `drop_events_verb_ns_005`, `delay_events_verb_ns_005`, `clock_step_verb_ns_005`, `clock_drift_verb_ns_005`, `reboot_node_verb_ns_005`, `pause_node_verb_ns_005`, `resume_node_verb_ns_005`, `link_flap_verb_ns_005` (each fault built by the channel's own parser and landed in a seeded accelerated stream: StopOffer then no events; offers and events back; exactly `count` events missing; events `ms` late; stamp step then reconvergence; offset excursion then reconvergence; session 1 + reboot flag; port silent; offer at once and events back; port gap), `control_channel_drives_the_live_simulator_ns_005` (TCP 5561 on the wall-clock simulator: listings, StopOffer seen on the monitor link, no event after, resume, field-named errors), `verb_parameters_are_checked_ns_005`, `control_bind_and_token_discipline_ns_005`; running-app check v0.1.55 (SD monitor) |
+| NS-006 | Scenario config is versioned, seeded YAML validated with precise errors | Must | Verified | Invalid configs are rejected with field-level messages; the default scenario is checked in and referenced by E2E — cargo `invalid_scenarios_name_the_field_ns_006` (15 invalid files, each refused with its field: version, name, seed, node name, IP, cycle, unknown field, fault parameter, verb, `at`, a missing and a duplicate node, YAML syntax with its line), `checked_in_scenario_is_the_default_ns_006` (`fixtures/scenarios/sensor-fusion.yaml` is the built-in default; its example timeline, one fault per verb, parses), `scenario_file_drives_the_simulation_ns_006` (seed, a 20 ms cycle and a stop_offer from the file shape the stream; the same as seed and fault from the command line) |
 | NV-001 | Topology view: ECUs, offered services, subscription edges from passive observation | Must | Verified | Matches the scenario definition after convergence; reflects changes within one SD cycle — delivered by NV-005..NV-008: a netsim session shows every simulated ECU (scenario name, IP, offered services) and the gPTP grandmaster within one SD cycle |
-| NV-002 | SD monitor: per-service state machine with TTL countdown, correlated to Trace | Must | Planned | Selecting a state transition selects its frame in the Trace view |
-| NV-003 | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | Must | Planned | A `clock_step` fault is visible as an offset step followed by reconvergence |
+| NV-002 | SD monitor: per-service state machine with TTL countdown, correlated to Trace | Must | Verified | Selecting a state transition selects its frame in the Trace view — vitest `SdStatePanel.render.test.tsx` (a transition's click / Enter asks the Trace for its frame, TR-024), `sd_state` over the automation endpoint and MCP; running-app check v0.1.53 |
+| NV-003 | PTP status: sync tree and per-node offset/rate charts through the standard chart stack | Must | Verified | A `clock_step` fault is visible as an offset step followed by reconvergence — cargo `clock_step_is_an_offset_step_then_reconvergence_nv_003` (netsim `--fault clock_step:lidar@32.3` fed to RadEAU's `ptp_state` model: +500 µs seen, `converging`, back within 5 µs; tree fusion → RadEAU-Switch → each node by port), `paused_node_goes_silent_nv_003`, engine `ptp_state` unit tests; vitest `PtpStatePanel.render.test.tsx`, `ptpStateStore.test.ts`; `ptp_state` over the automation endpoint and MCP; running-app check v0.1.54 |
 | NV-004 | Until NV-002..003 ship, the SD monitor and PTP panels (Network view; Protocols view from v0.1.36) show honest empty states — no fabricated ECUs, services, counters or offsets | Must | Verified | Empty-state tests reject fabricated strings and the copy names the future live decode |
 | NV-005 | The core folds every captured frame of every source (live NIC, simulator, pcap file or stream, replay, rest-bus virtual bus) into a per-session topology: one node per MAC address (kind station, switch, multicast or broadcast), one directed edge per (source MAC, destination MAC) pair; nodes carry IPv4 addresses (from source and unicast destination headers), VLAN ids, frames/bytes sent and received, first/last time, protocols, SOME/IP services offered (notifications, responses, SD OfferService with instance) and consumed (requests, SD Find/Subscribe), and roles (gPTP master from Sync/Announce, DoIP, bridge from LLDP capabilities, with LLDP system name and port); edges carry frames, bytes, protocols, VLANs and SOME/IP services. Bounded: 1,024 nodes, 8,192 edges, 8 addresses / 16 VLANs / 64 services per node, everything past a cap counted; reset when a session starts | Must | Verified | Unit (`topology.rs`): unicast SOME/IP yields two nodes and one directed edge with service and IPs; group MACs become named multicast/broadcast nodes; caps count drops; clear keeps the revision monotonic |
 | NV-006 | `topology_snapshot` returns the session's topology with node names from the scenario's endpoint names (by IPv4), then LLDP system name, then the well-known group name, and SOME/IP service names from the loaded catalog; a `revision` that changes only when structure (node, edge, address, name, role, service) changes, not on counters | Must | Verified | Unit: scenario and catalog names enrich the snapshot; a repeated frame leaves the revision unchanged, a reverse-direction frame bumps it |

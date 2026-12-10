@@ -2,7 +2,10 @@
 //! conversations on the wire, split, coalesced, retransmitted, reordered and
 //! cut, then paired.
 
-use super::core::{Console, Outcome, Row, DEFAULT_P2_STAR_NS};
+use super::core::{
+    Console, Outcome, Row, BLOCK_HEX_BYTES, DEFAULT_P2_STAR_NS, TRANSFER_MAX_EXTRA,
+    TRANSFER_MAX_MESSAGES,
+};
 use super::*;
 use radeau_proto::ethernet::EthernetFrame;
 use radeau_proto::ipv4::Ipv4Packet;
@@ -657,4 +660,232 @@ fn dg_051_cp_040_gzip_and_cooked_wireshark_files_give_the_same_rows() {
     assert_eq!(eth.1[0].0, 0);
     assert_eq!(read("any-sll2.pcapng"), eth);
     assert_eq!(read("any-sll2.pcapng.gz"), eth);
+}
+
+// ------------------------------------------------------------------ DG-056
+
+/// RequestDownload of `blocks` × `per` bytes to 0x00080000 with the
+/// counters given, each block acknowledged and answered; then the exit.
+fn download(w: &mut Wire, counters: &[u8], per: usize, exit: bool) -> u64 {
+    let size = (counters.len() * per) as u32;
+    let mut rq = vec![0x34, 0x00, 0x44, 0x00, 0x08, 0x00, 0x00];
+    rq.extend_from_slice(&size.to_be_bytes());
+    w.send(0, true, &diag(0x0e80, 0x1001, &rq));
+    w.send(1, false, &diag_ack(0x1001, 0x0e80));
+    // maxNumberOfBlockLength 0x0102 (258) in two bytes.
+    w.send(2, false, &diag(0x1001, 0x0e80, &[0x74, 0x20, 0x01, 0x02]));
+    let mut t = 10;
+    for &c in counters {
+        let mut b = vec![0x36, c];
+        b.extend(std::iter::repeat_n(c, per));
+        w.send(t, true, &diag(0x0e80, 0x1001, &b));
+        w.send(t + 1, false, &diag_ack(0x1001, 0x0e80));
+        w.send(t + 2, false, &diag(0x1001, 0x0e80, &[0x76, c]));
+        t += 10;
+    }
+    if exit {
+        w.send(t, true, &diag(0x0e80, 0x1001, &[0x37]));
+        w.send(t + 1, false, &diag_ack(0x1001, 0x0e80));
+        w.send(t + 2, false, &diag(0x1001, 0x0e80, &[0x77]));
+    }
+    t + 2
+}
+
+#[test]
+fn dg_056_download_of_64_blocks_is_one_transfer_row() {
+    let mut w = Wire::new();
+    let counters: Vec<u8> = (1..=64).collect();
+    let end = download(&mut w, &counters, 256, true);
+    let rows = w.rows();
+    assert_eq!(rows.len(), 1, "0x36 and 0x37 fold into the 0x34 row");
+    let r = rows[0];
+    assert_eq!(r.sid, Some(0x34));
+    assert_eq!(r.outcome, Some(Outcome::Positive));
+    assert!(!r.open);
+    let t = r.transfer.as_ref().unwrap();
+    assert_eq!(t.direction, "download");
+    assert_eq!(t.state, "complete");
+    assert_eq!((t.address_bytes, t.size_bytes), (Some(4), Some(4)));
+    assert_eq!(t.memory_address, Some(0x0008_0000));
+    assert_eq!(t.memory_size, Some(64 * 256));
+    assert_eq!(t.max_block_length, Some(258));
+    assert_eq!((t.blocks, t.bytes), (64, 64 * 256));
+    assert_eq!((t.first_counter, t.last_counter), (Some(0x01), Some(0x40)));
+    assert_eq!((t.wraps, t.repeats, t.skips), (0, 0, 0));
+    assert_eq!(t.size_matches, Some(true));
+    assert_eq!(t.duration_ms, Some(end as f64));
+    // 16,384 bytes in 652 ms.
+    let bps = t.bytes_per_second.unwrap();
+    assert!(
+        (bps - 16_384.0 / (end as f64 / 1000.0)).abs() < 0.1,
+        "{bps}"
+    );
+    // Request, ack, 0x74, then per block request and answer (acks are not
+    // kept), then the exit and its answer; blocks keep 16 bytes.
+    assert_eq!(r.messages.len(), 3 + 64 * 2 + 2);
+    assert_eq!(r.messages[3].hex.split(' ').count(), BLOCK_HEX_BYTES);
+    assert_eq!(r.messages[3].len, 258);
+    assert_eq!(r.messages.last().unwrap().hex, "77");
+}
+
+#[test]
+fn dg_056_counter_wraps_after_0xff_without_a_flag() {
+    let mut w = Wire::new();
+    // 300 blocks: 01..FF, 00, 01..2C.
+    let counters: Vec<u8> = (1..=300u32).map(|i| (i % 256) as u8).collect();
+    download(&mut w, &counters, 8, true);
+    let t = w.rows()[0].transfer.clone().unwrap();
+    assert_eq!(t.state, "complete");
+    assert_eq!(t.blocks, 300);
+    assert_eq!(t.wraps, 1);
+    assert_eq!((t.repeats, t.skips), (0, 0));
+    assert!(t.counter_issues.is_empty());
+    assert_eq!(t.last_counter, Some(0x2C));
+    assert_eq!(t.size_matches, Some(true));
+}
+
+#[test]
+fn dg_056_skipped_and_repeated_blocks_are_flagged() {
+    let mut w = Wire::new();
+    // Block 3 is lost (skip 02 → 04), block 05 is sent twice.
+    download(&mut w, &[1, 2, 4, 5, 5, 6], 100, true);
+    let t = w.rows()[0].transfer.clone().unwrap();
+    assert_eq!((t.blocks, t.skips, t.repeats), (6, 1, 1));
+    assert_eq!(t.counter_issues.len(), 2);
+    let i = t.counter_issues[0];
+    assert_eq!((i.block, i.kind, i.expected, i.seen), (3, "skip", 3, 4));
+    let i = t.counter_issues[1];
+    assert_eq!((i.block, i.kind, i.expected, i.seen), (5, "repeat", 6, 5));
+    // The repeat is not counted twice: 5 × 100 of 600 announced.
+    assert_eq!(t.bytes, 500);
+    assert_eq!(t.size_matches, Some(false));
+}
+
+#[test]
+fn dg_056_pending_flood_on_a_transfer_row_is_bounded() {
+    // An ECU answering 0x78 to a block forever: the row lists a bounded
+    // number of messages and counts the rest.
+    let mut w = Wire::new();
+    download(&mut w, &[1], 8, false);
+    w.send(100, true, &diag(0x0e80, 0x1001, &[0x36, 0x02, 0xaa]));
+    for i in 0..(TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA + 100) as u64 {
+        w.send(101 + i, false, &diag(0x1001, 0x0e80, &[0x7f, 0x36, 0x78]));
+    }
+    let r = w.rows()[0].clone();
+    assert_eq!(r.messages.len(), TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA);
+    assert!(r.transfer.unwrap().messages_not_listed >= 100);
+}
+
+#[test]
+fn dg_056_transfer_aborted_by_an_nrc() {
+    let mut w = Wire::new();
+    download(&mut w, &[1, 2], 64, false);
+    w.send(100, true, &diag(0x0e80, 0x1001, &[0x36, 0x03, 0xaa]));
+    w.send(101, false, &diag(0x1001, 0x0e80, &[0x7f, 0x36, 0x78]));
+    w.send(150, false, &diag(0x1001, 0x0e80, &[0x7f, 0x36, 0x72]));
+    let r = w.rows()[0].clone();
+    let t = r.transfer.unwrap();
+    assert_eq!(t.state, "aborted");
+    assert_eq!(t.abort_sid, Some(0x36));
+    assert_eq!(r.outcome, Some(Outcome::Negative));
+    assert_eq!(r.nrc, Some(0x72));
+    assert_eq!(r.pendings, 1);
+    assert!(!r.open);
+    // A later 0x36 is a request row of its own again.
+    w.send(200, true, &diag(0x0e80, 0x1001, &[0x36, 0x04]));
+    assert_eq!(w.rows().len(), 2);
+    // A refused RequestDownload never starts a transfer.
+    let mut w = Wire::new();
+    w.send(
+        0,
+        true,
+        &diag(0x0e80, 0x1001, &[0x34, 0x00, 0x11, 0x10, 0x20]),
+    );
+    w.send(1, false, &diag(0x1001, 0x0e80, &[0x7f, 0x34, 0x70]));
+    let r = w.rows()[0].clone();
+    assert_eq!(r.transfer.unwrap().state, "aborted");
+    assert_eq!(r.nrc, Some(0x70));
+}
+
+#[test]
+fn dg_056_connection_closed_mid_transfer_is_incomplete() {
+    let mut w = Wire::new();
+    download(&mut w, &[1, 2, 3], 10, false);
+    assert!(w.rows()[0].open, "a running transfer stays open");
+    assert_eq!(w.rows()[0].transfer.as_ref().unwrap().state, "active");
+    w.raw(500, tcp_frame(true, w.seq[0], FIN | ACK, &[]));
+    let r = w.rows()[0];
+    assert!(!r.open);
+    assert_eq!(r.transfer.as_ref().unwrap().state, "incomplete");
+    assert_eq!(r.transfer.as_ref().unwrap().size_matches, None);
+}
+
+#[test]
+fn dg_053_dg_055_dg_056_history_rows_carry_decoded_detail_and_the_transfer() {
+    let mut w = Wire::new();
+    w.send(
+        0,
+        true,
+        &diag(0x0e80, 0x1a01, &[0x22, 0xf1, 0x90, 0xf1, 0x8c]),
+    );
+    let mut a = vec![0x62, 0xf1, 0x90];
+    a.extend_from_slice(b"WVWZZZ1KZ6W000001");
+    a.extend_from_slice(&[0xf1, 0x8c]);
+    a.extend_from_slice(b"SN-0042\0");
+    w.send(5, false, &diag(0x1a01, 0x0e80, &a));
+    w.send(6, true, &diag(0x0e80, 0x1a01, &[0x19, 0x02, 0x09]));
+    w.send(
+        7,
+        false,
+        &diag(
+            0x1a01,
+            0x0e80,
+            &[
+                0x59, 0x02, 0xff, 0x01, 0x23, 0x45, 0x09, 0x52, 0x10, 0x00, 0x2f, 0xc1, 0x00, 0x87,
+                0x04,
+            ],
+        ),
+    );
+    let params: HistoryParams = serde_json::from_value(json!({})).unwrap();
+    let filter = Filter::new(&params).unwrap();
+    let plain = answer(&w.console, &params, &filter, 100, None, None);
+    let rows = plain["rows"].as_array().unwrap();
+    assert_eq!(
+        rows[0]["detail"],
+        "VIN = \"WVWZZZ1KZ6W000001\" · ECUSerialNumber = \"SN-0042\""
+    );
+    let dtcs = rows[1]["detail"].as_str().unwrap();
+    assert!(
+        dtcs.contains("P0123-45 [0x09 · testFailed, confirmedDTC]"),
+        "{dtcs}"
+    );
+    assert!(dtcs.contains("U0100-87 [0x04 · pendingDTC]"), "{dtcs}");
+    // Each message carries its fields.
+    let fields = rows[1]["messages"][1]["decoded"]["fields"]
+        .as_array()
+        .unwrap();
+    assert!(fields.iter().any(|f| f["name"] == "DTC 3 status"));
+    // With the database the names come from it; the text filter sees them.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/odx/synthetic-bcm.pdx");
+    let db = radeau_diagdb::import_path(&path).unwrap().0;
+    let p: HistoryParams = serde_json::from_value(json!({"text": "serialnumber sn-0042"})).unwrap();
+    let f = Filter::new(&p).unwrap();
+    let named = answer(&w.console, &p, &f, 100, Some(&db), None);
+    assert_eq!(named["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        named["rows"][0]["detail"],
+        "VIN = \"WVWZZZ1KZ6W000001\" · SerialNumber = \"SN-0042\""
+    );
+    // A download is one row with its transfer.
+    let mut w = Wire::new();
+    let counters: Vec<u8> = (1..=64).collect();
+    download(&mut w, &counters, 256, true);
+    let out = answer(&w.console, &params, &filter, 100, None, None);
+    let rows = out["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["transfer"]["state"], "complete");
+    assert_eq!(rows[0]["transfer"]["bytes"], 16_384);
+    assert_eq!(rows[0]["transfer"]["blocks"], 64);
+    assert_eq!(rows[0]["detail"], "0x00080000, 16384 bytes");
 }

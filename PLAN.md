@@ -376,36 +376,36 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.53 — SOME/IP-SD: subscribe handshake and the SD monitor
 **Goal:** The simulator runs the full SD server/client lifecycle and RadEAU follows each service passively with a TTL state machine on the SOME/IP-SD page, correlated to the Trace. IDs: SD-002, SD-003, SD-004, SD-005, SD-007, NV-002.
-- [ ] ecu-netsim SD: initial wait (10–100 ms, seeded), repetition phase (30 ms doubling × 3), then cyclic offers; clients subscribe on offer, renew before TTL, Ack before any event to the subscriber, Nack on a configured bad eventgroup (SD-003, SD-007) [agent: claude]
-- [ ] Engine SD model, passive only: per service instance offer state with TTL countdown (down on expiry, down on StopOffer), per subscription state (requested / acked / nacked / expired), reboot detection by flag + session-id regression discarding learned state; built incrementally from the ring and from a whole file (SD-002, SD-004, SD-005) [agent: claude]
-- [ ] SOME/IP-SD page: state table with TTL countdown and transitions list; clicking a transition opens its frame in the Trace (TR-024 jump); `sd_state` on automation/MCP (NV-002) [agent: claude]
-- [ ] Tests: cadence against configured phases, no event before Ack on the monitor stream, killing a node → down within TTL + one cycle, same state attached before or after scenario start (within one TTL) [agent: claude]
+- [x] ecu-netsim SD: initial wait (10–100 ms, seeded), repetition phase (30 ms doubling × 3), then cyclic offers; clients subscribe on offer, renew before TTL, Ack before any event to the subscriber, Nack on a configured bad eventgroup (SD-003, SD-007) [agent: claude]
+- [x] Engine SD model, passive only: per service instance offer state with TTL countdown (down on expiry, down on StopOffer), per subscription state (requested / acked / nacked / expired), reboot detection by flag + session-id regression discarding learned state; built incrementally from the ring and from a whole file (SD-002, SD-004, SD-005) [agent: claude]
+- [x] SOME/IP-SD page: state table with TTL countdown and transitions list; clicking a transition opens its frame in the Trace (TR-024 jump); `sd_state` on automation/MCP (NV-002) [agent: claude]
+- [x] Tests: cadence against configured phases, no event before Ack on the monitor stream, killing a node → down within TTL + one cycle, same state attached before or after scenario start (within one TTL) [agent: claude]
 
 ### v0.1.54 — gPTP: clock model, Pdelay and Announce, PTP status
 **Goal:** The simulator's nodes have drifting clocks disciplined by gPTP, emit Pdelay and Announce, stamp sensor payloads with PTP time, and the PTP page shows the sync tree with per-node offset and rate charts. IDs: PT-002, PT-003, PT-006, NV-003.
-- [ ] ecu-netsim per-node clock (offset, drift ppm) with a PI servo on Sync/Follow_Up; Pdelay (1 s) and Announce (1 s) with correction fields consumed; sensor payload stamps from the corrected node time (PT-002, PT-003, PT-006) [agent: claude]
-- [ ] Engine PTP analysis: per port offset to the grandmaster and rate ratio from Follow_Up / Pdelay as observed on the wire (`ptp_state`) (NV-003) [agent: claude]
-- [ ] PTP page: sync tree plus offset and rate charts on the standard chart stack (NV-003) [agent: claude]
-- [ ] Tests: 500 µs initial offset + 50 ppm converges below 5 µs within 30 simulated s (seeded, accelerated); cadence vectors; payload latency stable after convergence [agent: claude]
+- [x] ecu-netsim per-node clock (offset, drift ppm) with a PI servo on Sync/Follow_Up; Pdelay (1 s) and Announce (1 s) with correction fields consumed; sensor payload stamps from the corrected node time (PT-002, PT-003, PT-006) [agent: claude]
+- [x] Engine PTP analysis: per port offset to the grandmaster and rate ratio from Follow_Up / Pdelay as observed on the wire (`ptp_state`) (NV-003) [agent: claude]
+- [x] PTP page: sync tree plus offset and rate charts on the standard chart stack (NV-003) [agent: claude]
+- [x] Tests: 500 µs initial offset + 50 ppm converges below 5 µs within 30 simulated s (seeded, accelerated); cadence vectors; payload latency stable after convergence [agent: claude]
 
 ### v0.1.55 — Simulator control channel, fault verbs and scenario file
 **Goal:** ecu-netsim gets its JSON-RPC control channel (TCP 5561) with every §7 fault verb and a versioned, seeded scenario file, so RadEAU's SD, PTP and Trace views can be shown reacting to faults. IDs: NS-005, NS-006.
-- [ ] Control channel on 127.0.0.1:5561 (loopback only; external bind refused without token + allowlist): `scenario_status`, `nodes_list`, `services_list` and the verbs `stop_offer`, `resume_offer`, `drop_events`, `delay_events`, `clock_step`, `clock_drift`, `reboot_node`, `pause_node`, `resume_node`, `link_flap` (NS-005) [agent: claude]
-- [ ] Scenario file: the built-in sensor-fusion scenario moved to a checked-in versioned file (`fixtures/scenarios/sensor-fusion.yaml`), validated with field-level errors, `--scenario PATH` (NS-006) [agent: claude] *veto: YAML through `serde_yaml_ng` (serde_yaml is unmaintained); JSON with the same schema if cargo-deny refuses it*
-- [ ] One test per verb asserting its effect on the monitor stream (offers stop, events missing/late, offset step then reconvergence, reboot flag, silence, link gap) and invalid-scenario messages [agent: claude]
+- [x] Control channel on 127.0.0.1:5561 (loopback only; external bind refused without token + allowlist): `scenario_status`, `nodes_list`, `services_list` and the verbs `stop_offer`, `resume_offer`, `drop_events`, `delay_events`, `clock_step`, `clock_drift`, `reboot_node`, `pause_node`, `resume_node`, `link_flap` (NS-005) [agent: claude]
+- [x] Scenario file: the built-in sensor-fusion scenario moved to a checked-in versioned file (`fixtures/scenarios/sensor-fusion.yaml`), validated with field-level errors, `--scenario PATH` (NS-006) [agent: claude] *veto: YAML through `serde_yaml_ng` (serde_yaml is unmaintained); JSON with the same schema if cargo-deny refuses it*
+- [x] One test per verb asserting its effect on the monitor stream (offers stop, events missing/late, offset step then reconvergence, reboot flag, silence, link gap) and invalid-scenario messages [agent: claude]
 
 ### v0.1.56 — Fuller UDS decoding
 **Goal:** The Trace detail and the DoIP console decode UDS beyond SID and NRC: DID and RID values with the loaded database, transfer sequences as one row, DTC records and the remaining services' fields (the backlog's "fuller UDS decode"). IDs: DG-055, DG-056, DG-057 (new).
-- [ ] DID/RID decode in `radeau-engine/src/dissect.rs` and the console through `radeau-diagdb` (database) or the ISO 0xF180–0xF19F names (DG-055) [agent: claude]
-- [ ] Transfer folding (0x34/0x35/0x36/0x37) in `doip_console`: counter continuity, bytes vs announced, throughput; console transfer row; `doip_trace_history` returns it (DG-056) [agent: claude]
-- [ ] Field decoders for 0x10 (P2/P2*), 0x11, 0x14, 0x19 (01, 02, 04, 06, 0A; DTC records and named status bits), 0x27, 0x28, 0x85 (DG-057) [agent: claude]
-- [ ] doip-ecu-sim scripts for a 64-block download and a 0x19 02 answer; unit vectors per criterion [agent: claude]
+- [x] DID/RID decode in `radeau-engine/src/dissect.rs` and the console through `radeau-diagdb` (database) or the ISO 0xF180–0xF19F names (DG-055) [agent: claude]
+- [x] Transfer folding (0x34/0x35/0x36/0x37) in `doip_console`: counter continuity, bytes vs announced, throughput; console transfer row; `doip_trace_history` returns it (DG-056) [agent: claude]
+- [x] Field decoders for 0x10 (P2/P2*), 0x11, 0x14, 0x19 (01, 02, 04, 06, 0A; DTC records and named status bits), 0x27, 0x28, 0x85 (DG-057) [agent: claude]
+- [x] doip-ecu-sim scripts for a 64-block download and a 0x19 02 answer; unit vectors per criterion [agent: claude]
 
 ### v0.1.57 — ARXML: variable-size members, MSB0 bit slices, byte-order override
 **Goal:** Adaptive events whose types hold vectors, strings or dynamic structs decode past those members, and classic-style packed bit slices and per-service byte order decode exactly. IDs: SP-035 (new), SP-022.
-- [ ] Per-message layout in `radeau-catalog`: length fields per SOME/IP transformation props, vectors of structs, strings, empty vectors, length past payload → rest missing (SP-035) [agent: claude]
-- [ ] MSB0 bit slices (byte offset + bit offset + width, straddling bytes) and a per-service byte-order override in the catalog model and `decode_scaled`; shared vector corpus in `fixtures/` (SP-022) [agent: claude] *veto: SP-022's "core and UI decoders" reads as the core decoder only — the UI no longer decodes payloads (GR-009)*
-- [ ] Synthetic adaptive fixture with these constructs; decoded values equal hand-computed ones [agent: claude]
+- [x] Per-message layout in `radeau-catalog`: length fields per SOME/IP transformation props, vectors of structs, strings, empty vectors, length past payload → rest missing (SP-035) [agent: claude]
+- [x] MSB0 bit slices (byte offset + bit offset + width, straddling bytes) and a per-service byte-order override in the catalog model and `decode_scaled`; shared vector corpus in `fixtures/` (SP-022) [agent: claude] *veto: SP-022's "core and UI decoders" reads as the core decoder only — the UI no longer decodes payloads (GR-009)*
+- [x] Synthetic adaptive fixture with these constructs; decoded values equal hand-computed ones [agent: claude]
 
 ### v0.1.58 — Classic System Description ingest
 **Goal:** A classic-platform System Description (SOME/IP service instances, socket addresses, PDU triggerings, I-signal to I-PDU mappings) imports into the same catalog, so a classic extract plots signals like an adaptive one; today it is refused with one error. Built on synthetic fixtures only — no real classic extract is available. ID: SP-036 (new).

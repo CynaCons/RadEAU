@@ -211,7 +211,38 @@ serialized offsets:
   (`MOST-SIGNIFICANT-BYTE-LAST` = little endian, default big) and
   `SIZE-OF-STRUCT-LENGTH-FIELD` (1, 2 or 4 bytes before every structure,
   the event's own included, as a `_StructLength` signal). Fixed arrays carry
-  no length field.
+  no length field. `SIZE-OF-ARRAY-LENGTH-FIELD` and
+  `SIZE-OF-STRING-LENGTH-FIELD` (1, 2 or 4; 4 when absent) size the length
+  fields of vectors and strings (SP-035). Props mapped onto the event win;
+  props mapped onto the service interface or its deployment set the byte
+  order of every other event of that service (SP-022).
+- *Variable-size members (SP-035).* A `VECTOR`, a variable-size `ARRAY`
+  (`ARRAY-SIZE-SEMANTICS` `VARIABLE-SIZE` or a dynamic array size profile),
+  a `STRING` and a structure that holds any of them no longer end the
+  layout. A vector gets an `_ArrayLength` signal and its elements up to the
+  declared maximum (`ARRAY-SIZE` / `MAX-NUMBER-OF-ELEMENTS`, at most 64; an
+  info diagnostic when there is no maximum or a larger one) named
+  `Name[i].Member`; a string is one signal of base `string` whose value is
+  the text (UTF-8, or UTF-16 by BOM; BOM and NUL terminator dropped). Every
+  member behind or inside such a member carries `steps`, the walk from the
+  payload start to the base its `byteOffset` counts from: `fixed` bytes,
+  `skip` a length-prefixed member, `element` i of an array (a fixed `stride`,
+  or a `walk` over each earlier element when elements vary in size). A
+  structure with a struct length field that holds variable-size members is
+  passed by that length, so members a newer version appended are skipped.
+  The walk runs per message: an element the message does not carry, or a
+  length field pointing past the payload (or past its enclosing array),
+  makes that signal and every later one *missing*, never partial. Maps,
+  variants and unions still end the layout (`layoutComplete: false`).
+  `payloadLength` is the length with every vector and string empty.
+- *Bit slices (SP-022).* An integer base type of 1–63 bits
+  (`BASE-TYPE-SIZE` not 8/16/32/64) is a packed bit slice: consecutive such
+  members are packed in order from the MSB of the current byte (big endian,
+  MSB0) or its LSB (little endian, LSB0), the run padded to a whole byte by
+  the next whole-byte member or the end of the structure. The signal keeps
+  the bytes it spans in `byteOffset` / `byteLen` and `bits: {bitOffset,
+  bitLen, bitPosition}` (`bitPosition`: the LSB index in the container those
+  bytes form in the signal's byte order, what a rest-bus encoder needs).
 - *Ids and versions.* Event ids come from `SOMEIP-EVENT-DEPLOYMENT/EVENT-ID`
   and, for fields, from `SOMEIP-FIELD-DEPLOYMENT/NOTIFIER/EVENT-ID`; the
   notification bit `0x8000` is set whether or not the extract writes it.
@@ -252,30 +283,29 @@ serialized offsets:
 instanceId, majorVersion, minorVersion, events, methods}`; `Event {eventId,
 name, kind, signals, byteOrder, payloadLength, layoutComplete, e2e?}`;
 `Signal {name, byteOffset, byteLen, base, byteOrder, factor, offset, unit,
-valueTable?, bitfield?}`. Offsets count from the first byte after the
+valueTable?, bitfield?, bits?, steps?}` (`base` adds `string`, SP-035). Offsets count from the first byte after the
 16-byte SOME/IP header. `Signal::is_e2e_header()` marks the `E2E_*` fields an
 E2E stamper writes.
 
 ## 5. Payload decode and the dual-decoder contract
 
-Payload decode is specified exactly because **two independent decoders must
-agree bit for bit**: the core decodes for replay bulk fetch / automation, and
-the UI decodes the live hot path locally (per-frame IPC round-trips are
-forbidden).
+Payload decode is specified exactly because two independent decoders once had
+to agree bit for bit. Since GR-009 the UI no longer decodes payloads: the
+core decoder (`decode` for the detail, `decode_scaled` for the time series,
+which must agree) is the only one, and the shared corpus checks it (SP-022).
 
 v1 layout model: fixed-position fields — base types u8–u64, i8–i64, f32, f64 at
 byte offsets, big-endian by default with a per-service byte-order override,
 plus optional MSB0 bit slices (byte offset + bit offset + width) for packed
 flags; physical = raw × factor + offset in f64. A payload shorter than a
 field's extent yields *missing* for that signal — never a partial value, never
-a panic. Dynamic arrays / strings / TLV are deferred with the catalog schema
-versioned to admit them.
+a panic. Vectors, strings and dynamic structs are placed per message
+(SP-035, §4); TLV is deferred.
 
-Both decoders are driven by one shared corpus of checked-in test vectors
-covering floats, signed widths at sign-extension boundaries, bit slices, byte
-straddles, and truncated payloads. UI decode uses plain-number bit math for
-≤ 53-bit fields (~100× faster than bignum), arbitrary precision above; watch
-32-bit shifts in JS (mod-32 wrap).
+The decoder is driven by one shared corpus of checked-in test vectors,
+`fixtures/decode-vectors.json`, covering floats, signed widths at
+sign-extension boundaries, bit slices, byte straddles, the little-endian
+override, truncated payloads, vector elements, skipped members and strings.
 
 ## 6. DoIP (ISO 13400-2) display (SP-011..014)
 

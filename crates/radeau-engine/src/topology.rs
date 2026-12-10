@@ -75,6 +75,10 @@ pub struct Topology {
     ip_names: HashMap<u32, String>,
     frames: u64,
     last_s: f64,
+    /// SD-005 / NV-002: the passive SD state machine, fed the same frames.
+    pub(crate) sd: crate::sd_state::SdModel,
+    /// NV-003: the passive gPTP model, fed the same frames.
+    pub(crate) ptp: crate::ptp_state::PtpModel,
     /// Bumped whenever a node, edge, address, name or role appears — the UI
     /// relayouts only when this changes; counters alone do not bump it.
     revision: u64,
@@ -152,6 +156,36 @@ impl Topology {
         self.revision = revision;
     }
 
+    /// NV-002: the SD state at `now_s`, endpoints named like the topology's.
+    pub fn sd_snapshot(
+        &self,
+        now_s: f64,
+        catalog: Option<&Catalog>,
+    ) -> crate::sd_state::SdSnapshot {
+        self.sd.snapshot(now_s, catalog, &self.ip_names)
+    }
+
+    /// NV-003: the gPTP model at `now_s`, clocks named like the topology's
+    /// nodes (scenario name by IPv4, then LLDP system name).
+    pub fn ptp_snapshot(&self, now_s: f64) -> crate::ptp_state::PtpSnapshot {
+        self.ptp.snapshot(now_s, |mac| self.mac_name(mac))
+    }
+
+    /// A station's display name: the scenario's name of one of its IPv4
+    /// addresses, else its LLDP system name.
+    pub(crate) fn mac_name(&self, mac: u64) -> Option<String> {
+        let acc = self.nodes.get(&mac)?;
+        acc.ips
+            .iter()
+            .find_map(|ip| self.ip_names.get(ip).cloned())
+            .or_else(|| acc.lldp_name.clone())
+    }
+
+    /// The scenario's endpoint names by IPv4.
+    pub(crate) fn ip_names(&self) -> &HashMap<u32, String> {
+        &self.ip_names
+    }
+
     /// Scenario / catalog endpoint names keyed by IPv4 (the same hints the
     /// trace's endpoint table receives).
     pub fn set_ip_name(&mut self, ip: u32, name: String) {
@@ -162,6 +196,8 @@ impl Topology {
     }
 
     pub fn observe(&mut self, frame: &GenFrame, wire: &[u8]) {
+        self.sd.observe(frame, wire);
+        self.ptp.observe(frame, wire);
         let Ok(eth) = EthernetFrame::parse(wire) else {
             return;
         };
@@ -527,7 +563,7 @@ fn mac_u64(mac: [u8; 6]) -> u64 {
     mac.into_iter().fold(0, |v, b| (v << 8) | u64::from(b))
 }
 
-fn mac_string(value: u64) -> String {
+pub(crate) fn mac_string(value: u64) -> String {
     (0..6)
         .rev()
         .map(|n| format!("{:02x}", (value >> (n * 8)) & 0xff))

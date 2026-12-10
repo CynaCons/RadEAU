@@ -1670,6 +1670,160 @@ export function topologySnapshot(): Promise<TopologySnapshot> {
   return invoke<TopologySnapshot>("topology_snapshot");
 }
 
+/** NV-002: one SOME/IP-SD service instance as RadEAU's passive model sees it. */
+export interface SdServiceRow {
+  readonly service: number;
+  readonly instance: number;
+  readonly name: string | null;
+  readonly server: string;
+  readonly serverName: string | null;
+  readonly major: number;
+  readonly minor: number;
+  readonly state: "up" | "down";
+  readonly reason: string;
+  readonly ttlS: number;
+  readonly ttlRemainingS: number | null;
+  readonly sinceS: number;
+  readonly lastOfferS: number;
+  readonly offers: number;
+  readonly frameIdx: number;
+}
+
+export type SdSubscriptionStateName = "requested" | "acked" | "nacked" | "expired" | "stopped";
+
+export interface SdSubscriptionRow {
+  readonly service: number;
+  readonly instance: number;
+  readonly eventgroup: number;
+  readonly name: string | null;
+  readonly client: string;
+  readonly clientName: string | null;
+  readonly server: string;
+  readonly serverName: string | null;
+  readonly state: SdSubscriptionStateName;
+  readonly reason: string;
+  readonly ttlRemainingS: number | null;
+  readonly sinceS: number;
+  readonly frameIdx: number;
+}
+
+export interface SdTransition {
+  readonly tS: number;
+  readonly frameIdx: number;
+  readonly service: number;
+  readonly instance: number;
+  readonly eventgroup: number | null;
+  readonly name: string | null;
+  readonly server: string;
+  readonly client: string | null;
+  readonly from: string | null;
+  readonly to: string;
+  readonly reason: string;
+}
+
+export interface SdSnapshot {
+  readonly source: "ring" | "file";
+  readonly path: string | null;
+  readonly live: boolean;
+  readonly nowS: number;
+  readonly messages: number;
+  readonly reboots: number;
+  readonly services: readonly SdServiceRow[];
+  readonly subscriptions: readonly SdSubscriptionRow[];
+  readonly transitions: readonly SdTransition[];
+  readonly droppedTransitions: number;
+  readonly droppedKeys: number;
+}
+
+/** NV-002: the core's SD state machine of the current (or last) session. */
+export function sdState(): Promise<SdSnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the SD state is derived by the desktop core"));
+  }
+  return invoke<SdSnapshot>("sd_state", { path: null });
+}
+
+/** NV-003: the grandmaster as Sync and Announce describe it. */
+export interface PtpGrandmaster {
+  readonly identity: string;
+  readonly mac: string;
+  readonly name: string | null;
+  readonly priority1: number | null;
+  readonly priority2: number | null;
+  readonly clockClass: number | null;
+  readonly clockAccuracy: number | null;
+  readonly timeSource: number | null;
+  readonly stepsRemoved: number | null;
+  readonly currentUtcOffset: number | null;
+  readonly syncs: number;
+  readonly announces: number;
+  readonly syncIntervalMs: number | null;
+  readonly lastSyncS: number | null;
+}
+
+export type PtpClockRole = "grandmaster" | "bridge" | "endStation";
+export type PtpClockState = "grandmaster" | "bridge" | "synced" | "converging" | "measuring" | "silent";
+
+/** NV-003: one clock of the gPTP domain with its offset / rate history. */
+export interface PtpClockRow {
+  readonly identity: string;
+  readonly mac: string;
+  readonly name: string | null;
+  readonly role: PtpClockRole;
+  readonly ports: readonly number[];
+  readonly state: PtpClockState;
+  readonly offsetNs: number | null;
+  readonly ratePpm: number | null;
+  readonly pathDelayNs: number | null;
+  readonly lastS: number | null;
+  readonly measurements: number;
+  readonly upstream: { readonly identity: string; readonly port: number } | null;
+  readonly series: {
+    readonly tS: readonly number[];
+    readonly offsetNs: readonly number[];
+    readonly ratePpm: readonly (number | null)[];
+  };
+}
+
+export interface PtpLinkRow {
+  readonly requester: string;
+  readonly requesterName: string | null;
+  readonly responder: string;
+  readonly responderName: string | null;
+  readonly meanPathDelayNs: number | null;
+  readonly exchanges: number;
+  readonly lastS: number;
+}
+
+export interface PtpSnapshot {
+  readonly source: "ring" | "file";
+  readonly path: string | null;
+  readonly live: boolean;
+  readonly nowS: number;
+  readonly domain: number | null;
+  readonly grandmaster: PtpGrandmaster | null;
+  readonly clocks: readonly PtpClockRow[];
+  readonly links: readonly PtpLinkRow[];
+  readonly messages: {
+    readonly sync: number;
+    readonly followUp: number;
+    readonly pdelayReq: number;
+    readonly pdelayResp: number;
+    readonly pdelayRespFollowUp: number;
+    readonly announce: number;
+    readonly other: number;
+  };
+  readonly droppedKeys: number;
+}
+
+/** NV-003: the core's gPTP model of the current (or last) session. */
+export function ptpState(): Promise<PtpSnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the PTP state is derived by the desktop core"));
+  }
+  return invoke<PtpSnapshot>("ptp_state", { path: null });
+}
+
 // AU-026..AU-028: the plotted signals, shared with the core so agents can set them.
 export interface PlotSyncSignal {
   id: string;

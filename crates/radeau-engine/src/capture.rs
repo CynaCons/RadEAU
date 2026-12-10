@@ -733,6 +733,63 @@ impl CaptureState {
             .map(|guard| guard.snapshot(catalog))
     }
 
+    /// NV-002: the SD state machine of the current (or last) session, or
+    /// one built from a whole file. A running live session's clock runs on
+    /// past its last frame, so a silent service still counts down.
+    pub(crate) fn sd_state(
+        &self,
+        params: &crate::sd_state::SdStateParams,
+        catalog: Option<&radeau_catalog::Catalog>,
+    ) -> Result<crate::sd_state::SdSnapshot, String> {
+        let topology = self
+            .topology
+            .lock()
+            .map_err(|_| "SD state unavailable".to_string())?;
+        if let Some(path) = &params.path {
+            let names = topology.ip_names().clone();
+            drop(topology);
+            return crate::sd_state::from_file(path, catalog, &names);
+        }
+        let live = self.is_running()
+            && !matches!(self.current_source(), None | Some(SourceSpec::Pcap { .. }));
+        let extra = if live {
+            topology.sd.wall_since_last().unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let mut snapshot = topology.sd_snapshot(topology.sd.last_t_s() + extra, catalog);
+        snapshot.live = live;
+        Ok(snapshot)
+    }
+
+    /// NV-003: the gPTP model of the current (or last) session, or one
+    /// built from a whole file. A live session's clock runs on past its last
+    /// frame, so a clock that falls silent shows it.
+    pub(crate) fn ptp_state(
+        &self,
+        params: &crate::ptp_state::PtpStateParams,
+    ) -> Result<crate::ptp_state::PtpSnapshot, String> {
+        let topology = self
+            .topology
+            .lock()
+            .map_err(|_| "PTP state unavailable".to_string())?;
+        if let Some(path) = &params.path {
+            let names = topology.ip_names().clone();
+            drop(topology);
+            return crate::ptp_state::from_file(path, &names);
+        }
+        let live = self.is_running()
+            && !matches!(self.current_source(), None | Some(SourceSpec::Pcap { .. }));
+        let extra = if live {
+            topology.ptp.wall_since_last().unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let mut snapshot = topology.ptp_snapshot(topology.ptp.last_t_s() + extra);
+        snapshot.live = live;
+        Ok(snapshot)
+    }
+
     #[cfg(test)]
     pub(crate) fn retain_frame_for_test(&self, frame: GenFrame, wire: Vec<u8>) {
         retain_frame(&self.frame_ring, &frame, wire);

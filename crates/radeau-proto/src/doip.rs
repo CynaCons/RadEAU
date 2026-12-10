@@ -347,19 +347,70 @@ pub fn uds_sid_name(sid: u8) -> Option<&'static str> {
     }
 }
 
+/// UDS negative response codes (ISO 14229-1:2020 Annex A.1); `None` for a
+/// reserved code (DG-057).
 pub fn uds_nrc_name(nrc: u8) -> Option<&'static str> {
     match nrc {
         0x10 => Some("generalReject"),
         0x11 => Some("serviceNotSupported"),
         0x12 => Some("subFunctionNotSupported"),
         0x13 => Some("incorrectMessageLengthOrInvalidFormat"),
+        0x14 => Some("responseTooLong"),
+        0x21 => Some("busyRepeatRequest"),
         0x22 => Some("conditionsNotCorrect"),
+        0x24 => Some("requestSequenceError"),
+        0x25 => Some("noResponseFromSubnetComponent"),
+        0x26 => Some("failurePreventsExecutionOfRequestedAction"),
         0x31 => Some("requestOutOfRange"),
         0x33 => Some("securityAccessDenied"),
+        0x34 => Some("authenticationRequired"),
         0x35 => Some("invalidKey"),
+        0x36 => Some("exceedNumberOfAttempts"),
+        0x37 => Some("requiredTimeDelayNotExpired"),
+        0x38 => Some("secureDataTransmissionRequired"),
+        0x39 => Some("secureDataTransmissionNotAllowed"),
+        0x3A => Some("secureDataVerificationFailed"),
+        0x50 => Some("certificateVerificationFailedInvalidTimePeriod"),
+        0x51 => Some("certificateVerificationFailedInvalidSignature"),
+        0x52 => Some("certificateVerificationFailedInvalidChainOfTrust"),
+        0x53 => Some("certificateVerificationFailedInvalidType"),
+        0x54 => Some("certificateVerificationFailedInvalidFormat"),
+        0x55 => Some("certificateVerificationFailedInvalidContent"),
+        0x56 => Some("certificateVerificationFailedInvalidScope"),
+        0x57 => Some("certificateVerificationFailedInvalidCertificate"),
+        0x58 => Some("ownershipVerificationFailed"),
+        0x59 => Some("challengeCalculationFailed"),
+        0x5A => Some("settingAccessRightsFailed"),
+        0x5B => Some("sessionKeyCreationDerivationFailed"),
+        0x5C => Some("configurationDataUsageFailed"),
+        0x5D => Some("deAuthenticationFailed"),
+        0x70 => Some("uploadDownloadNotAccepted"),
+        0x71 => Some("transferDataSuspended"),
+        0x72 => Some("generalProgrammingFailure"),
+        0x73 => Some("wrongBlockSequenceCounter"),
         0x78 => Some("requestCorrectlyReceivedResponsePending"),
-        0x7e => Some("subFunctionNotSupportedInActiveSession"),
-        0x7f => Some("serviceNotSupportedInActiveSession"),
+        0x7E => Some("subFunctionNotSupportedInActiveSession"),
+        0x7F => Some("serviceNotSupportedInActiveSession"),
+        0x81 => Some("rpmTooHigh"),
+        0x82 => Some("rpmTooLow"),
+        0x83 => Some("engineIsRunning"),
+        0x84 => Some("engineIsNotRunning"),
+        0x85 => Some("engineRunTimeTooLow"),
+        0x86 => Some("temperatureTooHigh"),
+        0x87 => Some("temperatureTooLow"),
+        0x88 => Some("vehicleSpeedTooHigh"),
+        0x89 => Some("vehicleSpeedTooLow"),
+        0x8A => Some("throttlePedalTooHigh"),
+        0x8B => Some("throttlePedalTooLow"),
+        0x8C => Some("transmissionRangeNotInNeutral"),
+        0x8D => Some("transmissionRangeNotInGear"),
+        0x8F => Some("brakeSwitchesNotClosed"),
+        0x90 => Some("shifterLeverNotInPark"),
+        0x91 => Some("torqueConverterClutchLocked"),
+        0x92 => Some("voltageTooHigh"),
+        0x93 => Some("voltageTooLow"),
+        0x94 => Some("resourceTemporarilyNotAvailable"),
+        0xF0..=0xFE => Some("vehicleManufacturerSpecific"),
         _ => None,
     }
 }
@@ -370,6 +421,60 @@ pub fn uds_sid_display(sid: u8) -> Option<(&'static str, bool)> {
             .and_then(uds_sid_name)
             .map(|name| (name, true))
     })
+}
+
+/// ISO 14229-1 Annex C.1 identification DIDs 0xF180–0xF19F (DG-055), in
+/// order; each name is followed by `DataIdentifier` in the standard.
+const ISO_IDENT_DIDS: [&str; 32] = [
+    "BootSoftwareIdentification",
+    "applicationSoftwareIdentification",
+    "applicationDataIdentification",
+    "bootSoftwareFingerprint",
+    "applicationSoftwareFingerprint",
+    "applicationDataFingerprint",
+    "ActiveDiagnosticSession",
+    "vehicleManufacturerSparePartNumber",
+    "vehicleManufacturerECUSoftwareNumber",
+    "vehicleManufacturerECUSoftwareVersionNumber",
+    "systemSupplierIdentifier",
+    "ECUManufacturingDate",
+    "ECUSerialNumber",
+    "supportedFunctionalUnits",
+    "VehicleManufacturerKitAssemblyPartNumber",
+    "RegulationXSoftwareIdentificationNumbers",
+    "VIN",
+    "vehicleManufacturerECUHardwareNumber",
+    "systemSupplierECUHardwareNumber",
+    "systemSupplierECUHardwareVersionNumber",
+    "systemSupplierECUSoftwareNumber",
+    "systemSupplierECUSoftwareVersionNumber",
+    "exhaustRegulationOrTypeApprovalNumber",
+    "systemNameOrEngineType",
+    "repairShopCodeOrTesterSerialNumber",
+    "programmingDate",
+    "calibrationRepairShopCodeOrCalibrationEquipmentSerialNumber",
+    "calibrationDate",
+    "calibrationEquipmentSoftwareNumber",
+    "ECUInstallationDate",
+    "ODXFile",
+    "Entity",
+];
+
+/// DG-055: the ISO 14229-1 name of an identification DID (0xF180–0xF19F).
+pub fn uds_did_name(did: u16) -> Option<&'static str> {
+    (0xF180..=0xF19F)
+        .contains(&did)
+        .then(|| ISO_IDENT_DIDS[usize::from(did - 0xF180)])
+}
+
+/// DG-055: record length the standard fixes for an identification DID:
+/// 17 for the VIN, 1 for the active session.
+pub fn uds_did_fixed_len(did: u16) -> Option<usize> {
+    match did {
+        0xF190 => Some(17),
+        0xF186 => Some(1),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
