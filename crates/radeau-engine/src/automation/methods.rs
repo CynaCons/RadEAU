@@ -586,6 +586,8 @@ pub fn dispatch(
             )
             .map_err(encode)
         }
+        // AU-026..AU-028: the signals plotted in the Signals view.
+        "plot_get" | "plot_set" | "plot_add" | "plot_remove" => plot_method(app, method, params),
         "ui_stats" => {
             // HL-005: the headless engine keeps the method and says why it
             // cannot answer, so both hosts share one method list.
@@ -600,6 +602,53 @@ pub fn dispatch(
         _ => Err((-32601, "unknown method".into())),
     }
 }
+
+fn plot_method(app: &Engine, method: &str, params: Option<Value>) -> RpcResult {
+    use crate::plot::{self, PlotState};
+    // AU-028, HL-005: the headless engine has no graph to configure.
+    if !app.windowed() {
+        return Err((
+            -32004,
+            format!("{method} is not supported by radeau-headless: there is no Signals view"),
+        ));
+    }
+    let state = app.state::<PlotState>();
+    let catalog = app.state::<crate::catalog::CatalogState>();
+    let view = match method {
+        "plot_get" => {
+            let _: Empty = parse(params)?;
+            state.view()
+        }
+        "plot_set" => {
+            let p: plot::PlotSetParams = parse(params)?;
+            let mut panes = Vec::with_capacity(p.panes.len());
+            for refs in &p.panes {
+                panes.push(catalog.with_active(|c| plot::resolve(c, refs))?);
+            }
+            let layout = plot::layout_for_set(&state.layout(), panes)?;
+            plot::apply(app, layout, Vec::new())
+        }
+        "plot_add" => {
+            let p: plot::PlotAddParams = parse(params)?;
+            if p.signals.is_empty() {
+                return Err((-32602, "signals must name at least one signal".into()));
+            }
+            let signals = catalog.with_active(|c| plot::resolve(c, &p.signals))?;
+            let layout = plot::layout_for_add(&state.layout(), signals, p.pane)?;
+            plot::apply(app, layout, Vec::new())
+        }
+        _ => {
+            let p: plot::PlotRemoveParams = parse(params)?;
+            let (layout, not_plotted) = plot::layout_for_remove(&state.layout(), &p)?;
+            plot::apply(app, layout, not_plotted)
+        }
+    };
+    serde_json::to_value(view).map_err(encode)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
 
 fn parse<T: DeserializeOwned>(params: Option<Value>) -> Result<T, (i64, String)> {
     serde_json::from_value(params.unwrap_or_else(|| json!({}))).map_err(|error| {
@@ -644,6 +693,74 @@ mod tests {
         let (code, message) = dispatch(&headless, "ui_stats", None, true).unwrap_err();
         assert_eq!(code, -32004);
         assert!(message.contains("not supported"));
+    }
+
+    #[test]
+    fn au_028_headless_answers_plot_methods_not_supported() {
+        // AU-028 / HL-005: same method list, honest answer.
+        let headless = Engine::new(Paths::default(), None);
+        for m in ["plot_get", "plot_set", "plot_add", "plot_remove"] {
+            let (code, message) = dispatch(&headless, m, None, true).unwrap_err();
+            assert_eq!(code, -32004, "{m}");
+            assert!(message.contains("not supported"), "{m}");
+        }
+    }
+
+    #[test]
+    fn au_026_plot_methods_change_the_layout_and_answer_without_a_view() {
+        // AU-026 over the dispatch table, with a window sink nobody answers.
+        struct Quiet;
+        impl crate::EventSink for Quiet {
+            fn emit(&self, _: &str, _: &serde_json::value::RawValue) {}
+        }
+        let engine = Engine::new(Paths::default(), Some(std::sync::Arc::new(Quiet)));
+        let empty = dispatch(&engine, "plot_get", None, true).unwrap();
+        assert_eq!(empty["signalCount"], 0);
+        assert_eq!(empty["reportAgeMs"], Value::Null);
+        // The embedded catalog is active at start.
+        let a = engine
+            .state::<crate::catalog::CatalogState>()
+            .with_active(|c| {
+                let s = &c.expect("embedded catalog").services[0];
+                let e = &s.events[0];
+                format!("{}.{}.{}", s.name, e.name, e.signals[0].name)
+            });
+        let added = dispatch(
+            &engine,
+            "plot_add",
+            Some(json!({ "signals": [a], "pane": 2 })),
+            true,
+        )
+        .unwrap();
+        assert_eq!(added["split"], true);
+        assert_eq!(added["applied"], false);
+        assert_eq!(added["panes"][1]["signals"][0]["path"], json!(a));
+        let removed = dispatch(
+            &engine,
+            "plot_remove",
+            Some(json!({ "signals": [a, "X.Y.Z"] })),
+            true,
+        )
+        .unwrap();
+        assert_eq!(removed["signalCount"], 0);
+        assert_eq!(removed["notPlotted"], json!(["X.Y.Z"]));
+        assert_eq!(
+            dispatch(
+                &engine,
+                "plot_set",
+                Some(json!({ "panes": [["X.Y.Z"]] })),
+                true
+            )
+            .unwrap_err()
+            .0,
+            -32602
+        );
+        assert_eq!(
+            dispatch(&engine, "plot_get", Some(json!({ "x": 1 })), true)
+                .unwrap_err()
+                .0,
+            -32602
+        );
     }
 
     #[test]

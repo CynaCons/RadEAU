@@ -287,6 +287,13 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Remember the last imported diagnostic database (app and `diag_db_import`) and import it again at start; missing file is a restore note, path kept; DoIP page follows `diagdb:state` (VU-037) [agent: claude]
 - [x] Check in the running app with a fresh settings folder across restarts: ARXML and database both loaded after restart, missing files noted [agent: claude]
 
+### v0.1.41 — Agents set the plotted signals
+**Goal:** Requested 2026-12-10: "Agents should have the ability to configure the list of signals active in the graph views". Agents read and change the Signals view's plotted signals over automation and MCP, and see the user's own changes. IDs: AU-026..AU-028.
+- [x] `plot_get` / `plot_set` / `plot_add` / `plot_remove` in the engine, resolved against the active catalog, max 64 signals; MCP schemas (AU-026) [agent: claude]
+- [x] View sync: the plot store reports every change, applies `plot:apply`, reads the core's layout at start; changes answer `applied` once shown (AU-027) [agent: claude]
+- [x] radeau-headless answers the plot methods not supported (AU-028) [agent: claude]
+- [x] Running-app check under Xvfb: agent sets two panes on a live simulator capture, reads back the user's changes [agent: claude] *(2026-12-10, Linux debug build, ecu-netsim: `plot_set` with path, lower-case path, ids and a hidden signal drew two panes and answered `applied: true` with colours in 10 ms; a click on × and on an eye showed in `plot_get`; `plot_add` moved a signal from pane 2 to pane 1 with its colour; unknown signal refused naming it; the same through radeau-mcp with a `view` filter; radeau-headless answered -32004)*
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against

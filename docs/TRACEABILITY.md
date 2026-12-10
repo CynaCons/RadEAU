@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**329 requirements** — Implemented 52 · Planned 28 · Superseded 11 · Verified 238
+**332 requirements** — Implemented 55 · Planned 28 · Superseded 11 · Verified 238
 
 ## SRS_analysis.md
 
@@ -52,6 +52,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-023 | Verified | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and f… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`src/runtime/replayStore.test.ts` |
 | AU-024 | Verified | `recording_start {path}` records to exactly `path` (parent folders created), one file without rotation; ref… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` |
 | AU-025 | Verified | `app_shutdown` answers `{shuttingDown: true}`, then stops the rest-bus and the capture, closes the recordin… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/host.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-engine/src/automation/methods.rs` |
+| AU-026 | Implemented | `plot_get` returns the signals plotted in the Signals view per pane with path, ids, unit, colour and visibi… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/App.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/graph/plotSync.test.ts` |
+| AU-027 | Implemented | A change answers once the window shows it (`applied: true`, colours filled) or after 1.5 s with `applied: f… | `src-tauri/src/commands.rs` | `src/graph/plotSync.test.ts` |
+| AU-028 | Implemented | `radeau-headless` keeps the four `plot_*` methods and answers `-32004` not supported (no Signals view), as … | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src/App.tsx`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs` |
 
 ## SRS_capture.md
 
@@ -391,7 +394,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-034 | Verified | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | `src/runtime/desktop.ts`<br>`src/runtime/doipDisplay.ts`<br>`src/runtime/doipStore.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/ProtocolsView.tsx` | `src/runtime/doipDisplay.test.ts`<br>`src/views/DoipPage.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-035 | Verified | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/NetworkView.tsx`<br>`src/views/ProtocolsView.tsx`<br>`src/views/protocolsNavigation.ts` | `src/views/NetworkView.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-036 | Verified | Picking a database service on the DoIP page fills the request input with its template | `src/runtime/doipDisplay.ts`<br>`src/views/DoipPage.tsx` | `src/runtime/doipDisplay.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
-| VU-037 | Verified | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db… | `crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/DoipPage.render.test.tsx` |
+| VU-037 | Verified | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db… | `crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/DoipPage.render.test.tsx` |
 
 ## Verification gap
 
@@ -399,7 +402,7 @@ Implemented requirements with no test trace yet (17): DG-016, DG-036, NS-004, GR
 
 ## Untraced source files
 
-Implementation files that reference no requirement (52). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (51). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/lib.rs`
 - `crates/doip-ecu-sim/src/main.rs`
@@ -430,7 +433,6 @@ Implementation files that reference no requirement (52). Each is either covered 
 - `crates/radeau-proto/src/tftp.rs`
 - `crates/radeau-proto/src/tls.rs`
 - `crates/radeau-view/src/bin/worker.rs`
-- `src/App.tsx`
 - `src/components/EmptyState.tsx`
 - `src/components/RaisedPanel.tsx`
 - `src/components/SecondaryRail.tsx`

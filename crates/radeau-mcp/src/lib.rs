@@ -648,6 +648,74 @@ fn signal_samples_schema() -> Value {
     })
 }
 
+/// AU-026: a signal named by `Service.Event.Signal` or by its ids.
+fn plot_signal_ref_schema() -> Value {
+    json!({
+        "oneOf": [
+            { "type": "string", "description": "Service.Event.Signal as catalog_signals lists it (case-insensitive), e.g. \"VehicleDynamics.DynamicsState.VehicleSpeed\"" },
+            {
+                "type": "object",
+                "required": ["service", "event", "signal"],
+                "properties": {
+                    "service": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "event": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "signal": { "type": "string", "description": "Signal name as catalog_signals lists it" },
+                    "visible": { "type": "boolean", "description": "false plots the signal hidden (its eye off); default true" }
+                }
+            },
+            {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": { "type": "string", "description": "Service.Event.Signal" },
+                    "visible": { "type": "boolean" }
+                },
+                "additionalProperties": false
+            }
+        ]
+    })
+}
+
+fn plot_set_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["panes"],
+        "properties": {
+            "panes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "description": "One list of signals per graph pane, top first: one list = one pane, two = split view. Replaces everything plotted; [[]] clears the graph. At most 64 signals in all.",
+                "items": { "type": "array", "items": plot_signal_ref_schema() }
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn plot_add_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["signals"],
+        "properties": {
+            "signals": { "type": "array", "minItems": 1, "items": plot_signal_ref_schema() },
+            "pane": { "type": "integer", "enum": [1, 2], "description": "Graph pane, default 1; 2 splits the view. A signal plotted in the other pane moves here." }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn plot_remove_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "signals": { "type": "array", "items": plot_signal_ref_schema() },
+            "all": { "type": "boolean", "description": "Remove every plotted signal; the panes stay" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn catalog_signals_schema() -> Value {
     json!({
         "type": "object",
@@ -1245,6 +1313,26 @@ const METHODS: &[MethodSpec] = &[
         schema: signal_samples_schema,
     },
     MethodSpec {
+        name: "plot_get",
+        description: "The signals plotted in the app's Signals view (the graph): per pane (1, or 1 and 2 when split) each signal's path Service.Event.Signal, service, event, signal, unit, series color and visible flag, plus split, signalCount and reportAgeMs (age of the view's last report; null if the view never reported). The plotted values themselves come from signal_samples.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "plot_set",
+        description: "Replace the signals plotted in the Signals view: one list per pane (two lists = split view). Signals are Service.Event.Signal strings or {service, event, signal} objects from the active catalog (catalog_signals); add visible:false to plot one hidden. Unknown signals are refused and named, nothing changes. Answers like plot_get plus applied: true once the window shows the change (waits up to 1.5 s). Not supported by radeau-headless.",
+        schema: plot_set_schema,
+    },
+    MethodSpec {
+        name: "plot_add",
+        description: "Add signals to a pane of the Signals view (pane 1 by default; pane 2 splits the view), like dragging them onto it: a signal already in the other pane moves, one already in this pane stays. Same signal forms, answer and limits as plot_set.",
+        schema: plot_add_schema,
+    },
+    MethodSpec {
+        name: "plot_remove",
+        description: "Remove signals from the Signals view (any pane), or all: true to clear it. Refs that name no plotted signal are listed in notPlotted, not an error. Answers like plot_get plus applied.",
+        schema: plot_remove_schema,
+    },
+    MethodSpec {
         name: "diag_db_import",
         description: "Import a diagnostic database (ODX-D .pdx / .odx-d, or AUTOSAR DEXT .arxml) from `path` and make it the active one. Returns the kind, version, ECU ids, service count and import diagnostics (per element, never a silent skip). A failed import returns an error and keeps the previous database.",
         schema: diag_db_import_schema,
@@ -1448,6 +1536,10 @@ mod tests {
         "catalog_status",
         "catalog_signals",
         "signal_samples",
+        "plot_get",
+        "plot_set",
+        "plot_add",
+        "plot_remove",
         "diag_db_import",
         "diag_db_status",
         "diag_services",

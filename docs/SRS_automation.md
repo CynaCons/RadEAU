@@ -69,6 +69,10 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `catalog_status` | — | `{loaded, source, sourceKind, serviceCount, signalCount, errors, warnings, lastError, diagnostics, services: [{serviceId, name, instanceId, majorVersion, minorVersion, methods, events: [{eventId, name, kind, byteOrder, payloadLength, layoutComplete, signalCount, e2e?}]}]}` | `CatalogState::status` |
 | `catalog_signals` | `{serviceId?, eventId?, name?, limit?}` (limit 1..20000, default 500) | `{loaded, source, signalCount, truncated, events: [{serviceId, service, eventId, event, byteOrder, payloadLength, layoutComplete, e2e?, signals}]}` | `CatalogState::signals` |
 | `signal_samples` | `{keys: [{service, event, signal}], after?, generation?}` | `{t, values, next, generation, reset, more, unknown, file?}` | `signals::samples` (AU-020: a recording opened or replaying is read whole from its file, GR-017) |
+| `plot_get` | — (AU-026) | `{panes: [{pane, signals: [{path, service, event, signal, unit, color, visible}]}], split, signalCount, reportAgeMs}` | `PlotState::view` (the Signals view's last report) |
+| `plot_set` | `{panes: [[SignalRef]]}` (one or two lists; AU-026) | as `plot_get` plus `applied` (AU-027) | `plot::layout_for_set` + `plot:apply` → `plotStore.replace` |
+| `plot_add` | `{signals: [SignalRef], pane?: 1 \| 2}` (AU-026) | as `plot_set` | `plot::layout_for_add` (same rules as a drop on a pane, `plotStore.assign`) |
+| `plot_remove` | `{signals?: [SignalRef], all?: true}` (AU-026) | as `plot_set` plus `notPlotted` | `plot::layout_for_remove` |
 | `diag_db_import` | `{path}` (SRS_diagnostics DG-046) | `{source, kind, version, ecus, services, errors, warnings, diagnostics}` | `DiagDbState::import_blocking` (same install path as the UI's `diag_db_import`) |
 | `diag_db_status` | — (DG-046) | `{loaded, source, kind, version, ecuCount, serviceCount, errors, warnings, lastError, diagnostics, ecus: [{id, name, variant, layer, logicalAddress, functionalAddress, gatewayAddress, testerAddress, timings, sessions, securityLevels, serviceCount, didCount, routineCount}]}` | `DiagDbState::status` |
 | `diag_services` | `{ecu?, query?, sid?, limit?}` (DG-047; limit 1..2000, default 50) | `{total, truncated, services: [{ecu, name, longName, sid, subfunction, did, rid, requestTemplate, addressing, sessions, security, matchedDids?}]}` | `DiagDbState::services` |
@@ -201,3 +205,30 @@ They live in the engine, so the desktop app has them too.
 | AU-023 | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and frame numbering continue; the desktop trace view clears on `trace:cleared` | Must | Verified | Unit: after a clear the axis zero is kept, statistics are empty and the next frame's row has the right `utc`; web unit: the trace store clears on the event; running desktop app: the trace view restarted with 8 rows after an agent's `trace_clear` |
 | AU-024 | `recording_start {path}` records to exactly `path` (parent folders created), one file without rotation; refused while a recording is open or when the file exists; with no session it waits for the next start (`nextPath`) | Must | Verified | Unit: 1.5 MiB through a 1 MiB rotation size stays one file with 1,500 frames; an existing file and a second path while open are refused; the next recording goes back to the recordings folder |
 | AU-025 | `app_shutdown` answers `{shuttingDown: true}`, then stops the rest-bus and the capture, closes the recording and ends the process (radeau-headless exits 0, the desktop app closes); a host that cannot stop answers `-32004` | Must | Verified | Unit: no hook → -32004, with a hook the reply comes and the hook runs; running desktop app and radeau-headless both exited after the call |
+
+## 5. Plotted signals for agents (AU-026..AU-028)
+
+Requested by Constantin on 2026-12-10: "Agents should have the ability to
+configure the list of signals active in the graph views". The graph views
+are the Signals view's panes (one, or two when split).
+
+- A `SignalRef` is either the string `Service.Event.Signal`, as
+  `catalog_signals` lists it (exact match first, then case-insensitive; the
+  signal part may hold dots, `Objects[1].PosX`), or `{service, event,
+  signal}` as `signal_samples` keys take it, or `{path}`; the object forms
+  take `visible: false` to plot a signal with its eye off.
+- The view's plot store (`src/graph/plotState.ts`) stays the owner of what
+  is drawn. It reports its panes, colours and visibility to the core after
+  every change (`plot_report` command, coalesced per burst). An agent's
+  change is resolved against the active catalog, stored with a new revision
+  and sent as `plot:apply`; the view applies it and its next report carries
+  that revision. A view that starts later reads it with `plot_state`.
+- Colours stay the view's: a signal keeps its colour while it stays plotted,
+  a new one takes the next free palette colour (VU-005), so `color` is null
+  in an answer whose change the view has not yet applied.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| AU-026 | `plot_get` returns the signals plotted in the Signals view per pane with path, ids, unit, colour and visibility; `plot_set` replaces them (one or two panes), `plot_add` adds to pane 1 or 2 (pane 2 splits; a signal in the other pane moves, one in the same pane stays), `plot_remove` removes named signals or `all`; signals are named by path or ids from the active catalog; unknown signals are refused with `-32602` naming each and nothing changes; no catalog gives `-32000`; at most 64 signals in all (the view reads them in one `signal_samples` call) | Must | Implemented | Unit: refs by key, path, lower-case path and dotted signal name resolve to the same signal; unknown refs named; set / add / remove layouts, colour kept, split by pane 2, 65 refused; the dispatch table answers each method; MCP table matches this document. Running app (Linux, Xvfb, simulator capture): `plot_set` drew two panes plotting live and answered `applied: true` in 10 ms; a removal and an eye toggle by click showed in `plot_get`; the same through radeau-mcp; radeau-headless answered -32004 |
+| AU-027 | A change answers once the window shows it (`applied: true`, colours filled) or after 1.5 s with `applied: false`; with no view running it answers at once; the view reports every user change, so `plot_get` reflects drags, removals, splits and eye toggles; a view started after an agent's change shows it | Must | Implemented | Unit: the wait ends on the view's report of the revision, a running but silent view times out, no view answers at once; web unit: the sync applies an agent layout (split, hidden, colours kept), reports one burst once with the applied revision, ignores an older revision, reads the core's layout at start |
+| AU-028 | `radeau-headless` keeps the four `plot_*` methods and answers `-32004` not supported (no Signals view), as `ui_stats` (HL-005) | Must | Implemented | Unit: each method on a headless engine answers -32004 |
