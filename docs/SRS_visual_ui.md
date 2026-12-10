@@ -194,7 +194,7 @@ Contents left to right:
 | 1 | Rail toggle | Menu | Icon button, edge-aligned, 16 px right margin |
 | 2 | Product mark | — | 40 px tall, 12 px right margin, non-draggable, pointer-events none |
 | 3 | Wordmark | — | 20 px / 500, no wrap, 16 px right margin |
-| 4 | Autosave toggle | Save | `accent-primary` on, `text-secondary` off; tooltip states resulting state |
+| 4 | Autosave toggle | Save | `accent-primary` on, `text-secondary` off; tooltip states resulting state. Governs every user setting (§4.3a, VU-038) |
 | 5 | Session title field | — | Centered in remaining space, 300 px, small outlined, `fill-subtle` interior, placeholder 60% opacity, 300 ms debounce |
 | 6 | Record indicator | RadioButtonChecked | 16 px: `text-secondary` idle, `warning` armed, `error` recording |
 | 7 | Record switch | — | Small, track and thumb `error` when checked, disabled in replay; arms continuous pcap recording (SRS_capture §7): armed while stopped stores the intent, the file opens with the next session; the indicator shows `warning` while armed and `error` only while bytes are actually being written — never for a recording that is not happening |
@@ -215,6 +215,42 @@ surface interface *state*, not interface *choice*: while a session runs on a
 degraded link (connecting, reconnecting, error), Trace shows a small outlined
 chip in the same top-right slot family as the paused chip; a healthy link
 shows nothing.
+
+### 4.3a Autosave and the settings inventory (VU-038..041)
+
+Requested 2026-12-10 (Constantin): the autosave button of the original
+specification saves every setting the user types (the ARXML, the rest-bus
+PDUs, every choice) so that a restart comes back exactly as it was left. Until
+v0.1.41 the toggle (§4.3 #4) was a local switch that saved nothing, and the
+remembered state was split between `settings.json` (VU-031, VU-037) and
+WebView localStorage (`radeau.*`).
+
+- **One file.** Every user-set value lives in `settings.json` in the app
+  config folder: the core sections of VU-031/VU-037 plus a `ui` section for
+  what localStorage held (widths, renderer, frame-rate limit, rails, pages)
+  and what nothing kept (Settings switches, plotted signals, trace mode and
+  filters, auto refresh, DoIP page inputs, active view, session title). At
+  the first start of this version the `radeau.*` keys are copied into `ui`
+  once and removed. Writes are debounced (≤ 1 s after the last change) and
+  atomic (temporary file + rename).
+- **The toggle.** `autosave` (default on) is itself saved. On: every change is
+  written. Off: nothing is written for a setting change (the toggle's own
+  off state is the one write); the next start restores the last state saved
+  while on, with the toggle off. Turning it on writes the current state at
+  once.
+- **Inventory.** The table below lists every user-set value, its key and its
+  default; it is built from the code (every Settings control, every view
+  choice, every `radeau.*` key, every core field) by the v0.1.42 thread, and
+  a unit test sets each row to a non-default value, reloads the stores from
+  the file and checks each row came back. A new setting without a row fails
+  that test's key-coverage check.
+- **Order at start.** Network description, then diagnostic database, then the
+  plotted signals resolved against the restored catalog (VU-040); anything
+  that does not come back is a restore note, never an error dialog.
+
+| Setting | Key in `settings.json` | Default | Restored by |
+|---|---|---|---|
+| *(filled by the v0.1.42 inventory)* | | | |
 
 ### 4.4 Navigation rail
 
@@ -626,6 +662,28 @@ per target, `lastRecovery`: anchors on one bar (tooltips) and in a table
 durations, probes, connect attempts, NRC and NACK counts and the resolution.
 **Measure now** calls `doip_recovery_arm` with the probe typed beside it.
 
+Amended 2026-12-10 (VU-042, VU-043), cyclic mode: the source strip of the
+SOME/IP, SOME/IP-SD and PTP pages gains an **Auto refresh** switch and a
+period select (1, 2, 5, 10 s; default 2 s), next to **Analyze buffered
+trace**. While the switch is on, a session runs (live or replay) and the
+Protocols view is shown, the ring analysis re-runs every period; a run never
+starts while one is in flight; the tables keep the previous snapshot until
+the new one arrives; the caption reads `refreshed 14:02:11 · every 2 s`. When
+the session stops there is one last refresh, then nothing (§4.3). A run that
+takes longer than half the period doubles the period (up to 30 s) and the
+caption says so. Switch and period are settings (§4.3a).
+
+Amended 2026-12-10 (DG-052), DoIP **Console**: below the request console a
+second list shows every DoIP diagnostic request seen in the trace, from any
+tester (SRS_diagnostics §16), one row per request: capture time, tester and
+ECU addresses, service (database name, else SID name), request bytes, outcome
+(positive, NRC name, `n × pending`, no response), latency. Filters by ECU,
+service, outcome and free text; follows the newest row unless scrolled up. A
+row expands to every message (ACK/NACK, each 0x78, the responses) with its
+frame; **Show in Trace** opens the Trace on that frame (TR-024). Source
+follows the session: the ring while live or replaying, the whole file when a
+recording is opened and not playing.
+
 ### 5.7 Settings
 
 A single scrolling column, 24 px padded, capped at 800 px, 24 px between
@@ -931,3 +989,9 @@ afford it.
 | VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Verified | Unit: panels render under Protocols with the same test ids; Network view has the links |
 | VU-036 | Picking a database service on the DoIP page fills the request input with its template | Should | Verified | Unit |
 | VU-037 | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db_import`), is kept as `diagDbPath` in `settings.json` and imported again at start, after the network description and off the startup path, like the ARXML of VU-031. The DoIP page shows it without a page switch (`diagdb:state`). A file that is gone or no longer imports leaves the app usable: a restore note names it, the DoIP database panel shows why, and the path is kept so the file comes back at the next start once it is there again. Headless mode restores nothing (HL) | Must | Verified | Unit (`settings.rs`): an imported ARXML and PDX come back after a restart with the same database status; with both files deleted the next start has two restore notes, no database and both paths kept. Unit (DoipPage): `diagdb:state` refreshes the panel and its service list, and shows why a database did not come back. Desktop run: import both, restart with the same settings folder, both are loaded |
+| VU-038 | The app-bar autosave toggle is saved (`autosave`, default on) and governs every user setting: on, a change is written to `settings.json` within 1 s, atomically; off, no setting change is written and the next start restores the state last saved while on, with the toggle off; turning it on writes the current state at once | Must | Planned | Unit: debounce, atomic write, off writes nothing (mtime unchanged over 20 changes), on writes at once; desktop run: restart in both states |
+| VU-039 | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory with key and default; localStorage `radeau.*` keys are migrated once and removed | Must | Planned | Unit: every inventory row set to a non-default value comes back after a reload from the file; key-coverage check fails on a setting without a row; migration test |
+| VU-040 | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored network description; a signal that no longer resolves is a restore note | Must | Planned | Unit + desktop run: two panes plotted, restart, same panes; with the ARXML changed, the missing signal is noted and the rest plotted |
+| VU-041 | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed); `settings_get` returns the whole file to agents | Should | Planned | Unit; running app over MCP |
+| VU-042 | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, default 2 s): while on, a session runs and the view is shown, the ring analysis re-runs every period, never overlapping, keeping the previous tables until the new snapshot lands; one last refresh at session stop, then idle; switch and period are settings | Must | Planned | Unit (fake timers): cadence, no overlap, no empty flash, stop behaviour, hidden view idle; running app on the simulator |
+| VU-043 | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with auto refresh on a full ring the UI frame rate stays within its budget | Should | Planned | Unit; running app: `ui_stats` on the simulator and on a max-speed replay with auto refresh on and off |

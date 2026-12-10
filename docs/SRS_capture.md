@@ -13,7 +13,7 @@ the streaming bounds in [SRS_streaming.md](SRS_streaming.md). ID prefix: `CP-`.
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
 | CP-001 | One channel enumeration with static dispatch (no trait object on the read path), one generic reader loop for every backend, per-backend capability flags (direction, timestamp source, transmit) and stable selection ids | Must | Verified | devgen and sim behave identically before and after the refactor (E2E unchanged); a stub backend keeps driverless CI green |
-| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link type Ethernet only — any other link type is a diagnosed refusal, not a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
+| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link type Ethernet only (widened by CP-038, v0.1.45) — any other link type is a diagnosed refusal, not a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
 | CP-003 | A pcap/pcapng record stream over TCP uses the same parser; backpressure is TCP flow control; end of stream ends the session like end of file | Must | Verified | `tcpdump -w -` piped through a socket renders in Trace with the remote wire timestamps |
 | CP-004 | File replay never drops a frame: real-time pacing by record timestamps (50 ms sleep cap) or as-fast-as-possible throttled by the accumulator high-water mark | Must | Verified | A 100k-frame fixture replayed fast yields exactly 100k rows and zero accumulator drops in `capture:stats` |
 | CP-005 | End of file/stream ends the session honestly: final stats, link `closed` with the detail `end of file · n frames`, the run control returns to stopped, the trace and frame ring stay inspectable | Must | Verified | E2E: after the fixture ends the app-bar shows Start, rows remain, a row still dissects |
@@ -306,3 +306,57 @@ absent from live and replay alike.
 | CP-036 | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; counters for sent, skipped, late | Should | Superseded | Unit |
 | CP-037 | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`, `replay_tx_status`) and from the Recorder view | Should | Superseded | Running app over MCP |
 
+## 14. Wireshark captures (CP-038..041)
+
+Requested 2026-12-10 (Constantin): "we have to support Wireshark traces, not
+just our own format … a colleague prepared a Wireshark trace, and I can load
+it and replay it." RadEAU's own recordings are pcapng (D10) and the reader
+already handles classic pcap and pcapng in both byte orders with
+`if_tsresol`. What a colleague's Wireshark file brings that it does not:
+
+- **Link types.** Wireshark on Linux "any" writes Linux cooked capture (SLL,
+  113; SLL2, 276 since Wireshark 3.x on newer libpcap); a VPN or tunnel
+  adapter writes raw IP (101, 228, 229); loopback writes NULL/LOOP (0, 108).
+  CP-002 refuses all of them. Each gets a synthesised Ethernet II header
+  (zero MACs unless the cooked header carries one, EtherType from the
+  protocol field or the IP version) so classification and every decoder run
+  unchanged; the frame detail's first layer names the original link type and
+  the synthesised bytes are not counted in lengths. An interface of any other
+  link type (802.11, USB, Bluetooth, CAN) is skipped; its frames are counted
+  in the open summary, the file is not refused.
+- **pcapng variety.** Several sections and several IDBs per file,
+  `if_tsresol` and `if_tsoffset` per interface, Name Resolution, Interface
+  Statistics, Decryption Secrets and custom blocks skipped, EPB comments kept
+  for the detail. A frame above 256 KiB (a capture with segmentation offload
+  shows 64 KiB "frames") is cut to 256 KiB with its original length kept
+  (CP-026) instead of ending the file.
+- **Compressed files.** Wireshark saves `.pcapng.gz`; gzip is detected by
+  magic, not name, and read as a stream (seek through the checkpoint index
+  of §9 restarts the stream).
+- **Open summary.** Opening a file shows (and `replay_open` returns) frames,
+  interfaces with link type and name, first and last timestamps, skipped
+  frames by reason, comments; like capinfos.
+- **Fixtures.** Real files written by Wireshark's tools in a cloud run
+  (dumpcap/tshark on `any`, on a veth with VLAN 10, `editcap` to nanosecond
+  and gzip, `mergecap` of two interfaces) from ecu-netsim traffic; each is
+  under 200 KiB, committed in `fixtures/pcap/wireshark/` with the commands
+  that made it, and decodes to the same rows as the Ethernet original.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| CP-038 | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are read with a synthesised Ethernet header and their original link type in the detail; interfaces of other link types are skipped and counted, never refuse the file | Must | Planned | Wireshark fixtures for each link type decode to the same protocol rows as the Ethernet original; a file mixing an Ethernet and an 802.11 interface opens with the 802.11 frames counted as skipped |
+| CP-039 | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blocks, EPB comments; frames above 256 KiB cut with the original length kept, not ending the file | Must | Planned | Unit corpus; `mergecap` and offload fixtures |
+| CP-040 | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | Should | Planned | Unit; `editcap`-made `.pcapng.gz` replays and seeks |
+| CP-041 | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames by reason, comments | Should | Planned | Unit; running app |
+
+## 15. Recorder and replayer check, second pass (CP-042)
+
+Requested 2026-12-10 (Constantin): "for recorder, replayer, make sure it
+works. It's a very important feature." CP-033 (§13) passed on 2026-12-06, but
+before the DoIP tester, headless mode and the plot methods landed, and DoIP
+tester traffic was never recorded. The second pass runs after v0.1.42–v0.1.45
+on main.
+
+| ID | Requirement | Priority | Status | Acceptance criteria |
+|---|---|---|---|---|
+| CP-042 | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tester traffic against doip-ecu-sim; a recording rotated into several files replays across them; RadEAU recordings read in tshark and capinfos without warnings; a recording reopened after a restart shows in the Trace file mode, the DoIP console and the Signals view without playing | Must | Planned | Check table in this section with real numbers, including failures |
