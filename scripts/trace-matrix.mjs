@@ -13,7 +13,8 @@
 // Trace convention: mention the ID (e.g. `CP-014`) in a comment at the
 // implementing code and in the verifying test (test name, comment, or
 // describe/it title). Tests = *.test.ts(x), Rust code after `#[cfg(test)]`,
-// files under */tests/, and scripts/e2e-*.mjs.
+// Rust modules declared `#[cfg(test)] mod x;` (their own file), files under
+// */tests/, and scripts/e2e-*.mjs.
 //
 //   node scripts/trace-matrix.mjs           regenerate docs/TRACEABILITY.md
 //   node scripts/trace-matrix.mjs --check   also fail on violations (CI)
@@ -88,11 +89,28 @@ const add = (map, id, file) => {
   map.get(id).add(file);
 };
 
+// Rust test modules in files of their own (`#[cfg(test)] mod tests;` in
+// a/mod.rs -> a/tests.rs or a/tests/mod.rs; in a/b.rs -> a/b/tests.rs) are
+// test code as a whole, like the inline module after `#[cfg(test)]`.
+const rustTestFiles = new Set();
+for (const abs of files) {
+  if (!abs.endsWith(".rs")) continue;
+  const text = readFileSync(abs, "utf8");
+  for (const m of text.matchAll(/#\[cfg\(test\)\]\s*mod\s+(\w+)\s*;/g)) {
+    const base = /(^|[\\/])(mod|lib|main)\.rs$/.test(abs) ? dirname(abs) : abs.slice(0, -3);
+    rustTestFiles.add(join(base, `${m[1]}.rs`));
+    rustTestFiles.add(join(base, m[1], "mod.rs"));
+  }
+}
+
 for (const abs of files) {
   const rel = relative(root, abs).replaceAll("\\", "/");
   const text = readFileSync(abs, "utf8");
   const wholeTest =
-    /\.test\.tsx?$/.test(rel) || /\/tests\//.test(rel) || /^scripts\/e2e-/.test(rel);
+    /\.test\.tsx?$/.test(rel) ||
+    /\/tests\//.test(rel) ||
+    /^scripts\/e2e-/.test(rel) ||
+    rustTestFiles.has(abs);
   // Rust: the test module (`#[cfg(test)] mod …`) and everything after it is
   // test code; a lone #[cfg(test)] item (a stub) does not start it.
   const cut = !wholeTest && rel.endsWith(".rs") ? text.search(/#\[cfg\(test\)\]\s*mod\s/) : -1;

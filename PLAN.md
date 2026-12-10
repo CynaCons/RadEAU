@@ -448,9 +448,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.63 — Verify the engine, diagnostics, rest-bus and capture requirements
 **Goal:** Same for the core. IDs: DG-016, DG-032, DG-036, DG-049..DG-054, RB-015, RB-016, RB-017, RB-019, RB-023, RB-033, CP-025, NS-004, HL-007.
-- [ ] DoIP tests against doip-ecu-sim: long-poll `uds_result` (DG-016), recovery report (DG-032), host/wire offset on a live lo capture (DG-036), console extraction/pairing/sources on ring and file (DG-049..054) [agent: claude]
-- [ ] Rest-bus: timing loop jitter measurement (RB-015), automation methods (RB-016), raw mode on a veth pair with tcpdump (RB-033), E2E P6 vectors (RB-019), page checks (RB-017, RB-023) [agent: claude]
-- [ ] CP-025 exit logging (kill paths), NS-004 pacing (±2 ms p99 over 60 s), HL-007 (glibc symbol check of the tarball binary); flip statuses with numbers [agent: claude]
+- [x] DoIP tests against doip-ecu-sim: long-poll `uds_result` (DG-016), recovery report (DG-032), host/wire offset on a live lo capture (DG-036), console extraction/pairing/sources on ring and file (DG-049..054) [agent: claude]
+- [x] Rest-bus: timing loop jitter measurement (RB-015), automation methods (RB-016), raw mode on a veth pair with tcpdump (RB-033), E2E P6 vectors (RB-019), page checks (RB-017, RB-023) [agent: claude]
+- [x] CP-025 exit logging (kill paths), NS-004 pacing (±2 ms p99 over 60 s), HL-007 (glibc symbol check of the tarball binary); flip statuses with numbers [agent: claude]
+- [x] VU-020 made true without reduced motion: MUI theme transitions off (zero durations, no ripple, no autofill keyframes, a still busy arc); `e2e-ui-sweep.mjs` fails on any motion outside the rail, startup overlay and toast [agent: claude]
 
 ### v0.1.64 — Soak harness and memory gates
 **Goal:** The overnight resident-memory gate of SRS_streaming §8 has never existed. Build the harness, run the hour profile in the cloud, leave the 8 h run to a bench machine. IDs: PF-006, PF-007 (new).

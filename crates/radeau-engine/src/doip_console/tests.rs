@@ -3,8 +3,8 @@
 //! cut, then paired.
 
 use super::core::{
-    Console, Outcome, Row, BLOCK_HEX_BYTES, DEFAULT_P2_STAR_NS, TRANSFER_MAX_EXTRA,
-    TRANSFER_MAX_MESSAGES,
+    Console, Outcome, Row, BLOCK_HEX_BYTES, DEFAULT_P2_STAR_NS, MAX_CONNS, TRANSFER_MAX_EXTRA,
+    TRANSFER_MAX_MESSAGES, WINDOW,
 };
 use super::*;
 use radeau_proto::ethernet::EthernetFrame;
@@ -888,4 +888,155 @@ fn dg_053_dg_055_dg_056_history_rows_carry_decoded_detail_and_the_transfer() {
     assert_eq!(rows[0]["transfer"]["bytes"], 16_384);
     assert_eq!(rows[0]["transfer"]["blocks"], 64);
     assert_eq!(rows[0]["detail"], "0x00080000, 16384 bytes");
+}
+
+// ------------------------------------------- DG-049 link layers and bounds
+
+/// TCP over IPv6 (a 40-byte header built by hand), tester ::1 → entity ::2.
+fn tcp6_frame(to_entity: bool, seq: u32, flags: u16, payload: &[u8]) -> Vec<u8> {
+    let (sp, dp) = if to_entity {
+        (TPORT, 13_400)
+    } else {
+        (13_400, TPORT)
+    };
+    let mut seg = Vec::new();
+    TcpSegment::build(sp, dp, seq, 1, flags, 65_535, payload, &mut seg);
+    let tester: [u8; 16] = std::net::Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 1).octets();
+    let entity: [u8; 16] = std::net::Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 2).octets();
+    let (s, d) = if to_entity {
+        (tester, entity)
+    } else {
+        (entity, tester)
+    };
+    let mut ip = vec![0x60, 0, 0, 0];
+    ip.extend_from_slice(&(seg.len() as u16).to_be_bytes());
+    ip.extend_from_slice(&[6, 64]);
+    ip.extend_from_slice(&s);
+    ip.extend_from_slice(&d);
+    ip.extend_from_slice(&seg);
+    let mut eth = Vec::new();
+    EthernetFrame::build([2; 6], [4; 6], 0x86dd, &ip, &mut eth);
+    eth
+}
+
+/// The same IPv4 frame with an 802.1Q tag (VLAN 10, PCP 3) after the MACs.
+fn vlan(frame: Vec<u8>) -> Vec<u8> {
+    let mut out = frame[..12].to_vec();
+    out.extend_from_slice(&[0x81, 0x00, 0x60, 0x0a]);
+    out.extend_from_slice(&frame[12..]);
+    out
+}
+
+#[test]
+fn dg_049_ipv6_and_vlan_tagged_tcp_and_udp() {
+    let mut c = Console::default();
+    let req = diag(0x0e80, 0x1001, &[0x22, 0xf1, 0x90]);
+    let resp = diag(0x1001, 0x0e80, &[0x62, 0xf1, 0x90, 0x41]);
+    // IPv6: handshake, request, ack + response.
+    c.push_frame(0, 0, &tcp6_frame(true, 99, SYN, &[]));
+    c.push_frame(1, 0, &tcp6_frame(false, 499, SYN | ACK, &[]));
+    c.push_frame(2, MS, &tcp6_frame(true, 100, ACK | PSH, &req));
+    let mut both = diag_ack(0x1001, 0x0e80);
+    both.extend_from_slice(&resp);
+    c.push_frame(3, 4 * MS, &tcp6_frame(false, 500, ACK | PSH, &both));
+    // VLAN-tagged IPv4 TCP on a second connection (another tester port is
+    // not needed: the address pair differs from the IPv6 one).
+    c.push_frame(4, 5 * MS, &vlan(tcp_frame(true, 999, SYN, &[])));
+    c.push_frame(5, 5 * MS, &vlan(tcp_frame(false, 8999, SYN | ACK, &[])));
+    let req2 = diag(0x0e80, 0x1001, &[0x3e, 0x00]);
+    c.push_frame(6, 6 * MS, &vlan(tcp_frame(true, 1000, ACK | PSH, &req2)));
+    let resp2 = diag(0x1001, 0x0e80, &[0x7e, 0x00]);
+    c.push_frame(7, 8 * MS, &vlan(tcp_frame(false, 9000, ACK | PSH, &resp2)));
+    // VLAN-tagged UDP 13400: a vehicle identification request is an event row.
+    c.push_frame(8, 9 * MS, &vlan(udp_frame(true, &doip(0x0001, &[]))));
+    let rows: Vec<&Row> = c.rows().iter().filter(|r| r.kind == "request").collect();
+    assert_eq!(rows.len(), 2, "{rows:#?}");
+    assert_eq!(rows[0].request_hex, "22 F1 90");
+    assert_eq!(rows[0].outcome, Some(Outcome::Positive));
+    assert_eq!(rows[0].latency_ms, Some(3.0));
+    assert!(rows[0].conn.contains("fd00::1"), "{}", rows[0].conn);
+    assert_eq!(rows[1].request_hex, "3E 00");
+    assert_eq!(rows[1].outcome, Some(Outcome::Positive));
+    assert!(
+        c.rows().iter().any(|r| r.kind == "event"
+            && r.transport == "udp"
+            && r.messages.iter().any(|m| m.kind == "vehicleIdRequest")),
+        "{:#?}",
+        c.rows()
+    );
+    assert_eq!(c.counters.stream.messages, 6, "{:?}", c.counters);
+    assert_eq!(c.counters.stream.gaps, 0);
+}
+
+#[test]
+fn dg_049_least_recently_used_connection_is_evicted_past_256() {
+    let mut c = Console::default();
+    let frame = |port: u16, seq: u32, flags: u16, payload: &[u8]| {
+        let mut seg = Vec::new();
+        TcpSegment::build(port, 13_400, seq, 1, flags, 65_535, payload, &mut seg);
+        let mut ip = Vec::new();
+        Ipv4Packet::build(TESTER, ENTITY, 6, 1, 64, 0, &seg, &mut ip);
+        let mut eth = Vec::new();
+        EthernetFrame::build([2; 6], [4; 6], 0x0800, &ip, &mut eth);
+        eth
+    };
+    let mut idx = 0;
+    // 256 connections, each with half a request held.
+    let req = diag(0x0e80, 0x1001, &[0x22, 0xf1, 0x90]);
+    for i in 0..MAX_CONNS as u16 {
+        c.push_frame(idx, idx * MS, &frame(40_000 + i, 100, ACK | PSH, &req[..6]));
+        idx += 1;
+    }
+    // Connection 0 is used again: connection 1 is now the oldest.
+    c.push_frame(idx, idx * MS, &frame(40_000, 106, ACK | PSH, &req[6..]));
+    idx += 1;
+    assert_eq!(c.counters.evicted_conns, 0);
+    // The 257th evicts exactly one: the least recently used (port 40001).
+    c.push_frame(idx, idx * MS, &frame(50_000, 100, ACK | PSH, &req));
+    idx += 1;
+    assert_eq!(c.counters.evicted_conns, 1);
+    // Connection 0 kept its state; connection 1 lost its half request, so
+    // its second half alone is not a request.
+    c.push_frame(idx, idx * MS, &frame(40_001, 106, ACK | PSH, &req[6..]));
+    let rows: Vec<&Row> = c.rows().iter().filter(|r| r.kind == "request").collect();
+    let ports: Vec<bool> = rows.iter().map(|r| r.conn.contains(":40000 ")).collect();
+    assert_eq!(
+        rows.len(),
+        2,
+        "{:?}",
+        rows.iter().map(|r| &r.conn).collect::<Vec<_>>()
+    );
+    assert!(ports[0], "the re-used connection completed its request");
+    assert!(rows[1].conn.contains(":50000 "));
+}
+
+#[test]
+fn dg_049_data_ahead_of_a_hole_is_held_up_to_64_kib_then_the_hole_is_skipped() {
+    let mut w = Wire::new();
+    // 10 bytes the capture never saw, then back-to-back requests ahead of it.
+    let hole = 10u32;
+    let start = w.seq[0] + hole;
+    let req = diag(0x0e80, 0x1001, &[0x3e, 0x00]);
+    let mut chunk = Vec::new();
+    while chunk.len() + req.len() <= 1400 {
+        chunk.extend_from_slice(&req);
+    }
+    let mut seq = start;
+    let mut sent = 0usize;
+    let mut idx = 0u64;
+    // Within the window: held, nothing parsed, no gap yet.
+    while sent + chunk.len() <= WINDOW {
+        w.raw(1 + idx, tcp_frame(true, seq, ACK | PSH, &chunk));
+        seq += chunk.len() as u32;
+        sent += chunk.len();
+        idx += 1;
+    }
+    assert!(w.rows().is_empty());
+    assert_eq!(w.console.counters.stream.gaps, 0);
+    // One more segment overflows the 64 KiB window: the hole is given up,
+    // counted, and everything held parses from the next valid header.
+    w.raw(1 + idx, tcp_frame(true, seq, ACK | PSH, &chunk));
+    sent += chunk.len();
+    assert_eq!(w.console.counters.stream.gaps, 1);
+    assert_eq!(w.rows().len(), sent / req.len());
 }

@@ -793,3 +793,70 @@ fn invalid_scenarios_name_the_field_ns_006() {
     let broken = Scenario::parse("version: 1\nnodes: [\n").unwrap_err();
     assert!(broken.contains("line"), "{broken}");
 }
+
+/// NS-004: real-time pacing at the default scenario rates. The wall-clock
+/// simulator runs; a monitor client collects every node's cyclic event
+/// (camera 33 ms, radar 50, lidar 100, dynamics 10, fusion 50 ms) with the
+/// switch timestamp it carries; each interval's deviation from its cycle has
+/// a p99 within ±2 ms and the grid does not drift. 10 s by default;
+/// `NETSIM_PACING_S=60` is the SRS run. A timing measurement: run it alone,
+/// not among the workspace's parallel tests (they load every core and the
+/// 1 ms pacing loop with them: p99 3.4 ms seen there).
+#[test]
+#[ignore = "timing: NETSIM_PACING_S=60 cargo test -p ecu-netsim ns_004 -- --ignored"]
+fn real_time_pacing_jitter_within_2_ms_p99_ns_004() {
+    let seconds: u64 = std::env::var("NETSIM_PACING_S")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(10);
+    let monitor = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = monitor.local_addr().unwrap().port();
+    let running = Arc::new(AtomicBool::new(true));
+    let stop = Arc::clone(&running);
+    let scenario = Scenario::builtin();
+    let cycles = scenario.cycles;
+    let worker = thread::spawn(move || {
+        run(monitor, &Scenario::builtin(), stop, &catalog(), None, None);
+    });
+    let mut client = Monitor::connect(port);
+    let start = Instant::now();
+    let mut records = Vec::new();
+    while start.elapsed() < Duration::from_secs(seconds + 1) {
+        records.push(client.next());
+    }
+    running.store(false, Ordering::Relaxed);
+    worker.join().unwrap();
+    assert!(
+        records.iter().all(|r| r.port != 0xffff),
+        "the monitor client fell behind (gap record)"
+    );
+    let mut report = Vec::new();
+    for (node, &cycle_ms) in cycles.iter().enumerate() {
+        let times: Vec<u64> = events(&records, node).iter().map(|e| e.0).collect();
+        // From the first event (after the subscription), `seconds` worth.
+        let expected = seconds * 1000 / cycle_ms;
+        assert!(
+            times.len() as u64 >= expected,
+            "node {node}: {} events, expected {expected}",
+            times.len()
+        );
+        let cycle_ns = cycle_ms as f64 * 1e6;
+        let mut dev: Vec<f64> = times
+            .windows(2)
+            .map(|w| ((w[1] - w[0]) as f64 - cycle_ns).abs() / 1e6)
+            .collect();
+        dev.sort_by(f64::total_cmp);
+        let p99 = dev[(dev.len() * 99 / 100).min(dev.len() - 1)];
+        let max = *dev.last().unwrap();
+        let span = (times[times.len() - 1] - times[0]) as f64 / 1e6;
+        let drift = span - (times.len() - 1) as f64 * cycle_ms as f64;
+        report.push(format!(
+            "node {} ({cycle_ms} ms): {} events, p99 {p99:.3} ms, max {max:.3} ms, drift {drift:.3} ms",
+            NODES[node].port,
+            times.len()
+        ));
+        assert!(p99 <= 2.0, "node {node}: p99 {p99} ms; {report:?}");
+        assert!(drift.abs() <= 2.0, "node {node}: drift {drift} ms");
+    }
+    eprintln!("NS-004 over {seconds} s: {}", report.join("; "));
+}
