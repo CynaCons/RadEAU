@@ -190,6 +190,8 @@ const DIR_ORDER: readonly TraceFilterDir[] = ["rx", "tx", "unknown"];
 export function distinctValues(
   rows: readonly TraceFrame[] | TraceRows,
   column: TraceFilterColumn,
+  /** TR-025: per-row counts (a file's distinct values come one row each). */
+  weights?: readonly number[],
 ): TraceFilterOption[] {
   const counts = new Map<string, { label: string; count: number }>();
   for (let i = 0; i < rows.length; i += 1) {
@@ -214,13 +216,14 @@ export function distinctValues(
         label = DIR_LABEL[row.dir];
         break;
     }
+    const weight = weights?.[i] ?? 1;
     const existing = counts.get(key);
     if (existing) {
-      existing.count += 1;
+      existing.count += weight;
       // Prefer a non-empty / more specific label if the first row was sparse.
       if (label && !existing.label) existing.label = label;
     } else {
-      counts.set(key, { label, count: 1 });
+      counts.set(key, { label, count: weight });
     }
   }
 

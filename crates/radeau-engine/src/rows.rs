@@ -45,6 +45,50 @@ pub struct TraceQuery {
     pub to_ns: Option<u64>,
     pub after_idx: Option<u64>,
     pub limit: Option<u32>,
+    /// AU-029: `{kind:"file", path}` reads a capture file instead of the ring.
+    pub from: Option<TraceFrom>,
+}
+
+/// AU-029: where `trace_query` / `trace_frame` read.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum TraceFrom {
+    Ring,
+    File { path: String },
+}
+
+/// The query's filters, lower-cased once.
+pub(crate) struct QueryFilters {
+    protocols: Option<Vec<String>>,
+    name_contains: Option<String>,
+    dir: Option<String>,
+}
+
+impl QueryFilters {
+    pub(crate) fn new(q: &TraceQuery) -> Result<Self, String> {
+        let dir = match q.dir.as_deref() {
+            Some("rx" | "tx" | "unknown") | None => q.dir.clone(),
+            Some(_) => return Err("dir must be rx, tx, or unknown".into()),
+        };
+        Ok(Self {
+            protocols: q
+                .protocols
+                .as_ref()
+                .map(|values| values.iter().map(|v| v.to_ascii_lowercase()).collect()),
+            name_contains: q.name_contains.as_ref().map(|v| v.to_ascii_lowercase()),
+            dir,
+        })
+    }
+
+    pub(crate) fn matches(&self, row: &FrameRow, q: &TraceQuery) -> bool {
+        matches_query(
+            row,
+            q,
+            self.protocols.as_deref(),
+            self.name_contains.as_deref(),
+            self.dir.as_deref(),
+        )
+    }
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]

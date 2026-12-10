@@ -549,9 +549,31 @@ fn trace_query_schema() -> Value {
             "fromNs": { "type": "integer", "minimum": 0, "description": "Session-relative ns, inclusive" },
             "toNs": { "type": "integer", "minimum": 0, "description": "Session-relative ns, inclusive" },
             "afterIdx": { "type": "integer", "minimum": 0, "description": "Return frames after this idx (the previous page's nextIdx)" },
-            "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+            "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
+            "from": trace_from_schema()
         },
         "additionalProperties": false
+    })
+}
+
+/// AU-029: read the ring (default) or a capture file.
+fn trace_from_schema() -> Value {
+    json!({
+        "description": "Where to read: the frame ring (default) or a whole pcap/pcapng/.gz file, frames numbered from 1 as in Wireshark (no replay needed)",
+        "oneOf": [
+            {
+                "type": "object",
+                "required": ["kind"],
+                "properties": { "kind": { "const": "ring" } },
+                "additionalProperties": false
+            },
+            {
+                "type": "object",
+                "required": ["kind", "path"],
+                "properties": { "kind": { "const": "file" }, "path": { "type": "string" } },
+                "additionalProperties": false
+            }
+        ]
     })
 }
 
@@ -584,10 +606,15 @@ fn message_stats_schema() -> Value {
 }
 
 fn trace_frame_schema() -> Value {
-    object_schema(&[(
-        "idx",
-        json!({ "type": "integer", "minimum": 0, "description": "Frame index from trace_query" }),
-    )])
+    json!({
+        "type": "object",
+        "required": ["idx"],
+        "properties": {
+            "idx": { "type": "integer", "minimum": 0, "description": "Frame index from trace_query (the frame number from 1 with from.kind = file)" },
+            "from": trace_from_schema()
+        },
+        "additionalProperties": false
+    })
 }
 
 fn analysis_from_schema() -> Value {
@@ -1246,7 +1273,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "replay_open",
-        description: "Open a .pcap/.pcapng file for replay: prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment). It becomes the session source at 1x speed; call replay_play to start.",
+        description: "Open a capture file for replay: RadEAU's own recordings and Wireshark files (.pcap, .pcapng, .cap, gzip-compressed .gz; link types Ethernet, Linux cooked SLL/SLL2, raw IP, loopback; several sections and interfaces). Prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment) and `summary`, like capinfos: format, compressed, sections, links (interface name, linkType, linkName, read), skipped frames by reason (interfaces of link types not read), oversizeCut, comments. It becomes the session source at 1x speed; call replay_play to start, or read it whole without playing through trace_query/trace_frame with from {kind:\"file\", path} and signal_samples.",
         schema: replay_open_schema,
     },
     MethodSpec {
@@ -1281,12 +1308,12 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "trace_query",
-        description: "Read frames from RadEAU's in-memory frame ring (the most recent ~65k frames of the current or last session) as compact rows {idx, tNs, dir, len, protocol, name, type, key, src, dst}. Filters combine with AND: protocols (e.g. [\"SOME/IP\",\"SD\",\"gPTP\",\"DoIP\",\"ARP\",\"DNS\"], case-insensitive), nameContains (case-insensitive substring of the name column, e.g. a service or signal name), key (exact row key), dir (rx|tx|unknown), fromNs/toNs (session-relative ns), afterIdx (page after this frame idx). Each row also carries `utc`, the frame's absolute time on the capture source's clock (RFC 3339 UTC, ns). Returns at most `limit` rows (default 100, max 500), `total` matching rows, `nextIdx` to pass as afterIdx for the next page, and the ring span. Use trace_frame on an idx for its full dissection.",
+        description: "Read frames from RadEAU's in-memory frame ring (the most recent ~65k frames of the current or last session) as compact rows {idx, tNs, dir, len, protocol, name, type, key, src, dst}. Filters combine with AND: protocols (e.g. [\"SOME/IP\",\"SD\",\"gPTP\",\"DoIP\",\"ARP\",\"DNS\"], case-insensitive), nameContains (case-insensitive substring of the name column, e.g. a service or signal name), key (exact row key), dir (rx|tx|unknown), fromNs/toNs (session-relative ns), afterIdx (page after this frame idx). Each row also carries `utc`, the frame's absolute time on the capture source's clock (RFC 3339 UTC, ns). Returns at most `limit` rows (default 100, max 500), `total` matching rows, `nextIdx` to pass as afterIdx for the next page, and the ring span. Use trace_frame on an idx for its full dissection. from {kind:\"file\", path} reads a whole capture file instead (a Wireshark pcap/pcapng/.gz, any length, no replay needed): idx is then the frame number from 1 as in Wireshark, tNs is relative to the file's first frame and ring is the file's span.",
         schema: trace_query_schema,
     },
     MethodSpec {
         name: "trace_frame",
-        description: "The full dissection of one frame by idx (from trace_query): every protocol layer (Ethernet, VLAN, IP, UDP/TCP, SOME/IP, SD, gPTP, DoIP/UDS, ...) with named fields and byte offsets, the frame bytes as hex, and decoded catalog signals. Fails with \"frame no longer buffered\" when the frame left the ring.",
+        description: "The full dissection of one frame by idx (from trace_query): every protocol layer (Ethernet, VLAN, IP, UDP/TCP, SOME/IP, SD, gPTP, DoIP/UDS, ...) with named fields and byte offsets, the frame bytes as hex, and decoded catalog signals. Fails with \"frame no longer buffered\" when the frame left the ring. With from {kind:\"file\", path} it dissects frame idx (from 1) of that file; a frame captured on a cooked (SLL/SLL2), raw IP or loopback link starts with a Link layer naming it.",
         schema: trace_frame_schema,
     },
     MethodSpec {

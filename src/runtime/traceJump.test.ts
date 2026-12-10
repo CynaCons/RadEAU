@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { navigationStore } from "../shell/navigationStore";
-import { findFrameIndex, missingFrameNote, traceJumpStore } from "./traceJump";
+import { findFrameIndex, missingFrameNote, planJump, traceJumpStore } from "./traceJump";
 
 const rows = (first: number, n: number) => ({ length: n, get: (i: number) => ({ id: first + i }) });
 
@@ -28,5 +28,22 @@ describe("Trace jump to frame (TR-024)", () => {
     expect(navigationStore.getSnapshot()).toBe("trace");
     expect(a?.idx).toBe(42);
     expect(b!.nonce).toBeGreaterThan(a!.nonce);
+  });
+});
+
+describe("planJump (TR-024 with the Trace file list, TR-025)", () => {
+  it("shows a file console's frame in the listed file, numbered from 1", () => {
+    expect(planJump({ idx: 41, nonce: 1, file: "/rec/a.pcapng" }, "/rec/a.pcapng")).toEqual({ kind: "file", frame: 42 });
+  });
+  it("uses the ring when no file is listed", () => {
+    expect(planJump({ idx: 7, nonce: 1, file: null }, null)).toEqual({ kind: "ring" });
+    expect(planJump({ idx: 7, nonce: 1, file: "/rec/a.pcapng" }, null)).toEqual({ kind: "ring" });
+  });
+  it("says so when the Trace lists another source", () => {
+    const live = planJump({ idx: 7, nonce: 1, file: null }, "/rec/a.pcapng");
+    expect(live.kind).toBe("note");
+    expect(live.kind === "note" && live.note).toContain("a.pcapng");
+    const other = planJump({ idx: 7, nonce: 1, file: "C:\\caps\\b.pcap" }, "/rec/a.pcapng");
+    expect(other.kind === "note" && other.note).toContain("b.pcap");
   });
 });

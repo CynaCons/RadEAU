@@ -45,8 +45,8 @@ filter, mode or history window may re-project the whole ring once.
 | TR-022 | Every data column header has a resize handle on its right edge (not the expand and pin icon columns): dragging sets the width between 40 and 2000 px, double-click restores the default, arrow keys step 10 px; the table scrolls sideways when the columns are wider than the region (an open frame detail stays pinned to the visible width); the widths are kept between starts (`radeau.trace.columnWidths`) | Must | Implemented | Unit: widths clamp and parse, a stored width survives a fresh parse, the handle resizes live through the wrapper's custom properties and stores once on release, double-click resets; Running app: Name widened to show the longest name, table scrolls sideways, width restored after reload |
 | TR-023 | Resizing a column never re-renders or remounts the virtual table: an expanded frame detail stays open, with its open layers, during and after the drag | Must | Implemented | Unit: a drag changes the custom properties with zero React renders of the handle's parent; Running app: the open detail row is the same DOM node before, during and after a 800 px drag |
 | TR-024 | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history), selects it and opens its detail (switching to Sequential, clearing column filters and widening the history window as needed); a frame no longer in the ring says so; agents read the same frame with `trace_frame {idx}` | Must | Implemented | Unit: frame found in the middle of 50,000 rows, evicted and foreign indexes give the note, the request navigates to the Trace; running app: Show in Trace from the DoIP console opens the frame detail |
-| TR-025 | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 as in Wireshark, paged from the file through a frame index built in one background pass (progress shown); scrolling, column filters (run over the whole file in the core) and frame detail work as on the ring; Play feeds the live views as before and the Trace follows the replay; closing the file returns to the ring | Must | Planned | Unit: paging and filters against a 200,000-frame file; running app: a Wireshark fixture listed whole, a frame's detail equal to its ring detail after a replay |
-| TR-026 | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per frame (checkpoint every 256 frames), scrolling end to end stays within the frame budget | Should | Planned | Release-build bench with a generated 2 M-frame pcapng: time to first rows, index memory, `ui_stats` while dragging the scrollbar |
+| TR-025 | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 as in Wireshark, paged from the file through a frame index built in one background pass (progress shown); scrolling, column filters (run over the whole file in the core) and frame detail work as on the ring; Play feeds the live views as before and the Trace follows the replay; closing the file returns to the ring | Must | Verified | Unit: paging and filters against a 200,000-frame file; running app: a Wireshark fixture listed whole, a frame's detail equal to its ring detail after a replay |
+| TR-026 | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per frame (checkpoint every 256 frames), scrolling end to end stays within the frame budget | Should | Implemented | Release-build bench with a generated 2 M-frame pcapng: time to first rows, index memory, `ui_stats` while dragging the scrollbar |
 
 ## 3. File mode (TR-025, TR-026)
 
@@ -71,3 +71,24 @@ a window onto the file itself:
   views (Signals, Protocols, DoIP console); the Trace follows the playhead
   in the file list rather than switching to the ring.
 
+
+### 3a. As built (v0.1.45)
+
+- The index is the replay checkpoint index (every 256th record, with its
+  section header); there is no per-frame timestamp column: rows read their
+  times from the file. Pages are 200 rows, 60 pages cached in the UI.
+- Browsers cap an element's height (WebKitGTK stops at row 1,048,575 of
+  32 px), so a file above 500,000 frames is listed in windows of 500,000
+  rows with **Previous / Next** and **Go to No.** in the strip; Go to No.
+  opens the window holding that frame and scrolls to it.
+- Column filters run in the core over the whole file and are cached per
+  file and filter; distinct values in the filter menus are capped at 2,000.
+- The detail of a file frame starts with a Link layer naming the original
+  link type ("Linux cooked v2 · Ethernet header synthesised") and an EPB
+  comment layer when there is one; the ring detail after a replay has
+  neither and is otherwise equal.
+- Bench (release build, 2,000,000 frames, 311 MB, warm page cache): index
+  0.14 s, first rows 0.14 s, 100 random pages 0.01 s, index 250,016 bytes
+  (0.125 B/frame), SD filter over the file 0.25 s (38,025 matches). In the
+  debug app `replay_open` of that file took 0.81 s; frame 2,000,000 reached
+  with Go to No. Frame budget while dragging the scrollbar not measured.

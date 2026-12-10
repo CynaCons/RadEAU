@@ -6,7 +6,6 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{self, Read};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -607,7 +606,7 @@ impl PcapSource {
                 (index, control)
             }
         };
-        let file = File::open(Path::new(path)).map_err(|e| format!("open {path}: {e}"))?;
+        let file = crate::capfile::open(path)?;
         let mut source = Self {
             path: path.to_string(),
             file,

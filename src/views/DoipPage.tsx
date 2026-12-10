@@ -575,7 +575,7 @@ function RequestConsole(props: {
 // Console from the trace (SRS_diagnostics §16): DG-051 sources, DG-052 the
 // table, DG-054 connection events on a switch.
 
-function ShowInTrace({ frameIdx, testId }: { frameIdx: number; testId: string }) {
+function ShowInTrace({ frameIdx, testId, file = null }: { frameIdx: number; testId: string; file?: string | null }) {
   return (
     <Tooltip title={`Show frame ${frameIdx} in the Trace`}>
       <Button
@@ -583,7 +583,7 @@ function ShowInTrace({ frameIdx, testId }: { frameIdx: number; testId: string })
         startIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}
         onClick={(e) => {
           e.stopPropagation();
-          traceJumpStore.request(frameIdx);
+          traceJumpStore.request(frameIdx, file);
         }}
         sx={{ fontSize: 12, py: 0, minWidth: 0, textTransform: "none", whiteSpace: "nowrap" }}
         data-testid={testId}
@@ -594,7 +594,7 @@ function ShowInTrace({ frameIdx, testId }: { frameIdx: number; testId: string })
   );
 }
 
-function ConsoleMessages({ row }: { row: ConsoleRow }) {
+function ConsoleMessages({ row, file }: { row: ConsoleRow; file: string | null }) {
   return (
     <Box sx={{ py: 1, pl: 4 }} data-testid={`doip-trace-detail-${row.seq}`}>
       <Typography sx={{ ...MONO, fontSize: 12, color: "text.secondary", mb: 0.5 }}>
@@ -629,7 +629,7 @@ function ConsoleMessages({ row }: { row: ConsoleRow }) {
                 {captureTime(m.tNs)} s
               </TableCell>
               <TableCell sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>
-                <ShowInTrace frameIdx={m.frameIdx} testId={`doip-trace-show-${row.seq}-${i}`} />
+                <ShowInTrace frameIdx={m.frameIdx} file={file} testId={`doip-trace-show-${row.seq}-${i}`} />
               </TableCell>
             </TableRow>
           ))}
@@ -641,6 +641,8 @@ function ConsoleMessages({ row }: { row: ConsoleRow }) {
 
 function TraceConsole({ active }: { active: boolean }) {
   const state = useStoreSelector(doipConsoleStore, (s) => s, Object.is, active);
+  // TR-024 with TR-025: a file console's frames are shown in the Trace's file list.
+  const consoleFile = state.source?.kind === "file" ? state.source.path : null;
   const [filter, setFilter] = useState<ConsoleFilter>(EMPTY_CONSOLE_FILTER);
   const [follow, setFollow] = useState(true);
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
@@ -833,7 +835,7 @@ function TraceConsole({ active }: { active: boolean }) {
                       {open ? (
                         <TableRow>
                           <TableCell colSpan={9} sx={{ p: 0, borderColor: "var(--border)" }}>
-                            <ConsoleMessages row={r} />
+                            <ConsoleMessages row={r} file={consoleFile} />
                           </TableCell>
                         </TableRow>
                       ) : null}

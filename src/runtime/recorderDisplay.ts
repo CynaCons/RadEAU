@@ -12,7 +12,7 @@ export const RECORDER_DIR_CAPTION =
   "Default: Documents / RadEAU / recordings";
 
 export const RECORDER_REPLAY_CAPTION =
-  "Press Start to replay through the capture path";
+  "Opens RadEAU recordings and Wireshark files (.pcapng, .pcap, .cap, .gz); the Trace lists every frame of it. Press Start to replay through the capture path";
 
 /** Label for the Export buffered frames action with a live count. */
 export function recorderExportLabel(frameCount: number): string {

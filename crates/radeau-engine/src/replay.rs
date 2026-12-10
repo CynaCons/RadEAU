@@ -14,7 +14,9 @@ use serde::Serialize;
 const EVENT_REPLAY_PREPARE: &str = "replay:prepare";
 const PREPARE_PROGRESS_THRESHOLD: u64 = 16 * 1024 * 1024;
 const PREPARE_CHUNK: usize = 64 * 1024;
-const CHECKPOINT_FRAMES: u64 = 5_000;
+/// TR-026: one resume point every 256 frames — a page of the Trace file mode
+/// decodes at most 255 frames it does not show; ~32 bytes per 256 frames.
+pub const CHECKPOINT_FRAMES: u64 = 256;
 pub const POSITION_INTERVAL: Duration = Duration::from_millis(100);
 pub const SLEEP_CAP: Duration = Duration::from_millis(50);
 
@@ -33,6 +35,83 @@ pub struct ReplayInfo {
     pub interfaces: Vec<String>,
     pub comment: Option<String>,
     pub cut: bool,
+    /// CP-041: the open summary, as capinfos shows it.
+    pub summary: CaptureSummary,
+}
+
+/// CP-041: what a capture file holds — interfaces with their link types,
+/// frames skipped and why, comments, compression.
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureSummary {
+    pub format: &'static str,
+    pub compressed: bool,
+    pub file_bytes: u64,
+    pub sections: u32,
+    pub links: Vec<LinkSummary>,
+    pub skipped: Vec<SkippedSummary>,
+    /// Frames above 256 KiB delivered cut (CP-039).
+    pub oversize_cut: u64,
+    /// Frames carrying a pcapng comment.
+    pub comments: u64,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkSummary {
+    pub name: String,
+    pub link_type: u16,
+    pub link_name: String,
+    pub section: u32,
+    /// False when the link type is not read: its frames are skipped.
+    pub read: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedSummary {
+    pub reason: String,
+    pub link_type: u16,
+    pub frames: u64,
+}
+
+pub(crate) fn capture_summary(
+    path: &str,
+    reader: &radeau_pcap::PcapReader,
+    first_bytes: &[u8],
+) -> CaptureSummary {
+    CaptureSummary {
+        format: match first_bytes.get(..4) {
+            Some([0x0a, 0x0d, 0x0d, 0x0a]) => "pcapng",
+            Some(_) => "pcap",
+            None => "empty",
+        },
+        compressed: crate::capfile::is_gzip(path),
+        file_bytes: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+        sections: reader.sections(),
+        links: reader
+            .interfaces()
+            .iter()
+            .map(|i| LinkSummary {
+                name: i.name.clone(),
+                link_type: i.link_type,
+                link_name: radeau_pcap::link_name(i.link_type),
+                section: i.section,
+                read: radeau_pcap::link_supported(i.link_type),
+            })
+            .collect(),
+        skipped: reader
+            .skipped_by_link_type()
+            .iter()
+            .map(|(link, frames)| SkippedSummary {
+                reason: format!("{} not read", radeau_pcap::link_name(*link)),
+                link_type: *link,
+                frames: *frames,
+            })
+            .collect(),
+        oversize_cut: reader.oversize_cut(),
+        comments: reader.comments(),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -59,25 +138,25 @@ struct PrepareProgress {
     total: u64,
 }
 
-/// One resume point every `CHECKPOINT_FRAMES` frames (CP-020): the index is
-/// O(frames / 5,000), never a per-frame table.
+/// One resume point every `CHECKPOINT_FRAMES` frames (CP-020, TR-026): the
+/// index is O(frames / 256), never a per-frame table.
 #[derive(Clone, Debug)]
 pub struct ReplayCheckpoint {
     pub frame: u64,
     pub ts_ns: u64,
     /// Stream offset of the checkpoint frame's record / block.
     pub byte_offset: u64,
-    /// Length of `ReplayIndex::header` valid at this frame.
-    pub header_len: usize,
+    /// Classic file header or the pcapng SHB + IDB blocks of the section
+    /// this frame is in, as read up to it — fed to a fresh reader before
+    /// resuming at `byte_offset`. Shared between checkpoints of a section
+    /// (CP-039: a file with several sections resumes in the right one).
+    pub header: Arc<Vec<u8>>,
 }
 
 #[derive(Clone, Debug)]
 pub struct ReplayIndex {
     pub info: ReplayInfo,
     pub checkpoints: Vec<ReplayCheckpoint>,
-    /// Classic file header or pcapng SHB + IDB blocks — fed to a fresh reader
-    /// before resuming at a checkpoint offset.
-    pub header: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -95,22 +174,37 @@ pub struct ReplayState {
 }
 
 impl ReplayState {
+    /// The seek index of `path`, prepared once (TR-025 pages read through it).
+    pub fn index_for(&self, path: &str) -> Result<Arc<ReplayIndex>, String> {
+        if let Some(index) = self
+            .prepared
+            .lock()
+            .map_err(|_| "replay state poisoned")?
+            .get(path)
+        {
+            return Ok(Arc::clone(index));
+        }
+        // Prepared outside the lock: a large file must not block transport.
+        let (_, index) = prepare(path, None)?;
+        let index = Arc::new(index);
+        self.prepared
+            .lock()
+            .map_err(|_| "replay state poisoned")?
+            .insert(path.to_string(), Arc::clone(&index));
+        Ok(index)
+    }
+
+    /// TR-025: the file the Trace lists (the last one opened), if any.
+    pub fn last_opened(&self) -> Option<String> {
+        self.last_opened.lock().ok().and_then(|p| p.clone())
+    }
+
     pub fn prepared_for_path(
         &self,
         path: &str,
         pace: &str,
     ) -> Result<(Arc<ReplayIndex>, Arc<ReplayControl>), String> {
-        let index = {
-            let mut prepared = self.prepared.lock().map_err(|_| "replay state poisoned")?;
-            if let Some(index) = prepared.get(path) {
-                Arc::clone(index)
-            } else {
-                let (_, index) = prepare(path, None)?;
-                let index = Arc::new(index);
-                prepared.insert(path.to_string(), Arc::clone(&index));
-                index
-            }
-        };
+        let index = self.index_for(path)?;
         let control = ReplayControl::new(index.info.clone(), pace_to_speed(pace)?);
         if let Some(speed) = self
             .pending_speed
@@ -419,15 +513,9 @@ pub fn open_at(path: &str, index: &ReplayIndex, relative_t_ns: u64) -> Result<Se
         .checkpoints
         .partition_point(|cp| cp.ts_ns <= target)
         .saturating_sub(1);
-    let (mut frame, offset, header_len) = index
-        .checkpoints
-        .get(at)
-        .map_or((0, 0, 0), |cp| (cp.frame, cp.byte_offset, cp.header_len));
-    let mut file = File::open(Path::new(path)).map_err(|error| format!("open {path}: {error}"))?;
-    file.seek(SeekFrom::Start(offset))
-        .map_err(|error| format!("seek {path}: {error}"))?;
-    let mut reader = radeau_pcap::PcapReader::new();
-    reader.push(&index.header[..header_len.min(index.header.len())]);
+    let checkpoint = index.checkpoints.get(at);
+    let mut frame = checkpoint.map_or(0, |cp| cp.frame);
+    let (mut file, mut reader) = reader_at(path, checkpoint)?;
     let mut previous_ts = None;
     let mut scratch = vec![0u8; PREPARE_CHUNK];
     let mut eof = false;
@@ -468,6 +556,22 @@ pub fn open_at(path: &str, index: &ReplayIndex, relative_t_ns: u64) -> Result<Se
     })
 }
 
+/// A reader positioned at `checkpoint` (the file start when `None`): its
+/// next record is the checkpoint's frame.
+pub fn reader_at(
+    path: &str,
+    checkpoint: Option<&ReplayCheckpoint>,
+) -> Result<(File, radeau_pcap::PcapReader), String> {
+    let mut file = crate::capfile::open(path)?;
+    let mut reader = radeau_pcap::PcapReader::new();
+    if let Some(cp) = checkpoint {
+        file.seek(SeekFrom::Start(cp.byte_offset))
+            .map_err(|error| format!("seek {path}: {error}"))?;
+        reader.push(&cp.header);
+    }
+    Ok((file, reader))
+}
+
 /// CP-020: one streaming pass through the shared pcap/pcapng reader — bounded
 /// memory (a 64 KiB read buffer plus one checkpoint per 5,000 frames),
 /// progress at most every 250 ms for files above 16 MiB.
@@ -476,10 +580,12 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
     let total = std::fs::metadata(path_ref)
         .map_err(|error| format!("stat {path}: {error}"))?
         .len();
-    let mut file = File::open(path_ref).map_err(|error| format!("open {path}: {error}"))?;
+    let mut file = crate::capfile::open(path)?;
     let mut reader = radeau_pcap::PcapReader::new();
     let mut scratch = vec![0u8; PREPARE_CHUNK];
     let mut checkpoints = Vec::new();
+    let mut header: Arc<Vec<u8>> = Arc::new(Vec::new());
+    let mut first_bytes = Vec::new();
     let (mut frames, mut first, mut last) = (0u64, None::<u64>, 0u64);
     let (mut done, mut eof, mut cut) = (0u64, false, false);
     let mut last_progress: Option<Instant> = None;
@@ -487,11 +593,14 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
         match reader.next_record() {
             Ok(Some(record)) => {
                 if frames.is_multiple_of(CHECKPOINT_FRAMES) {
+                    if header.as_slice() != reader.header_bytes() {
+                        header = Arc::new(reader.header_bytes().to_vec());
+                    }
                     checkpoints.push(ReplayCheckpoint {
                         frame: frames,
                         ts_ns: record.ts_ns,
                         byte_offset: reader.last_record_offset(),
-                        header_len: reader.header_bytes().len(),
+                        header: Arc::clone(&header),
                     });
                 }
                 first.get_or_insert(record.ts_ns);
@@ -507,6 +616,9 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
                     reader.finish();
                     eof = true;
                     continue;
+                }
+                if first_bytes.is_empty() {
+                    first_bytes.extend_from_slice(&scratch[..count.min(4)]);
                 }
                 reader.push(&scratch[..count]);
                 done += count as u64;
@@ -535,11 +647,11 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
         interfaces: reader.interface_names(),
         comment: reader.section_comment().map(str::to_string),
         cut,
+        summary: capture_summary(path, &reader, &first_bytes),
     };
     let index = ReplayIndex {
         info: info.clone(),
         checkpoints,
-        header: reader.header_bytes().to_vec(),
     };
     Ok((info, index))
 }
@@ -796,8 +908,8 @@ mod tests {
     }
 
     #[test]
-    fn cp_020_prepare_adds_every_5000_frame_checkpoint() {
-        let path = temp_pcap("checkpoints", 10_001);
+    fn cp_020_prepare_adds_a_checkpoint_every_256_frames() {
+        let path = temp_pcap("checkpoints", 513);
         let (_, index) = prepare(path.to_str().unwrap(), None).unwrap();
         assert_eq!(
             index
@@ -805,7 +917,7 @@ mod tests {
                 .iter()
                 .map(|cp| cp.frame)
                 .collect::<Vec<_>>(),
-            vec![0, 5_000, 10_000]
+            vec![0, 256, 512]
         );
         let _ = std::fs::remove_file(path);
     }
@@ -839,6 +951,7 @@ mod tests {
             interfaces: vec!["pcap".into()],
             comment: None,
             cut: false,
+            summary: CaptureSummary::default(),
         };
         let control = ReplayControl::new(info, Some(1.0));
         control.pause();
@@ -865,11 +978,11 @@ mod tests {
 
     #[test]
     fn cp_022_seek_resumes_from_a_checkpoint_far_into_the_file() {
-        // 12,001 frames → checkpoints at 0, 5,000, 10,000; landing past the
-        // last checkpoint proves the reader resumed mid-file, not from byte 0.
+        // 12,001 frames → a checkpoint every 256; landing past the last
+        // checkpoint proves the reader resumed mid-file, not from byte 0.
         let path = temp_pcap("seek-far", 12_001);
         let (_, index) = prepare(path.to_str().unwrap(), None).unwrap();
-        assert_eq!(index.checkpoints.len(), 3);
+        assert_eq!(index.checkpoints.len(), 47);
         for target_frame in [0u64, 4_999, 5_000, 10_000, 11_234, 12_000] {
             let seek = open_at(path.to_str().unwrap(), &index, target_frame * 1_000_000).unwrap();
             assert_eq!(seek.frame, target_frame);
@@ -906,8 +1019,51 @@ mod tests {
             interfaces: vec!["pcap".into()],
             comment: None,
             cut: false,
+            summary: CaptureSummary::default(),
         };
         let control = ReplayControl::new(info, None);
         assert_eq!(control.sleep_until_due(1_000_000), None);
+    }
+
+    #[test]
+    fn cp_039_seek_resumes_in_the_right_section_of_a_multi_section_file() {
+        // CP-039 / CP-041: multi-section seek and summary.
+        // Two sections (two concatenated pcapng files, as `cat` or some
+        // tools write): a checkpoint in the first section must resume with
+        // the first section's header, not the last one read.
+        let mut bytes = Vec::new();
+        for (section, comment) in [(0u64, "first"), (1, "second")] {
+            let mut w = radeau_pcap::PcapngWriter::with_comment(Vec::new(), Some(comment)).unwrap();
+            for k in 0..300u64 {
+                let n = section * 300 + k;
+                w.write_record(
+                    1_000_000_000 + n * 1_000_000,
+                    radeau_pcap::DIR_RX,
+                    &[n as u8; 60],
+                )
+                .unwrap();
+            }
+            bytes.extend(w.into_inner());
+        }
+        let path = std::env::temp_dir().join(format!(
+            "radeau-replay-sections-{}.pcapng",
+            std::process::id()
+        ));
+        std::fs::write(&path, &bytes).unwrap();
+        let (info, index) = prepare(path.to_str().unwrap(), None).unwrap();
+        assert_eq!(info.frames, 600);
+        assert_eq!(info.summary.sections, 2);
+        assert_eq!(info.summary.links.len(), 2);
+        assert_eq!(info.summary.format, "pcapng");
+        assert!(!Arc::ptr_eq(
+            &index.checkpoints[0].header,
+            &index.checkpoints[2].header
+        ));
+        for target in [5u64, 256, 299, 300, 512, 599] {
+            let seek = open_at(path.to_str().unwrap(), &index, target * 1_000_000).unwrap();
+            assert_eq!(seek.frame, target);
+            assert_eq!(seek.pending.unwrap().wire, vec![target as u8; 60]);
+        }
+        let _ = std::fs::remove_file(path);
     }
 }

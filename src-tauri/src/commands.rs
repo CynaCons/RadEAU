@@ -108,6 +108,34 @@ pub async fn frame_detail(
     radeau_engine::dissect::frame_detail(engine.state(), engine.state(), idx).await
 }
 
+/// TR-025: a page of rows of an opened capture file.
+#[tauri::command]
+pub async fn trace_file_page(
+    engine: tauri::State<'_, Engine>,
+    query: radeau_engine::tracefile::FilePageQuery,
+) -> Result<radeau_engine::tracefile::FilePage, String> {
+    radeau_engine::tracefile::trace_file_page_cmd(engine.inner().clone(), query).await
+}
+
+/// TR-025: the filter popover's options over a whole file.
+#[tauri::command]
+pub async fn trace_file_distinct(
+    engine: tauri::State<'_, Engine>,
+    query: radeau_engine::tracefile::FileDistinctQuery,
+) -> Result<radeau_engine::tracefile::FileDistinct, String> {
+    radeau_engine::tracefile::trace_file_distinct_cmd(engine.inner().clone(), query).await
+}
+
+/// TR-025: the detail of frame `frame` (from 1) of a file.
+#[tauri::command]
+pub async fn trace_file_frame(
+    engine: tauri::State<'_, Engine>,
+    path: String,
+    frame: u64,
+) -> Result<radeau_engine::dissect::FrameDetail, String> {
+    radeau_engine::tracefile::trace_file_frame_cmd(engine.inner().clone(), path, frame).await
+}
+
 #[tauri::command]
 pub async fn signal_samples(
     engine: tauri::State<'_, Engine>,

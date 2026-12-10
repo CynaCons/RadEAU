@@ -2655,6 +2655,7 @@ name = "radeau-engine"
 version = "0.1.41"
 dependencies = [
  "chrono",
+ "flate2",
  "open",
  "radeau-catalog",
  "radeau-diagdb",

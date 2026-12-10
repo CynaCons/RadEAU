@@ -1,8 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
-    fs::File,
     io::Read,
-    path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -863,7 +861,7 @@ fn analyze_file(
     mut analyzer: Analyzer,
     catalog: Option<&Catalog>,
 ) -> Result<AnalysisReport, String> {
-    let mut input = File::open(Path::new(path)).map_err(|error| format!("open {path}: {error}"))?;
+    let mut input = crate::capfile::open(path)?;
     let mut reader = radeau_pcap::PcapReader::new();
     let mut endpoints = EndpointTable::default();
     let mut scratch = [0u8; READ_CHUNK];

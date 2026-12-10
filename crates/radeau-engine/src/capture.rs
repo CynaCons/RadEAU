@@ -73,12 +73,12 @@ pub fn deadline_due(elapsed_ms: u64, interval_ms: u64, last_emit_ms: u64) -> boo
 
 /// Columnar batch payload (PF-001) — arrays of primitives, never row objects, so one
 /// user-visible update is one allocation-heavy structure at most.
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-struct FrameBatch {
+pub(crate) struct FrameBatch {
     seq: u64,
     /// Global frame index.
-    i: Vec<u64>,
+    pub(crate) i: Vec<u64>,
     /// Seconds since session start.
     t: Vec<f64>,
     /// Direction: 1 rx, 0 tx.
@@ -152,7 +152,7 @@ impl FrameAccumulator {
 }
 
 impl FrameBatch {
-    fn with_capacity(cap: usize) -> Self {
+    pub(crate) fn with_capacity(cap: usize) -> Self {
         Self {
             seq: 0,
             i: Vec::with_capacity(cap),
@@ -174,7 +174,7 @@ impl FrameBatch {
         }
     }
 
-    fn push(&mut self, f: &GenFrame) {
+    pub(crate) fn push(&mut self, f: &GenFrame) {
         self.i.push(f.idx);
         self.t.push(f.t_s);
         self.d.push(f.dir);

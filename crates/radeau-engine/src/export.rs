@@ -164,8 +164,7 @@ fn export_file_jsonl(
     progress: &mut JsonlProgress<'_>,
 ) -> Result<ExportJsonlResult, String> {
     // CP-024: pcap/pcapng export streams through the shared parser with bounded memory.
-    let mut input =
-        File::open(Path::new(&source)).map_err(|error| format!("open {source}: {error}"))?;
+    let mut input = crate::capfile::open(&source)?;
     let total = input
         .metadata()
         .map_err(|error| format!("metadata {source}: {error}"))?

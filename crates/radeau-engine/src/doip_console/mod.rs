@@ -376,10 +376,15 @@ fn read_file(side: &FileSide, db: Option<Arc<DiagDb>>) {
             p.done = true;
         }
     };
-    let mut file = match std::fs::File::open(&side.path) {
+    // CP-040: a gzip capture is read through its inflated copy.
+    let mut file = match crate::capfile::open(&side.path) {
         Ok(f) => f,
-        Err(e) => return fail(format!("open {}: {e}", side.path)),
+        Err(e) => return fail(e),
     };
+    // Progress counts the bytes read, so the total is the inflated size.
+    if let (Ok(meta), Ok(mut p)) = (file.metadata(), side.progress.lock()) {
+        p.total_bytes = meta.len();
+    }
     if let Ok(mut c) = side.console.lock() {
         set_timings(&mut c, db);
     }

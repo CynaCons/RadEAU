@@ -243,11 +243,14 @@ export function macString(n: number): string {
 }
 
 /** Resolved display label + tooltip for a batch endpoint index. */
-export function resolveEndpoint(index: number): { label: string; title: string } {
+export function resolveEndpoint(
+  index: number,
+  table: readonly SessionEndpoint[] | null = sessionEndpoints,
+): { label: string; title: string } {
   if (index === ENDPOINT_OVERFLOW) {
     return { label: "other", title: "endpoint table full" };
   }
-  const fromSession = sessionEndpoints?.[index];
+  const fromSession = table?.[index];
   if (fromSession) {
     // MAC-only entries carry an empty ip — render the name alone.
     if (!fromSession.ip) {
@@ -1141,12 +1144,14 @@ export function projectRow(
   k: number,
   prevT: number | null,
   lastByKey: Map<string, number>,
+  /** TR-025: a file page brings its own endpoint table. */
+  endpoints?: readonly SessionEndpoint[],
 ): TraceFrame {
   const idx = batch.i[k]!;
   const t = batch.t[k]!;
   const dir = dirOf(batch.d[k]!);
   const srcEp = batch.s[k]!;
-  const ep = resolveEndpoint(srcEp);
+  const ep = endpoints === undefined ? resolveEndpoint(srcEp) : resolveEndpoint(srcEp, endpoints);
   const source = ep.label;
   const sourceTitle = ep.title;
   const proto = batch.p[k]!;

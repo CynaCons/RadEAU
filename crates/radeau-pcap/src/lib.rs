@@ -11,6 +11,7 @@ pub const MAX_RECORD_LEN: usize = 256 * 1024;
 // fixed body, direction option, and end option.
 const BLOCK_HEADER_LEN: usize = 44;
 const MAX_BUFFER_LEN: usize = MAX_RECORD_LEN + BLOCK_HEADER_LEN;
+const MAX_PUSH_SLACK: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
@@ -26,7 +27,157 @@ pub struct Record {
     /// In that case `ts_ns` is the preceding packet timestamp (or zero when
     /// there is no preceding packet).
     pub ts_reused: bool,
+    /// CP-038: the link type the frame was captured with. Frames of every
+    /// supported link type reach callers as Ethernet II: a cooked (SLL, SLL2),
+    /// raw IP or loopback frame gets a synthesised 14-byte Ethernet header,
+    /// and `orig_len` is then the Ethernet-equivalent length on the wire.
+    pub link_type: u16,
+    /// CP-039: the pcapng EPB comment (`opt_comment`), if any.
+    pub comment: Option<String>,
     pub wire: Vec<u8>,
+}
+
+/// CP-041: one capture interface as the file describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterfaceSummary {
+    pub name: String,
+    pub link_type: u16,
+    /// pcapng section number, from 0 (always 0 for classic pcap).
+    pub section: u32,
+}
+
+pub const LINKTYPE_NULL: u16 = 0;
+pub const LINKTYPE_ETHERNET: u16 = 1;
+pub const LINKTYPE_RAW: u16 = 101;
+pub const LINKTYPE_LOOP: u16 = 108;
+pub const LINKTYPE_LINUX_SLL: u16 = 113;
+pub const LINKTYPE_IPV4: u16 = 228;
+pub const LINKTYPE_IPV6: u16 = 229;
+pub const LINKTYPE_LINUX_SLL2: u16 = 276;
+
+/// CP-038: link types read (all as Ethernet II).
+pub fn link_supported(link: u16) -> bool {
+    matches!(
+        link,
+        LINKTYPE_NULL
+            | LINKTYPE_ETHERNET
+            | LINKTYPE_RAW
+            | LINKTYPE_LOOP
+            | LINKTYPE_LINUX_SLL
+            | LINKTYPE_IPV4
+            | LINKTYPE_IPV6
+            | LINKTYPE_LINUX_SLL2
+    )
+}
+
+/// CP-041: a short name for a link type, as Wireshark names it.
+pub fn link_name(link: u16) -> String {
+    match link {
+        LINKTYPE_NULL => "BSD loopback (NULL)".into(),
+        LINKTYPE_ETHERNET => "Ethernet".into(),
+        LINKTYPE_RAW => "Raw IP".into(),
+        LINKTYPE_LOOP => "OpenBSD loopback (LOOP)".into(),
+        LINKTYPE_LINUX_SLL => "Linux cooked capture v1 (SLL)".into(),
+        LINKTYPE_IPV4 => "Raw IPv4".into(),
+        LINKTYPE_IPV6 => "Raw IPv6".into(),
+        LINKTYPE_LINUX_SLL2 => "Linux cooked capture v2 (SLL2)".into(),
+        105 => "IEEE 802.11".into(),
+        127 => "IEEE 802.11 radiotap".into(),
+        189 | 220 => "USB".into(),
+        227 => "SocketCAN".into(),
+        other => format!("link type {other}"),
+    }
+}
+
+const ETHERTYPE_IPV4: [u8; 2] = [0x08, 0x00];
+const ETHERTYPE_IPV6: [u8; 2] = [0x86, 0xdd];
+
+fn ip_ethertype(payload: &[u8]) -> [u8; 2] {
+    match payload.first().map(|b| b >> 4) {
+        Some(6) => ETHERTYPE_IPV6,
+        _ => ETHERTYPE_IPV4,
+    }
+}
+
+fn synthesise(dst: [u8; 6], src: [u8; 6], ethertype: [u8; 2], payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(14 + payload.len());
+    out.extend_from_slice(&dst);
+    out.extend_from_slice(&src);
+    out.extend_from_slice(&ethertype);
+    out.extend_from_slice(payload);
+    out
+}
+
+/// Linux cooked-capture packet type → (destination MAC guess, direction).
+fn sll_packet_type(packet_type: u8, dir: u8) -> ([u8; 6], u8) {
+    let dst = if packet_type == 1 { [0xff; 6] } else { [0; 6] };
+    let derived = match packet_type {
+        4 => DIR_TX,
+        _ => DIR_RX,
+    };
+    (dst, if dir == DIR_UNKNOWN { derived } else { dir })
+}
+
+fn sll_source(hatype: u16, halen: u8, addr: &[u8]) -> [u8; 6] {
+    let mut src = [0u8; 6];
+    // ARPHRD_ETHER (1) and ARPHRD_LOOPBACK (772) carry a MAC address.
+    if matches!(hatype, 1 | 772) && halen as usize >= 6 && addr.len() >= 6 {
+        src.copy_from_slice(&addr[..6]);
+    }
+    src
+}
+
+/// CP-038: rewrites `record` to Ethernet II. False when its link type is not
+/// read (the caller skips and counts it) or the link header is cut.
+fn to_ethernet(record: &mut Record) -> bool {
+    let wire = &record.wire;
+    let (bytes, link_header) = match record.link_type {
+        LINKTYPE_ETHERNET => return true,
+        LINKTYPE_LINUX_SLL => {
+            if wire.len() < 16 {
+                return false;
+            }
+            let packet_type = wire[1];
+            let hatype = u16::from_be_bytes([wire[2], wire[3]]);
+            let halen = u16::from_be_bytes([wire[4], wire[5]]).min(8) as u8;
+            let src = sll_source(hatype, halen, &wire[6..14]);
+            let (dst, dir) = sll_packet_type(packet_type, record.dir);
+            record.dir = dir;
+            (synthesise(dst, src, [wire[14], wire[15]], &wire[16..]), 16)
+        }
+        LINKTYPE_LINUX_SLL2 => {
+            if wire.len() < 20 {
+                return false;
+            }
+            let hatype = u16::from_be_bytes([wire[8], wire[9]]);
+            let packet_type = wire[10];
+            let src = sll_source(hatype, wire[11].min(8), &wire[12..20]);
+            let (dst, dir) = sll_packet_type(packet_type, record.dir);
+            record.dir = dir;
+            (synthesise(dst, src, [wire[0], wire[1]], &wire[20..]), 20)
+        }
+        LINKTYPE_RAW => (synthesise([0; 6], [0; 6], ip_ethertype(wire), wire), 0),
+        LINKTYPE_IPV4 => (synthesise([0; 6], [0; 6], ETHERTYPE_IPV4, wire), 0),
+        LINKTYPE_IPV6 => (synthesise([0; 6], [0; 6], ETHERTYPE_IPV6, wire), 0),
+        LINKTYPE_NULL | LINKTYPE_LOOP => {
+            if wire.len() < 4 {
+                return false;
+            }
+            // The address family is in the writer's byte order (NULL) or
+            // network order (LOOP); the IP version nibble is unambiguous.
+            (
+                synthesise([0; 6], [0; 6], ip_ethertype(&wire[4..]), &wire[4..]),
+                4,
+            )
+        }
+        _ => return false,
+    };
+    record.orig_len = (record.orig_len as usize)
+        .saturating_sub(link_header)
+        .saturating_add(14)
+        .max(bytes.len()) as u32;
+    record.wire = bytes;
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +227,9 @@ impl Endian {
 struct Interface {
     snaplen: u32,
     units_per_second: u64,
-    name: Option<String>,
+    /// CP-039: `if_tsoffset`, seconds added to every timestamp.
+    ts_offset_s: i64,
+    link_type: u16,
 }
 #[derive(Debug)]
 enum Format {
@@ -85,6 +238,7 @@ enum Format {
         endian: Endian,
         nanos: bool,
         snaplen: u32,
+        link: u16,
     },
     Ng {
         endian: Endian,
@@ -109,6 +263,15 @@ pub struct PcapReader {
     /// order — fed before a mid-file offset, it lets a fresh reader resume there.
     header: Vec<u8>,
     section_comment: Option<String>,
+    /// CP-041: every interface of every section, in file order.
+    seen_interfaces: Vec<InterfaceSummary>,
+    /// Sections seen minus one (the current section's number).
+    section: u32,
+    /// CP-038: frames skipped because their link type is not read, by link type.
+    skipped: std::collections::BTreeMap<u16, u64>,
+    /// CP-039: frames above `MAX_RECORD_LEN` delivered cut.
+    oversize_cut: u64,
+    comments: u64,
 }
 impl Default for PcapReader {
     fn default() -> Self {
@@ -129,6 +292,40 @@ impl PcapReader {
             last_record_start: 0,
             header: Vec::new(),
             section_comment: None,
+            seen_interfaces: Vec::new(),
+            section: 0,
+            skipped: std::collections::BTreeMap::new(),
+            oversize_cut: 0,
+            comments: 0,
+        }
+    }
+
+    /// CP-041: every interface of every section read so far.
+    pub fn interfaces(&self) -> &[InterfaceSummary] {
+        &self.seen_interfaces
+    }
+
+    /// CP-038: frames skipped so far because of their link type, by link type.
+    pub fn skipped_by_link_type(&self) -> &std::collections::BTreeMap<u16, u64> {
+        &self.skipped
+    }
+
+    /// CP-039: frames above 256 KiB that were delivered cut.
+    pub fn oversize_cut(&self) -> u64 {
+        self.oversize_cut
+    }
+
+    /// CP-039: EPB comments read so far.
+    pub fn comments(&self) -> u64 {
+        self.comments
+    }
+
+    /// pcapng sections read so far (1 for classic pcap).
+    pub fn sections(&self) -> u32 {
+        if matches!(self.format, Format::Unknown) {
+            0
+        } else {
+            self.section + 1
         }
     }
 
@@ -150,17 +347,13 @@ impl PcapReader {
         self.section_comment.as_deref()
     }
 
-    /// Interface names: pcapng `if_name` per IDB (or `if<n>`), `pcap` for classic.
+    /// Interface names of every section: pcapng `if_name` per IDB (or
+    /// `if<n>`), `pcap` for classic.
     pub fn interface_names(&self) -> Vec<String> {
-        match &self.format {
-            Format::Ng { interfaces, .. } => interfaces
-                .iter()
-                .enumerate()
-                .map(|(i, f)| f.name.clone().unwrap_or_else(|| format!("if{i}")))
-                .collect(),
-            Format::Classic { .. } => vec!["pcap".into()],
-            Format::Unknown => Vec::new(),
-        }
+        self.seen_interfaces
+            .iter()
+            .map(|i| i.name.clone())
+            .collect()
     }
     pub fn push(&mut self, mut bytes: &[u8]) {
         let skipped = bytes.len().min(self.skip_remaining);
@@ -172,7 +365,11 @@ impl PcapReader {
             self.buf.drain(..self.offset);
             self.offset = 0;
         }
-        let room = MAX_BUFFER_LEN.saturating_sub(self.buf.len());
+        // The parser never needs more than one block (at most
+        // MAX_BUFFER_LEN) unconsumed; callers push a chunk at a time when it
+        // asks for more, so the buffer stays under one block plus one chunk.
+        // A caller pushing far more than that is cut rather than buffered.
+        let room = (MAX_BUFFER_LEN + MAX_PUSH_SLACK).saturating_sub(self.buf.len());
         self.buf.extend_from_slice(&bytes[..bytes.len().min(room)]);
         self.input_cut |= bytes.len() > room;
     }
@@ -193,7 +390,31 @@ impl PcapReader {
             Ok(None)
         }
     }
+    /// The next frame, as Ethernet II (CP-038). Frames of a link type that
+    /// is not read are skipped and counted, never an error.
     pub fn next_record(&mut self) -> Result<Option<Record>, PcapError> {
+        loop {
+            let Some(mut record) = self.next_raw()? else {
+                return Ok(None);
+            };
+            if record.comment.is_some() {
+                self.comments += 1;
+            }
+            if to_ethernet(&mut record) {
+                return Ok(Some(record));
+            }
+            *self.skipped.entry(record.link_type).or_default() += 1;
+        }
+    }
+
+    /// Drops `n` bytes of the stream: buffered ones first, then incoming ones.
+    fn skip_bytes(&mut self, n: usize) {
+        let buffered = self.available().len().min(n);
+        self.offset += buffered;
+        self.skip_remaining += n - buffered;
+    }
+
+    fn next_raw(&mut self) -> Result<Option<Record>, PcapError> {
         loop {
             match &self.format {
                 Format::Unknown => {
@@ -233,17 +454,20 @@ impl PcapReader {
                         }
                         let snaplen = endian.u32(&h[16..20]);
                         let link = endian.u32(&h[20..24]) as u16;
-                        if link != 1 {
-                            return Err(PcapError::UnsupportedLinkType(link));
-                        }
                         let mut head = [0u8; 24];
                         head.copy_from_slice(&h[..24]);
+                        self.seen_interfaces.push(InterfaceSummary {
+                            name: "pcap".into(),
+                            link_type: link,
+                            section: 0,
+                        });
                         self.header.extend_from_slice(&head);
                         self.offset += 24;
                         self.format = Format::Classic {
                             endian,
                             nanos,
                             snaplen,
+                            link,
                         };
                     }
                 }
@@ -251,10 +475,12 @@ impl PcapReader {
                     endian,
                     nanos,
                     snaplen,
+                    link,
                 } => {
                     let endian = *endian;
                     let nanos = *nanos;
                     let snaplen = *snaplen;
+                    let link = *link;
                     if self.available().len() < 16 {
                         return self.need();
                     }
@@ -263,10 +489,10 @@ impl PcapReader {
                     let frac = u64::from(endian.u32(&h[4..8]));
                     let cap = endian.u32(&h[8..12]) as usize;
                     let orig = endian.u32(&h[12..16]) as usize;
-                    if cap > MAX_RECORD_LEN {
-                        return Err(PcapError::Ended { cut: true });
-                    }
-                    if self.available().len() < 16 + cap {
+                    // CP-039: a record above 256 KiB is delivered cut to
+                    // 256 KiB (its length on the wire kept), the rest skipped.
+                    let kept = cap.min(MAX_RECORD_LEN);
+                    if self.available().len() < 16 + kept {
                         return self.need();
                     }
                     let ts_ns = sec.saturating_mul(1_000_000_000).saturating_add(if nanos {
@@ -274,17 +500,23 @@ impl PcapReader {
                     } else {
                         frac.saturating_mul(1_000)
                     });
-                    let wire = self.available()[16..16 + cap].to_vec();
+                    let wire = self.available()[16..16 + kept].to_vec();
                     self.last_record_start = self.drained + self.offset as u64;
-                    self.offset += 16 + cap;
+                    self.offset += 16 + kept;
+                    if kept < cap {
+                        self.oversize_cut += 1;
+                        self.skip_bytes(cap - kept);
+                    }
                     self.last_ts = Some(ts_ns);
                     return Ok(Some(Record {
                         ts_ns,
                         dir: DIR_UNKNOWN,
                         interface: 0,
-                        caplen_truncated: cap < orig || cap as u32 > snaplen,
+                        caplen_truncated: kept < orig || cap as u32 > snaplen,
                         orig_len: orig.max(cap) as u32,
                         ts_reused: false,
+                        link_type: link,
+                        comment: None,
                         wire,
                     }));
                 }
@@ -320,6 +552,11 @@ impl PcapReader {
                         }
                         continue;
                     }
+                    if kind == 6 && len > MAX_BUFFER_LEN {
+                        // CP-039: an EPB above 256 KiB (segmentation offload)
+                        // is delivered cut; its options are not read.
+                        return self.oversize_epb(endian, len);
+                    }
                     if len > MAX_BUFFER_LEN {
                         return Err(PcapError::Ended { cut: true });
                     }
@@ -338,6 +575,9 @@ impl PcapReader {
                                 return Err(PcapError::Invalid("short section header".into()));
                             }
                             let next_endian = endian;
+                            if !self.seen_interfaces.is_empty() || self.section_started() {
+                                self.section += 1;
+                            }
                             self.format = Format::Ng {
                                 endian: next_endian,
                                 interfaces: Vec::new(),
@@ -355,12 +595,10 @@ impl PcapReader {
                                 return Err(PcapError::Invalid("short IDB".into()));
                             }
                             let link = endian.u16(&block[8..10]);
-                            if link != 1 {
-                                return Err(PcapError::UnsupportedLinkType(link));
-                            }
                             let snaplen = endian.u32(&block[12..16]);
                             let mut units = 1_000_000u64;
                             let mut name = None;
+                            let mut ts_offset_s = 0i64;
                             for (code, value) in options(&block[16..len - 4], endian)? {
                                 match code {
                                     2 => name = Some(String::from_utf8_lossy(value).into_owned()),
@@ -373,14 +611,30 @@ impl PcapReader {
                                                 .unwrap_or(u64::MAX)
                                         };
                                     }
+                                    14 if value.len() >= 8 => {
+                                        let mut raw = [0u8; 8];
+                                        raw.copy_from_slice(&value[..8]);
+                                        ts_offset_s = match endian {
+                                            Endian::Little => i64::from_le_bytes(raw),
+                                            Endian::Big => i64::from_be_bytes(raw),
+                                        };
+                                    }
                                     _ => {}
                                 }
                             }
+                            let section = self.section;
                             if let Format::Ng { interfaces, .. } = &mut self.format {
+                                let number = interfaces.len();
                                 interfaces.push(Interface {
                                     snaplen,
                                     units_per_second: units.max(1),
-                                    name,
+                                    ts_offset_s,
+                                    link_type: link,
+                                });
+                                self.seen_interfaces.push(InterfaceSummary {
+                                    name: name.unwrap_or_else(|| format!("if{number}")),
+                                    link_type: link,
+                                    section,
                                 });
                             }
                             self.header.extend_from_slice(&block);
@@ -399,23 +653,13 @@ impl PcapReader {
                                 | u64::from(endian.u32(&block[16..20]));
                             let cap = endian.u32(&block[20..24]) as usize;
                             let orig = endian.u32(&block[24..28]) as usize;
-                            if cap > MAX_RECORD_LEN {
-                                return Err(PcapError::Ended { cut: true });
-                            }
                             let padded = (cap + 3) & !3;
                             if 28 + padded + 4 > len {
                                 return Err(PcapError::Ended { cut: true });
                             }
-                            let (snaplen, units) = match &self.format {
-                                Format::Ng { interfaces, .. } => interfaces
-                                    .get(iface)
-                                    .map(|i| (i.snaplen, i.units_per_second))
-                                    .ok_or_else(|| {
-                                        PcapError::Invalid(format!("unknown interface {iface}"))
-                                    })?,
-                                _ => unreachable!(),
-                            };
+                            let iface_info = self.ng_interface(iface)?;
                             let mut dir = DIR_UNKNOWN;
+                            let mut comment = None;
                             for (code, value) in options(&block[28 + padded..len - 4], endian)? {
                                 if code == 2 && value.len() >= 4 {
                                     dir = match endian.u32(value) & 3 {
@@ -423,22 +667,27 @@ impl PcapReader {
                                         2 => DIR_TX,
                                         _ => DIR_UNKNOWN,
                                     };
+                                } else if code == 1 {
+                                    comment = Some(String::from_utf8_lossy(value).into_owned());
                                 }
                             }
-                            let ts_ns = ((u128::from(ticks) * 1_000_000_000u128)
-                                / u128::from(units))
-                            .min(u128::from(u64::MAX))
-                                as u64;
-                            let wire = block[28..28 + cap].to_vec();
+                            let ts_ns = ng_ts_ns(ticks, &iface_info);
+                            let kept = cap.min(MAX_RECORD_LEN);
+                            if kept < cap {
+                                self.oversize_cut += 1;
+                            }
+                            let wire = block[28..28 + kept].to_vec();
                             self.last_ts = Some(ts_ns);
                             self.last_record_start = block_start;
                             return Ok(Some(Record {
                                 ts_ns,
                                 dir,
                                 interface: iface as u16,
-                                caplen_truncated: cap < orig || cap as u32 > snaplen,
+                                caplen_truncated: kept < orig || cap as u32 > iface_info.snaplen,
                                 orig_len: orig.max(cap) as u32,
                                 ts_reused: false,
+                                link_type: iface_info.link_type,
+                                comment,
                                 wire,
                             }));
                         }
@@ -448,10 +697,10 @@ impl PcapReader {
                             }
                             let orig = endian.u32(&block[8..12]) as usize;
                             let data_area = len - 16;
-                            let snaplen = match &self.format {
+                            let (snaplen, link_type) = match &self.format {
                                 Format::Ng { interfaces, .. } => interfaces
                                     .first()
-                                    .map(|i| i.snaplen as usize)
+                                    .map(|i| (i.snaplen as usize, i.link_type))
                                     .ok_or_else(|| {
                                         PcapError::Invalid(
                                             "SPB before interface description".into(),
@@ -478,6 +727,8 @@ impl PcapReader {
                                 caplen_truncated: cap < orig,
                                 orig_len: orig.max(cap) as u32,
                                 ts_reused: true,
+                                link_type,
+                                comment: None,
                                 wire: block[12..12 + cap].to_vec(),
                             }));
                         }
@@ -486,6 +737,70 @@ impl PcapReader {
                 }
             }
         }
+    }
+}
+
+fn ng_ts_ns(ticks: u64, iface: &Interface) -> u64 {
+    let ns = ((u128::from(ticks) * 1_000_000_000u128) / u128::from(iface.units_per_second))
+        .min(u128::from(u64::MAX)) as u64;
+    let offset_ns = i128::from(iface.ts_offset_s) * 1_000_000_000;
+    u64::try_from((i128::from(ns) + offset_ns).max(0)).unwrap_or(u64::MAX)
+}
+
+impl PcapReader {
+    fn section_started(&self) -> bool {
+        !self.header.is_empty()
+    }
+
+    fn ng_interface(&self, iface: usize) -> Result<Interface, PcapError> {
+        match &self.format {
+            Format::Ng { interfaces, .. } => interfaces
+                .get(iface)
+                .cloned()
+                .ok_or_else(|| PcapError::Invalid(format!("unknown interface {iface}"))),
+            _ => unreachable!(),
+        }
+    }
+
+    /// CP-039: an EPB longer than the buffer: deliver its first
+    /// `MAX_RECORD_LEN` bytes with the original length, skip the rest.
+    fn oversize_epb(&mut self, endian: Endian, len: usize) -> Result<Option<Record>, PcapError> {
+        let head = 28 + MAX_RECORD_LEN;
+        if self.available().len() < head {
+            return self.need();
+        }
+        let b = self.available();
+        let iface = endian.u32(&b[8..12]) as usize;
+        if iface > u16::MAX as usize {
+            return Err(PcapError::Invalid(format!(
+                "interface id {iface} exceeds u16"
+            )));
+        }
+        let ticks = (u64::from(endian.u32(&b[12..16])) << 32) | u64::from(endian.u32(&b[16..20]));
+        let cap = endian.u32(&b[20..24]) as usize;
+        let orig = endian.u32(&b[24..28]) as usize;
+        if cap < MAX_RECORD_LEN || 28 + ((cap + 3) & !3) + 4 > len {
+            return Err(PcapError::Invalid("pcapng EPB length".into()));
+        }
+        let wire = b[28..head].to_vec();
+        let iface_info = self.ng_interface(iface)?;
+        let ts_ns = ng_ts_ns(ticks, &iface_info);
+        self.last_record_start = self.drained + self.offset as u64;
+        self.offset += head;
+        self.skip_bytes(len - head);
+        self.oversize_cut += 1;
+        self.last_ts = Some(ts_ns);
+        Ok(Some(Record {
+            ts_ns,
+            dir: DIR_UNKNOWN,
+            interface: iface as u16,
+            caplen_truncated: true,
+            orig_len: orig.max(cap) as u32,
+            ts_reused: false,
+            link_type: iface_info.link_type,
+            comment: None,
+            wire,
+        }))
     }
 }
 
@@ -1048,25 +1363,232 @@ mod tests {
         assert_eq!(r.next_record(), Err(PcapError::Ended { cut: false }));
     }
 
+    fn idb_link(endian: Endian, link: u16, name: &str, extra: &[(u16, Vec<u8>)]) -> Vec<u8> {
+        let mut body = Vec::new();
+        put16(&mut body, endian, link);
+        put16(&mut body, endian, 0);
+        put32(&mut body, endian, 262_144);
+        option(&mut body, endian, 2, name.as_bytes());
+        option(&mut body, endian, 9, &[9]);
+        for (code, value) in extra {
+            option(&mut body, endian, *code, value);
+        }
+        option(&mut body, endian, 0, &[]);
+        block(endian, 1, &body)
+    }
+
+    /// An Ethernet II + IPv4 + UDP frame, and its IP packet.
+    fn eth_ipv4_udp() -> (Vec<u8>, Vec<u8>) {
+        let mut ip = vec![
+            0x45, 0, 0, 32, 0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2,
+        ];
+        ip.extend([0x75, 0x30, 0x75, 0x30, 0, 12, 0, 0, 1, 2, 3, 4]);
+        let mut eth = vec![0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0x11, 0x08, 0x00];
+        eth.extend(&ip);
+        (eth, ip)
+    }
+
     #[test]
-    fn unsupported_links_and_oversized_records_are_diagnosed() {
-        // CP-002: unsupported link types and oversized records refuse cleanly.
+    fn cp_038_cooked_raw_and_loopback_frames_read_as_ethernet() {
+        // CP-038: SLL, SLL2, raw IP and loopback frames reach callers as Ethernet II.
+        let (eth, ip) = eth_ipv4_udp();
+        let src = [2u8, 0, 0, 0, 0, 0x11];
+        // SLL v1: packet type 0 (to us), ARPHRD_ETHER, 6-byte address.
+        let mut sll = vec![0, 0, 0, 1, 0, 6];
+        sll.extend(src);
+        sll.extend([0, 0, 0x08, 0x00]);
+        sll.extend(&ip);
+        let r = read_all(&classic(
+            Endian::Little,
+            false,
+            113,
+            &[(1, 0, &sll, sll.len() as u32)],
+        ))
+        .unwrap();
+        assert_eq!(r[0].wire, eth);
         assert_eq!(
-            read_all(&classic(Endian::Little, false, 113, &[])),
-            Err(PcapError::UnsupportedLinkType(113))
+            r[0].orig_len as usize,
+            eth.len(),
+            "Ethernet-equivalent length"
+        );
+        assert_eq!((r[0].link_type, r[0].dir), (113, DIR_RX));
+
+        // SLL2: protocol first, packet type 4 (outgoing) → Tx.
+        let mut sll2 = vec![0x08, 0x00, 0, 0, 0, 0, 0, 3, 0, 1, 4, 6];
+        sll2.extend(src);
+        sll2.extend([0, 0]);
+        sll2.extend(&ip);
+        let mut ng = shb(Endian::Big);
+        ng.extend(idb_link(Endian::Big, 276, "any", &[]));
+        ng.extend(epb(Endian::Big, 0, 7, &sll2, sll2.len() as u32, None));
+        let r = read_all(&ng).unwrap();
+        assert_eq!(r[0].wire, eth);
+        assert_eq!((r[0].link_type, r[0].dir), (276, DIR_TX));
+
+        // Raw IP (101, 228), IPv6 raw (229), NULL (host order) and LOOP.
+        let mut v6 = vec![0x60, 0, 0, 0, 0, 0, 59, 64];
+        v6.extend([0u8; 32]);
+        for (link, payload, ethertype) in [
+            (101u32, ip.clone(), [0x08, 0x00]),
+            (101, v6.clone(), [0x86, 0xdd]),
+            (228, ip.clone(), [0x08, 0x00]),
+            (229, v6.clone(), [0x86, 0xdd]),
+            (0, [&2u32.to_le_bytes()[..], &ip].concat(), [0x08, 0x00]),
+            (108, [&24u32.to_be_bytes()[..], &v6].concat(), [0x86, 0xdd]),
+        ] {
+            let r = read_all(&classic(
+                Endian::Little,
+                true,
+                link,
+                &[(1, 0, &payload, payload.len() as u32)],
+            ))
+            .unwrap();
+            assert_eq!(r[0].wire[12..14], ethertype, "link {link}");
+            let body = if link == 0 || link == 108 {
+                &payload[4..]
+            } else {
+                &payload[..]
+            };
+            assert_eq!(&r[0].wire[14..], body, "link {link}");
+            assert_eq!(r[0].orig_len as usize, 14 + body.len());
+        }
+    }
+
+    #[test]
+    fn cp_038_other_link_types_are_skipped_and_counted_never_refused() {
+        // CP-038 / CP-041: skipped frames are counted per link type.
+        let (eth, _) = eth_ipv4_udp();
+        // A whole classic file of 802.11: opens, no frame, two skipped.
+        let mut r = PcapReader::new();
+        r.push(&classic(
+            Endian::Little,
+            false,
+            105,
+            &[(1, 0, b"wifi", 4), (2, 0, b"wifi", 4)],
+        ));
+        r.finish();
+        assert_eq!(r.next_record(), Err(PcapError::Ended { cut: false }));
+        assert_eq!(r.skipped_by_link_type().get(&105), Some(&2));
+
+        // pcapng with an Ethernet and an 802.11 interface: the Ethernet
+        // frames are read, the 802.11 ones counted.
+        let mut ng = shb(Endian::Little);
+        ng.extend(idb_link(Endian::Little, 1, "eth0", &[]));
+        ng.extend(idb_link(Endian::Little, 105, "wlan0", &[]));
+        ng.extend(epb(Endian::Little, 0, 1, &eth, eth.len() as u32, None));
+        ng.extend(epb(Endian::Little, 1, 2, b"wifi", 4, None));
+        ng.extend(epb(Endian::Little, 0, 3, &eth, eth.len() as u32, None));
+        let mut r = PcapReader::new();
+        r.push(&ng);
+        r.finish();
+        let mut got = 0;
+        while let Ok(Some(_)) = r.next_record() {
+            got += 1;
+        }
+        assert_eq!(got, 2);
+        assert_eq!(r.skipped_by_link_type().get(&105), Some(&1));
+        assert_eq!(
+            r.interfaces()
+                .iter()
+                .map(|i| (i.name.as_str(), i.link_type))
+                .collect::<Vec<_>>(),
+            [("eth0", 1), ("wlan0", 105)]
+        );
+    }
+
+    #[test]
+    fn cp_039_sections_tsoffset_comments_and_skipped_blocks() {
+        // CP-039: sections, if_tsoffset, EPB comments, NRB/ISB/DSB skipped.
+        let (eth, _) = eth_ipv4_udp();
+        let mut ng = shb(Endian::Little);
+        // if_tsoffset = 1,000 s; resolution 10^-9.
+        ng.extend(idb_link(
+            Endian::Little,
+            1,
+            "a",
+            &[(14, 1_000i64.to_le_bytes().to_vec())],
+        ));
+        // Name resolution, interface statistics and decryption secrets blocks.
+        ng.extend(block(Endian::Little, 4, &[0, 0, 0, 0]));
+        ng.extend(block(Endian::Little, 5, &[0; 12]));
+        ng.extend(block(Endian::Little, 10, &[0; 8]));
+        let mut commented = Vec::new();
+        put32(&mut commented, Endian::Little, 0);
+        put32(&mut commented, Endian::Little, 0);
+        put32(&mut commented, Endian::Little, 5);
+        put32(&mut commented, Endian::Little, eth.len() as u32);
+        put32(&mut commented, Endian::Little, eth.len() as u32);
+        commented.extend(&eth);
+        commented.resize((commented.len() + 3) & !3, 0);
+        option(&mut commented, Endian::Little, 1, b"look here");
+        option(&mut commented, Endian::Little, 0, &[]);
+        ng.extend(block(Endian::Little, 6, &commented));
+        // Second section, big-endian, two interfaces.
+        ng.extend(shb(Endian::Big));
+        ng.extend(idb_link(Endian::Big, 113, "any", &[]));
+        ng.extend(idb_link(Endian::Big, 1, "b", &[]));
+        ng.extend(epb(Endian::Big, 1, 9, &eth, eth.len() as u32, None));
+        let mut r = PcapReader::new();
+        r.push(&ng);
+        r.finish();
+        let first = r.next_record().unwrap().unwrap();
+        assert_eq!(first.ts_ns, 1_000_000_000_005);
+        assert_eq!(first.comment.as_deref(), Some("look here"));
+        let second = r.next_record().unwrap().unwrap();
+        assert_eq!((second.ts_ns, second.interface), (9, 1));
+        assert_eq!(r.next_record(), Err(PcapError::Ended { cut: false }));
+        assert_eq!((r.sections(), r.comments()), (2, 1));
+        assert_eq!(
+            r.interfaces()
+                .iter()
+                .map(|i| (i.name.as_str(), i.section))
+                .collect::<Vec<_>>(),
+            [("a", 0), ("any", 1), ("b", 1)]
+        );
+    }
+
+    #[test]
+    fn cp_039_frames_above_256_kib_are_cut_not_the_end_of_the_file() {
+        // CP-039: a frame above 256 KiB is cut, the file goes on.
+        let big = vec![0xabu8; MAX_RECORD_LEN + 70_001];
+        let mut c = classic(
+            Endian::Little,
+            true,
+            1,
+            &[
+                (1, 0, b"before", 6),
+                (2, 0, &big, big.len() as u32),
+                (3, 0, b"after", 5),
+            ],
         );
         let mut ng = shb(Endian::Little);
-        let mut bad_idb = idb(Endian::Little, 65_535, 6, "sll");
-        bad_idb[8..10].copy_from_slice(&276u16.to_le_bytes());
-        ng.extend(bad_idb);
-        assert_eq!(read_all(&ng), Err(PcapError::UnsupportedLinkType(276)));
-
-        let mut d = classic(Endian::Little, true, 1, &[]);
-        put32(&mut d, Endian::Little, 0);
-        put32(&mut d, Endian::Little, 0);
-        put32(&mut d, Endian::Little, (MAX_RECORD_LEN + 1) as u32);
-        put32(&mut d, Endian::Little, (MAX_RECORD_LEN + 1) as u32);
-        assert_eq!(read_all(&d), Err(PcapError::Ended { cut: true }));
+        ng.extend(idb(Endian::Little, 1 << 20, 9, "offload"));
+        ng.extend(epb(Endian::Little, 0, 1, b"before", 6, None));
+        ng.extend(epb(Endian::Little, 0, 2, &big, big.len() as u32, Some(1)));
+        ng.extend(epb(Endian::Little, 0, 3, b"after", 5, None));
+        for bytes in [std::mem::take(&mut c), ng] {
+            for chunk in [7, 64 * 1024, 1 << 20] {
+                let mut r = PcapReader::new();
+                let mut out = Vec::new();
+                for piece in bytes.chunks(chunk) {
+                    r.push(piece);
+                    while let Some(x) = r.next_record().unwrap() {
+                        out.push(x);
+                    }
+                    assert!(r.buf.len() <= MAX_BUFFER_LEN + chunk);
+                }
+                r.finish();
+                while let Ok(Some(x)) = r.next_record() {
+                    out.push(x);
+                }
+                assert_eq!(out.len(), 3, "chunk {chunk}");
+                assert_eq!(out[1].wire.len(), MAX_RECORD_LEN);
+                assert_eq!(out[1].orig_len as usize, big.len());
+                assert!(out[1].caplen_truncated);
+                assert_eq!(out[2].wire, b"after");
+                assert_eq!(r.oversize_cut(), 1);
+            }
+        }
     }
 
     #[test]

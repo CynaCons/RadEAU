@@ -57,6 +57,7 @@ pub struct Inner {
     signals: crate::signals::SignalSourceState,
     ui: crate::ui::UiState,
     plot: crate::plot::PlotState,
+    tracefile: crate::tracefile::TraceFileState,
 }
 
 /// A piece of engine state reachable through [`Engine::state`].
@@ -89,6 +90,7 @@ managed! {
     crate::signals::SignalSourceState => signals,
     crate::ui::UiState => ui,
     crate::plot::PlotState => plot,
+    crate::tracefile::TraceFileState => tracefile,
 }
 
 /// A borrowed piece of engine state, shaped like `crate::host::State`.
@@ -141,6 +143,7 @@ impl Engine {
             signals: Default::default(),
             ui: Default::default(),
             plot: Default::default(),
+            tracefile: Default::default(),
         }))
     }
 

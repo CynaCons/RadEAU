@@ -13,6 +13,11 @@ export interface TraceJump {
   idx: number;
   /** Bumped per request, so asking for the same frame twice jumps twice. */
   nonce: number;
+  /**
+   * Set when `idx` counts the frames of this capture file from 0 (a DoIP
+   * console built from a file): the Trace's file list shows it as No. idx + 1.
+   */
+  file: string | null;
 }
 
 class TraceJumpStore implements ExternalStore<TraceJump | null> {
@@ -28,9 +33,9 @@ class TraceJumpStore implements ExternalStore<TraceJump | null> {
   getSnapshot = (): TraceJump | null => this.jump;
 
   /** Shows frame `idx` in the Trace. */
-  request = (idx: number): void => {
+  request = (idx: number, file: string | null = null): void => {
     this.nonce += 1;
-    this.jump = { idx, nonce: this.nonce };
+    this.jump = { idx, nonce: this.nonce, file };
     navigationStore.navigate("trace");
     for (const cb of this.listeners) cb();
   };
@@ -67,4 +72,32 @@ export function missingFrameNote(idx: number, rows: FrameRows): string {
     return `Frame ${idx} is no longer in the Trace: it keeps the newest frames (now ${first} to ${last}).`;
   }
   return `Frame ${idx} is not in the Trace (it holds ${first} to ${last}): it was captured in another session or file.`;
+}
+
+/** The file's name without its folders, for notes. */
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+export type FileJumpPlan =
+  /** The Trace lists that file: go to its frame No. `frame`. */
+  | { kind: "file"; frame: number }
+  /** Look the frame up in the ring. */
+  | { kind: "ring" }
+  /** The Trace lists a file that the frame is not part of. */
+  | { kind: "note"; note: string };
+
+/**
+ * Where a jump lands given the file the Trace lists (TR-024 with TR-025).
+ * A frame of the listed file is shown in the file list; a frame of the ring
+ * cannot be shown while a file is listed, and says how to see it.
+ */
+export function planJump(jump: TraceJump, listedFile: string | null): FileJumpPlan {
+  if (listedFile === null) return { kind: "ring" };
+  if (jump.file === listedFile) return { kind: "file", frame: jump.idx + 1 };
+  const what = jump.file === null ? "a captured frame" : `a frame of ${baseName(jump.file)}`;
+  return {
+    kind: "note",
+    note: `Frame ${jump.idx} is ${what}, but the Trace lists ${baseName(listedFile)}: close the file list to see it.`,
+  };
 }
