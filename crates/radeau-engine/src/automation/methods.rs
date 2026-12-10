@@ -52,6 +52,8 @@ struct ReplaySetSpeedParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TraceFrameParams {
     idx: u64,
+    /// AU-029: `{kind:"file", path}` dissects frame `idx` (from 1) of a file.
+    from: Option<crate::rows::TraceFrom>,
 }
 
 #[derive(Deserialize)]
@@ -260,26 +262,38 @@ pub fn dispatch(
             let params: TraceFrameParams = parse(params)?;
             let catalog = app.state::<crate::catalog::CatalogState>();
             let capture = app.state::<crate::capture::CaptureState>();
-            serde_json::to_value(
-                catalog
-                    .with_active(|active| capture.frame_detail(params.idx, active))
-                    .map_err(domain)?,
-            )
-            .map_err(encode)
+            let detail = match &params.from {
+                Some(crate::rows::TraceFrom::File { path }) => catalog.with_active(|active| {
+                    crate::tracefile::trace_file_frame(
+                        app.state::<crate::replay::ReplayState>().inner(),
+                        path,
+                        params.idx,
+                        active,
+                    )
+                }),
+                _ => catalog.with_active(|active| capture.frame_detail(params.idx, active)),
+            };
+            serde_json::to_value(detail.map_err(domain)?).map_err(encode)
         }
         "trace_query" => {
             let query: crate::rows::TraceQuery = parse(params)?;
             if query.limit.is_some_and(|limit| !(1..=500).contains(&limit)) {
                 return Err((-32602, "limit must be 1..=500".into()));
             }
-            serde_json::to_value(
-                crate::rows::trace_query(
+            let result = match &query.from {
+                Some(crate::rows::TraceFrom::File { path }) => crate::tracefile::trace_query_file(
+                    app.state::<crate::replay::ReplayState>().inner(),
+                    path,
+                    &query,
+                )
+                .map_err(domain)?,
+                _ => crate::rows::trace_query(
                     app.state::<crate::capture::CaptureState>().inner(),
                     &query,
                 )
                 .map_err(invalid_trace_params)?,
-            )
-            .map_err(encode)
+            };
+            serde_json::to_value(result).map_err(encode)
         }
         "trace_stats" => serde_json::to_value(TraceStatsResult {
             session: app

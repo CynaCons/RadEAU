@@ -8,6 +8,7 @@
 
 pub mod analysis;
 pub mod automation;
+pub mod capfile;
 pub mod capture;
 pub mod catalog;
 pub mod channel;
@@ -36,6 +37,7 @@ pub mod settings;
 pub mod signals;
 pub mod simlink;
 pub mod topology;
+pub mod tracefile;
 pub mod ui;
 
 pub use host::{Engine, EventSink, Paths, State};

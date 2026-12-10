@@ -219,9 +219,11 @@ struct FileCursor {
 }
 
 impl FileCursor {
+    /// GR-019: any capture file the reader takes (Wireshark link types,
+    /// gzip through `capfile`), not only RadEAU's own recordings.
     fn open(path: &str) -> Result<Self, String> {
         Ok(Self {
-            file: std::fs::File::open(path).map_err(|e| format!("open {path}: {e}"))?,
+            file: crate::capfile::open(path)?,
             reader: radeau_pcap::PcapReader::new(),
             next_frame: 0,
             first_ts: None,
@@ -714,5 +716,69 @@ mod tests {
         assert!((b.t[0] - 0.090).abs() < 1e-9);
         assert_eq!(b.next, Some(99));
         let _ = std::fs::remove_file(path);
+    }
+
+    /// Every sample of VehicleSpeed (VehicleDynamics → DynamicsState) in a file.
+    fn vehicle_speed(path: &str, cat: &Catalog) -> (Vec<f64>, Vec<Option<f64>>) {
+        let (service, event) = cat
+            .services
+            .iter()
+            .find_map(|s| {
+                s.events
+                    .iter()
+                    .find(|e| e.signals.iter().any(|g| g.name == "VehicleSpeed"))
+                    .map(|e| (s.service_id, e.event_id))
+            })
+            .expect("VehicleSpeed in the catalog");
+        let state = SignalSourceState::default();
+        state.set_file(path);
+        let mut q = SignalQuery {
+            keys: vec![SignalKey {
+                service,
+                event,
+                signal: "VehicleSpeed".into(),
+            }],
+            after: None,
+            generation: None,
+        };
+        let (mut t, mut v) = (Vec::new(), Vec::new());
+        loop {
+            let b = state.scan_file(&q, Some(cat)).unwrap().unwrap();
+            t.extend(b.t);
+            v.extend(b.values[0].iter().copied());
+            q.after = b.next;
+            q.generation = Some(b.generation);
+            if !b.more {
+                return (t, v);
+            }
+        }
+    }
+
+    #[test]
+    fn gr_019_wireshark_files_plot_the_same_samples_without_playing() {
+        // GR-019: a Wireshark capture opened and not played shows its
+        // signals; each link type gives the samples of the Ethernet original.
+        let (cat, _) =
+            radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
+                .unwrap();
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pcap/wireshark");
+        let path = |name: &str| dir.join(name).to_str().unwrap().to_string();
+        let (_, eth) = vehicle_speed(&path("eth-veth.pcapng"), &cat);
+        let eth: Vec<f64> = eth.into_iter().flatten().collect();
+        assert!(eth.len() > 20, "{}", eth.len());
+        for name in [
+            "any-sll2.pcapng",
+            "any-sll.pcap",
+            "any-sll2.pcapng.gz",
+            "eth-veth-ns.pcap",
+            "vlan10.pcapng",
+            "tun-rawip.pcapng",
+        ] {
+            let (t, v) = vehicle_speed(&path(name), &cat);
+            let v: Vec<f64> = v.into_iter().flatten().collect();
+            assert_eq!(v, eth, "{name}");
+            assert!(t.windows(2).all(|w| w[0] <= w[1]), "{name}");
+        }
     }
 }

@@ -5,6 +5,14 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Wireshark files open.** Captures from Wireshark, dumpcap or tcpdump now open in the Recorder and replay: Linux "any" (cooked SLL and SLL2), raw IP (VPN and tunnel adapters) and loopback interfaces besides Ethernet; pcapng files with several sections or interfaces, per-interface time offsets and frame comments; `.gz` files. Interfaces of other kinds (Wi-Fi, USB, CAN) are skipped and counted instead of refusing the file, and a frame above 256 KiB is cut instead of ending it. Opening a file shows a summary of its format, interfaces and what was skipped (CP-038..CP-041).
+- **The Trace lists a whole file.** An opened file is listed frame by frame from No. 1 without playing it, as in Wireshark: scroll, column filters over the whole file, frame detail (with the original link type). Files above 500,000 frames are shown in 500,000-row windows with Previous, Next and Go to No.; Back to live returns to the capture. Play still feeds the live views and the list follows it (TR-025, TR-026).
+- **Signals from Wireshark files.** The Signals view plots the signals of an opened Wireshark file without playing it, as for RadEAU recordings (GR-019).
+- **Agents read files.** `trace_query` and `trace_frame` take `from: {kind: "file", path}`; `replay_open` returns the file summary (AU-029).
+- Replay seeks land on the right interfaces in a file with several sections (it used the first section's before).
+
 ## v0.1.41 — 2026-12-10
 
 On top of v0.1.39. Nothing since v0.1.16 was published as a build, so this is

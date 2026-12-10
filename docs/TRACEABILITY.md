@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 55 · Planned 50 · Superseded 11 · Verified 238
+**354 requirements** — Implemented 57 · Planned 42 · Superseded 11 · Verified 244
 
 ## SRS_analysis.md
 
@@ -55,14 +55,14 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-026 | Implemented | `plot_get` returns the signals plotted in the Signals view per pane with path, ids, unit, colour and visibi… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/App.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/graph/plotSync.test.ts` |
 | AU-027 | Implemented | A change answers once the window shows it (`applied: true`, colours filled) or after 1.5 s with `applied: f… | `src-tauri/src/commands.rs` | `src/graph/plotSync.test.ts` |
 | AU-028 | Implemented | `radeau-headless` keeps the four `plot_*` methods and answers `-32004` not supported (no Signals view), as … | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src/App.tsx`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs` |
-| AU-029 | Planned | `trace_query` and `trace_frame` take `from: {kind:"file", path}` (same rows and detail as file mode, TR-025… | — | — |
+| AU-029 | Implemented | `trace_query` and `trace_frame` take `from: {kind:"file", path}` (same rows and detail as file mode, TR-025… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-mcp/src/lib.rs` | `crates/radeau-engine/src/tracefile.rs` |
 
 ## SRS_capture.md
 
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
 | CP-001 | Verified | One channel enumeration with static dispatch (no trait object on the read path), one generic reader loop fo… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` |
-| CP-002 | Verified | pcap and pcapng files are read in both byte orders, µs and ns resolution, link type Ethernet only (widened … | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-pcap/src/lib.rs` |
+| CP-002 | Verified | pcap and pcapng files are read in both byte orders, µs and ns resolution, link types Ethernet, Linux SLL/SL… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-pcap/src/lib.rs` |
 | CP-003 | Verified | A pcap/pcapng record stream over TCP uses the same parser; backpressure is TCP flow control; end of stream … | `crates/radeau-engine/src/channel.rs` | `crates/radeau-engine/src/channel.rs` |
 | CP-004 | Verified | File replay never drops a frame: real-time pacing by record timestamps (50 ms sleep cap) or as-fast-as-poss… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs` |
 | CP-005 | Verified | End of file/stream ends the session honestly: final stats, link `closed` with the detail `end of file · n f… | `crates/radeau-engine/src/capture.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts` | `crates/radeau-engine/src/capture.rs`<br>`scripts/e2e-smoke.mjs`<br>`src/runtime/sessionStore.test.ts` |
@@ -98,10 +98,10 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-035 | Superseded | Replay onto the network takes the reduction rule syntax of CP-031 to choose which streams are sent (`drop` … | — | — |
 | CP-036 | Superseded | Frames cut at capture (CP-026) are refused or padded by an explicit choice, never sent short silently; coun… | — | — |
 | CP-037 | Superseded | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`… | — | — |
-| CP-038 | Planned | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are … | — | — |
-| CP-039 | Planned | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blo… | — | — |
-| CP-040 | Planned | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | — | — |
-| CP-041 | Planned | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | — | — |
+| CP-038 | Verified | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are … | `crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
+| CP-039 | Verified | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blo… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
+| CP-040 | Verified | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | `crates/radeau-engine/src/capfile.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
+| CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-042 | Planned | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | — | — |
 
 ## SRS_diagnostics.md
@@ -267,7 +267,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
 | GR-018 | Verified | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 … | `src/graph/engine/pack.ts` | `src/graph/engine/pack.test.ts` |
-| GR-019 | Planned | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | — | — |
+| GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs` | `crates/radeau-engine/src/signals.rs` |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
 | FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |
 | FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |
@@ -367,8 +367,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-022 | Implemented | Every data column header has a resize handle on its right edge (not the expand and pin icon columns): dragg… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/runtime/traceColumns.test.ts`<br>`src/views/TraceView.layout.test.tsx`<br>`src/views/TraceView.resize.test.tsx` |
 | TR-023 | Implemented | Resizing a column never re-renders or remounts the virtual table: an expanded frame detail stays open, with… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/views/TraceView.resize.test.tsx` |
 | TR-024 | Planned | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history) or an … | — | — |
-| TR-025 | Planned | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 a… | — | — |
-| TR-026 | Planned | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per fr… | — | — |
+| TR-025 | Verified | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 a… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameModel.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/runtime/traceFilter.ts`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts` |
+| TR-026 | Implemented | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per fr… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.ts`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts` |
 
 ## SRS_visual_ui.md
 

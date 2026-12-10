@@ -13,7 +13,7 @@ the streaming bounds in [SRS_streaming.md](SRS_streaming.md). ID prefix: `CP-`.
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
 | CP-001 | One channel enumeration with static dispatch (no trait object on the read path), one generic reader loop for every backend, per-backend capability flags (direction, timestamp source, transmit) and stable selection ids | Must | Verified | devgen and sim behave identically before and after the refactor (E2E unchanged); a stub backend keeps driverless CI green |
-| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link type Ethernet only (widened by CP-038, v0.1.45) — any other link type is a diagnosed refusal, not a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
+| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link types Ethernet, Linux SLL/SLL2, raw IP and loopback (CP-038, v0.1.45); an interface of any other link type is skipped and counted, never a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
 | CP-003 | A pcap/pcapng record stream over TCP uses the same parser; backpressure is TCP flow control; end of stream ends the session like end of file | Must | Verified | `tcpdump -w -` piped through a socket renders in Trace with the remote wire timestamps |
 | CP-004 | File replay never drops a frame: real-time pacing by record timestamps (50 ms sleep cap) or as-fast-as-possible throttled by the accumulator high-water mark | Must | Verified | A 100k-frame fixture replayed fast yields exactly 100k rows and zero accumulator drops in `capture:stats` |
 | CP-005 | End of file/stream ends the session honestly: final stats, link `closed` with the detail `end of file · n frames`, the run control returns to stopped, the trace and frame ring stay inspectable | Must | Verified | E2E: after the fixture ends the app-bar shows Start, rows remain, a row still dissects |
@@ -344,10 +344,39 @@ already handles classic pcap and pcapng in both byte orders with
 
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| CP-038 | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are read with a synthesised Ethernet header and their original link type in the detail; interfaces of other link types are skipped and counted, never refuse the file | Must | Planned | Wireshark fixtures for each link type decode to the same protocol rows as the Ethernet original; a file mixing an Ethernet and an 802.11 interface opens with the 802.11 frames counted as skipped |
-| CP-039 | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blocks, EPB comments; frames above 256 KiB cut with the original length kept, not ending the file | Must | Planned | Unit corpus; `mergecap` and offload fixtures |
-| CP-040 | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | Should | Planned | Unit; `editcap`-made `.pcapng.gz` replays and seeks |
-| CP-041 | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames by reason, comments | Should | Planned | Unit; running app |
+| CP-038 | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are read with a synthesised Ethernet header and their original link type in the detail; interfaces of other link types are skipped and counted, never refuse the file | Must | Verified | Wireshark fixtures for each link type decode to the same protocol rows as the Ethernet original; a file mixing an Ethernet and an 802.11 interface opens with the 802.11 frames counted as skipped |
+| CP-039 | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blocks, EPB comments; frames above 256 KiB cut with the original length kept, not ending the file | Must | Verified | Unit corpus; `mergecap` and offload fixtures |
+| CP-040 | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | Should | Verified | Unit; `editcap`-made `.pcapng.gz` replays and seeks |
+| CP-041 | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames by reason, comments | Should | Verified | Unit; running app |
+
+### 14a. As built (v0.1.45)
+
+- **Lengths.** The synthesised Ethernet header is 14 bytes; the original
+  length of a cooked or raw-IP frame becomes its Ethernet-equivalent length
+  (`orig_len - link header + 14`) so Length and cut-frame logic (CP-026)
+  agree with an Ethernet capture of the same traffic. Wireshark shows the
+  cooked length (2 bytes more for SLL, 6 more for SLL2, 14 less for raw IP).
+- **Direction.** SLL/SLL2 packet type 4 (outgoing) is TX, every other is
+  RX. Destination MAC is ff:ff:ff:ff:ff:ff for packet type 1 (broadcast),
+  else zero; source MAC is the cooked address when its ARPHRD is Ethernet.
+- **VLAN.** Linux "any" in SLL2 carries no 802.1Q tag (the kernel strips it
+  and libpcap does not put it back; Wireshark shows none either), so VLAN
+  columns are empty for such files. SLL v1 files keep the tag.
+- **gzip.** Inflated once into `<temp>/radeau-gunzip/<hash of path, size,
+  mtime>.pcap` and read from there (the replay index needs real seeks); not
+  a stream as §14 planned. Wireshark 4.2's tools cannot write gzip, so the
+  `.gz` fixture is `gzip -9` of a dumpcap file.
+- **Skipped frames.** Frames of a skipped interface are not numbered, so
+  file-mode numbers differ from Wireshark's after the first skipped frame;
+  the open summary counts them per link type.
+- **Oversize.** A record above 256 KiB is cut to 256 KiB with its original
+  length kept; the summary counts the cuts.
+- **Index.** Replay checkpoints every 256 frames (was 5,000), each with the
+  section header it belongs to; seeking into the second section of a merged
+  file used the first section's interfaces before.
+- **Fixtures.** `fixtures/pcap/wireshark/` (README lists each file, its tool
+  and command line), made by `scripts/wireshark-fixtures/make.sh` with
+  dumpcap 4.2 on veth, VLAN 10, `any` and a tun device.
 
 ## 15. Recorder and replayer check, second pass (CP-042)
 

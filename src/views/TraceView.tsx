@@ -36,7 +36,7 @@ import type {
   ReactNode,
 } from "react";
 import { TableVirtuoso } from "react-virtuoso";
-import type { TableComponents } from "react-virtuoso";
+import type { TableComponents, TableVirtuosoHandle } from "react-virtuoso";
 import { EmptyState } from "../components/EmptyState";
 import { TraceDetailPanel } from "../components/TraceDetailPanel";
 import { TraceFilterPopover } from "../components/TraceFilterPopover";
@@ -96,6 +96,9 @@ import {
   type TraceTimeMode,
 } from "../runtime/traceTime";
 import { traceStore } from "../runtime/traceStore";
+import { FILE_WINDOW_ROWS, traceFileStore } from "../runtime/traceFileStore";
+import { replayStore } from "../runtime/replayStore";
+import { traceFileFrame, type FrameDetail } from "../runtime/desktop";
 import {
   clampColumnWidth,
   columnVar,
@@ -176,7 +179,12 @@ const BASE_COLUMNS: ColumnDef[] = [
 
 const PIN_COLUMN: ColumnDef = { id: "pin", label: "Pin", width: 44, align: "center", resizable: false };
 
-export function columnsForMode(mode: TraceDisplayMode): ColumnDef[] {
+/** TR-025: a listed file numbers its frames from 1, like Wireshark's No. */
+const NUMBER_COLUMN: ColumnDef = { id: "no", label: "No.", width: 80, align: "right" };
+const FILE_COLUMNS: ColumnDef[] = [BASE_COLUMNS[0]!, NUMBER_COLUMN, ...BASE_COLUMNS.slice(1)];
+
+export function columnsForMode(mode: TraceDisplayMode, file = false): ColumnDef[] {
+  if (file) return FILE_COLUMNS;
   return mode === "fixed" ? [...BASE_COLUMNS, PIN_COLUMN] : BASE_COLUMNS;
 }
 
@@ -337,6 +345,10 @@ export interface TraceTableContext {
   onToggleExpand: (frame: TraceFrame) => void;
   timeMode: TraceTimeMode;
   sessionEpochMs: number | null;
+  /** TR-025: file mode reads the detail from the file. */
+  loadDetail?: (idx: number) => Promise<FrameDetail>;
+  /** TR-025: rows are frames of a file (the No. column shows). */
+  fileMode?: boolean;
 }
 
 /**
@@ -420,6 +432,7 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
                   <TraceDetailPanel
                     idx={context.expansion.idx}
                     showCapturedIdx={context.expansion.showCapturedIdx}
+                    {...(context.loadDetail ? { loadDetail: context.loadDetail } : {})}
                   />
                 </div>
               </td>
@@ -622,6 +635,11 @@ function TraceRowCells({ f, context }: { f: TraceFrame; context: TraceTableConte
           </svg>
         </button>
       </td>
+      {context?.fileMode ? (
+        <td style={MONO_RIGHT} data-testid={`trace-no-cell-${f.id}`}>
+          {f.id > 0 ? f.id : ""}
+        </td>
+      ) : null}
       <td style={MONO_RIGHT} data-testid={`trace-time-cell-${f.id}`}>
         {context
           ? formatTraceTime(f.tS, context.timeMode, context.sessionEpochMs)
@@ -729,6 +747,7 @@ function DroppedChip({ capturing, active }: { capturing: boolean; active: boolea
 export const MemoTraceRowCells = memo(TraceRowCells, (prev, next) =>
   prev.f === next.f &&
   prev.context.mode === next.context.mode &&
+  prev.context.fileMode === next.context.fileMode &&
   prev.context.pinned === next.context.pinned &&
   prev.context.expansion === next.context.expansion &&
   prev.context.timeMode === next.context.timeMode &&
@@ -878,6 +897,249 @@ function TraceTableRegion(
   );
 }
 
+const FILE_STRIP_SX: SxProps = {
+  display: "flex",
+  alignItems: "center",
+  gap: 1.5,
+  px: 2,
+  minHeight: 36,
+  flexShrink: 0,
+  borderBottom: "1px solid var(--border)",
+  backgroundColor: "var(--surface-raised)",
+  fontSize: 12,
+};
+
+function fileName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/**
+ * TR-025: the strip that says the Trace lists a file, not the live ring,
+ * and goes back (or forth) between the two.
+ */
+function TraceFileStrip({ active }: { active: boolean }) {
+  const file = useStoreSelector(traceFileStore, (s) => s, Object.is, active);
+  if (file.path === null) {
+    if (file.lastPath === null) return null;
+    return (
+      <Box sx={FILE_STRIP_SX} data-testid="trace-file-strip-ring">
+        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+          Showing the live frame ring.
+        </Typography>
+        <Button
+          size="small"
+          variant="text"
+          onClick={() => traceFileStore.reopen()}
+          data-testid="trace-file-reopen"
+        >
+          List {fileName(file.lastPath)}
+        </Button>
+      </Box>
+    );
+  }
+  const summary = file.info?.summary;
+  const links = summary
+    ? Array.from(new Set(summary.links.filter((l) => l.read).map((l) => l.linkName))).join(", ")
+    : "";
+  const skipped = summary?.skipped.reduce((n, s) => n + s.frames, 0) ?? 0;
+  const frames = file.info?.frames ?? 0;
+  return (
+    <Box sx={FILE_STRIP_SX} data-testid="trace-file-strip">
+      <Chip
+        size="small"
+        variant="outlined"
+        label="File"
+        sx={{ height: 20, fontSize: 11, color: "var(--info)", borderColor: "var(--info)" }}
+      />
+      <Tooltip title={file.path}>
+        <Typography
+          sx={{ fontSize: 12, fontFamily: "var(--font-mono)", maxWidth: 360 }}
+          noWrap
+          data-testid="trace-file-name"
+        >
+          {fileName(file.path)}
+        </Typography>
+      </Tooltip>
+      <Typography sx={{ fontSize: 12, color: "text.secondary" }} noWrap data-testid="trace-file-count">
+        {file.filtered && !file.filtering
+          ? `${file.total.toLocaleString("en-US")} of ${frames.toLocaleString("en-US")} frames match`
+          : `${frames.toLocaleString("en-US")} frames`}
+        {links ? ` · ${links}` : ""}
+        {summary?.compressed ? " · gzip" : ""}
+        {skipped > 0 ? ` · ${skipped.toLocaleString("en-US")} skipped` : ""}
+        {file.filtering ? " · filtering the whole file…" : ""}
+      </Typography>
+      {file.error ? (
+        <Typography sx={{ fontSize: 12, color: "var(--error)" }} noWrap>
+          {file.error}
+        </Typography>
+      ) : null}
+      <Box sx={{ flex: 1 }} />
+      {file.total > FILE_WINDOW_ROWS ? <FileWindowNav total={file.total} start={file.windowStart} /> : null}
+      <GoToFrame />
+      <Button
+        size="small"
+        variant="text"
+        onClick={() => traceFileStore.close()}
+        data-testid="trace-file-back"
+      >
+        Back to live
+      </Button>
+    </Box>
+  );
+}
+
+/** TR-026: a list longer than one window steps through windows of rows. */
+function FileWindowNav({ total, start }: { total: number; start: number }) {
+  const end = Math.min(total, start + FILE_WINDOW_ROWS);
+  return (
+    <Stack direction="row" alignItems="center" spacing={0.5} data-testid="trace-file-window">
+      <Button
+        size="small"
+        variant="text"
+        disabled={start === 0}
+        onClick={() => traceFileStore.setWindow(start - FILE_WINDOW_ROWS)}
+        data-testid="trace-file-window-prev"
+      >
+        Previous
+      </Button>
+      <Typography sx={{ fontSize: 12, fontFamily: "var(--font-mono)" }} noWrap>
+        rows {(start + 1).toLocaleString("en-US")}–{end.toLocaleString("en-US")}
+      </Typography>
+      <Button
+        size="small"
+        variant="text"
+        disabled={end >= total}
+        onClick={() => traceFileStore.setWindow(start + FILE_WINDOW_ROWS)}
+        data-testid="trace-file-window-next"
+      >
+        Next
+      </Button>
+    </Stack>
+  );
+}
+
+/** TR-025: Wireshark's Go to packet: type a frame number, Enter. */
+function GoToFrame() {
+  const [value, setValue] = useState("");
+  const [missing, setMissing] = useState(false);
+  return (
+    <TextField
+      size="small"
+      placeholder="Go to No."
+      value={value}
+      error={missing}
+      onChange={(e) => {
+        setValue(e.target.value.replace(/[^0-9]/g, ""));
+        setMissing(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || value === "") return;
+        setMissing(!traceFileStore.goToFrame(Number(value)));
+      }}
+      inputProps={{
+        "aria-label": "Go to frame number",
+        sx: { fontFamily: "var(--font-mono)", fontSize: 12, py: "3px", width: 90 },
+      }}
+      data-testid="trace-file-goto"
+    />
+  );
+}
+
+/** TR-025: the file's rows, paged from the core; same table as the ring. */
+function TraceFileTableRegion(props: {
+  active: boolean;
+  tableBase: Omit<TraceTableContext, "rows">;
+  tableComponents: TableComponents<TraceFrame, TraceTableContext>;
+  fixedHeaderContent: () => ReactNode;
+  filterActive: boolean;
+}) {
+  const { active, tableBase, tableComponents, fixedHeaderContent, filterActive } = props;
+  const file = useStoreSelector(
+    traceFileStore,
+    (s) => ({
+      version: s.version,
+      total: s.total,
+      path: s.path,
+      filtering: s.filtering,
+      windowStart: s.windowStart,
+      jump: s.jump,
+    }),
+    shallowEqual,
+    active,
+  );
+  const widths = useStoreSelector(traceColumnWidths, (v) => v);
+  const widthVars = useMemo(
+    () => columnWidthVars(tableBase.columns, widths) as CSSProperties,
+    [tableBase.columns, widths],
+  );
+  const rows = useMemo(
+    () => traceFileStore.rows(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a landed page bumps `version`
+    [file.version, file.total, file.path, file.windowStart],
+  );
+  const loadDetail = useMemo(() => {
+    const path = file.path;
+    return (idx: number) =>
+      path === null ? Promise.reject(new Error("no file listed")) : traceFileFrame(path, idx);
+  }, [file.path]);
+  const tableContext = useMemo<TraceTableContext>(
+    () => ({ ...tableBase, rows, loadDetail }),
+    [tableBase, rows, loadDetail],
+  );
+  // TR-025: while the file plays, the list follows the playhead (frame
+  // numbers are file positions); with a filter, rows are not positions.
+  const virtuosoRef = useRef<TableVirtuosoHandle | null>(null);
+  const playhead = useStoreSelector(
+    replayStore,
+    (s) => (s.position?.state === "playing" && s.info?.path === file.path ? s.position.frame : -1),
+    Object.is,
+    active,
+  );
+  useEffect(() => {
+    if (playhead < 0 || filterActive) return;
+    traceFileStore.setWindow(playhead);
+    const index = playhead - traceFileStore.getSnapshot().windowStart;
+    virtuosoRef.current?.scrollToIndex({ index, align: "center" });
+  }, [playhead, filterActive]);
+  useEffect(() => {
+    if (file.jump === null) return;
+    virtuosoRef.current?.scrollToIndex({ index: file.jump.index, align: "center" });
+  }, [file.jump]);
+  return (
+    <Box sx={TABLE_HOST_SX}>
+      {filterActive && !file.filtering && rows.length === 0 ? (
+        <Box sx={FILTERED_EMPTY_SX}>
+          <EmptyState text="No frame of the file matches the filters" testId="trace-empty-filtered" />
+        </Box>
+      ) : null}
+      <Box
+        sx={TABLE_WRAP_SX}
+        style={widthVars}
+        data-trace-columns=""
+        data-testid="trace-table"
+        data-trace-mode="file"
+        data-row-total={rows.length}
+      >
+        <TableVirtuoso
+          ref={virtuosoRef}
+          key={`${file.path ?? ""}:${file.windowStart}`}
+          initialTopMostItemIndex={file.jump?.index ?? 0}
+          totalCount={rows.length}
+          context={tableContext}
+          {...TRACE_ITEM_SIZING}
+          components={tableComponents}
+          fixedHeaderContent={fixedHeaderContent}
+          itemContent={rowContent}
+          followOutput={false}
+          style={VIRTUOSO_STYLE}
+        />
+      </Box>
+    </Box>
+  );
+}
+
 export function TraceView() {
   useViewLifecycle("trace", TRACE_LIFECYCLE);
   const active = useViewActive("trace");
@@ -900,6 +1162,13 @@ function ActiveTraceView({ active }: { active: boolean }) {
     frames: snapshot.frames,
   }), shallowEqual, active);
   const catalog = useStoreSelector(catalogStore, (snapshot) => snapshot, Object.is, active);
+  const fileView = useStoreSelector(
+    traceFileStore,
+    (s) => ({ path: s.path, firstTsNs: s.info?.firstTsNs ?? null }),
+    shallowEqual,
+    active,
+  );
+  const fileMode = fileView.path !== null;
   const capturing = session.running;
   const sourceKind = session.sourceKind;
   const linkStatus = session.linkStatus;
@@ -935,9 +1204,23 @@ function ActiveTraceView({ active }: { active: boolean }) {
   if (projectionRef.current === null) projectionRef.current = new IncrementalTraceProjection();
   const projection = projectionRef.current;
   const filterActive = isFilterActive(filter);
-  const columns = useMemo(() => columnsForMode(mode), [mode]);
+  // TR-025: a file is listed frame by frame: the sequential columns.
+  const viewMode: TraceDisplayMode = fileMode ? "sequential" : mode;
+  const columns = useMemo(() => columnsForMode(viewMode, fileMode), [viewMode, fileMode]);
   const tableComponents = useMemo(() => makeTableComponents(columns), [columns]);
-  const sessionEpochMs = session.sessionInfo?.sessionEpochMs ?? null;
+  const sessionEpochMs = fileMode
+    ? fileView.firstTsNs === null
+      ? null
+      : Math.floor(fileView.firstTsNs / 1e6)
+    : (session.sessionInfo?.sessionEpochMs ?? null);
+  // TR-025: the column filters of file mode run in the core over the file;
+  // switching between the file and the ring closes an open detail.
+  useEffect(() => {
+    if (fileMode) traceFileStore.setFilter(filter);
+  }, [fileMode, filter, fileView.path]);
+  useEffect(() => {
+    setExpansion(null);
+  }, [fileMode, fileView.path]);
   const wallDisabledReason = wallTimeDisabledReason(sessionEpochMs);
 
   const togglePin = useCallback((key: string) => {
@@ -950,16 +1233,17 @@ function ActiveTraceView({ active }: { active: boolean }) {
   }, []);
   const toggleExpand = useCallback((frame: TraceFrame) => {
     setExpansion((prev) => {
-      const next = captureTraceExpansion(mode, frame);
+      const next = captureTraceExpansion(viewMode, frame);
       if (prev && prev.slotKey === next.slotKey) return null;
       return next;
     });
-  }, [mode]);
+  }, [viewMode]);
 
   const tableBase = useMemo<Omit<TraceTableContext, "rows">>(
     () => ({
       columns,
-      mode,
+      mode: viewMode,
+      fileMode,
       pinned,
       expansion,
       timeMode,
@@ -967,7 +1251,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
       onTogglePin: togglePin,
       onToggleExpand: toggleExpand,
     }),
-    [columns, mode, pinned, expansion, timeMode, sessionEpochMs, togglePin, toggleExpand],
+    [columns, viewMode, fileMode, pinned, expansion, timeMode, sessionEpochMs, togglePin, toggleExpand],
   );
 
   // Auto-dismiss the export result chip.
@@ -989,8 +1273,14 @@ function ActiveTraceView({ active }: { active: boolean }) {
   };
 
   const openFilter = useCallback((column: TraceFilterColumn, el: HTMLElement): void => {
-    // Option list from the ring snapshot at open — not live-updating under the popover.
-    setFilterOptions(distinctValues(traceStore.getSnapshot().rows, column));
+    if (traceFileStore.getSnapshot().path !== null) {
+      // TR-025: the options of a listed file come from the whole file.
+      setFilterOptions([]);
+      void traceFileStore.distinct(column).then(setFilterOptions, () => setFilterOptions([]));
+    } else {
+      // Option list from the ring snapshot at open — not live-updating under the popover.
+      setFilterOptions(distinctValues(traceStore.getSnapshot().rows, column));
+    }
     setFilterColumn(column);
     setFilterAnchor(el);
   }, []);
@@ -1445,6 +1735,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
 
       {/* Table region — interface *choice* lives in Settings (§4.3 / §5.7). */}
       <Box sx={TABLE_REGION_SX}>
+        <TraceFileStrip active={active} />
         <Box sx={TABLE_INNER_SX}>
           {paused ? (
             <Box
@@ -1468,7 +1759,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
               alignItems="flex-end"
               sx={{ position: "absolute", top: 10, right: 20, zIndex: 3 }}
             >
-              {filterActive ? (
+              {filterActive && !fileMode ? (
                 <FilteredChip
                   active={active}
                   projection={projection}
@@ -1550,7 +1841,15 @@ function ActiveTraceView({ active }: { active: boolean }) {
               ) : null}
             </Stack>
           ) : null}
-          {traceSummary.empty ? (
+          {fileMode ? (
+            <TraceFileTableRegion
+              active={active}
+              tableBase={tableBase}
+              tableComponents={tableComponents}
+              fixedHeaderContent={fixedHeaderContent}
+              filterActive={filterActive}
+            />
+          ) : traceSummary.empty ? (
             <EmptyState
               text="No frames captured — start the capture or resume the trace"
               testId="trace-empty"

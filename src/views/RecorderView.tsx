@@ -22,7 +22,13 @@ import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
-import { exportJsonl, pickDirectory, pickPcapFile, pickSavePath } from "../runtime/desktop";
+import {
+  exportJsonl,
+  pickDirectory,
+  pickPcapFile,
+  pickSavePath,
+  type CaptureSummary,
+} from "../runtime/desktop";
 import {
   RECORDER_DIR_CAPTION,
   RECORDER_EMPTY,
@@ -455,7 +461,7 @@ export function RecorderView() {
               title={
                 session.running
                   ? "Interface cannot change while a session is running"
-                  : "Open a pcap / pcapng as the capture source"
+                  : "Open a recording or a Wireshark capture (.pcapng, .pcap, .cap, .gz)"
               }
             >
               <span>
@@ -488,6 +494,7 @@ export function RecorderView() {
                   {replay.info.comment}
                 </Typography>
               ) : null}
+              {replay.info.summary ? <CaptureSummaryLines summary={replay.info.summary} /> : null}
             </Stack>
           ) : null}
           {replay.error ? (
@@ -498,6 +505,55 @@ export function RecorderView() {
           <ExportDecodedJsonl />
         </Stack>
       </RaisedPanel>
+    </Stack>
+  );
+}
+
+/** CP-041: what the opened file holds, like capinfos. */
+function CaptureSummaryLines({ summary }: { summary: CaptureSummary }) {
+  const kb = summary.fileBytes / 1024;
+  const size = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`;
+  const head = [
+    summary.format,
+    summary.compressed ? "gzip" : null,
+    summary.sections > 1 ? `${summary.sections} sections` : null,
+    size,
+  ]
+    .filter((p): p is string => p !== null)
+    .join(" · ");
+  return (
+    <Stack spacing={0.25} data-testid="recorder-replay-summary">
+      <Typography sx={{ ...MONO, fontSize: 12, color: "text.secondary" }}>{head}</Typography>
+      {summary.links.map((link, i) => (
+        <Typography
+          key={`${link.section}-${i}`}
+          sx={{ ...MONO, fontSize: 12, color: link.read ? "text.secondary" : "var(--warning)" }}
+          data-testid="recorder-replay-link"
+        >
+          {link.name} · {link.linkName}
+          {link.linkType !== 1 && link.read ? " · read as Ethernet" : ""}
+          {link.read ? "" : " · not read"}
+        </Typography>
+      ))}
+      {summary.skipped.map((s) => (
+        <Typography
+          key={s.linkType}
+          sx={{ fontSize: 12, color: "var(--warning)" }}
+          data-testid="recorder-replay-skipped"
+        >
+          {s.frames.toLocaleString("en-US")} frames skipped: {s.reason}
+        </Typography>
+      ))}
+      {summary.oversizeCut > 0 ? (
+        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+          {summary.oversizeCut.toLocaleString("en-US")} frames above 256 KiB cut to 256 KiB
+        </Typography>
+      ) : null}
+      {summary.comments > 0 ? (
+        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+          {summary.comments.toLocaleString("en-US")} frame comments
+        </Typography>
+      ) : null}
     </Stack>
   );
 }

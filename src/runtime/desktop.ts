@@ -21,7 +21,7 @@ import {
   browserDependencyRows,
   type DependencyRow,
 } from "./dependencyDisplay";
-import { FrameBatchRaw, setSessionEndpoints } from "./frameModel";
+import { FrameBatchRaw, setSessionEndpoints, type SessionEndpoint } from "./frameModel";
 import type { CaptureSettings, RestbusPreset, SavedSettings } from "./savedSettings";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
 import type {
@@ -764,6 +764,65 @@ export interface ReplayInfo {
   interfaces: string[];
   comment: string | null;
   cut: boolean;
+  /** CP-041: the open summary (absent from builds before v0.1.45). */
+  summary?: CaptureSummary;
+}
+
+/** CP-041: what a capture file holds, like capinfos. */
+export interface CaptureSummary {
+  format: "pcap" | "pcapng" | "empty";
+  compressed: boolean;
+  fileBytes: number;
+  sections: number;
+  links: { name: string; linkType: number; linkName: string; section: number; read: boolean }[];
+  skipped: { reason: string; linkType: number; frames: number }[];
+  oversizeCut: number;
+  comments: number;
+}
+
+/** TR-025: the Trace's column filters, run in the core over a whole file. */
+export interface FileFilter {
+  services: string[] | null;
+  names: string[] | null;
+  protocols: number[] | null;
+  dirs: string[] | null;
+}
+
+/** TR-025: one page of rows of an opened capture file. */
+export interface FilePage {
+  path: string;
+  frames: number;
+  total: number;
+  start: number;
+  batch: FrameBatchRaw;
+  endpoints: SessionEndpoint[];
+  firstTsNs: number;
+}
+
+export interface FileDistinct {
+  batch: FrameBatchRaw;
+  counts: number[];
+  endpoints: SessionEndpoint[];
+}
+
+export function traceFilePage(query: {
+  path: string;
+  start: number;
+  count: number;
+  filter: FileFilter | null;
+}): Promise<FilePage> {
+  if (!isDesktop()) return Promise.reject(new Error("desktop app only"));
+  return invoke<FilePage>("trace_file_page", { query });
+}
+
+export function traceFileDistinct(query: { path: string; column: string }): Promise<FileDistinct> {
+  if (!isDesktop()) return Promise.reject(new Error("desktop app only"));
+  return invoke<FileDistinct>("trace_file_distinct", { query });
+}
+
+export function traceFileFrame(path: string, frame: number): Promise<FrameDetail> {
+  if (!isDesktop()) return Promise.reject(new Error("desktop app only"));
+  return invoke<FrameDetail>("trace_file_frame", { path, frame });
 }
 
 // CP-021/VU-028: replay:position payload driving the transport bar.
@@ -1100,7 +1159,11 @@ export async function pickPcapFile(): Promise<string | null> {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
-      filters: [{ name: "pcap", extensions: ["pcap", "pcapng"] }],
+      // CP-040: Wireshark saves .pcapng, .pcap, .cap and gzip-compressed .gz.
+      filters: [
+        { name: "Capture files", extensions: ["pcap", "pcapng", "cap", "gz"] },
+        { name: "All files", extensions: ["*"] },
+      ],
     });
     if (typeof selected === "string") return selected;
     return null;
