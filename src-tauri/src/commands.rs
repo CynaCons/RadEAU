@@ -76,7 +76,7 @@ pub async fn diag_db_import(
     engine: tauri::State<'_, Engine>,
     path: String,
 ) -> Result<radeau_engine::diagdb::ImportResult, String> {
-    radeau_engine::diagdb::diag_db_import(path, engine.state()).await
+    radeau_engine::diagdb::diag_db_import(path, engine.state(), engine.inner().clone()).await
 }
 
 #[tauri::command]

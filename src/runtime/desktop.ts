@@ -1421,6 +1421,13 @@ export function diagDbStatus(): Promise<DiagDbStatus> {
   return invoke<DiagDbStatus>("diag_db_status");
 }
 
+const DIAGDB_STATE_EVENT = "diagdb:state";
+
+/** VU-037: the diagnostic database changed in the core (restored at start, imported by an agent). */
+export function onDiagDbState(cb: (status: DiagDbStatus) => void): () => void {
+  return listenEvent<DiagDbStatus>(DIAGDB_STATE_EVENT, cb);
+}
+
 export function diagDbImport(path: string): Promise<unknown> {
   if (!isDesktop()) return diagnosticsDesktopOnly();
   return invoke("diag_db_import", { path });

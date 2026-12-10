@@ -4,7 +4,8 @@
 //! One JSON file, `settings.json`, in the app config directory holds what the
 //! core restores at start: the capture source (owned by the WebView, stored
 //! opaquely), the rest-bus target of the last start, the last loaded rest-bus
-//! config and the last imported network description. A rest-bus config that
+//! config, the last imported network description and the last imported
+//! diagnostic database (ODX-D / DEXT). A rest-bus config that
 //! has no file of its own (built from the catalog, sent inline) is kept as a
 //! snapshot next to it, `restbus-last.json`, refreshed after each edit.
 //! Presets are plain rest-bus config files in `restbus-presets/`.
@@ -66,6 +67,8 @@ pub struct Settings {
     pub restbus: RestbusSettings,
     /// Last network description imported from a file.
     pub catalog_path: Option<String>,
+    /// VU-037: last diagnostic database (ODX-D / DEXT) imported from a file.
+    pub diag_db_path: Option<String>,
     pub recording: RecordingSettings,
     /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
     pub doip: DoipSettings,
@@ -240,6 +243,11 @@ impl SettingsState {
         self.save_or_log(|s| s.catalog_path = Some(path.to_string()));
     }
 
+    /// VU-037: the diagnostic database file imported again at the next start.
+    pub fn remember_diag_db(&self, path: &str) {
+        self.save_or_log(|s| s.diag_db_path = Some(path.to_string()));
+    }
+
     /// VU-031: records how the rest-bus config now loaded comes back at the
     /// next start: an unedited file is reloaded from its file, the example
     /// is the example, anything else (catalog-built, inline, edited) is
@@ -350,12 +358,36 @@ impl SettingsState {
                 true
             }
             Err(e) => {
+                let e = e.strip_prefix(&format!("{path}: ")).unwrap_or(&e);
                 self.note(format!(
                     "The last network description ({path}) could not be imported: {e}"
                 ));
                 true
             }
         }
+    }
+
+    /// VU-037: re-imports the last diagnostic database file. A file that is
+    /// gone or no longer imports becomes a restore note; the path is kept so
+    /// that a file put back (a remounted share) comes back at the next start.
+    pub fn restore_diag_db(&self, diagdb: &crate::diagdb::DiagDbState) -> bool {
+        let Some(path) = self.get().diag_db_path else {
+            return false;
+        };
+        match diagdb.import_blocking(crate::diagdb::ImportParams { path: path.clone() }) {
+            Ok(_) => s_log(
+                crate::log::Level::Info,
+                "diagnostic database restored",
+                serde_json::json!({ "path": path }),
+            ),
+            Err(e) => {
+                let e = e.strip_prefix(&format!("{path}: ")).unwrap_or(&e);
+                self.note(format!(
+                    "The last diagnostic database ({path}) could not be imported: {e}"
+                ))
+            }
+        }
+        true
     }
 
     // ------------------------------------------------------------ presets
@@ -540,13 +572,19 @@ pub fn restore_at_start(app: &crate::host::Engine) {
     let settings = app.state::<SettingsState>();
     settings.restore_restbus(app.state::<RestbusState>().inner());
     settings.restore_recording(app.state::<crate::recording::RecordingState>().inner());
-    if settings.get().catalog_path.is_some() {
+    let stored = settings.get();
+    if stored.catalog_path.is_some() || stored.diag_db_path.is_some() {
         let app = app.clone();
         std::thread::spawn(move || {
             let settings = app.state::<SettingsState>();
             let catalog = app.state::<crate::catalog::CatalogState>();
             if settings.restore_catalog(catalog.inner()) {
                 crate::catalog::emit_state(catalog.inner(), &app);
+            }
+            // VU-037: the diagnostic database, after the network description.
+            let diagdb = app.state::<crate::diagdb::DiagDbState>();
+            if settings.restore_diag_db(diagdb.inner()) {
+                crate::diagdb::emit_state(diagdb.inner(), &app);
             }
         });
     }
@@ -808,6 +846,71 @@ mod tests {
         assert_eq!(&f[30..34], &[10, 0, 0, 42]);
         assert_eq!(u16::from_be_bytes([f[34], f[35]]), 30555);
         assert_eq!(u16::from_be_bytes([f[36], f[37]]), 30777);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imported_arxml_and_diagnostic_database_come_back_vu_037() {
+        // VU-031, VU-037: the network description and the diagnostic
+        // database imported in one run are imported again at the next start;
+        // a file that is gone becomes a note and the path is kept.
+        let dir = tmp("imports");
+        let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
+        let arxml = dir.join("net.arxml");
+        let pdx = dir.join("bcm.pdx");
+        std::fs::copy(format!("{root}/catalog/sensor-fusion.arxml"), &arxml).unwrap();
+        std::fs::copy(format!("{root}/fixtures/odx/synthetic-bcm.pdx"), &pdx).unwrap();
+        let (arxml, pdx) = (arxml.display().to_string(), pdx.display().to_string());
+        // First run: import both, as the app's import commands do.
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let diagdb = crate::diagdb::DiagDbState::default();
+        diagdb
+            .import_blocking(crate::diagdb::ImportParams { path: pdx.clone() })
+            .unwrap();
+        settings.remember_catalog(&arxml);
+        settings.remember_diag_db(&pdx);
+        // Restart: fresh states from the same folder.
+        let settings2 = SettingsState::default();
+        settings2.init(dir.clone());
+        assert_eq!(settings2.get().diag_db_path.as_deref(), Some(pdx.as_str()));
+        let catalog2 = crate::catalog::CatalogState::default();
+        let diagdb2 = crate::diagdb::DiagDbState::default();
+        assert!(settings2.restore_catalog(&catalog2));
+        assert!(settings2.restore_diag_db(&diagdb2));
+        assert!(settings2.view().restore_notes.is_empty());
+        let cat = serde_json::to_value(catalog2.status()).unwrap();
+        assert_eq!(cat["source"], arxml.as_str());
+        assert_eq!(cat["sourceKind"], "file");
+        let db = serde_json::to_value(diagdb2.status()).unwrap();
+        assert_eq!(db["loaded"], true);
+        assert_eq!(db["source"], pdx.as_str());
+        assert_eq!(db, serde_json::to_value(diagdb.status()).unwrap());
+        // Both files gone: the app starts, says what did not come back,
+        // and keeps the paths for when the files are back.
+        std::fs::remove_file(&arxml).unwrap();
+        std::fs::remove_file(&pdx).unwrap();
+        let settings3 = SettingsState::default();
+        settings3.init(dir.clone());
+        let catalog3 = crate::catalog::CatalogState::default();
+        let diagdb3 = crate::diagdb::DiagDbState::default();
+        settings3.restore_catalog(&catalog3);
+        settings3.restore_diag_db(&diagdb3);
+        let notes = settings3.view().restore_notes;
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(notes[0].contains("network description") && notes[0].contains(&arxml));
+        assert!(notes[1].contains("diagnostic database") && notes[1].contains(&pdx));
+        let db = serde_json::to_value(diagdb3.status()).unwrap();
+        assert_eq!(db["loaded"], false);
+        let last = db["lastError"].as_str().unwrap();
+        assert_eq!(last.matches(pdx.as_str()).count(), 1, "{last}");
+        assert_eq!(notes[1].matches(pdx.as_str()).count(), 1, "{}", notes[1]);
+        assert_eq!(notes[0].matches(arxml.as_str()).count(), 1, "{}", notes[0]);
+        assert_eq!(settings3.get().diag_db_path.as_deref(), Some(pdx.as_str()));
+        assert_eq!(
+            settings3.get().catalog_path.as_deref(),
+            Some(arxml.as_str())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

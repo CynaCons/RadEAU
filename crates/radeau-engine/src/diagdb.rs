@@ -116,7 +116,12 @@ impl DiagDbState {
                     .map(|d| format!("{}: {}", d.path, d.message))
                     .collect();
                 let message = if firsts.is_empty() {
-                    format!("{path}: {}", e.message)
+                    // A read error already names the file.
+                    let m = e
+                        .message
+                        .strip_prefix(&format!("{path}: "))
+                        .unwrap_or(&e.message);
+                    format!("{path}: {m}")
                 } else {
                     format!("{path}: {} ({})", e.message, firsts.join("; "))
                 };
@@ -178,9 +183,22 @@ impl DiagDbState {
     }
 }
 
+/// VU-037: tells the DoIP page that the database changed (restored at start,
+/// imported by an agent), so it shows what is loaded without a page switch.
+pub fn emit_state(state: &DiagDbState, app: &crate::host::Engine) {
+    let _ = app.emit("diagdb:state", state.status());
+}
+
+/// VU-037: a database that imported is imported again at the next start.
+pub fn remember(app: &crate::host::Engine, path: &str) {
+    app.state::<crate::settings::SettingsState>()
+        .remember_diag_db(path);
+}
+
 pub async fn diag_db_import(
     path: String,
     state: State<'_, DiagDbState>,
+    app: crate::host::Engine,
 ) -> Result<ImportResult, String> {
     // A 50 MB PDX takes a second or two: parse off the async workers.
     let p = path.clone();
@@ -188,7 +206,12 @@ pub async fn diag_db_import(
         crate::host::spawn_blocking(move || radeau_diagdb::import_path(std::path::Path::new(&p)))
             .await
             .map_err(|e| format!("diagnostic database import worker failed: {e}"))?;
-    state.install(path, result)
+    let out = state.install(path.clone(), result);
+    if out.is_ok() {
+        remember(&app, &path);
+    }
+    emit_state(state.inner(), &app);
+    out
 }
 
 pub fn diag_db_status(state: State<DiagDbState>) -> DiagDbStatus {

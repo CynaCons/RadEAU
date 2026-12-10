@@ -41,7 +41,7 @@ import TimelineIcon from "@mui/icons-material/Timeline";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
-import { isDesktop } from "../runtime/desktop";
+import { isDesktop, onDiagDbState } from "../runtime/desktop";
 import {
   DEFAULT_CONNECT_FORM,
   formFromConfig,
@@ -688,11 +688,12 @@ function DatabasePanel(props: { active: boolean; onPick: (template: string) => v
   const [query, setQuery] = useState("");
   const loaded = db?.loaded === true;
 
+  // A new status (import, restore at start, an agent's import) runs the search again.
   useEffect(() => {
     if (!loaded) return;
     const id = window.setTimeout(() => void doipStore.search(query), 150);
     return () => window.clearTimeout(id);
-  }, [query, loaded]);
+  }, [query, loaded, db]);
 
   return (
     <RaisedPanel
@@ -727,6 +728,10 @@ function DatabasePanel(props: { active: boolean; onPick: (template: string) => v
         {error ? (
           <Alert severity="error" data-testid="doip-db-error">
             {error}
+          </Alert>
+        ) : !loaded && db?.lastError ? (
+          <Alert severity="warning" data-testid="doip-db-restore-error">
+            {db.lastError}
           </Alert>
         ) : null}
         {loaded ? (
@@ -789,7 +794,12 @@ export function DoipPage({ active }: { active: boolean }) {
     void doipStore.refresh();
     void doipStore.refreshDb();
     const id = window.setInterval(() => void doipStore.refresh(), DOIP_POLL_MS);
-    return () => window.clearInterval(id);
+    // VU-037: a database restored at start or imported by an agent shows up here.
+    const off = onDiagDbState(() => void doipStore.refreshDb());
+    return () => {
+      window.clearInterval(id);
+      off();
+    };
   }, [active]);
 
   return (
