@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout, computeTicks, deviceRect, formatTick, niceStep } from "./layout";
+import { computeLayout, computeTicks, deviceRect, formatTick, labelWidth, niceStep, xLabelCenter } from "./layout";
 
 describe("axis math (SRS_graphing §5, GR-002)", () => {
   it("picks 1/2/5/10 steps", () => {
@@ -54,5 +54,60 @@ describe("axis math (SRS_graphing §5, GR-002)", () => {
     const rect = { x: 60, y: 8, w: 700, h: 359.3 };
     const d = deviceRect(rect, 400, 1.25);
     expect(d.y).toBe(Math.ceil((400 - 8 - 359.3) * 1.25));
+  });
+});
+
+describe("tick density (VU-016)", () => {
+  const ranges = [
+    { min: 0, max: 100 },
+    { min: 0, max: 7 },
+    { min: -1, max: 1 },
+    { min: 0.0001, max: 0.0009 },
+    { min: 12_345.6, max: 12_349.9 },
+    { min: -98_765.4321, max: 98_765.4321 },
+    { min: 1_000, max: 2_000_000 },
+    { min: 3.7, max: 3.70002 },
+  ];
+
+  it("a 200 px axis carries at most 3 ticks", () => {
+    for (const r of ranges) {
+      expect(computeTicks(r, 200).length).toBeLessThanOrEqual(3);
+      expect(computeTicks(r, 200, true).length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("emits at most min(8, max(2, floor(px / 60))) ticks, at least 60 px apart above 120 px", () => {
+    for (const r of ranges) {
+      for (let px = 20; px <= 3_000; px += 13) {
+        for (const horizontal of [false, true]) {
+          const t = computeTicks(r, px, horizontal);
+          const cap = Math.min(8, Math.max(2, Math.floor(px / 60)));
+          expect(t.length).toBeLessThanOrEqual(cap);
+          expect(t.length).toBeGreaterThanOrEqual(1);
+          if (t.length >= 2 && px >= 120) {
+            const spacing = (((t[1]?.value ?? 0) - (t[0]?.value ?? 0)) / (r.max - r.min)) * px;
+            expect(spacing).toBeGreaterThanOrEqual(60 - 1e-6);
+          }
+        }
+      }
+    }
+  });
+
+  it("no two X labels overlap at any pane size, edge clamping included", () => {
+    for (const r of ranges) {
+      for (let w = 32; w <= 2_400; w += 11) {
+        const l = computeLayout(w, 300, r, { min: 0, max: 1 });
+        const { rect, xTicks } = l;
+        const boxes = xTicks.map((t) => {
+          const x = rect.x + ((t.value - r.min) / (r.max - r.min)) * rect.w;
+          const c = xLabelCenter(Math.round(x) + 0.5, t.label, w);
+          const half = labelWidth(t.label) / 2;
+          return { lo: c - half, hi: c + half };
+        });
+        for (let i = 1; i < boxes.length; i++) {
+          expect(boxes[i]!.lo - boxes[i - 1]!.hi, `w=${w} range=${r.min}..${r.max}`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
   });
 });

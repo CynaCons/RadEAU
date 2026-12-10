@@ -4,6 +4,8 @@ import {
   ButtonBase,
   Chip,
   IconButton,
+  Menu,
+  MenuItem,
   Popover,
   Stack,
   Switch,
@@ -25,6 +27,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FitScreenIcon from "@mui/icons-material/FitScreen";
+import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import LinkIcon from "@mui/icons-material/Link";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
@@ -38,19 +41,30 @@ import SplitscreenIcon from "@mui/icons-material/Splitscreen";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ChartPane, SIGNAL_DRAG_TYPE, type RendererPref } from "../graph/ChartPane";
 import {
+  clampSplit,
   cursorValuesSetting,
   explorerCollapsedSetting,
   idFormatSetting,
   legendVisibleSetting,
   panelWidthsSetting,
+  paneSplitSetting,
   rendererSetting,
   signalsTabSetting,
+  spectrumConfigSetting,
+  SPLIT_DEFAULT,
+  SPLIT_MAX,
+  SPLIT_MIN,
+  splitKeyStep,
+  stepSplit,
 } from "../graph/signalsSettings";
+import { exportPaneCsv, visibleCount } from "../graph/plotExport";
+import { spectrumStore } from "../graph/fft";
+import { SpectrumPanel, SpectrumPip } from "../graph/SpectrumView";
 import { useUiSetting } from "../runtime/useUiSetting";
 import type { RendererKind } from "../graph/engine/types";
 import { cursorStore, plotStore } from "../graph/plotState";
@@ -239,10 +253,90 @@ function PanelResizeHandle(props: {
           cursor: "col-resize",
           touchAction: "none",
           userSelect: "none",
-          "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5, outline: "none" },
+          "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5 },
         }}
       />
     </Box>
+  );
+}
+
+/** Height of the split grip's hit area, CSS px; its rule is 2 px. */
+const SPLIT_GRIP_PX = 4;
+
+/**
+ * MG-006: the rule between the two panes is a resize grip. The drag shows
+ * live and is saved on release; double-click goes back to 50/50; arrow keys
+ * step 5 % while it has focus.
+ */
+function PaneSplitGrip(props: {
+  share: number;
+  /** The two panes' height, the grip excluded (0 before the first layout). */
+  heightPx: number;
+  /** Top of pane 1, viewport px (read at the press). */
+  paneTop: () => number;
+  onLive: (share: number | null) => void;
+  onCommit: (share: number) => void;
+}) {
+  const { share, heightPx, paneTop, onLive, onCommit } = props;
+  const h = heightPx > 0 ? heightPx : undefined;
+  const pct = Math.round(share * 100);
+  return (
+    <Box
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Pane divider"
+      aria-valuemin={Math.round(SPLIT_MIN * 100)}
+      aria-valuemax={Math.round(SPLIT_MAX * 100)}
+      aria-valuenow={pct}
+      tabIndex={0}
+      title={`Pane 1 ${pct} % — drag to resize, double-click for 50/50`}
+      data-testid="signals-pane-splitter"
+      data-share={share.toFixed(3)}
+      // As the side panel handles: no text selection, no native drag.
+      onMouseDown={(e: MouseEvent<HTMLDivElement>) => e.preventDefault()}
+      onDragStart={(e: DragEvent<HTMLDivElement>) => e.preventDefault()}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.focus();
+        const top = paneTop();
+        let last = share;
+        // Window listeners: the pointer leaves the 4 px grip at once.
+        const onMove = (ev: globalThis.PointerEvent) => {
+          if (!h) return;
+          last = clampSplit((ev.clientY - top - SPLIT_GRIP_PX / 2) / h, h);
+          onLive(last);
+        };
+        const onEnd = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onEnd);
+          window.removeEventListener("pointercancel", onEnd);
+          onLive(null);
+          onCommit(last);
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onEnd);
+        window.addEventListener("pointercancel", onEnd);
+      }}
+      onDoubleClick={() => onCommit(SPLIT_DEFAULT)}
+      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+        const step = splitKeyStep(e.key);
+        if (step === 0) return;
+        e.preventDefault();
+        onCommit(stepSplit(share, step, h));
+      }}
+      sx={{
+        height: SPLIT_GRIP_PX,
+        flexShrink: 0,
+        cursor: "row-resize",
+        touchAction: "none",
+        userSelect: "none",
+        display: "flex",
+        alignItems: "center",
+        "&::before": { content: '""', flex: 1, height: "2px", bgcolor: "var(--border)" },
+        "&:hover::before, &:focus-visible::before, &:active::before": { bgcolor: "var(--accent-primary)" },
+      }}
+    />
   );
 }
 
@@ -527,8 +621,9 @@ const LegendRow = memo(function LegendRow(props: {
   hidden: boolean;
   pane: number;
   showCursor: boolean;
+  spectrum: boolean;
 }) {
-  const { signal, color, hidden, pane, showCursor } = props;
+  const { signal, color, hidden, pane, showCursor, spectrum } = props;
   return (
     <Box
       data-testid={`signals-legend-row-${kebab(signal.name)}`}
@@ -559,6 +654,23 @@ const LegendRow = memo(function LegendRow(props: {
           inputProps={{ "aria-label": `Show ${signal.name}` }}
           sx={{ ml: "-8px" }}
         />
+        {/* FF-001: the spectrum toggle feeds the FFT tab's signal list. */}
+        <Tooltip title={spectrum ? `Hide ${signal.name}'s spectrum` : `Show ${signal.name}'s spectrum`}>
+          <IconButton
+            size="small"
+            aria-label={`Spectrum of ${signal.name}`}
+            aria-pressed={spectrum}
+            data-testid={`signals-legend-spectrum-${kebab(signal.name)}`}
+            onClick={() => plotStore.setSpectrum(signal.id, !spectrum)}
+            sx={{
+              p: "2px",
+              color: spectrum ? "var(--accent-primary)" : "var(--text-tertiary)",
+              "& svg": { fontSize: 14 },
+            }}
+          >
+            <GraphicEqIcon />
+          </IconButton>
+        </Tooltip>
         <Tooltip title={`${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
           <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
             {signal.name}
@@ -593,8 +705,11 @@ const LegendRow = memo(function LegendRow(props: {
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
+/** The detached spectrum keeps the samples coming while another view shows (FF-005). */
+let pipShown = false;
+
 const LIFECYCLE = {
-  onSuspend: () => signalSeries.setActive(false),
+  onSuspend: () => signalSeries.setActive(pipShown),
   onResume: () => signalSeries.setActive(true),
 };
 
@@ -654,6 +769,41 @@ export function SignalsView() {
 
   const split = plot.panes.length > 1;
   const panes = plot.panes;
+
+  // MG-006: pane 1's share of the split, saved; a drag shows live.
+  const [savedSplit, setSavedSplit] = useUiSetting(paneSplitSetting);
+  const [liveSplit, setLiveSplit] = useState<number | null>(null);
+  const paneAreaRef = useRef<HTMLDivElement | null>(null);
+  const [paneAreaH, setPaneAreaH] = useState(0);
+  useEffect(() => {
+    const el = paneAreaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setPaneAreaH(el.clientHeight));
+    ro.observe(el);
+    setPaneAreaH(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+  // The panes' height: the area less its 8 px padding top and bottom and the grip.
+  const splitH = Math.max(0, paneAreaH - 16 - SPLIT_GRIP_PX);
+  const splitShare = clampSplit(liveSplit ?? savedSplit, splitH > 0 ? splitH : undefined);
+
+  // MG-004: CSV of a pane's visible window.
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const [exportNote, setExportNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!exportNote) return;
+    const t = window.setTimeout(() => setExportNote(null), 8_000);
+    return () => window.clearTimeout(t);
+  }, [exportNote]);
+  // A pane picked in the menu is exported once the menu has closed, so the
+  // native save dialog never opens over a menu still on screen.
+  const exportPending = useRef<number | null>(null);
+  const runExport = useCallback((pane: number) => {
+    void exportPaneCsv(pane).then((o) => {
+      if (o.message === "export cancelled") return;
+      setExportNote({ ok: o.ok, text: o.ok ? `Pane ${pane}: ${o.message}` : o.message });
+    });
+  }, []);
   const allSignals = useMemo(() => {
     const seen = new Set<string>();
     return panes.flatMap((p) => p.signals).filter((s) => !seen.has(s.id) && Boolean(seen.add(s.id)));
@@ -662,7 +812,22 @@ export function SignalsView() {
 
   // Feed the shared series store with the union of every pane's signals.
   useEffect(() => signalSeries.setSignals(allSignals), [allSignals]);
-  useEffect(() => signalSeries.setActive(viewActive), [viewActive]);
+  const [pipOpen, setPipOpen] = useState(false);
+  useEffect(() => {
+    pipShown = pipOpen;
+    signalSeries.setActive(viewActive || pipOpen);
+  }, [viewActive, pipOpen]);
+
+  // FF-001..FF-005: the spectrum store computes only while a mount shows.
+  const [spectrumConfig] = useUiSetting(spectrumConfigSetting);
+  const spectrumIds = useMemo(
+    () => allSignals.filter((s) => plot.spectrum.has(s.id)).map((s) => s.id),
+    [allSignals, plot.spectrum],
+  );
+  useEffect(() => spectrumStore.setConfig(spectrumConfig), [spectrumConfig]);
+  useEffect(() => spectrumStore.setSignals(spectrumIds), [spectrumIds]);
+  useEffect(() => spectrumStore.setPaused(plot.paused), [plot.paused]);
+  useEffect(() => spectrumStore.setActive((viewActive && tab === "fft") || pipOpen), [viewActive, tab, pipOpen]);
 
   const onRenderer = useCallback((paneId: string, kind: RendererKind) => {
     setRenderers((prev) => (prev[paneId] === kind ? prev : { ...prev, [paneId]: kind }));
@@ -983,6 +1148,7 @@ export function SignalsView() {
                   hidden={plot.hidden.has(s.id)}
                   pane={pi + 1}
                   showCursor={cursorValues}
+                  spectrum={plot.spectrum.has(s.id)}
                 />
               )),
             )
@@ -1059,7 +1225,12 @@ export function SignalsView() {
               testId="plotter-pause-btn"
               pressed={plot.paused}
               {...(plot.paused ? { glyphColor: "var(--warning)" } : {})}
-              onClick={() => plotStore.setPaused(!plot.paused)}
+              onClick={() =>
+                plotStore.setPaused(
+                  !plot.paused,
+                  signalSeries.length > 0 ? signalSeries.x[signalSeries.length - 1] : -Infinity,
+                )
+              }
             >
               {plot.paused ? <PlayArrowIcon /> : <PauseIcon />}
             </ToolIconButton>
@@ -1154,13 +1325,62 @@ export function SignalsView() {
               <RestartAltIcon />
             </ToolIconButton>
             <ToolIconButton
-              title="Export plotted data"
+              title={split ? "Export a pane's visible window as CSV" : "Export the visible window as CSV"}
               testId="plotter-export-btn"
-              disabled
-              disabledReason="CSV export of the visible window is not built yet (MG-004)"
+              disabled={!plot.panes.some((_, i) => visibleCount(plot, i + 1) > 0)}
+              disabledReason="No visible signals plotted"
+              onClick={(e) => (split ? setExportAnchor(e.currentTarget) : runExport(1))}
             >
               <DownloadIcon />
             </ToolIconButton>
+            <Menu
+              open={exportAnchor !== null}
+              anchorEl={exportAnchor}
+              onClose={() => setExportAnchor(null)}
+              slotProps={{
+                transition: {
+                  onExited: () => {
+                    const pane = exportPending.current;
+                    exportPending.current = null;
+                    if (pane !== null) runExport(pane);
+                  },
+                },
+              }}
+              data-testid="plotter-export-menu"
+            >
+              {plot.panes.map((p, i) => {
+                const n = visibleCount(plot, i + 1);
+                return (
+                  <MenuItem
+                    key={p.id}
+                    dense
+                    disabled={n === 0}
+                    onClick={() => {
+                      exportPending.current = i + 1;
+                      setExportAnchor(null);
+                    }}
+                    data-testid={`plotter-export-pane-${i + 1}`}
+                    sx={{ fontSize: 13 }}
+                  >
+                    {`Pane ${i + 1} — ${n} signal${n === 1 ? "" : "s"}`}
+                  </MenuItem>
+                );
+              })}
+            </Menu>
+            {exportNote ? (
+              <Typography
+                data-testid="plotter-export-note"
+                title={exportNote.text}
+                sx={{
+                  fontSize: 12,
+                  whiteSpace: "nowrap",
+                  color: exportNote.ok ? "var(--success)" : "var(--error)",
+                  flexShrink: 0,
+                }}
+              >
+                {exportNote.text}
+              </Typography>
+            ) : null}
             <ClusterDivider />
 
             {/* Config */}
@@ -1244,42 +1464,56 @@ export function SignalsView() {
           </Stack>
 
           {/* Pane(s) */}
-          <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", p: "8px" }}>
+          <Box ref={paneAreaRef} sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", p: "8px" }}>
             {plot.panes.map((pane, i) => (
-              <Box key={pane.id} sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+              <Fragment key={pane.id}>
                 {i > 0 ? (
-                  <Box
-                    role="separator"
-                    aria-label="Pane divider"
-                    data-testid="signals-pane-splitter"
-                    sx={{ height: "2px", bgcolor: "var(--border)", flexShrink: 0 }}
+                  <PaneSplitGrip
+                    share={splitShare}
+                    heightPx={splitH}
+                    paneTop={() => (paneAreaRef.current?.getBoundingClientRect().top ?? 0) + 8}
+                    onLive={setLiveSplit}
+                    onCommit={(v) => setSavedSplit(clampSplit(v))}
                   />
                 ) : null}
-                <ChartPane
-                  paneId={pane.id}
-                  signals={pane.signals}
-                  rendererPref={rendererPref}
-                  resetToken={resetToken}
-                  active={viewActive && tab === "time"}
-                  onRenderer={onRenderer}
-                  testId={`signals-time-pane-${i + 1}`}
-                  emptyTestId={i === 0 ? "signals-time-empty" : `signals-time-empty-${i + 1}`}
-                />
-              </Box>
+                <Box
+                  data-testid={`signals-pane-box-${i + 1}`}
+                  sx={{
+                    flex: split ? `${i === 0 ? splitShare : 1 - splitShare} 1 0px` : 1,
+                    minHeight: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
+                  <ChartPane
+                    paneId={pane.id}
+                    signals={pane.signals}
+                    rendererPref={rendererPref}
+                    resetToken={resetToken}
+                    active={viewActive && tab === "time"}
+                    onRenderer={onRenderer}
+                    testId={`signals-time-pane-${i + 1}`}
+                    emptyTestId={i === 0 ? "signals-time-empty" : `signals-time-empty-${i + 1}`}
+                  />
+                </Box>
+              </Fragment>
             ))}
           </Box>
         </Box>
 
-        {/* ── FFT panel — honest until v0.2.3 ───────────────────────────── */}
+        {/* ── FFT panel — stays mounted (§5.1, FF-001) ───────────────────── */}
         <Box
           data-testid="signals-fft-panel"
           sx={{ flex: 1, minHeight: 0, display: tab === "fft" ? "flex" : "none", position: "relative" }}
         >
-          <EmptyState
-            text="The spectrum view is not built yet (planned v0.2.3, FF-001..005)"
-            testId="signals-fft-empty"
+          <SpectrumPanel
+            signals={allSignals}
+            rendererPref={rendererPref}
+            pipOpen={pipOpen}
+            onDetach={() => setPipOpen(!pipOpen)}
           />
         </Box>
+        {pipOpen ? <SpectrumPip rendererPref={rendererPref} onClose={() => setPipOpen(false)} /> : null}
       </Box>
     </Box>
   );

@@ -8,26 +8,30 @@
  * a middle-button or Shift+left drag pans.
  */
 import { createFrameGate } from "../runtime/frameLimit";
-import { Box, Button, Stack, Typography } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "../components/EmptyState";
+import { replayStore } from "../runtime/replayStore";
 import { signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { Canvas2DEngine } from "./engine/canvas2d";
 import { DEFAULT_MARKER_FILL } from "./engine/pack";
 import { diagnosticsText } from "./engine/diagnostics";
-import type { ChartData, ChartEngine, RendererKind } from "./engine/types";
+import type { ChartEngine, RendererKind } from "./engine/types";
 import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
-import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
+import { axesSvg } from "./axes";
+import { TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
 import { MEASURE_DRAG_PX, measureReadout, measureStore } from "./measure";
 import { MeasureReadout } from "./MeasureReadout";
+import { PLAYHEAD_WIDTH_PX, playheadTime, playheadX } from "./playhead";
 import { cursorStore, plotStore } from "./plotState";
+import { lineWidthSetting } from "./signalsSettings";
 import { dropEffectFor } from "./signalLists";
+import { PaneFeed } from "./feed";
 import {
   clampRange,
   MIN_X_SPAN,
   MIN_Y_SPAN,
   nearestIndex,
-  normalizeRange,
   panRange,
   rangesEqual,
   WindowAutoscaler,
@@ -68,37 +72,6 @@ function plotBackground(el: HTMLElement): string {
 /** Frame budget (LM-002): 16 ms, 33 ms at 200k visible points × series. */
 const HEAVY_POINTS = 200_000;
 
-function axesSvg(layout: ChartLayout): string {
-  const { rect, xTicks, yTicks, width, height } = layout;
-  if (width < MIN_OVERLAY_PX || height < MIN_OVERLAY_PX || rect.w <= 0 || rect.h <= 0) return "";
-  const { xRange, yRange } = layout;
-  const sx = (v: number) => rect.x + ((v - xRange.min) / (xRange.max - xRange.min || 1)) * rect.w;
-  const sy = (v: number) => rect.y + ((yRange.max - v) / (yRange.max - yRange.min || 1)) * rect.h;
-  const bottom = rect.y + rect.h;
-  const parts: string[] = [];
-  const font = `font-family="var(--font-mono, monospace)" font-size="${TICK_FONT_PX}" fill="var(--text-on-plot)"`;
-  for (const t of xTicks) {
-    const x = Math.round(sx(t.value)) + 0.5;
-    parts.push(`<line x1="${x}" y1="${rect.y}" x2="${x}" y2="${bottom}" stroke="var(--plot-grid)"/>`);
-    parts.push(`<line x1="${x}" y1="${bottom}" x2="${x}" y2="${bottom + 5}" stroke="var(--plot-tick)"/>`);
-    const lx = Math.min(Math.max(x, 2 + t.label.length * 3.2), width - 2 - t.label.length * 3.2);
-    parts.push(`<text x="${lx}" y="${bottom + 12 + TICK_FONT_PX * 0.7}" text-anchor="middle" ${font}>${t.label}</text>`);
-  }
-  for (const t of yTicks) {
-    const y = Math.round(sy(t.value)) + 0.5;
-    parts.push(`<line x1="${rect.x}" y1="${y}" x2="${rect.x + rect.w}" y2="${y}" stroke="var(--plot-grid)"/>`);
-    parts.push(`<line x1="${rect.x - 5}" y1="${y}" x2="${rect.x}" y2="${y}" stroke="var(--plot-tick)"/>`);
-    parts.push(
-      `<text x="${rect.x - 8}" y="${y + TICK_FONT_PX * 0.35}" text-anchor="end" ${font}>${t.label}</text>`,
-    );
-  }
-  const ax = rect.x + 0.5;
-  const ay = bottom - 0.5;
-  parts.push(`<line x1="${ax}" y1="${rect.y}" x2="${ax}" y2="${bottom}" stroke="var(--text-on-plot)"/>`);
-  parts.push(`<line x1="${rect.x}" y1="${ay}" x2="${rect.x + rect.w}" y2="${ay}" stroke="var(--text-on-plot)"/>`);
-  return parts.join("");
-}
-
 interface Props {
   paneId: string;
   signals: readonly PlotSignal[];
@@ -131,6 +104,8 @@ export function ChartPane(props: Props) {
   const [samples, setSamples] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
   const [plotOrigin, setPlotOrigin] = useState({ left: 0, top: 0 });
+  // VU-015: the paused state shows inside the pane, not only on its button.
+  const paused = useSyncExternalStore(plotStore.subscribe, () => plotStore.getSnapshot().paused);
 
   // Preference change, reset request: re-resolve the renderer.
   useEffect(() => {
@@ -235,6 +210,16 @@ export function ChartPane(props: Props) {
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
     ctx.clip();
+    // GR-021: the replay playhead, under the measurement and hover cursors.
+    const head = playheadX(playheadTime(signalSeries.sourceFile, replayStore.getSnapshot()), layout.xRange, rect);
+    if (head !== null) {
+      ctx.lineWidth = PLAYHEAD_WIDTH_PX;
+      ctx.strokeStyle = css.getPropertyValue("--accent-primary");
+      ctx.beginPath();
+      ctx.moveTo(head, rect.y);
+      ctx.lineTo(head, rect.y + rect.h);
+      ctx.stroke();
+    }
     drawMeasure(ctx, engine, layout, css);
     const { t, origin } = cursorStore.getSnapshot();
     const snap = plotStore.getSnapshot();
@@ -349,6 +334,8 @@ export function ChartPane(props: Props) {
   };
   useEffect(() => cursorStore.subscribe(() => drawCursorRef.current()), []);
   useEffect(() => measureStore.subscribe(() => drawCursorRef.current()), []);
+  // GR-021: a replay:position (playing or a seek) redraws the playhead at once.
+  useEffect(() => replayStore.subscribe(() => drawCursorRef.current()), []);
 
   // ── The render loop. Depends on the engine identity only, never on the
   // viewport (LM-004): every input is read from a ref or a store each frame.
@@ -359,17 +346,16 @@ export function ChartPane(props: Props) {
     let raf = 0;
     let lastFrame = 0;
     let markerFill: string | null = null;
-    let lastVersion = -1;
-    let lastStructure = -1;
     let lastRevision = -1;
     let lastFit = -1;
-    let lastStyleKey = "";
+    let lastView: Range | null = null;
     let lastLayout: ChartLayout | null = null;
     let budgetMs = 16;
     // LM-005: the user's maximum frame rate caps this loop on fast displays.
     const gate = createFrameGate();
     const autoscaler = new WindowAutoscaler();
-    let data: ChartData | null = null;
+    // LM-003: windowed feed with push dedup and recorded skip reasons.
+    const feed = new PaneFeed();
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -382,44 +368,41 @@ export function ChartPane(props: Props) {
       const styleKey = `${sigs.length}:` + sigs
         .map((s) => `${s.id}=${snap.colors.get(s.id) ?? ""}${snap.hidden.has(s.id) ? "h" : ""}`)
         .join("|");
-      const newData = !snap.paused && signalSeries.version !== lastVersion;
-      const structural = signalSeries.structure !== lastStructure || styleKey !== lastStyleKey;
       const fitForced = plotStore.fitRequest !== lastFit;
-      if (!newData && !structural && !fitForced && plotStore.revision === lastRevision && !dirtyRef.current) {
-        return; // push dedup: nothing new (LM-003)
+      const step = feed.next(
+        signalSeries,
+        {
+          ids: sigs.map((s) => s.id),
+          series: () => sigs.map((s) => ({ color: snap.colors.get(s.id) ?? "", visible: !snap.hidden.has(s.id) })),
+          styleKey,
+          allHidden: sigs.length > 0 && sigs.every((s) => snap.hidden.has(s.id)),
+          paused: snap.paused,
+          pausedAt: plotStore.pausedAt,
+          live: snap.live,
+          windowS: snap.windowS,
+          shared: plotStore.xRange,
+          now,
+        },
+        engine,
+      );
+      const data = step.current;
+      if (
+        step.data === null &&
+        !fitForced &&
+        plotStore.revision === lastRevision &&
+        !dirtyRef.current &&
+        rangesEqual(step.view, lastView)
+      ) {
+        return; // nothing new to draw (LM-003)
       }
       lastFrame = now;
+      lastView = step.view;
+      const structural = step.structural;
       try {
-        if (newData || structural || data === null) {
-          const x = signalSeries.x;
-          data = {
-            x,
-            length: x.length,
-            ys: sigs.map((s) => signalSeries.column(s.id)),
-            marks: sigs.map((s) => signalSeries.sampled(s.id)),
-            series: sigs.map((s) => ({
-              color: snap.colors.get(s.id) ?? "",
-              visible: !snap.hidden.has(s.id),
-            })),
-            dirty: structural,
-          };
-          lastVersion = signalSeries.version;
-          lastStructure = signalSeries.structure;
-          lastStyleKey = styleKey;
-        }
+        if (data === null) return;
         const len = data.length;
         const x = data.x;
-        let xRange: Range | null = null;
-        if (len > 0) {
-          const first = x[0] as number;
-          const last = x[len - 1] as number;
-          const bounds = { min: first, max: Math.max(last, first + MIN_X_SPAN) };
-          if (snap.live) {
-            xRange = normalizeRange({ min: Math.max(first, last - snap.windowS), max: last }, MIN_X_SPAN);
-          } else {
-            xRange = clampRange(plotStore.xRange ?? bounds, bounds, MIN_X_SPAN);
-          }
-        }
+        const xRange = step.view;
         let yRange: Range | null = null;
         if (snap.autoscale) {
           manualYRef.current = null;
@@ -447,8 +430,8 @@ export function ChartPane(props: Props) {
           isLive: snap.live,
         };
         if (markerFill === null && containerRef.current) markerFill = plotBackground(containerRef.current);
-        engine.setOptions({ lineWidth: 2, markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
-        engine.update(newData || structural ? data : null, viewport);
+        engine.setOptions({ lineWidth: lineWidthSetting.getSnapshot(), markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
+        engine.update(step.data, viewport);
         const layout = engine.getLayout();
         const visiblePoints = len * Math.max(1, sigs.length);
         budgetMs = visiblePoints >= HEAVY_POINTS ? 33 : 16;
@@ -458,7 +441,7 @@ export function ChartPane(props: Props) {
           lastLayout = layout;
           const { x: left, y: top } = layout.rect;
           setPlotOrigin((o) => (o.left === left && o.top === top ? o : { left, top }));
-          if (axesRef.current) axesRef.current.innerHTML = len > 0 && sigs.length > 0 ? axesSvg(layout) : "";
+          if (axesRef.current) axesRef.current.innerHTML = step.rows > 0 && sigs.length > 0 ? axesSvg(layout) : "";
           drawCursorRef.current();
         }
       } catch (err) {
@@ -704,6 +687,40 @@ export function ChartPane(props: Props) {
       ) : null}
       {signals.length > 0 && samples > 0 ? (
         <MeasureReadout signals={signals} left={plotOrigin.left} top={plotOrigin.top} testId={`${testId}-measure`} />
+      ) : null}
+      {paused ? (
+        <Box
+          data-testid={`${testId}-paused-rule`}
+          sx={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "2px",
+            backgroundColor: "var(--warning)",
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
+      {paused && signals.length > 0 && samples > 0 ? (
+        <Chip
+          size="small"
+          variant="outlined"
+          label="Paused"
+          data-testid={`${testId}-paused-tag`}
+          sx={{
+            position: "absolute",
+            left: plotOrigin.left + 8,
+            top: plotOrigin.top + 2,
+            height: 16,
+            fontSize: 11,
+            pointerEvents: "none",
+            color: "var(--warning)",
+            borderColor: "var(--warning)",
+            backgroundColor: "var(--surface-raised-2)",
+            "& .MuiChip-label": { px: "6px" },
+          }}
+        />
       ) : null}
       {hint !== null ? (
         <Typography

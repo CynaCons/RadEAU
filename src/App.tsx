@@ -15,6 +15,7 @@ import { useStoreSelector } from "./runtime/useStoreSelector";
 import { fetchPlotState, isDesktop, onPlotApply, reportPlot } from "./runtime/desktop";
 import { plotStore } from "./graph/plotState";
 import { startPlotSync } from "./graph/plotSync";
+import { startPlotExport } from "./graph/plotExport";
 
 // AU-026..AU-028: agents read and set the plotted signals through the core.
 if (isDesktop()) {
@@ -24,6 +25,8 @@ if (isDesktop()) {
     onApply: onPlotApply,
     refetchMs: [2_000, 6_000, 15_000, 40_000],
   });
+  // MG-004: an agent's plot_export_csv gets the Export button's file.
+  startPlotExport();
 }
 // VU-039: the plot options (zoom mode, autoscale, markers, cursor, window) are saved.
 linkPlotOptions();

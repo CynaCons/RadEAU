@@ -24,6 +24,7 @@ import {
 import { FrameBatchRaw, setSessionEndpoints, type SessionEndpoint } from "./frameModel";
 import type { CaptureSettings, RestbusPreset, SavedSettings } from "./savedSettings";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
+import { graphStats, type GraphStats } from "./graphStats";
 import type {
   CatalogAddResult,
   RestbusMessageSignals,
@@ -143,12 +144,14 @@ export interface UiFrameStats {
   displayHz: number;
   /** Maximum frame rate in force; 0 = unlimited (LM-005). */
   maxFps: number;
+  /** Chart engines and WebGL2 context-loss counters (GR-006), added on report. */
+  graph?: GraphStats;
 }
 
 export function reportUiStats(stats: UiFrameStats): void {
   if (!isDesktop()) return;
   void invoke<void>("ui_stats_report", {
-    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)) },
+    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)), graph: graphStats() },
   }).catch(() => undefined);
 }
 
@@ -1182,7 +1185,8 @@ export async function pickSavePath(defaultName: string): Promise<string | null> 
   }
   try {
     const { save } = await import("@tauri-apps/plugin-dialog");
-    const ext = defaultName.toLowerCase().endsWith(".jsonl") ? "jsonl" : "pcap";
+    const lower = defaultName.toLowerCase();
+    const ext = lower.endsWith(".jsonl") ? "jsonl" : lower.endsWith(".csv") ? "csv" : "pcap";
     const selected = await save({
       defaultPath: defaultName,
       filters: [{ name: ext, extensions: [ext] }],
@@ -1705,4 +1709,40 @@ export function reportPlot(panes: PlotSyncPane[], applied: number): void {
 
 export function onPlotApply(cb: (apply: PlotApply) => void): () => void {
   return listenEvent<PlotApply>(PLOT_APPLY_EVENT, cb);
+}
+
+/** MG-004: a pane's CSV handed to the core to write. */
+export interface PlotCsv {
+  /** The `plot:export` id this answers; absent for the Export button. */
+  request?: number;
+  pane: number;
+  path: string;
+  csv: string;
+  rows: number;
+  columns: string[];
+}
+
+/** What the core wrote; `plot_export_csv`'s answer. */
+export interface PlotExportDone {
+  pane: number;
+  path: string;
+  rows: number;
+  columns: string[];
+  bytes: number;
+}
+
+/** `plot:export`: an agent's `plot_export_csv` asks the view for a pane's CSV. */
+export interface PlotExportRequest {
+  id: number;
+  pane: number;
+  path: string;
+}
+
+export function writePlotCsv(csv: PlotCsv): Promise<PlotExportDone> {
+  if (!isDesktop()) return Promise.reject(new Error("desktop app only"));
+  return invoke<PlotExportDone>("plot_export_write", { csv });
+}
+
+export function onPlotExport(cb: (req: PlotExportRequest) => void): () => void {
+  return listenEvent<PlotExportRequest>("plot:export", cb);
 }

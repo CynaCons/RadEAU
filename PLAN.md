@@ -335,7 +335,144 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump and CHANGELOG section [agent: claude]
 - [ ] Tag v0.1.47 on main and publish [agent: user — cloud sessions cannot push tags]
 
+### v0.1.48 — FFT view
+**Goal:** The Signals view's FFT tab, empty since the shell, shows the spectrum of the plotted signals per SRS_graphing §9 and SRS_visual_ui §5.1 (planned 2026-12-10 for the unattended build of the remaining spec backlog; decisions marked *veto* are best guesses while Constantin is away). IDs: FF-001..FF-005.
+- [x] One compute module `src/graph/fft.ts`: median-delta fs over ≤ 512 stamps, zero-order-hold resample onto N points ending at the newest stamp, Hann window, in-place radix-2 over Float64 re/im, one-sided 1/N–2/N scaling, 1e-20 floor; N 256–4096 clamped down to a power of two, cap 65,536; one result object (FF-002, FF-003) [agent: claude]
+- [x] Spectrum pane on the existing chart stack (X Hz, Y dB, 1.5 px strokes), 100 ms timer gated on the tab being visible, asymmetric dB hold (expand at once, decay ~3 %/s), reset on N / rate mode / signal set / Reset Y (FF-001, FF-004) [agent: claude]
+- [x] FFT tab layout: configuration rail (auto rate switch and field, N and window selects, fs/N and N/fs captions, reset Y, peak frequency), enabled-signal list fed by the legend's spectrum toggle, cursor chip `<freq> Hz · <mag> dB` (FF-001) [agent: claude]
+- [x] Detached picture-in-picture panel through a root portal (440 × 300 default, 280 × 180 min, 64 px on screen, geometry a `ui` setting), rendering the same result object (FF-005) [agent: claude]
+- [x] Unit tests for every FF acceptance criterion (50 Hz sine at 1 kHz within one bin, 100 Hz stream with a 5 s gap within 1 %, all-zero input finite, decay timing, hidden tab runs zero transforms) and a running-app check on the simulator [agent: claude]
+
+### v0.1.49 — Panes: draggable divider and CSV export
+**Goal:** The split view's divider resizes the panes and each pane exports its visible window as CSV; both are disabled placeholders today. IDs: MG-006 (new), MG-004.
+- [x] Divider grip between the panes: drag 15–85 % (each pane ≥ 80 px), double-click 50/50, arrow keys 5 %; split saved as a `ui` setting under autosave and restored at start (MG-006) [agent: claude]
+- [x] Export button (Session cluster) per pane: CSV of the visible X window, timestamp first (s, file-relative for recordings, session-relative live), one column per visible signal with `name [unit]` headers, held values left empty (only captured samples), written through the save dialog (MG-004) [agent: claude] *veto: empty cells for held rows rather than repeating the held value*
+- [x] `plot_export_csv {pane, path}` on the automation port so agents get the same file (MG-004, PRD §8.1 parity) [agent: claude]
+- [x] Unit tests (row count = visible samples, header units, clamp/keyboard/restore of the split) and a running-app check [agent: claude]
+
+### v0.1.50 — Chart drawing: replay playhead, mitred lines, WebGL2 re-init
+**Goal:** Three chart-engine rules left from §2 and §9a: a playhead line while a recording replays, mitred joins in the GPU line packer, and a real WebGL2 re-init after a lost context instead of a permanent fall back to Canvas2D. IDs: GR-021, GR-020 (new), GR-006 (Implemented but not met: the 10 s path falls back instead of re-initialising).
+- [x] Playhead: every pane draws the replay position from `replay:position` while the Signals view shows a recording whole; seek moves it; absent outside the window and for live sources (GR-021) [agent: claude] *veto: 1.5 px solid `accent-primary`*
+- [x] Miter joins in `src/graph/engine/pack.ts` (shared vertex offset along the miter, cap 4 × half-width then bevel, no join across gaps); shader unchanged or minimally changed; Canvas2D already mitres (GR-020) [agent: claude] *as built: the line is drawn instanced from 3 floats per sample (P, A, B, C per instance), so the vertex shader was rewritten rather than minimally changed — veto; repeated rows of the shared time axis are dropped at pack time (zero-length segments twisted the GPU joins into gaps)*
+- [x] Context loss in `src/graph/engine/webgl2.ts`: forced re-init at 10 s by replacing the canvas (poisoned-canvas replacement), three init retries one frame apart, fallback only after the loss budget; diagnostics log each step (GR-006) [agent: claude]
+- [x] Unit tests: miter geometry, playhead mapping, a fake GL context driven through lose / no restore / re-init / fourth loss → fallback (GR-006 acceptance) [agent: claude]
+
+### v0.1.51 — Signals view rules: windowed fetch, paused state, ticks, focus ring
+**Goal:** Close the graphing and visual rules still Planned: LM-003's windowed fetch with recorded skip reasons, and VU-005 / VU-015 / VU-016 / VU-018 / VU-024 (VU-005, VU-016 and VU-018 are already in code and only need their tests). VU-011 and VU-017 are marked Superseded by GR-010 and GR-014/GR-018 (the user-set widths and always-on rings Constantin asked for) — *veto*.
+- [x] LM-003: push dedup on length + last time + series count + 4-sample tail with recorded skip reasons (unchanged / no data / all hidden / live off, readable in engine diagnostics); the engine is fed the live window (default 300 s, min 5 s) or the explicit range + 15 % guard; one recovery path refetches unwindowed on an empty result with live on (LM-003) [agent: claude]
+- [x] VU-015: the Signals plot shows its paused state inside each pane (the Trace's 2 px `warning` rule plus a `Paused` tag top-left), not only on the toolbar button (VU-015) [agent: claude]
+- [x] VU-024: one global `:focus-visible` rule (2 px `accent-primary` outline, 2 px offset) in the MUI theme; check every view by tabbing (VU-024) [agent: claude] *as built: also `Mui-focusVisible` (switches/checkboxes focus a hidden input), switch roots stop clipping the thumb ring, and tabs draw the ring 2 px inside their box because the WebView clipped it outside the 36 px tab strip — veto; tabbed 8 views (Trace, Signals, Network, Recorder, Rest-bus, Automation, Protocols, Settings) in the running app, every element stop showed a ring*
+- [x] Tests for VU-005 (reclaim, 17 signals), VU-016 (200 px axis ≤ 3 ticks), VU-018 (no overlay below 32 px) and LM-003 (static data → zero data calls over 600 frames with the reason); flip the SRS statuses [agent: claude]
+- [x] GR-006 extra: the loss budget forgives one loss per 60 s of stable rendering (from the last loss, recovery or forgiveness), not per minute of a fixed timer from mount (GR-006) [agent: claude]
+- [x] VU-016 was not met as coded (a 200 px axis emitted up to 6 ticks; the 1/2/5 rounding could step under 60 px): the step now climbs the ladder until the count, spacing and X label gap fit (VU-016) [agent: claude]
+
+### v0.1.52 — SOME/IP-TP and SOME/IP over TCP
+**Goal:** Segmented SOME/IP (TP flag) and SOME/IP on TCP are listed, dissected and decoded into signals; today both stay raw UDP/TCP rows. Also flag inconsistent message types (SP-020). IDs: SP-033, SP-034 (new), SP-020.
+- [x] `radeau-proto` SOME/IP-TP header codec and a bounded reassembler (1 MiB per message, 64 open, 2 s timeout; gaps, overlaps, timeouts counted) (SP-033) [agent: claude] *as built: one message in flight per flow (addresses, ports, service, method, client); a new session on the flow ends an incomplete one and counts it as a gap — veto (interleaved sessions on one flow would be lost)*
+- [x] SOME/IP over TCP from the per-connection stream reassembly already built for DoIP (DG-049; factor it out of `doip_console` into a shared TCP stream module), magic cookies skipped (SP-034) [agent: claude] *as built: `crates/radeau-engine/src/tcp_stream.rs` holds the stream and framing for both; a SOME/IP connection direction is followed from its first segment that starts on a believable header (version 1, known type, return code < 0x60, Length ≤ 1 MiB), at most 64 directions*
+- [x] Classification, Trace detail (segment offset / More, `continues message …`), signals decode (`signals.rs`) and Protocols analysis use the reassembled messages (SP-033, SP-034) [agent: claude] *as built: the `ty` column carries flags (TP 32, More 16, mismatch 64, TCP 128) and a TP row's preview starts at its TP header, so the Type reads `Notification · TP @1392 more`; the detail and an incremental Signals scan rebuild the messages in flight from the 2 s of frames before (at most 20 000) — veto*
+- [x] SP-020: an event type without the method high bit, or a request with it, carries a visible flag in the Trace row and detail (SP-020) [agent: claude]
+- [x] ecu-netsim emits one TP-segmented event and one SOME/IP-over-TCP service so both are visible in the demo; unit vectors per acceptance criterion [agent: claude] *as built: LidarClusters.PointCloud 0x1103:0x8002 (5600 bytes, 5 segments, 200 ms) and a new MapHorizon 0x1202 service over TCP 30510 (HorizonSegment 50 ms, HorizonGeometry 1 s), both added to `catalog/sensor-fusion.arxml`; one mismatched notification every 10 s — veto*
+
+### v0.1.53 — SOME/IP-SD: subscribe handshake and the SD monitor
+**Goal:** The simulator runs the full SD server/client lifecycle and RadEAU follows each service passively with a TTL state machine on the SOME/IP-SD page, correlated to the Trace. IDs: SD-002, SD-003, SD-004, SD-005, SD-007, NV-002.
+- [ ] ecu-netsim SD: initial wait (10–100 ms, seeded), repetition phase (30 ms doubling × 3), then cyclic offers; clients subscribe on offer, renew before TTL, Ack before any event to the subscriber, Nack on a configured bad eventgroup (SD-003, SD-007) [agent: claude]
+- [ ] Engine SD model, passive only: per service instance offer state with TTL countdown (down on expiry, down on StopOffer), per subscription state (requested / acked / nacked / expired), reboot detection by flag + session-id regression discarding learned state; built incrementally from the ring and from a whole file (SD-002, SD-004, SD-005) [agent: claude]
+- [ ] SOME/IP-SD page: state table with TTL countdown and transitions list; clicking a transition opens its frame in the Trace (TR-024 jump); `sd_state` on automation/MCP (NV-002) [agent: claude]
+- [ ] Tests: cadence against configured phases, no event before Ack on the monitor stream, killing a node → down within TTL + one cycle, same state attached before or after scenario start (within one TTL) [agent: claude]
+
+### v0.1.54 — gPTP: clock model, Pdelay and Announce, PTP status
+**Goal:** The simulator's nodes have drifting clocks disciplined by gPTP, emit Pdelay and Announce, stamp sensor payloads with PTP time, and the PTP page shows the sync tree with per-node offset and rate charts. IDs: PT-002, PT-003, PT-006, NV-003.
+- [ ] ecu-netsim per-node clock (offset, drift ppm) with a PI servo on Sync/Follow_Up; Pdelay (1 s) and Announce (1 s) with correction fields consumed; sensor payload stamps from the corrected node time (PT-002, PT-003, PT-006) [agent: claude]
+- [ ] Engine PTP analysis: per port offset to the grandmaster and rate ratio from Follow_Up / Pdelay as observed on the wire (`ptp_state`) (NV-003) [agent: claude]
+- [ ] PTP page: sync tree plus offset and rate charts on the standard chart stack (NV-003) [agent: claude]
+- [ ] Tests: 500 µs initial offset + 50 ppm converges below 5 µs within 30 simulated s (seeded, accelerated); cadence vectors; payload latency stable after convergence [agent: claude]
+
+### v0.1.55 — Simulator control channel, fault verbs and scenario file
+**Goal:** ecu-netsim gets its JSON-RPC control channel (TCP 5561) with every §7 fault verb and a versioned, seeded scenario file, so RadEAU's SD, PTP and Trace views can be shown reacting to faults. IDs: NS-005, NS-006.
+- [ ] Control channel on 127.0.0.1:5561 (loopback only; external bind refused without token + allowlist): `scenario_status`, `nodes_list`, `services_list` and the verbs `stop_offer`, `resume_offer`, `drop_events`, `delay_events`, `clock_step`, `clock_drift`, `reboot_node`, `pause_node`, `resume_node`, `link_flap` (NS-005) [agent: claude]
+- [ ] Scenario file: the built-in sensor-fusion scenario moved to a checked-in versioned file (`fixtures/scenarios/sensor-fusion.yaml`), validated with field-level errors, `--scenario PATH` (NS-006) [agent: claude] *veto: YAML through `serde_yaml_ng` (serde_yaml is unmaintained); JSON with the same schema if cargo-deny refuses it*
+- [ ] One test per verb asserting its effect on the monitor stream (offers stop, events missing/late, offset step then reconvergence, reboot flag, silence, link gap) and invalid-scenario messages [agent: claude]
+
+### v0.1.56 — Fuller UDS decoding
+**Goal:** The Trace detail and the DoIP console decode UDS beyond SID and NRC: DID and RID values with the loaded database, transfer sequences as one row, DTC records and the remaining services' fields (the backlog's "fuller UDS decode"). IDs: DG-055, DG-056, DG-057 (new).
+- [ ] DID/RID decode in `radeau-engine/src/dissect.rs` and the console through `radeau-diagdb` (database) or the ISO 0xF180–0xF19F names (DG-055) [agent: claude]
+- [ ] Transfer folding (0x34/0x35/0x36/0x37) in `doip_console`: counter continuity, bytes vs announced, throughput; console transfer row; `doip_trace_history` returns it (DG-056) [agent: claude]
+- [ ] Field decoders for 0x10 (P2/P2*), 0x11, 0x14, 0x19 (01, 02, 04, 06, 0A; DTC records and named status bits), 0x27, 0x28, 0x85 (DG-057) [agent: claude]
+- [ ] doip-ecu-sim scripts for a 64-block download and a 0x19 02 answer; unit vectors per criterion [agent: claude]
+
+### v0.1.57 — ARXML: variable-size members, MSB0 bit slices, byte-order override
+**Goal:** Adaptive events whose types hold vectors, strings or dynamic structs decode past those members, and classic-style packed bit slices and per-service byte order decode exactly. IDs: SP-035 (new), SP-022.
+- [ ] Per-message layout in `radeau-catalog`: length fields per SOME/IP transformation props, vectors of structs, strings, empty vectors, length past payload → rest missing (SP-035) [agent: claude]
+- [ ] MSB0 bit slices (byte offset + bit offset + width, straddling bytes) and a per-service byte-order override in the catalog model and `decode_scaled`; shared vector corpus in `fixtures/` (SP-022) [agent: claude] *veto: SP-022's "core and UI decoders" reads as the core decoder only — the UI no longer decodes payloads (GR-009)*
+- [ ] Synthetic adaptive fixture with these constructs; decoded values equal hand-computed ones [agent: claude]
+
+### v0.1.58 — Classic System Description ingest
+**Goal:** A classic-platform System Description (SOME/IP service instances, socket addresses, PDU triggerings, I-signal to I-PDU mappings) imports into the same catalog, so a classic extract plots signals like an adaptive one; today it is refused with one error. Built on synthetic fixtures only — no real classic extract is available. ID: SP-036 (new).
+- [ ] Importer path in `radeau-catalog` for classic markers: service instances, event groups, endpoints, PDU triggerings, I-signal mappings with start position, packing byte order and length, compu methods and units; per-element diagnostics; both flavours in one file import both (SP-036) [agent: claude]
+- [ ] Synthetic classic fixture (two services, four events, packed signals in both byte orders) and an ecu-netsim traffic profile that matches it; catalog_status and signal_samples checked over JSON-RPC [agent: claude]
+
+### v0.1.59 — Trace display filter expressions
+**Goal:** A Wireshark-style expression filter over the Trace, on the ring and over a whole file, with history and the same filter for agents (backlog "Wireshark-grade expression display filter"). IDs: TR-027, TR-028 (new).
+- [ ] Grammar and evaluator in Rust (core: file mode and `trace_query`) and TypeScript (UI ring), one shared corpus of valid/invalid expressions with positions in `fixtures/filter-corpus.json` (TR-027) [agent: claude] *veto: two parsers on one corpus, like the old dual decoder, to keep ring filtering in the UI frame budget*
+- [ ] Filter bar above the Trace: inline error with position, previous filter kept, ANDed with column filters; file-mode filter runs in the core with progress (TR-027) [agent: claude]
+- [ ] History (20) and named saved filters as `ui` settings; `trace_query {filter}` refuses invalid expressions with the position (TR-028) [agent: claude]
+- [ ] Tests: corpus in both parsers, 50,000-row ring within one frame budget, 200,000-frame file [agent: claude]
+
+### v0.1.60 — A rotated recording plays as one
+**Goal:** A recording rotated into several files (CP-018) opens, replays, lists and plots as one; v0.1.46 found the parts only replay one by one. ID: CP-043 (new).
+- [ ] Set detection in `radeau-pcap` / `capfile.rs` (name pattern + session comment), a reader chaining the parts with continuous times and frame numbers, missing part named (CP-043) [agent: claude]
+- [ ] Replay, seek across parts, time bar, Trace file mode index, Signals whole-file read and DoIP console on the set; `replay_open {path, set?}` (CP-043) [agent: claude]
+- [ ] `scripts/recorder-check.py rotated` replays the set as one and equals the live trace; unit test with a 3-part simulator set and a missing middle part [agent: claude]
+
+### v0.1.61 — Verify the graphing requirements
+**Goal:** 30 graphing requirements are Implemented without the evidence their acceptance criteria ask for (8 have no test at all: GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003). Write the tests, fix what fails, flip to Verified only what is shown. IDs: GR-001..GR-013 (except GR-006, done in v0.1.50), ZM-001..003, AS-001..004, LM-001, LM-002, LM-004, LM-005, MG-001..003, MG-005.
+- [ ] Engine conformance suite run against both engines with a fake GL (GR-001, GR-002, GR-004, GR-005, GR-007) and the WebGL2-disabled fallback (GR-003); error boundary with log export (GR-008) [agent: claude]
+- [ ] Interaction and loop: ZM-001..003 (add the ~60 Hz DOM throttle §9a says is missing, so ≤ 60 emissions/s on a 144 Hz display), AS-001..004, LM-001/002/004/005 with render-count and rAF-callback probes [agent: claude]
+- [ ] Panes and lists: MG-001..003, MG-005, GR-009..GR-013 against their acceptance criteria; update SRS statuses and regenerate the matrix [agent: claude]
+
+### v0.1.62 — Verify the UI, Trace and automation requirements
+**Goal:** Same for the UI side. IDs: VU-007, VU-010, VU-012, VU-021, VU-023, VU-029, VU-030, VU-038..041, VU-043, TR-019, TR-020, TR-022..024, TR-026, AU-011, AU-026..029.
+- [ ] Unit/render tests where missing (VU-007 tabular width over 1,000 updates, VU-012 no measurement during a 10,000-row scroll, VU-023 grayscale states, VU-040 plot restore, VU-041 Saved settings panel) [agent: claude]
+- [ ] Running-app checks over JSON-RPC 127.0.0.1:5555 under Xvfb for AU-011, AU-026..029, VU-029, VU-030, VU-038, VU-043 (including the max-speed replay v0.1.43 left open) [agent: claude]
+- [ ] TR-026 release-build bench with a generated 2 M-frame pcapng (first rows < 2 s, index ≤ 16 B/frame); flip statuses with numbers in the plan [agent: claude]
+
+### v0.1.63 — Verify the engine, diagnostics, rest-bus and capture requirements
+**Goal:** Same for the core. IDs: DG-016, DG-032, DG-036, DG-049..DG-054, RB-015, RB-016, RB-017, RB-019, RB-023, RB-033, CP-025, NS-004, HL-007.
+- [ ] DoIP tests against doip-ecu-sim: long-poll `uds_result` (DG-016), recovery report (DG-032), host/wire offset on a live lo capture (DG-036), console extraction/pairing/sources on ring and file (DG-049..054) [agent: claude]
+- [ ] Rest-bus: timing loop jitter measurement (RB-015), automation methods (RB-016), raw mode on a veth pair with tcpdump (RB-033), E2E P6 vectors (RB-019), page checks (RB-017, RB-023) [agent: claude]
+- [ ] CP-025 exit logging (kill paths), NS-004 pacing (±2 ms p99 over 60 s), HL-007 (glibc symbol check of the tarball binary); flip statuses with numbers [agent: claude]
+
+### v0.1.64 — Soak harness and memory gates
+**Goal:** The overnight resident-memory gate of SRS_streaming §8 has never existed. Build the harness, run the hour profile in the cloud, leave the 8 h run to a bench machine. IDs: PF-006, PF-007 (new).
+- [ ] `scripts/soak.mjs`: profiles smoke/hour/overnight, radeau-headless + ecu-netsim (and `--app` under Xvfb with plotting), RSS and heap sampling, progress assertion, slope gates, evidence bundle (PF-006) [agent: claude]
+- [ ] Run `hour` headless and app in the cloud; record slopes and any leak found; fix leaks found (PF-006) [agent: claude]
+- [ ] Release checklist line for the overnight run with the PF-007 thresholds (PF-007) [agent: claude] *veto: 5 MB/h headless, 20 MB/h app*
+- [ ] Overnight run on a bench or CI machine (PF-007) [agent: user]
+
+### v0.1.65 — Pushed signal updates and the script runner
+**Goal:** PRD §8.1 subscriptions (pushed, coalesced, rate-limited decoded values) and §8.4 script runner, both specified since the PRD and never built. IDs: AU-030, AU-031, AU-032 (new).
+- [ ] `signal_subscribe` / `signal_unsubscribe` and `signal_update` notifications on the automation connection, coalesced latest-wins per signal, drop counts, zero-subscriber short-circuit (AU-030) [agent: claude]
+- [ ] `signal_poll` for MCP clients in `radeau-mcp` (AU-031) [agent: claude]
+- [ ] Script runner in the engine (no shell, `python3 -u`, `RADEAU_PORT`, rate-limited lines, stop and reap, max 4) and Automation view › Scripts (AU-032) [agent: claude] *veto: any local automation client may start a script — same trust as the rest of the loopback port*
+- [ ] Integration on 127.0.0.1:5555 against the simulator; unit tests per criterion [agent: claude]
+
+### v0.1.66 — Node plane (TCP 5562)
+**Goal:** External processes attach as nodes through RadEAU's core (PRD §8.3): handshake and state machine, fan-out without echo, injection into the pipeline and onto the virtual bus or simulator link. Physical NIC transmit is left out. IDs: AU-033, AU-034, AU-035 (new).
+- [ ] Node plane server with the PRD §8.3 state machine, shared framing with the simulator monitor link, 16-node cap, loopback default (AU-033) [agent: claude]
+- [ ] Origin-tagged fan-out without echo, injection tagged `remote` + node id into the pipeline, onto the virtual bus / simulator link; bounded per-node queues with drops (AU-034) [agent: claude] *veto: no injection onto a live NIC (as declined for replay onto the network)*
+- [ ] Trace source column, Network view node list, `nodes_list` (AU-035); integration test with two Python/Rust test nodes over both backends [agent: claude]
+
+### v0.1.67 — Integration and release
+**Goal:** Verify main end to end after v0.1.48–v0.1.66 merge and release one build.
+- [ ] Verify main: workspace tests, clippy, fmt, cargo-deny, typecheck, unit suite, `npm run lint:ids`, trace matrix; running app under Xvfb: FFT and PiP, divider and CSV, playhead on a replay, SOME/IP-TP/TCP rows and signals, SD and PTP pages reacting to netsim fault verbs, UDS transfer row, expression filter on a file, rotated set as one, signal subscription and a script over 5555, two nodes on 5562; record real numbers including failures [agent: claude]
+- [ ] Version bump and CHANGELOG section [agent: claude]
+- [ ] Tag v0.1.67 on main and publish [agent: user — cloud sessions cannot push tags]
+
 ## v0.2 — Graphing
+
+> **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.
+
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against
 a synthetic in-app signal source, zero network dependencies.

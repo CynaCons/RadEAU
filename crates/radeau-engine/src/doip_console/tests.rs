@@ -140,8 +140,8 @@ fn dg_049_split_and_coalesced_messages() {
     assert_eq!(kinds, ["request", "ack", "positive"]);
     // The request completes in the frame that carried its last byte.
     assert_eq!(r.messages[0].frame_idx, 4);
-    assert_eq!(w.console.counters.messages, 3);
-    assert_eq!(w.console.counters.gaps, 0);
+    assert_eq!(w.console.counters.stream.messages, 3);
+    assert_eq!(w.console.counters.stream.gaps, 0);
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn dg_049_retransmission_and_reordering() {
     // Retransmitted whole: no second request.
     w.raw(2, tcp_frame(true, seq, ACK | PSH, &req));
     assert_eq!(w.rows().len(), 1);
-    assert!(w.console.counters.retransmitted_bytes >= req.len() as u64);
+    assert!(w.console.counters.stream.retransmitted_bytes >= req.len() as u64);
     // Response sent in two segments that arrive out of order.
     let resp = diag(0x1001, 0x0e80, &[0x50, 0x03, 0x00, 0x32, 0x01, 0xf4]);
     let s0 = w.seq[1];
@@ -176,7 +176,7 @@ fn dg_049_cut_frame_hole_resynchronises() {
     w.seq[0] += big.len() as u32;
     frame.truncate(60);
     w.raw(1, frame);
-    assert_eq!(w.console.counters.gaps, 1);
+    assert_eq!(w.console.counters.stream.gaps, 1);
     assert!(w.rows().is_empty());
     // The next request parses after the hole.
     w.send(2, true, &diag(0x0e80, 0x1001, &[0x3e, 0x00]));
@@ -219,7 +219,7 @@ fn cp_042_segment_lost_by_the_capture_is_skipped_once_the_peer_acks_past_it() {
     assert_eq!(rows[0].sid, Some(0x10));
     assert_eq!(rows[0].outcome, Some(Outcome::Positive));
     assert_eq!(rows[0].latency_ms, Some(1.0));
-    assert_eq!(w.console.counters.gaps, 1);
+    assert_eq!(w.console.counters.stream.gaps, 1);
 }
 
 #[test]

@@ -367,6 +367,9 @@ pub fn trace_file_distinct(
     })
 }
 
+/// Frames a file frame's detail replays before it (SP-033, SP-034).
+const FILE_LOOKBACK_FRAMES: u64 = 4096;
+
 /// TR-025: the detail of frame `frame` (from 1) of a file: the ring's
 /// dissection, plus a first layer naming the capture's link type when the
 /// Ethernet header was synthesised (CP-038) and the frame comment (CP-039).
@@ -395,6 +398,35 @@ pub fn trace_file_frame(
         record.orig_len as usize,
         catalog,
     );
+    let classified = classify(&index, &read, &mut EndpointTable::default());
+    if crate::someip_stream::SomeIpStreams::wants(&classified) {
+        // SP-033, SP-034: replay the frames before it (bounded) so the
+        // detail shows the message this frame completes or continues.
+        let first = (frame - 1).saturating_sub(FILE_LOOKBACK_FRAMES);
+        let from_ns = record.ts_ns.saturating_sub(2_000_000_000);
+        let mut prior = Vec::new();
+        if first < frame - 1 {
+            let mut back = FileCursor::new(path, &index);
+            if let Some(f) = back.frame(first)? {
+                let mut next = Some(f);
+                while let Some(f) = next.take() {
+                    if f.n + 1 >= frame {
+                        break;
+                    }
+                    if f.record.ts_ns >= from_ns {
+                        prior.push((f.n + 1, t_s(&index, f.record.ts_ns), f.record.wire));
+                    }
+                    next = back.next_frame()?;
+                }
+            }
+        }
+        crate::someip_stream::annotate(
+            &mut detail,
+            prior.iter().map(|(n, t, w)| (*n, *t, w.as_slice())),
+            &record.wire,
+            catalog,
+        );
+    }
     let mut extra = Vec::new();
     if record.link_type != radeau_pcap::LINKTYPE_ETHERNET {
         extra.push(crate::dissect::FrameLayer {

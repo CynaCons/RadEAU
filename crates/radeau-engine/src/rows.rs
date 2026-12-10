@@ -327,7 +327,7 @@ fn display_name_and_type(frame: &GenFrame) -> (String, String) {
     match frame.proto {
         PROTO_SOMEIP => (
             format!("Service 0x{:04X}.0x{:04X}", frame.svc, frame.method),
-            someip_type(frame.msg_type).into(),
+            someip_type_label(frame),
         ),
         PROTO_SD => {
             let ty = sd_type(frame.msg_type);
@@ -446,6 +446,33 @@ fn someip_type(ty: u8) -> &'static str {
         SOMEIP_TY_ERROR => "Error",
         _ => "Other",
     }
+}
+
+/// The Type column with its flags: SP-033 `TP @offset more|last` (the
+/// offset from the preview, which starts at the TP header), SP-020 `⚑
+/// type/method-id mismatch`, SP-034 `TCP`.
+fn someip_type_label(frame: &GenFrame) -> String {
+    let ty = frame.msg_type;
+    let mut out = someip_type(someip_base_ty(ty)).to_string();
+    if ty == SOMEIP_TY_OTHER {
+        return out;
+    }
+    if ty & SOMEIP_TY_FLAG_TP != 0 {
+        let word = u32::from_be_bytes([frame.snap[0], frame.snap[1], frame.snap[2], frame.snap[3]]);
+        let more = if ty & SOMEIP_TY_FLAG_MORE != 0 {
+            "more"
+        } else {
+            "last"
+        };
+        out.push_str(&format!(" · TP @{} {more}", word & !0xF));
+    }
+    if ty & SOMEIP_TY_FLAG_TCP != 0 {
+        out.push_str(" · TCP");
+    }
+    if ty & SOMEIP_TY_FLAG_MISMATCH != 0 {
+        out.push_str(" · ⚑ type/method-id mismatch");
+    }
+    out
 }
 
 fn sd_type(ty: u8) -> &'static str {

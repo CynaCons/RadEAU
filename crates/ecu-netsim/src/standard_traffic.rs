@@ -475,7 +475,7 @@ fn avtp_frame(seq: u8, ms: u64) -> Vec<u8> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn tcp4(
+pub(crate) fn tcp4(
     src_mac: [u8; 6],
     dst_mac: [u8; 6],
     src: [u8; 4],

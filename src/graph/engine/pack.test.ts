@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
-  FLOATS_PER_SEGMENT,
-  FLOATS_PER_VERTEX,
+  cornerOffset,
+  FLOATS_PER_POINT,
   isSample,
   markerDiameter,
   markerHoleRatio,
   MARKER_RING_PX,
   MAX_FLOATS,
   nextCapacity,
+  MIN_SEGMENT_PX,
+  MITER_LIMIT,
+  packLine,
   packMarkers,
-  packSegments,
   sampledSignature,
+  segmentCount,
+  segmentVertex,
+  VERTS_PER_SEGMENT,
+  type LinePoint,
+  type Vec2,
 } from "./pack";
 
 describe("allocation policy (GR-005)", () => {
@@ -31,25 +38,221 @@ describe("allocation policy (GR-005)", () => {
   });
 });
 
-describe("triangle packing (GR-001, GR-007)", () => {
-  it("emits one quad per segment for every in-window sample, no decimation", () => {
+describe("line packing (GR-001, GR-007)", () => {
+  it("packs every in-window sample, no decimation, framed by gap points at the array ends", () => {
     const n = 1000;
     const x = Float64Array.from({ length: n }, (_, i) => 100 + i);
     const y = Float64Array.from({ length: n }, (_, i) => (i === 500 ? 1e6 : 0));
-    const out = new Float32Array(n * FLOATS_PER_SEGMENT);
-    const floats = packSegments(x, y, 0, n, 100, out);
-    expect(floats).toBe((n - 1) * FLOATS_PER_SEGMENT);
+    const out = new Float32Array((n + 2) * FLOATS_PER_POINT);
+    const floats = packLine(x, y, 0, n, 100, out);
+    expect(floats).toBe((n + 2) * FLOATS_PER_POINT);
+    expect(segmentCount(floats)).toBe(n - 1);
+    // Frame points: gaps (valid 0) before the first and after the last sample.
+    expect(out[2]).toBe(0);
+    expect(out[floats - 1]).toBe(0);
     // X is stored relative to the origin; the spike survives at full amplitude.
-    expect(out[0]).toBe(0);
+    expect(out[3]).toBe(0);
+    expect(out[5]).toBe(1);
     let max = 0;
-    for (let i = 1; i < floats; i += 5) max = Math.max(max, out[i] as number);
+    for (let i = 1; i < floats; i += FLOATS_PER_POINT) max = Math.max(max, out[i] as number);
     expect(max).toBe(1e6);
   });
-  it("breaks the line at a non-finite sample", () => {
+  it("frames a slice with its real neighbours so the slice edges join", () => {
+    const x = [0, 1, 2, 3, 4, 5];
+    const y = [0, 1, 0, 1, 0, 1];
+    const out = new Float32Array(6 * FLOATS_PER_POINT);
+    expect(packLine(x, y, 2, 4, 2, out)).toBe(4 * FLOATS_PER_POINT);
+    // Points 1, 2, 3, 4 relative to x[2], all valid.
+    expect(Array.from(out.subarray(0, 12))).toEqual([-1, 1, 1, 0, 0, 1, 1, 1, 1, 2, 0, 1]);
+  });
+  it("writes a non-finite sample as a gap point that breaks the line", () => {
     const x = Float64Array.from([0, 1, 2, 3]);
     const y = Float64Array.from([1, NaN, 2, 3]);
-    const out = new Float32Array(4 * FLOATS_PER_SEGMENT);
-    expect(packSegments(x, y, 0, 4, 0, out)).toBe(FLOATS_PER_SEGMENT);
+    const out = new Float32Array(6 * FLOATS_PER_POINT);
+    const floats = packLine(x, y, 0, 4, 0, out);
+    const pts = points(out, floats);
+    // Segments 0→1 and 1→2 touch the gap: not drawn. Segment 2→3 is.
+    expect(drawn(pts, 0)).toBe(false);
+    expect(drawn(pts, 1)).toBe(false);
+    expect(drawn(pts, 2)).toBe(true);
+  });
+  it("draws nothing for fewer than two samples", () => {
+    const out = new Float32Array(3 * FLOATS_PER_POINT);
+    expect(packLine([0], [1], 0, 1, 0, out)).toBe(0);
+  });
+});
+
+// The packed buffer read as the shader reads it, with data units taken as
+// screen pixels (the tests below pick coordinates in px).
+function points(buf: Float32Array, floats: number): LinePoint[] {
+  const pts: LinePoint[] = [];
+  for (let o = 0; o < floats; o += FLOATS_PER_POINT) {
+    pts.push({ x: buf[o] as number, y: buf[o + 1] as number, valid: buf[o + 2] === 1 });
+  }
+  return pts;
+}
+
+function instance(pts: LinePoint[], i: number, half: number): (Vec2 | null)[] {
+  const [p, a, b, c] = [pts[i], pts[i + 1], pts[i + 2], pts[i + 3]] as LinePoint[];
+  return Array.from({ length: VERTS_PER_SEGMENT }, (_, v) => segmentVertex(p!, a!, b!, c!, v, half));
+}
+
+function drawn(pts: LinePoint[], i: number): boolean {
+  return instance(pts, i, 1)[0] !== null;
+}
+
+function polyline(xy: [number, number][]): LinePoint[] {
+  const out = new Float32Array((xy.length + 2) * FLOATS_PER_POINT);
+  const floats = packLine(
+    xy.map((p) => p[0]),
+    xy.map((p) => p[1]),
+    0,
+    xy.length,
+    0,
+    out,
+  );
+  return points(out, floats);
+}
+
+const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+const area = (a: Vec2, b: Vec2, c: Vec2) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+
+describe("mitred joins (GR-020)", () => {
+  const H = 3; // half-width of a 6 px stroke
+
+  it("a 90° turn puts the shared vertex on the miter at √2 × half-width", () => {
+    const pts = polyline([
+      [0, 0],
+      [100, 0],
+      [100, 100],
+    ]);
+    const corner = { x: 100, y: 0 };
+    const first = instance(pts, 0, H); // 0→1, its B end at the corner
+    const second = instance(pts, 1, H); // 1→2, its A end at the corner
+    // Quad template: 0 A+, 1 A-, 2 B+, 5 B-.
+    for (const v of [first[2]!, first[5]!, second[0]!, second[1]!]) {
+      expect(dist(v, corner)).toBeCloseTo(Math.SQRT2 * H, 9);
+    }
+    // The two segments share each side's vertex: no notch, no overlap.
+    expect(dist(first[2]!, second[0]!)).toBeCloseTo(0, 9);
+    expect(dist(first[5]!, second[1]!)).toBeCloseTo(0, 9);
+    // Left turn: the outer (right) corner is out at (100 + h, -h).
+    expect(first[5]!.x).toBeCloseTo(100 + H, 9);
+    expect(first[5]!.y).toBeCloseTo(-H, 9);
+    // Under a miter the join triangle collapses (zero area).
+    expect(area(second[6]!, second[7]!, second[8]!)).toBeCloseTo(0, 9);
+  });
+
+  it("a 170° turn is bevelled at the cap", () => {
+    const turn = (170 * Math.PI) / 180;
+    const pts = polyline([
+      [0, 0],
+      [100, 0],
+      [100 + 100 * Math.cos(turn), 100 * Math.sin(turn)],
+    ]);
+    const corner = { x: 100, y: 0 };
+    const first = instance(pts, 0, H);
+    const second = instance(pts, 1, H);
+    // Each segment ends square at the corner (its own normal, half-width away)…
+    for (const v of [first[2]!, first[5]!, second[0]!, second[1]!]) {
+      expect(dist(v, corner)).toBeCloseTo(H, 9);
+    }
+    // …and the join triangle fills the outer wedge between the two ends.
+    const [centre, prevCorner, ownCorner] = [second[6]!, second[7]!, second[8]!];
+    expect(dist(centre, corner)).toBeCloseTo(0, 9);
+    expect(dist(prevCorner, first[5]!)).toBeCloseTo(0, 9); // left turn: outer = right side
+    expect(dist(ownCorner, second[1]!)).toBeCloseTo(0, 9);
+    expect(area(centre, prevCorner, ownCorner)).toBeGreaterThan(0.1);
+    // No vertex of the corner goes past the cap.
+    const atCorner = [first[2], first[3], first[5], second[0], second[1], second[4], ...second.slice(6)];
+    for (const v of atCorner) expect(dist(v!, corner)).toBeLessThanOrEqual(MITER_LIMIT * H + 1e-9);
+  });
+
+  it("mitres up to 4 × half-width and bevels beyond", () => {
+    const left = { x: 0, y: 1 };
+    const at = (deg: number) => {
+      // Normal of a segment turned by `deg` from east.
+      const r = (deg * Math.PI) / 180;
+      return { x: -Math.sin(r), y: Math.cos(r) };
+    };
+    // 140° turn: half/cos(70°) = 2.92 h, mitred.
+    const m140 = cornerOffset(left, at(140), true, 1);
+    expect(Math.hypot(m140.x, m140.y)).toBeCloseTo(1 / Math.cos((70 * Math.PI) / 180), 9);
+    // 160° turn: half/cos(80°) = 5.76 h > 4 h, bevelled (own normal).
+    expect(cornerOffset(left, at(160), true, 1)).toEqual(left);
+    // A reversal has no miter at all.
+    expect(cornerOffset(left, at(180), true, 1)).toEqual(left);
+    // A straight run keeps the plain half-width.
+    const straight = cornerOffset(left, left, true, 2);
+    expect(straight.x).toBeCloseTo(0, 12);
+    expect(straight.y).toBeCloseTo(2, 12);
+  });
+
+  it("drops repeated rows so a corner on a shared time axis still mitres", () => {
+    // Rows of other signals at the same instant repeat a point: a
+    // zero-length segment, whose direction on the GPU is rounding noise that
+    // twisted the neighbours' joins into notches.
+    const pts = polyline([
+      [0, 0],
+      [100, 0],
+      [100, 0],
+      [100, 0],
+      [100, 100],
+    ]);
+    expect(pts).toHaveLength(5); // frame point, 3 distinct points, frame point
+    const second = instance(pts, 1, H);
+    expect(dist(second[0]!, { x: 100, y: 0 })).toBeCloseTo(Math.SQRT2 * H, 9);
+  });
+
+  it("draws a segment shorter than MIN_SEGMENT_PX square along +X, and makes no join with it", () => {
+    const pts = polyline([
+      [0, 0],
+      [100, 0],
+      [100 + MIN_SEGMENT_PX / 2, 0],
+      [100 + MIN_SEGMENT_PX / 2, 100],
+    ]);
+    const tiny = instance(pts, 1, H);
+    expect(tiny[0]).toEqual({ x: 100, y: H }); // A+, plain half-width
+    expect(tiny[1]).toEqual({ x: 100, y: -H }); // A-
+    for (const v of [6, 7, 8]) expect(dist(tiny[v]!, { x: 100, y: 0 })).toBe(0); // no join triangle
+    const first = instance(pts, 0, H);
+    expect(dist(first[2]!, { x: 100, y: 0 })).toBeCloseTo(H, 9); // square end
+  });
+
+  it("a dense flat run of sub-MIN_SEGMENT_PX segments stays one continuous stroke", () => {
+    // 1000 rows over 4 px: every segment is 0.004 px long.
+    const xy = Array.from({ length: 1000 }, (_, i): [number, number] => [i * 0.004, 50]);
+    const pts = polyline(xy);
+    let covered = 0;
+    for (let i = 0; i < pts.length - 3; i++) {
+      const q = instance(pts, i, H);
+      expect(q[0]).not.toBeNull();
+      expect(q[0]!.y - q[1]!.y).toBeCloseTo(2 * H, 3); // full stroke width
+      covered += q[2]!.x - q[0]!.x;
+    }
+    expect(covered).toBeCloseTo(999 * 0.004, 3);
+  });
+
+  it("a gap ends the strip with no join", () => {
+    const pts = polyline([
+      [0, 0],
+      [100, 0],
+      [NaN, NaN],
+      [200, 0],
+      [200, 100],
+      [300, 100],
+    ]);
+    expect(drawn(pts, 1)).toBe(false); // 100→gap
+    expect(drawn(pts, 2)).toBe(false); // gap→200
+    const after = instance(pts, 3, H); // 200,0 → 200,100, previous point is the gap
+    const a = { x: 200, y: 0 };
+    // Square start: plain half-width along its own normal, no join triangle.
+    expect(dist(after[0]!, a)).toBeCloseTo(H, 9);
+    expect(dist(after[1]!, a)).toBeCloseTo(H, 9);
+    for (const v of [6, 7, 8]) expect(dist(after[v]!, a)).toBe(0);
+    // The segment before the gap ends square too.
+    const before = instance(pts, 0, H);
+    expect(dist(before[2]!, { x: 100, y: 0 })).toBeCloseTo(H, 9);
   });
 });
 
@@ -93,25 +296,24 @@ describe("sample markers (GR-014)", () => {
     const x = [0, 1, 2, 3, 4, 5];
     const y = [NaN, 1, 1, 2, 2, 5];
     const mask = [0, 1, 0, 1, 0, 1]; // rows 2 and 4 hold the previous value
-    const out = new Float32Array(x.length * FLOATS_PER_VERTEX);
+    const out = new Float32Array(x.length * FLOATS_PER_POINT);
     const n = packMarkers(x, y, mask, 0, x.length, 0, out);
-    expect(n / FLOATS_PER_VERTEX).toBe(3);
-    const pts = [0, 1, 2].map((k) => [out[k * FLOATS_PER_VERTEX], out[k * FLOATS_PER_VERTEX + 1]]);
+    expect(n / FLOATS_PER_POINT).toBe(3);
+    const pts = [0, 1, 2].map((k) => [out[k * FLOATS_PER_POINT], out[k * FLOATS_PER_POINT + 1]]);
     expect(pts).toEqual([[1, 1], [3, 2], [5, 5]]);
-    // A point is its own "other" endpoint with a zero side: the line shader
-    // projects it without offset.
+    // Same point layout as the line, flagged valid.
     expect(out[2]).toBe(1);
-    expect(out[3]).toBe(1);
-    expect(out[4]).toBe(0);
   });
 
   it("marks an isolated sample between gaps, which has no line segment", () => {
     const x = [0, 1, 2];
     const y = [NaN, 4, NaN];
-    const seg = new Float32Array(3 * FLOATS_PER_SEGMENT);
-    expect(packSegments(x, y, 0, 3, 0, seg)).toBe(0);
-    const pts = new Float32Array(3 * FLOATS_PER_VERTEX);
-    expect(packMarkers(x, y, null, 0, 3, 0, pts)).toBe(FLOATS_PER_VERTEX);
+    const seg = new Float32Array(5 * FLOATS_PER_POINT);
+    const lp = points(seg, packLine(x, y, 0, 3, 0, seg));
+    expect(drawn(lp, 0)).toBe(false);
+    expect(drawn(lp, 1)).toBe(false);
+    const pts = new Float32Array(3 * FLOATS_PER_POINT);
+    expect(packMarkers(x, y, null, 0, 3, 0, pts)).toBe(FLOATS_PER_POINT);
   });
 
   it("treats every finite row as a sample when there is no mask", () => {

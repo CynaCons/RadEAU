@@ -5,6 +5,7 @@
 //! supplied seed; monitor clients use bounded, independent writer queues.
 
 mod diagnostic;
+mod someip_transport;
 mod standard_traffic;
 
 use radeau_catalog::{BaseType, Catalog, Signal};
@@ -260,6 +261,7 @@ where
     let mut frames = 0u64;
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
+    let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut send = |record: Record| -> io::Result<()> {
         emit(record)?;
         frames += 1;
@@ -278,6 +280,13 @@ where
             })?;
         }
         for scheduled in standard.frames_at(time_ms, &mut ident) {
+            send(Record {
+                time,
+                port: scheduled.port,
+                frame: scheduled.frame,
+            })?;
+        }
+        for scheduled in transport.frames_at(time_ms, &mut ident, catalog) {
             send(Record {
                 time,
                 port: scheduled.port,
@@ -516,6 +525,7 @@ fn run(
     let mut ident = 1;
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
+    let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut diagnostic_ms = 0u64;
     while running.load(Ordering::Relaxed) {
         accept(&listener, &mut clients);
@@ -534,6 +544,17 @@ fn run(
                 );
             }
             for scheduled in standard.frames_at(diagnostic_ms, &mut ident) {
+                emit(
+                    &mut clients,
+                    &mut udp,
+                    Record {
+                        time: diagnostic_ms.saturating_mul(1_000_000),
+                        port: scheduled.port,
+                        frame: scheduled.frame,
+                    },
+                );
+            }
+            for scheduled in transport.frames_at(diagnostic_ms, &mut ident, catalog) {
                 emit(
                     &mut clients,
                     &mut udp,
@@ -799,6 +820,11 @@ fn event(
 fn waveform(signal: &Signal, phase: f64, rng: &mut u64) -> f64 {
     let sine = phase.sin();
     match signal.name.as_str() {
+        "SegmentId" | "ShapePoints" => (phase * 20.0).floor().rem_euclid(4096.0),
+        "SpeedLimit" => [50.0, 80.0, 100.0, 130.0][(phase / 5.0).floor().rem_euclid(4.0) as usize],
+        "Curvature" => 0.002 * sine,
+        "Gradient" => 3.0 * phase.cos(),
+        "HorizonLength" => 1500.0 + 500.0 * sine,
         n if n.contains("Count") => (8.0 + (phase / 3.0).floor()).rem_euclid(80.0),
         "FrameCounter" => (phase * 20.0).floor().rem_euclid(u16::MAX as f64),
         "PointCount" => 12_000.0 + 2_000.0 * sine,
@@ -1108,7 +1134,10 @@ mod tests {
         .unwrap();
         // 10 s at seed 7 with the periodic discovery exchanges (RS/RA every
         // 5 s land at 0, 5 and 10 s; NS/NA + mDNS at 0.1 s; DHCP at 0.2 s).
-        assert_eq!(count, 12_116 - 9_000);
+        // SP-033/SP-034/SP-020 demo traffic: 3 handshake segments, 50 TP
+        // events of 5 segments, 101 TCP flushes (234 frames with their
+        // ACKs) and one type/method-id mismatch.
+        assert_eq!(count, 12_116 - 9_000 + 3 + 250 + 234 + 1);
         assert_eq!(records.len() as u64, count);
         assert!(records.windows(2).all(|pair| pair[0].time <= pair[1].time));
         assert_eq!(records.first().unwrap().time, 0);
@@ -1130,6 +1159,7 @@ mod tests {
         let mut ptp_announce = 0;
         let mut http = 0;
         let mut tls = 0;
+        let (mut tp_segments, mut mismatches, mut someip_tcp) = (0, 0, 0);
         for record in records {
             ports[usize::from(record.port - 1)] = true;
             if record.frame.len() < 14 {
@@ -1181,7 +1211,12 @@ mod tests {
                                 (123, 49123) | (49123, 123) => ntp += 1,
                                 (319, 319) => ptp_sync += 1,
                                 (320, 320) => ptp_announce += 1,
-                                _ => {}
+                                _ => {
+                                    if let Ok((h, _)) = someip::parse(udp.payload) {
+                                        tp_segments += usize::from(someip::is_tp(h.message_type));
+                                        mismatches += usize::from(someip::type_mismatch(&h));
+                                    }
+                                }
                             }
                         }
                         ipv4::PROTOCOL_TCP => {
@@ -1189,6 +1224,7 @@ mod tests {
                             match (tcp.src_port, tcp.dst_port) {
                                 (80, _) | (_, 80) => http += 1,
                                 (443, _) | (_, 443) => tls += 1,
+                                (30510, _) | (_, 30510) => someip_tcp += 1,
                                 _ => {}
                             }
                         }
@@ -1214,6 +1250,8 @@ mod tests {
         assert_eq!(ptp_announce, 6);
         assert_eq!(http, 5);
         assert_eq!(tls, 5);
+        // SP-033, SP-034, SP-020
+        assert_eq!((tp_segments, mismatches, someip_tcp), (250, 1, 237));
     }
 
     #[test]

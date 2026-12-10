@@ -4,7 +4,7 @@
  */
 import type { ChartLayout, Range } from "../layout";
 import type { Viewport } from "../viewport";
-import type { DiagnosticsSnapshot } from "./diagnostics";
+import type { DiagLevel, DiagnosticsSnapshot } from "./diagnostics";
 
 export type RendererKind = "webgl2" | "canvas2d";
 
@@ -66,6 +66,10 @@ export interface ChartEngine {
   resize(width: number, height: number): void;
   redraw(): void;
   getDiagnostics(): DiagnosticsSnapshot;
+  /** LM-003: the plot's feed decisions, kept in this engine's diagnostics. */
+  count(name: string, by?: number): void;
+  gauge(name: string, value: number): void;
+  note(level: DiagLevel, context: string, message: string): void;
   dispose(): void;
 }
 

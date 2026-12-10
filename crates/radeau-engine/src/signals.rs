@@ -16,6 +16,7 @@ use radeau_catalog::{Catalog, Signal};
 use radeau_proto::someip;
 use serde::{Deserialize, Serialize};
 
+use crate::someip_stream::SomeIpStreams;
 use crate::{capture::CaptureState, catalog::CatalogState, dissect::FrameRing};
 
 /// Frames visited per call. Bounds the time the ring lock is held so the
@@ -100,12 +101,27 @@ fn resolve(keys: &[SignalKey], catalog: Option<&Catalog>) -> (Vec<Option<Resolve
 /// Appends one row per SOME/IP message of `frame` that carries a requested
 /// signal. Shared by the ring scan and the file scan so both decode alike.
 fn decode_frame(
+    streams: &mut SomeIpStreams,
     frame: &crate::frame::GenFrame,
     wire: &[u8],
     resolved: &[Option<Resolved>],
     t: &mut Vec<f64>,
     values: &mut [Vec<Option<f64>>],
 ) {
+    if SomeIpStreams::wants(frame) {
+        // SP-033, SP-034: TP segments and TCP segments go through the
+        // reassembly; their messages decode where they became whole.
+        let ev = streams.feed(frame.idx, crate::someip_stream::t_ns(frame.t_s), wire);
+        for m in &ev.messages {
+            decode_message(frame.t_s, &m.header, &m.payload, resolved, t, values);
+        }
+        // A datagram's other, whole messages still decode below.
+        if frame.proto != crate::codes::PROTO_SOMEIP
+            || frame.msg_type & crate::codes::SOMEIP_TY_FLAG_TCP != 0
+        {
+            return;
+        }
+    }
     if frame.proto != crate::codes::PROTO_SOMEIP {
         return;
     }
@@ -114,29 +130,43 @@ fn decode_frame(
     };
     // A datagram may carry several SOME/IP messages back to back.
     while let Ok((header, payload)) = someip::parse(rest) {
-        let mut row: Option<usize> = None;
-        for (col, r) in resolved.iter().enumerate() {
-            let Some(r) = r else { continue };
-            if r.service != header.service_id || r.event != header.method_id {
-                continue;
-            }
-            let Some(v) = radeau_catalog::decode_scaled(&r.signal, payload) else {
-                continue;
-            };
-            let at = *row.get_or_insert_with(|| {
-                t.push(frame.t_s);
-                for c in values.iter_mut() {
-                    c.push(None);
-                }
-                t.len() - 1
-            });
-            values[col][at] = v.is_finite().then_some(v);
+        if !someip::is_tp(header.message_type) {
+            decode_message(frame.t_s, &header, payload, resolved, t, values);
         }
         let size = 8usize.saturating_add(header.length as usize);
         match rest.get(size..) {
             Some(next) if !next.is_empty() => rest = next,
             _ => break,
         }
+    }
+}
+
+/// One row for a message that carries a requested signal.
+fn decode_message(
+    t_s: f64,
+    header: &someip::SomeIpHeader,
+    payload: &[u8],
+    resolved: &[Option<Resolved>],
+    t: &mut Vec<f64>,
+    values: &mut [Vec<Option<f64>>],
+) {
+    let mut row: Option<usize> = None;
+    for (col, r) in resolved.iter().enumerate() {
+        let Some(r) = r else { continue };
+        if r.service != header.service_id || r.event != header.method_id {
+            continue;
+        }
+        let Some(v) = radeau_catalog::decode_scaled(&r.signal, payload) else {
+            continue;
+        };
+        let at = *row.get_or_insert_with(|| {
+            t.push(t_s);
+            for c in values.iter_mut() {
+                c.push(None);
+            }
+            t.len() - 1
+        });
+        values[col][at] = v.is_finite().then_some(v);
     }
 }
 
@@ -155,10 +185,29 @@ pub(crate) fn scan(
     let mut values: Vec<Vec<Option<f64>>> = vec![Vec::new(); keys.len()];
     let any = resolved.iter().any(Option::is_some);
     let mut visited = 0usize;
+    // SP-033, SP-034: messages in flight at the cursor are rebuilt from the
+    // frames just before it, which emit nothing again.
+    let mut streams = SomeIpStreams::default();
+    if any {
+        if let Some(a) = after {
+            if let Some(at) = ring.frame_t_s(a) {
+                for f in ring.lookback(a + 1, at) {
+                    streams.feed(f.idx, crate::someip_stream::t_ns(f.t_s), &f.wire);
+                }
+            }
+        }
+    }
     let last = ring.visit_after(after, SCAN_LIMIT, |frame| {
         visited += 1;
         if any {
-            decode_frame(&frame.frame, &frame.wire, &resolved, &mut t, &mut values);
+            decode_frame(
+                &mut streams,
+                &frame.frame,
+                &frame.wire,
+                &resolved,
+                &mut t,
+                &mut values,
+            );
         }
     });
     SignalBatch {
@@ -215,6 +264,8 @@ struct FileCursor {
     next_frame: u64,
     first_ts: Option<u64>,
     endpoints: crate::endpoints::EndpointTable,
+    /// SP-033, SP-034: messages in flight, carried from call to call.
+    streams: SomeIpStreams,
     ended: bool,
 }
 
@@ -228,6 +279,7 @@ impl FileCursor {
             next_frame: 0,
             first_ts: None,
             endpoints: crate::endpoints::EndpointTable::default(),
+            streams: SomeIpStreams::default(),
             ended: false,
         })
     }
@@ -329,7 +381,15 @@ fn scan_file(
             let Some(record) = cursor.next(&source.path)? else {
                 break;
             };
-            cursor.first_ts.get_or_insert(record.ts_ns);
+            let first = *cursor.first_ts.get_or_insert(record.ts_ns);
+            // Messages in flight at `start` need the frames before it.
+            if start - cursor.next_frame <= crate::someip_stream::LOOKBACK_FRAMES as u64 {
+                cursor.streams.feed(
+                    cursor.next_frame,
+                    record.ts_ns.saturating_sub(first),
+                    &record.wire,
+                );
+            }
             cursor.next_frame += 1;
         }
         source.cursor = Some(cursor);
@@ -362,7 +422,14 @@ fn scan_file(
             record.dir,
             &mut cursor.endpoints,
         );
-        decode_frame(&frame, &record.wire, &resolved, &mut t, &mut values);
+        decode_frame(
+            &mut cursor.streams,
+            &frame,
+            &record.wire,
+            &resolved,
+            &mut t,
+            &mut values,
+        );
     }
     Ok(SignalBatch {
         t,

@@ -37,6 +37,8 @@ pub mod rows;
 pub mod settings;
 pub mod signals;
 pub mod simlink;
+pub mod someip_stream;
+pub mod tcp_stream;
 pub mod topology;
 pub mod tracefile;
 pub mod ui;

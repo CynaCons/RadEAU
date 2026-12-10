@@ -518,6 +518,7 @@ struct BurstAcc {
 #[derive(Default)]
 struct Analyzer {
     overview: OverviewAcc,
+    streams: crate::someip_stream::SomeIpStreams,
     someip: SomeipAcc,
     sd: SdAcc,
     ptp: PtpAcc,
@@ -541,8 +542,33 @@ impl Analyzer {
         if self.sections.overview {
             self.process_overview(frame, wire, t_ns);
         }
-        if self.sections.someip && frame.proto == PROTO_SOMEIP {
-            self.process_someip(frame, wire, t_ns);
+        if self.sections.someip {
+            if crate::someip_stream::SomeIpStreams::wants(frame) {
+                // SP-033, SP-034: TP and TCP messages count once, where they
+                // became whole.
+                let ev = self.streams.feed(frame.idx, t_ns, wire);
+                for m in ev.messages {
+                    let h = m.header;
+                    let ty = crate::classify::someip_ty(h.message_type);
+                    self.process_someip(
+                        frame,
+                        wire,
+                        t_ns,
+                        (h.service_id, h.method_id),
+                        ty,
+                        i32::from(h.session_id),
+                    );
+                }
+            } else if frame.proto == PROTO_SOMEIP {
+                self.process_someip(
+                    frame,
+                    wire,
+                    t_ns,
+                    (frame.svc, frame.method),
+                    someip_base_ty(frame.msg_type),
+                    frame.session,
+                );
+            }
         }
         if self.sections.sd && frame.proto == PROTO_SD {
             self.process_sd(frame, wire, t_ns);
@@ -599,15 +625,22 @@ impl Analyzer {
         }
     }
 
-    fn process_someip(&mut self, frame: &GenFrame, wire: &[u8], t_ns: u64) {
-        let key = (frame.svc, frame.method);
+    fn process_someip(
+        &mut self,
+        frame: &GenFrame,
+        wire: &[u8],
+        t_ns: u64,
+        key: (u16, u16),
+        msg_type: u8,
+        session: i32,
+    ) {
         let sender = source_endpoint(frame);
         let Some(service) =
             get_or_count_drop(&mut self.someip.services, key, &mut self.keys_dropped)
         else {
             return;
         };
-        match frame.msg_type {
+        match msg_type {
             SOMEIP_TY_REQUEST => service.counts.request += 1,
             SOMEIP_TY_REQUEST_NO_RETURN => service.counts.request_no_return += 1,
             SOMEIP_TY_NOTIFICATION => service.counts.notification += 1,
@@ -618,7 +651,7 @@ impl Analyzer {
             }
             _ => {}
         }
-        if frame.msg_type == SOMEIP_TY_NOTIFICATION {
+        if msg_type == SOMEIP_TY_NOTIFICATION {
             if let Some(period) =
                 get_or_count_drop(&mut service.senders, sender.clone(), &mut self.keys_dropped)
             {
@@ -626,20 +659,20 @@ impl Analyzer {
             }
         }
         if matches!(
-            frame.msg_type,
+            msg_type,
             SOMEIP_TY_REQUEST | SOMEIP_TY_RESPONSE | SOMEIP_TY_ERROR
         ) {
             let a = source_endpoint(frame);
             let b = destination_endpoint(frame, wire).unwrap_or_default();
             let (left, right) = ordered_pair(a, b);
             let request = RequestKey {
-                service: frame.svc,
-                method: frame.method,
-                session: frame.session,
+                service: key.0,
+                method: key.1,
+                session,
                 a: left,
                 b: right,
             };
-            if frame.msg_type == SOMEIP_TY_REQUEST {
+            if msg_type == SOMEIP_TY_REQUEST {
                 if self.someip.requests.contains_key(&request)
                     || self.someip.requests.len() < MAX_KEYS
                 {

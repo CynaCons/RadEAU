@@ -27,6 +27,23 @@ pub struct UiFrameStats {
     /// Maximum frame rate the user set; 0 = unlimited (LM-005).
     #[serde(default)]
     pub max_fps: u32,
+    /// Chart engines and WebGL2 context-loss counters (GR-006); absent from
+    /// WebViews before v0.1.50.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<GraphStats>,
+}
+
+/// Which engine the mounted charts run and how their WebGL2 contexts fared
+/// (GR-006): losses, recoveries (restore or forced re-init on a new canvas)
+/// and fallbacks to Canvas2D.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphStats {
+    pub webgl2: u32,
+    pub canvas2d: u32,
+    pub context_losses: u32,
+    pub context_recoveries: u32,
+    pub fallbacks: u32,
 }
 
 /// `ui_stats` result: the last report plus how old it is. A stale report
@@ -151,6 +168,13 @@ mod tests {
             batch_age_ms: Some(12.0),
             display_hz: 143.9,
             max_fps: 60,
+            graph: Some(GraphStats {
+                webgl2: 2,
+                canvas2d: 0,
+                context_losses: 1,
+                context_recoveries: 1,
+                fallbacks: 0,
+            }),
         });
         let snap = state.snapshot();
         assert!(snap.report_age_ms.is_some_and(|ms| ms < 1_000));
@@ -162,6 +186,11 @@ mod tests {
         assert!(json["reportAgeMs"].is_u64());
         assert_eq!(json["displayHz"], 143.9);
         assert_eq!(json["maxFps"], 60);
+        // GR-006: the chart engines and context-loss counters ride along.
+        assert_eq!(json["graph"]["webgl2"], 2);
+        assert_eq!(json["graph"]["contextLosses"], 1);
+        assert_eq!(json["graph"]["contextRecoveries"], 1);
+        assert_eq!(json["graph"]["fallbacks"], 0);
     }
 
     #[test]
@@ -173,5 +202,6 @@ mod tests {
         let stats: UiFrameStats = serde_json::from_value(old).unwrap();
         assert_eq!(stats.max_fps, 0);
         assert_eq!(stats.display_hz, 0.0);
+        assert_eq!(stats.graph, None);
     }
 }

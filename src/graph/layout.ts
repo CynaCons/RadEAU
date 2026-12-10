@@ -65,8 +65,35 @@ export function formatTick(value: number, step: number): string {
   return s === "-0" ? "0" : s;
 }
 
-/** Ticks over a range for the pixels available along that axis. */
-export function computeTicks(range: Range, availablePx: number): Tick[] {
+/** The next step up the 1/2/5/10 ladder. */
+function stepUp(step: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(step) + 1e-9);
+  const m = Math.round(step / magnitude);
+  return magnitude * (m < 2 ? 2 : m < 5 ? 5 : 10);
+}
+
+/** Gap kept between neighbouring X labels, in CSS px (VU-016). */
+export const LABEL_GAP_PX = 8;
+
+/**
+ * Least X tick spacing that keeps labels of this width apart: the label
+ * width and the gap, plus how far the edge rule can push the last label
+ * inward (its half-width beyond the right padding of §6.2).
+ */
+function labelPitch(widestPx: number): number {
+  const right = Math.min(24, Math.max(12, Math.ceil(widestPx * 0.2)));
+  return widestPx + LABEL_GAP_PX + Math.max(0, widestPx / 2 + 2 - right);
+}
+
+/**
+ * Ticks over a range for the pixels available along that axis (VU-016).
+ * At least 60 px per tick and never more than `min(8, max(2, floor(px / 60)))`
+ * ticks: when the nice step of the target count would emit more (the 1/2/5
+ * rounding can step down), the step climbs the ladder until it fits. On the
+ * X axis (`horizontal`) labels sit side by side, so the step also climbs
+ * until neighbouring labels keep `LABEL_GAP_PX` between them.
+ */
+export function computeTicks(range: Range, availablePx: number, horizontal = false): Tick[] {
   const { min, max } = range;
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
   const span = max - min;
@@ -75,10 +102,31 @@ export function computeTicks(range: Range, availablePx: number): Tick[] {
     return [{ value: v, label: formatTick(v, Math.max(Math.abs(v), 1)) }];
   }
   const target = Math.min(8, Math.max(2, Math.floor(availablePx / MIN_PX_PER_TICK)));
-  const step = niceStep(span, target);
+  let step = niceStep(span, target);
+  let out = ticksAt(min, max, step);
+  for (let guard = 0; guard < MAX_TICKS && out.length > 1; guard++) {
+    const spacing = (step / span) * availablePx;
+    const crowded = horizontal && spacing < labelPitch(widest(out));
+    // 60 px per tick wherever the axis has room for two such ticks.
+    const dense = availablePx >= 2 * MIN_PX_PER_TICK && spacing < MIN_PX_PER_TICK - 1e-9;
+    if (out.length <= target && !crowded && !dense) break;
+    const prev = out;
+    step = stepUp(step);
+    out = ticksAt(min, max, step);
+    if (out.length === 0) {
+      // The next step leaves the range: keep the tick nearest its centre.
+      const c = (min + max) / 2;
+      const near = prev.reduce((a, b) => (Math.abs(b.value - c) < Math.abs(a.value - c) ? b : a));
+      return [near];
+    }
+  }
+  return out;
+}
+
+function ticksAt(min: number, max: number, step: number): Tick[] {
   const out: Tick[] = [];
   const eps = step * 1e-9;
-  const first = Math.ceil(min / step) * step;
+  const first = Math.ceil(min / step - 1e-9) * step;
   for (let n = 0; n < MAX_TICKS; n++) {
     const v = first + n * step;
     if (v > max + eps) break;
@@ -87,6 +135,15 @@ export function computeTicks(range: Range, availablePx: number): Tick[] {
     out.push({ value: snapped, label: formatTick(snapped, step) });
   }
   return out;
+}
+
+/**
+ * Centre of an X tick label: under its tick, but never within 2 px of the
+ * pane edge (VU §6.2).
+ */
+export function xLabelCenter(tickX: number, label: string, width: number): number {
+  const half = labelWidth(label) / 2;
+  return Math.min(Math.max(tickX, 2 + half), width - 2 - half);
 }
 
 function widest(ticks: readonly Tick[]): number {
@@ -132,10 +189,10 @@ export function computeLayout(
 ): ChartLayout {
   const w = Math.max(0, width);
   const h = Math.max(0, height);
-  const provX = computeTicks(xRange, Math.max(0, w - 88));
+  const provX = computeTicks(xRange, Math.max(0, w - 88), true);
   const provY = computeTicks(yRange, Math.max(0, h - 48));
   const p0 = paddings(w, h, provX, provY, titles);
-  const xTicks = computeTicks(xRange, Math.max(0, w - p0.left - p0.right));
+  const xTicks = computeTicks(xRange, Math.max(0, w - p0.left - p0.right), true);
   const yTicks = computeTicks(yRange, Math.max(0, h - p0.top - p0.bottom));
   const p = paddings(w, h, xTicks, yTicks, titles);
   const rect: Rect = {
@@ -144,7 +201,10 @@ export function computeLayout(
     w: Math.max(0, w - p.left - p.right),
     h: Math.max(0, h - p.top - p.bottom),
   };
-  return { width: w, height: h, rect, xTicks, yTicks, xRange, yRange };
+  // The final rect can be narrower than the pass above assumed (wider Y
+  // labels): X labels are spaced against the width they are drawn in (VU-016).
+  const finalX = rect.w === Math.max(0, w - p0.left - p0.right) ? xTicks : computeTicks(xRange, rect.w, true);
+  return { width: w, height: h, rect, xTicks: finalX, yTicks, xRange, yRange };
 }
 
 /**

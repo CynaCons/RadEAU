@@ -72,7 +72,10 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
 - **Thick lines are triangle strips from day one** (native line width clamps to
   1.0 on essentially every desktop driver): ~5 floats/vertex (position, offset
   normal, side sign), pixel-space half-width offset after projection, miters
-  capped near 4× half-width, degenerates at gaps. Never ship a line renderer
+  capped near 4× half-width, degenerates at gaps. *As built (v0.1.50):*
+  instanced, 3 floats per sample (x, y, valid); each instance reads the four
+  points P, A, B, C and draws the quad of A→B plus a bevel triangle at A that
+  collapses to nothing under a miter (GR-020). Never ship a line renderer
   whose visual weight depends on a driver hint.
 
 ## 3. Fallback engine
@@ -204,19 +207,58 @@ the core frame ring (65,536 frames).
 
 **Engines.** `src/graph/engine/webgl2.ts` and `canvas2d.ts` implement one
 handle over shared state in `base.ts`; layout is `src/graph/layout.ts`.
-Departures: thick-line segments are independent quads without miter joins
-(invisible at the 2 px stroke; joins are a follow-up); when a lost context
-is not restored within 10 s the pane falls back to Canvas2D instead of
-re-initializing WebGL2; the poisoned-canvas replacement and the 3-attempt
-init retry are not built. The Canvas2D engine is hand-written (no uPlot).
+Thick lines are drawn instanced from 3 floats per sample, with mitred joins
+capped at 4 × half-width and bevelled beyond (GR-020, v0.1.50; before, each
+segment was its own quad and corners notched). A segment under 0.01 px on
+screen (dense or held rows) has no reliable direction: it is drawn along +X
+with square ends and no joins, never dropped, so a dense flat run stays a
+continuous stroke. Context loss (GR-006, v0.1.50):
+a restored context re-initialises on the same canvas; with no restore after
+10 s the engine re-initialises on a new canvas inserted in the poisoned one's
+place (the host's canvas is hidden, not removed, since React owns it); a
+failed attempt is retried one frame later on a fresh canvas, three attempts
+in all; the fourth loss within the budget, or three failed attempts, hands
+the pane to Canvas2D. A loss is forgiven by stable rendering, not by the
+clock (v0.1.51): the first successful draw 60 s or more after the last loss,
+recovery, draw exception or forgiveness forgives one counted loss (before, a
+fixed 60 s interval from mount did, so a loss just before a tick was
+forgiven seconds after its recovery). Each step is in the
+engine diagnostics, and `ui_stats.graph` counts engines, losses, recoveries
+and fallbacks. A debug build loses every chart's context on Ctrl+Alt+Shift+L.
+The Canvas2D engine is hand-written (no uPlot).
+
+**Replay playhead (GR-021, v0.1.50).** `src/graph/playhead.ts`: while the
+plot reads the recording that the replay has open (same path) and the replay
+is playing or paused, each time pane draws a 1.5 px `accent-primary` line at
+`replay:position` (seconds from the file's first frame, the plot's own X) on
+its cursor layer, under the measurement and hover cursors; every position
+event redraws it. Hidden when ended, outside the window, live or closed.
 
 **Loop and policy.** `src/graph/ChartPane.tsx` runs the single rAF loop per
 pane, reading refs and stores; the effect depends on the engine identity
-only. Push dedup is by the store's version counter. The windowed fetch of
-§7 (LM-003) is not built: the store holds history in the UI and the engine
-materializes only the visible window ±15%. Hover is coalesced per animation
+only. Windowed feed and push dedup (LM-003, v0.1.51, `src/graph/feed.ts`):
+the store holds history in the UI (the engine is the GPU/Canvas2D handle, so
+the "fetch" of §7 is what the loop hands the handle). Each frame the pane
+passes the handle only the shown window — the live window or the explicit
+range — plus 15 % on each side and one row beyond each end; a view that
+stays inside the last fed window (a pan, a live step) keeps that window, so
+the fed rows stay within window + 30 % however much history the store holds.
+A frame feeds only when that slice differs by row count, first and last time,
+series count or a column's 4-sample tail, or the columns or styles changed;
+otherwise it records why in the engine diagnostics: counters
+`feed.skip.unchanged`, `feed.skip.no data`, `feed.skip.all hidden`,
+`feed.skip.live off` (paused: the feed is frozen at the rows up to the
+newest time when the pause began, `plotStore.pausedAt`, so a front trim of
+the store does not unfreeze it), one ring entry per change of reason, and `feed.rows` /
+`feed.historyRows` for the last feed. The one recovery path: a live window
+holding no row (the source's clock ran backwards) feeds the whole history
+that frame, logged at most once per 5 s. Hover is coalesced per animation
 frame and deduplicated by snapped index; there is no separate 16 ms DOM
 throttle.
+
+**Paused state (VU-015, v0.1.51).** While the plot is paused each time pane
+shows a 2 px `warning` rule along its top edge (as the Trace table does) and,
+once it holds samples, a `Paused` tag at the top-left of the plot rectangle.
 
 **Panes.** Up to two panes share one X range and the cursor through
 `src/graph/plotState.ts`. Signals move between panes by dragging an explorer
@@ -226,8 +268,38 @@ copy, which the browser refuses for a move-only drag, so the move never
 happened). The signal list has word search (GR-011) and no-wrap rows
 (GR-013); both side lists resize and keep their widths in localStorage
 `radeau.signals.panelWidths` (GR-010); the plotted list takes catalog drops
-(GR-012). Not built yet: the draggable pane divider, pane layout persistence, legend virtualization and measured legend width, CSV
-export (MG-004), and the FFT view (FF-001..005; the tab says so).
+(GR-012). Pane layout persistence came with v0.1.42 (VU-040). The rule between the two panes is a resize grip
+(MG-006, v0.1.49): pane 1's share is the `ui.signals.paneSplit` setting, clamped
+to 15–85 % and 80 px a pane at layout. Each pane exports its visible window as
+CSV (MG-004, v0.1.49) from `src/graph/plotExport.ts`; while paused the file
+holds what the frozen chart shows (the window and rows up to the pause time),
+never the rows received since; the automation method
+`plot_export_csv` asks the view for the same file (`plot:export` →
+`plot_export_write`). Not built yet: legend virtualization. The measured legend width (VU-011) gave way to the user-set width of GR-010.
+
+**FFT view (v0.1.48, FF-001..FF-005).** One module, `src/graph/fft.ts`,
+holds the pipeline, the dB hold and the store with the 100 ms timer; the
+timer exists only while the FFT tab of the shown Signals view or the
+detached panel is visible (and the plot's pause freezes it). Signals enter
+the spectrum through the legend's spectrum toggle (on for a newly plotted
+signal, kept in the plot store). Each signal's rate is estimated from its own
+captured rows on the shared time axis (the GR-014 mask); auto rate takes the
+**highest** of the signals' estimates so no signal aliases on the one
+frequency axis, and every signal is resampled from the held column onto N
+points ending at the newest row. Scaling is 1/N at DC and Nyquist and 2/N
+between, on the windowed samples with **no window-gain correction**: a
+bin-centred sine of amplitude A reads 20·log10(A/2) dB under Hann. The
+window select offers Hann (default) and rectangular. The peak caption skips
+DC's main lobe (2 bins under Hann). The fitted dB range is padded 3 dB, at
+least 20 dB tall and at most 160 dB deep below the highest bin, then held
+(expand at once, decay 3 %/s); N, rate mode, the manual rate, the signal set
+and Reset Y reset the hold, the window does not. `src/graph/SpectrumChart.tsx`
+is the thin mount (same engine handle and fallback as the time panes, 1.5 px
+strokes); the tab and the picture-in-picture panel (`SpectrumView.tsx`,
+portaled to `document.body`) both mount it over the one result. The panel's
+geometry is the `ui.signals.fftPip` setting, clamped on load and on window
+resize; its title bar never goes above the top edge. While it is open the
+series store keeps polling when another view shows.
 
 ## 10. Requirements
 
@@ -238,7 +310,7 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | GR-003 | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | Must | Implemented | With WebGL2 disabled, a chart renders within 1 s of mount, no modal error, active-renderer event reports fallback |
 | GR-004 | Clip-space projection from a bounds uniform; clip to plot rect | Must | Implemented | Viewport change with unchanged data → zero buffer uploads; no series pixel outside the rect at DPR 1.0/1.25/1.5/2.0 |
 | GR-005 | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | Must | Implemented | Over 1 h at 60 Hz, post-warm-up reallocations equal capacity changes and memory grows < 10%; above-cap requests refused with a logged error, no crash |
-| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Implemented | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
+| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Verified | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
 | GR-007 | Strokes wider than 1 px via triangle geometry | Must | Implemented | A 3 px stroke measures 3 device px ± 1 on a driver clamping native width to 1.0 |
 | GR-008 | Error boundary with retry / switch / log export | Must | Implemented | Engine exception shows the panel, app stays interactive, export yields the last 500 entries including the fatal stack |
 | ZM-001 | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | Must | Implemented | One notch changes span within 0.1%; after 10 notches the value under the pointer stays within 1 px |
@@ -250,14 +322,15 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | AS-004 | Deadband max(0.05, 1% of span) per bound | Must | Implemented | Sub-1% drift → unchanged range and labels over 60 s |
 | LM-001 | One rAF loop per plot; engines draw only in handle calls | Must | Implemented | One callback per mounted plot; no draw outside handle calls |
 | LM-002 | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | Must | Implemented | Threshold crossing → 33 ± 2 ms with unchanged drawn count; live off → < 0.1 ms/frame, no gap on resume |
-| LM-003 | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | Must | Planned | Static data → zero engine data calls over 600 frames with recorded reason; fetch ≈ window + 30% regardless of history |
+| LM-003 | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | Must | Verified | Static data → zero engine data calls over 600 frames with recorded reason; fetch ≈ window + 30% regardless of history |
 | LM-004 | Loop inputs via refs; start effect independent of viewport | Must | Implemented | 100 wheel notches during streaming → zero loop restarts, zero viewport reversions |
 | LM-005 | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 fps or leaves it unlimited, default 60, kept between starts (`radeau.ui.maxFps`); the cap holds its average on displays that are not a multiple of it (144, 165, 240 Hz) and tolerates timestamp jitter; while the display is within 10 % of the cap the gate stands aside and every animation frame draws; a late frame keeps the cadence's phase, so the frame after a hitch is not dropped; the backpressure credit loop (TR-002) is not capped; `ui_stats` reports the drawn `fps`, the raw `displayHz` and the `maxFps` in force | Must | Implemented | Unit: simulated 60–240 Hz displays draw the cap ±2 %, 60 Hz with ±3 ms jitter drops no frame, a stall restarts the cadence without a burst, the monitor reads fps ≈ 60 and displayHz ≈ 144 on a 144 Hz clock; Running app (Chromium, vsync off, ~2,000–4,000 rAF/s): readout 30 / 60 / 120 at those caps, ~2,000 unlimited |
 | MG-001 | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | Must | Implemented | Cross-pane drag lossless; collapse merges; zoom updates all panes same frame |
 | MG-002 | Cursor sync via external store without echo | Must | Implemented | Pane-A cursor appears in pane B within one frame; exactly one publish per gesture |
 | MG-003 | Cursor motion re-renders only chip and cells; one shared buffer per signal | Must | Implemented | Chart/toolbar/list render counts unchanged across 100 moves; two-pane memory within 5% of one |
-| MG-004 | Per-pane CSV export of the visible window with units | Should | Planned | Row count = visible samples; header has one column per visible signal with unit |
+| MG-004 | Per-pane CSV export of the visible window with units: the Export button (Session cluster; split, a menu picks the pane) writes through the save dialog `time [s]` first (file-relative for a recording, session-relative live), then one `name [unit]` column per visible signal of the pane; one row per axis row in the shown X window where at least one of them was captured, cells empty where a signal only holds its value; `plot_export_csv {pane, path}` writes the same file for agents (plan v0.1.49) | Should | Verified | Row count = visible samples; header has one column per visible signal with unit. Unit (`plotExport.test.ts`): rows = captured samples in the window, held cells empty, hidden signals out, live window and shared range cut, quoting; cargo: `plot_export_csv` waits for the view's file, refuses a relative path, a missing pane, a view not started; headless -32004. Running app (5 s recording, two panes): pane 2 = 202 rows, equal to `signal_samples` rows carrying either signal; zoomed to ≈1.0–3.6 s, the button's file (104 rows) and `plot_export_csv`'s are byte-identical |
 | MG-005 | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the pane accepts it as a move; a catalog drag stays a copy) (request 10) | Must | Implemented | After the drop the signal is gone from pane 1, plotted in pane 2, and its row says pane 2 |
+| MG-006 | In split view the 2 px rule between the panes is a resize grip (4 px hit area, `row-resize` cursor): dragging sets pane 1's share between 15 % and 85 % with each pane at least 80 px, double-click restores 50/50, arrow keys step 5 % when the grip has focus; the split is a `ui` setting under autosave (§4.3a) and comes back at start; collapsing to one pane keeps the saved split for the next split (plan v0.1.49) | Should | Verified | Unit: clamp, keyboard step, double-click reset, saved and restored through uiSettings; running app: drag the grip, restart, same split. Done (`signalsSettings.test.ts`, `SignalsView.lists.test.tsx`); running app (Xvfb): a mouse drag saved 0.286, ArrowDown 0.336, and after a restart the panes opened at 34 / 66 % |
 | GR-009 | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all messages of a datagram) into one columnar, incremental batch; the UI keeps one shared time axis with zero-order hold and resets on a new capture session | Must | Implemented | Signals across two events decode with correct values and nulls; a second read returns only new frames; a ring cleared by a new session returns `reset`; an undefined signal is reported, never invented |
 | GR-010 | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–720 px and 180–560 px; arrow keys step 16 px, double-click restores the default; the widths are kept between starts (Constantin's request 3, 2026-12-05) | Must | Implemented | Dragging the handle shows a long name in full; out-of-range widths clamp; after a restart both lists open at the saved widths; a corrupt saved value falls back to the defaults |
 | GR-011 | A search box above the signal list: a signal matches when its name contains every typed word, in any order, ignoring case; Escape or the clear button empties it; matching events open; above 500 matches only the first 500 rows render, with a note (request 6) | Must | Implemented | Two words narrow 4,002 signals to 2; the header reads "n of N"; Escape restores the full list |
@@ -269,8 +342,10 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so).
 | GR-017 | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the Signals view (and `signal_samples`) decodes the plotted signals from the file itself, start to end, in pages, without playing it and whatever the frame ring retains; times are seconds since the file's first frame, as in the replay. Re-opening the same file keeps the plot; another file or a capture from any other source resets it (the ring is used again). The Signals view names the source (`Recording <file> · whole file`, `Reading <file>…`, `Capture`) | Must | Verified | Unit: a 70,001-frame file (more than the 65,536-frame ring) gives every row in two pages, first at 0 s, last at its true time; polling at the end returns nothing; same file keeps, other file resets, live source falls back to the ring; a cursor mid-file resumes there. Running app: a 225.44 s, 71,010-frame recording opened and not played plots VehicleSpeed over 0–225 s (22,545 samples read in 0.34 s) |
 | GR-018 | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 px stroke) in the series colour around a hole of plot background, drawn over the line, so the line breaks at each sample; diameter 9 px sparse down to 6 px dense, in both engines. Before, a filled dot of the line's own colour only thickened the line, so samples could not be told apart (reported 2026-12-06) | Must | Verified | Unit: diameter bounds; a hole wider than the 2 px stroke at every size, the densest included. Running app: a flat signal and a sine over a whole 5 s file, zoomed in, and a 45 s dense live view show every sample as a separate ring on WebGL2 and Canvas2D; none with the option off |
 | GR-019 | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfaces, nanosecond, gzip; CP-038..040) opened and not played shows its catalog signals in the Signals view and through `signal_samples` | Must | Verified | Wireshark fixtures of ecu-netsim traffic: the samples of one signal equal those from the Ethernet original |
-| FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
-| FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
-| FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Planned | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
-| FF-004 | Expand instantly, contract ~3%/s exponential decay | Must | Planned | Step reflected within one update; 95% of gap closed in ~100 s after source removal; no oscillation |
-| FF-005 | Detached panel via root portal, persisted clamped geometry, one compute module | Must | Planned | View switches don't destroy the panel; off-screen positions clamp on load; both views read one result |
+| GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Verified | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
+| GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Verified | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
+| FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Verified | Same engine handle; hidden tab executes zero transforms over 60 s |
+| FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Verified | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
+| FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
+| FF-004 | Expand instantly, contract ~3%/s exponential decay | Must | Verified | Step reflected within one update; 95% of gap closed in ~100 s after source removal; no oscillation |
+| FF-005 | Detached panel via root portal, persisted clamped geometry, one compute module | Must | Verified | View switches don't destroy the panel; off-screen positions clamp on load; both views read one result |

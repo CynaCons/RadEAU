@@ -487,6 +487,16 @@ pub fn plot_report(engine: tauri::State<'_, Engine>, report: radeau_engine::plot
     radeau_engine::plot::plot_report(engine.state(), engine.state(), report)
 }
 
+/// MG-004: the Signals view hands over a pane's CSV to write (the Export
+/// button, or the answer to an agent's `plot_export_csv`).
+#[tauri::command]
+pub fn plot_export_write(
+    engine: tauri::State<'_, Engine>,
+    csv: radeau_engine::plot::PlotCsv,
+) -> Result<radeau_engine::plot::PlotExportDone, String> {
+    radeau_engine::plot::plot_export_write(engine.state(), csv)
+}
+
 /// AU-027: the Signals view reads an agent's layout when it starts.
 #[tauri::command]
 pub fn plot_state(engine: tauri::State<'_, Engine>) -> radeau_engine::plot::PlotApply {

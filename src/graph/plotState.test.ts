@@ -25,6 +25,20 @@ describe("plot state (MG-001, VU-005)", () => {
     expect(p.getSnapshot().colors.get(sig("d").id)).toBe(SERIES_PALETTE[1]);
   });
 
+  it("VU-005: 17 signals do not crash; the 17th falls back to index modulo 16, and a removed signal's colour is reclaimed", () => {
+    const p = new PlotStore();
+    expect(SERIES_PALETTE).toHaveLength(16);
+    for (let i = 0; i < 17; i++) p.assign("pane-1", sig(`s${i}`));
+    const colors = p.getSnapshot().colors;
+    expect(colors.size).toBe(17);
+    expect(new Set([...colors.values()].slice(0, 16)).size).toBe(16);
+    expect(colors.get(sig("s16").id)).toBe(SERIES_PALETTE[16 % 16]);
+    // Removing and re-adding a signal gets a free colour back.
+    p.remove(sig("s5").id);
+    p.assign("pane-1", sig("s5"));
+    expect(p.getSnapshot().colors.get(sig("s5").id)).toBe(SERIES_PALETTE[5]);
+  });
+
   it("moves a signal between panes without loss and merges on collapse", () => {
     const p = new PlotStore();
     p.setSplit(true);
@@ -66,5 +80,30 @@ describe("shared cursor (MG-002)", () => {
     c.set(1.5, "pane-1");
     c.set(null, "pane-1");
     expect(n).toBe(2);
+  });
+});
+
+describe("spectrum toggle (FF-001)", () => {
+  it("a newly plotted signal starts on, a move keeps the choice, removal drops it", () => {
+    const p = new PlotStore();
+    p.setSplit(true);
+    p.assign("pane-1", sig("a"));
+    p.assign("pane-1", sig("b"));
+    expect([...p.getSnapshot().spectrum]).toEqual([sig("a").id, sig("b").id]);
+    p.setSpectrum(sig("a").id, false);
+    p.assign("pane-2", sig("a"));
+    expect(p.getSnapshot().spectrum.has(sig("a").id)).toBe(false);
+    p.setSpectrum(sig("zz").id, true); // not plotted: ignored
+    expect(p.getSnapshot().spectrum.has(sig("zz").id)).toBe(false);
+    p.remove(sig("b").id);
+    expect(p.getSnapshot().spectrum.size).toBe(0);
+  });
+
+  it("a replaced layout keeps known choices and turns new signals on", () => {
+    const p = new PlotStore();
+    p.assign("pane-1", sig("a"));
+    p.setSpectrum(sig("a").id, false);
+    p.replace([{ id: "pane-1", signals: [sig("a"), sig("c")] }], new Set());
+    expect([...p.getSnapshot().spectrum]).toEqual([sig("c").id]);
   });
 });

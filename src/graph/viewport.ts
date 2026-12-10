@@ -244,3 +244,24 @@ export class WindowAutoscaler {
     return this.applied;
   }
 }
+
+/**
+ * The X window a pane shows (MG-001: every pane shares it): live follow
+ * shows the last `windowS` seconds, otherwise the shared range clamped to
+ * the data, or all the data. Null with no rows. The chart draws this and
+ * the CSV export (MG-004) cuts it.
+ */
+export function shownXRange(
+  x: ArrayLike<number>,
+  len: number,
+  live: boolean,
+  windowS: number,
+  shared: Range | null,
+): Range | null {
+  if (len <= 0) return null;
+  const first = x[0] as number;
+  const last = x[len - 1] as number;
+  const bounds = { min: first, max: Math.max(last, first + MIN_X_SPAN) };
+  if (live) return normalizeRange({ min: Math.max(first, last - windowS), max: last }, MIN_X_SPAN);
+  return clampRange(shared ?? bounds, bounds, MIN_X_SPAN);
+}
