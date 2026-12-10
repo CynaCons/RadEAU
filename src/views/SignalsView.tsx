@@ -1228,7 +1228,7 @@ export function SignalsView() {
               onClick={() =>
                 plotStore.setPaused(
                   !plot.paused,
-                  signalSeries.length > 0 ? (signalSeries.x[signalSeries.length - 1] as number) : -Infinity,
+                  signalSeries.length > 0 ? signalSeries.x[signalSeries.length - 1] : -Infinity,
                 )
               }
             >
