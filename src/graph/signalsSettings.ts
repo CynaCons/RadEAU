@@ -192,3 +192,47 @@ export const spectrumPipSetting = uiSetting<PipGeometry>("signals.fftPip", DEFAU
   sample: { x: 300, y: 200, w: 600, h: 400 },
   equals: shallowEqual,
 });
+
+// ── Split view divider (MG-006) ─────────────────────────────────────────────
+
+export const SPLIT_MIN = 0.15;
+export const SPLIT_MAX = 0.85;
+export const SPLIT_DEFAULT = 0.5;
+/** Keyboard step of the grip. */
+export const SPLIT_STEP = 0.05;
+/** Each pane keeps at least this height, CSS px. */
+export const SPLIT_MIN_PANE_PX = 80;
+
+/**
+ * Pane 1's share of the split height (MG-006): 15–85 %, and never less than
+ * 80 px for either pane when `heightPx` (the two panes' height, the grip
+ * excluded) is known. Too short for both rules: 50/50.
+ */
+export function clampSplit(share: number, heightPx?: number): number {
+  if (!Number.isFinite(share)) return SPLIT_DEFAULT;
+  let lo = SPLIT_MIN;
+  let hi = SPLIT_MAX;
+  if (heightPx !== undefined && heightPx > 0) {
+    lo = Math.max(lo, SPLIT_MIN_PANE_PX / heightPx);
+    hi = Math.min(hi, 1 - SPLIT_MIN_PANE_PX / heightPx);
+    if (lo > hi) return SPLIT_DEFAULT;
+  }
+  return Math.min(hi, Math.max(lo, share));
+}
+
+/** Arrow keys on the focused grip: up shrinks pane 1, down grows it. */
+export function splitKeyStep(key: string): number {
+  return key === "ArrowUp" ? -SPLIT_STEP : key === "ArrowDown" ? SPLIT_STEP : 0;
+}
+
+/** The share after one key step (rounded to 0.1 % so float noise does not pile up). */
+export function stepSplit(share: number, step: number, heightPx?: number): number {
+  return clampSplit(Math.round((share + step) * 1000) / 1000, heightPx);
+}
+
+export const paneSplitSetting = uiSetting<number>(
+  "signals.paneSplit",
+  SPLIT_DEFAULT,
+  parseNumber(SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX),
+  { sample: 0.3 },
+);

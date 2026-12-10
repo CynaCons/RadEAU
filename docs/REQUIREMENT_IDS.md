@@ -15,7 +15,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004 | 005 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
-| MG- | Multi-pane graphing | SRS_graphing.md | 001–005, 006 reserved (v0.1.49) | 007 |
+| MG- | Multi-pane graphing | SRS_graphing.md | 001–005, 006 (v0.1.49) | 007 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005, 006–007 reserved (v0.1.64) | 008 |
 | SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–032, 033–034 reserved (v0.1.52), 035 reserved (v0.1.57), 036 reserved (v0.1.58) | 037 |

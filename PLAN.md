@@ -345,10 +345,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.49 — Panes: draggable divider and CSV export
 **Goal:** The split view's divider resizes the panes and each pane exports its visible window as CSV; both are disabled placeholders today. IDs: MG-006 (new), MG-004.
-- [ ] Divider grip between the panes: drag 15–85 % (each pane ≥ 80 px), double-click 50/50, arrow keys 5 %; split saved as a `ui` setting under autosave and restored at start (MG-006) [agent: claude]
-- [ ] Export button (Session cluster) per pane: CSV of the visible X window, timestamp first (s, file-relative for recordings, session-relative live), one column per visible signal with `name [unit]` headers, held values left empty (only captured samples), written through the save dialog (MG-004) [agent: claude] *veto: empty cells for held rows rather than repeating the held value*
-- [ ] `plot_export_csv {pane, path}` on the automation port so agents get the same file (MG-004, PRD §8.1 parity) [agent: claude]
-- [ ] Unit tests (row count = visible samples, header units, clamp/keyboard/restore of the split) and a running-app check [agent: claude]
+- [x] Divider grip between the panes: drag 15–85 % (each pane ≥ 80 px), double-click 50/50, arrow keys 5 %; split saved as a `ui` setting under autosave and restored at start (MG-006) [agent: claude]
+- [x] Export button (Session cluster) per pane: CSV of the visible X window, timestamp first (s, file-relative for recordings, session-relative live), one column per visible signal with `name [unit]` headers, held values left empty (only captured samples), written through the save dialog (MG-004) [agent: claude] *veto: empty cells for held rows rather than repeating the held value*
+- [x] `plot_export_csv {pane, path}` on the automation port so agents get the same file (MG-004, PRD §8.1 parity) [agent: claude]
+- [x] Unit tests (row count = visible samples, header units, clamp/keyboard/restore of the split) and a running-app check [agent: claude]
 
 ### v0.1.50 — Chart drawing: replay playhead, mitred lines, WebGL2 re-init
 **Goal:** Three chart-engine rules left from §2 and §9a: a playhead line while a recording replays, mitred joins in the GPU line packer, and a real WebGL2 re-init after a lost context instead of a permanent fall back to Canvas2D. IDs: GR-021, GR-020 (new), GR-006 (Implemented but not met: the 10 s path falls back instead of re-initialising).

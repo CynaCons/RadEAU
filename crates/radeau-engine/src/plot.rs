@@ -15,6 +15,12 @@ use std::time::{Duration, Instant};
 /// Sent to the window when an agent changes the plotted signals.
 pub const EVENT_PLOT_APPLY: &str = "plot:apply";
 
+/// Sent to the window when an agent asks for a pane's CSV (MG-004).
+pub const EVENT_PLOT_EXPORT: &str = "plot:export";
+
+/// How long `plot_export_csv` waits for the view to hand over the file.
+const EXPORT_WAIT: Duration = Duration::from_secs(10);
+
 /// At most this many signals in all panes: the view reads every plotted
 /// signal in one `signal_samples` call, which takes 64 keys.
 pub const MAX_PLOTTED: usize = 64;
@@ -109,6 +115,9 @@ struct Inner {
     /// run, and only those that echo its revision (an older report from a
     /// view that started before the restore would save an empty plot).
     persist_from: Option<u64>,
+    /// MG-004: last `plot:export` request id, and the answers not yet taken.
+    export_seq: u64,
+    exports: Vec<(u64, Result<PlotExportDone, String>)>,
 }
 
 #[derive(Default)]
@@ -235,6 +244,54 @@ pub struct PlotView {
     /// `plot_remove` only: refs that named no plotted signal.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_plotted: Vec<String>,
+}
+
+/// `plot_export_csv` parameters (MG-004).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlotExportParams {
+    /// 1 (default) or 2.
+    #[serde(default)]
+    pub pane: Option<u8>,
+    /// Absolute path of the CSV file to write.
+    pub path: String,
+}
+
+/// `plot:export` payload: the view builds the pane's CSV and hands it back
+/// with `plot_export_write`, carrying `id`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotExportRequest {
+    pub id: u64,
+    pub pane: usize,
+    pub path: String,
+}
+
+/// The view's CSV of one pane (the Export button, or an agent's request).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotCsv {
+    /// The `plot:export` id this answers; absent for the Export button.
+    #[serde(default)]
+    pub request: Option<u64>,
+    pub pane: usize,
+    pub path: String,
+    pub csv: String,
+    /// Data rows (the header excluded).
+    pub rows: u64,
+    /// Header cells, time first.
+    pub columns: Vec<String>,
+}
+
+/// What a written CSV holds; `plot_export_csv`'s answer.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotExportDone {
+    pub pane: usize,
+    pub path: String,
+    pub rows: u64,
+    pub columns: Vec<String>,
+    pub bytes: u64,
 }
 
 /// Errors of a change: `(code, message)` like the dispatcher's.
@@ -578,6 +635,114 @@ impl PlotState {
     }
 }
 
+impl PlotState {
+    /// MG-004: a new export request for the view, or why there is none.
+    pub fn begin_export(&self, params: &PlotExportParams) -> Result<PlotExportRequest, PlotError> {
+        let pane = usize::from(params.pane.unwrap_or(1));
+        if pane == 0 || pane > 2 {
+            return Err(invalid(format!("pane must be 1 or 2 ({pane} asked)")));
+        }
+        let path = params.path.trim();
+        if path.is_empty() || !std::path::Path::new(path).is_absolute() {
+            return Err(invalid(format!(
+                "path must be an absolute file path ({path:?} given)"
+            )));
+        }
+        let mut i = self.inner.lock().expect("plot state poisoned");
+        if i.reported_at.is_none() {
+            return Err((-32000, "the Signals view has not started yet".into()));
+        }
+        if pane > i.layout.panes.len() {
+            return Err(invalid(format!(
+                "pane {pane} is not shown: the Signals view has {} pane(s)",
+                i.layout.panes.len()
+            )));
+        }
+        i.export_seq += 1;
+        Ok(PlotExportRequest {
+            id: i.export_seq,
+            pane,
+            path: path.to_string(),
+        })
+    }
+
+    /// The view's answer to request `id` (written or failed).
+    pub fn finish_export(&self, id: u64, result: Result<PlotExportDone, String>) {
+        if let Ok(mut i) = self.inner.lock() {
+            // Answers nobody waits for any more do not pile up.
+            i.exports.retain(|(n, _)| id.saturating_sub(*n) < 16);
+            i.exports.push((id, result));
+        }
+        self.reported.notify_all();
+    }
+
+    /// Waits for the answer to request `id`, or `wait` passes.
+    pub fn wait_export(&self, id: u64, wait: Duration) -> Result<PlotExportDone, PlotError> {
+        let deadline = Instant::now() + wait;
+        let mut i = self.inner.lock().expect("plot state poisoned");
+        loop {
+            if let Some(at) = i.exports.iter().position(|(n, _)| *n == id) {
+                let (_, result) = i.exports.swap_remove(at);
+                return result.map_err(|e| (-32000, e));
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err((
+                    -32000,
+                    format!(
+                        "the Signals view did not hand over the CSV within {} s",
+                        wait.as_secs()
+                    ),
+                ));
+            }
+            i = match self.reported.wait_timeout(i, deadline - now) {
+                Ok((g, _)) => g,
+                Err(p) => p.into_inner().0,
+            };
+        }
+    }
+}
+
+/// Writes a pane's CSV (MG-004); the answer of an agent's request also
+/// releases its `plot_export_csv` call.
+pub fn write_csv(state: &PlotState, csv: PlotCsv) -> Result<PlotExportDone, String> {
+    let result = std::fs::write(&csv.path, csv.csv.as_bytes())
+        .map(|()| PlotExportDone {
+            pane: csv.pane,
+            path: csv.path.clone(),
+            rows: csv.rows,
+            columns: csv.columns.clone(),
+            bytes: csv.csv.len() as u64,
+        })
+        .map_err(|e| format!("cannot write {}: {e}", csv.path));
+    if let Some(id) = csv.request {
+        state.finish_export(id, result.clone());
+    }
+    result
+}
+
+/// Desktop command: the view hands over a pane's CSV to write.
+pub fn plot_export_write(
+    state: crate::host::State<'_, PlotState>,
+    csv: PlotCsv,
+) -> Result<PlotExportDone, String> {
+    write_csv(&state, csv)
+}
+
+/// `plot_export_csv`: asks the view for the pane's CSV of its visible window
+/// and answers once the file is written (MG-004, the Export button's file).
+pub fn export(
+    engine: &crate::Engine,
+    params: &PlotExportParams,
+) -> Result<PlotExportDone, PlotError> {
+    let state = engine.state::<PlotState>();
+    let request = state.begin_export(params)?;
+    engine
+        .emit(EVENT_PLOT_EXPORT, &request)
+        .map_err(|e| (-32000, e))?;
+    state.wait_export(request.id, EXPORT_WAIT)
+}
+
 fn view_of(i: &Inner, applied: Option<bool>, not_plotted: Vec<String>) -> PlotView {
     let panes: Vec<PlotPaneDto> = i
         .layout
@@ -874,6 +1039,37 @@ mod tests {
         assert_eq!(v.panes[0].signals[0].color.as_deref(), Some("#3D7EFF"));
         assert_eq!(v.panes[0].signals[0].path, "Svc.Ev.B");
         assert_eq!(state.state().revision, 3);
+    }
+
+    #[test]
+    fn mg_004_an_export_the_view_does_not_answer_times_out_and_answers_do_not_pile_up() {
+        let state = PlotState::default();
+        state.report(PlotReport {
+            layout: PlotLayout::default(),
+            applied: 0,
+        });
+        let params = PlotExportParams {
+            pane: None,
+            path: std::env::temp_dir().join("x.csv").display().to_string(),
+        };
+        let r = state.begin_export(&params).unwrap();
+        assert_eq!((r.id, r.pane), (1, 1));
+        let err = state
+            .wait_export(r.id, Duration::from_millis(30))
+            .unwrap_err();
+        assert_eq!(err.0, -32000);
+        // A late answer is kept only for a while; a failed write is the error.
+        for id in 1..=40 {
+            state.finish_export(id, Err(format!("e{id}")));
+        }
+        assert!(state.inner.lock().unwrap().exports.len() <= 16);
+        assert_eq!(
+            state
+                .wait_export(40, Duration::from_millis(1))
+                .unwrap_err()
+                .1,
+            "e40"
+        );
     }
 
     #[test]

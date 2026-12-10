@@ -732,6 +732,18 @@ fn plot_add_schema() -> Value {
     })
 }
 
+fn plot_export_csv_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "pane": { "type": "integer", "enum": [1, 2], "description": "Graph pane, default 1; 2 only when the view is split." },
+            "path": { "type": "string", "description": "Absolute path of the CSV file to write (overwritten)." }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn plot_remove_schema() -> Value {
     json!({
         "type": "object",
@@ -1387,6 +1399,11 @@ const METHODS: &[MethodSpec] = &[
         schema: plot_remove_schema,
     },
     MethodSpec {
+        name: "plot_export_csv",
+        description: "Write the CSV the Signals view's Export button writes for a pane: the visible time window, time first (seconds, file-relative for a recording, session-relative live), one column per visible signal headed `name [unit]`, one row per captured sample, empty cells where a signal only holds its earlier value. Answers {pane, path, rows, columns, bytes} once the file is written (waits up to 10 s). Not supported by radeau-headless.",
+        schema: plot_export_csv_schema,
+    },
+    MethodSpec {
         name: "diag_db_import",
         description: "Import a diagnostic database (ODX-D .pdx / .odx-d, or AUTOSAR DEXT .arxml) from `path` and make it the active one. Returns the kind, version, ECU ids, service count and import diagnostics (per element, never a silent skip). A failed import returns an error and keeps the previous database.",
         schema: diag_db_import_schema,
@@ -1599,6 +1616,7 @@ mod tests {
         "plot_set",
         "plot_add",
         "plot_remove",
+        "plot_export_csv",
         "diag_db_import",
         "diag_db_status",
         "diag_services",

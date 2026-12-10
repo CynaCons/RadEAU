@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { SIGNAL_DRAG_TYPE } from "../graph/ChartPane";
 import { plotStore } from "../graph/plotState";
-import { panelWidthsSetting } from "../graph/signalsSettings";
+import { panelWidthsSetting, paneSplitSetting } from "../graph/signalsSettings";
 import { PLOTTED_DRAG_TYPE } from "../graph/signalLists";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
@@ -203,5 +203,67 @@ describe("SignalsView side lists", () => {
     expect(panelWidthsSetting.getSnapshot()).toEqual({ explorer: 528, legend: 400 });
     expect(q("signals-legend-resize")).not.toBeNull();
     panelWidthsSetting.load(undefined);
+  });
+
+  it("the split divider is a grip: arrow keys step 5 %, double-click is 50/50, the saved split comes back (MG-006)", async () => {
+    paneSplitSetting.load(0.3);
+    await act(async () => {
+      plotStore.setSplit(true);
+      plotStore.assign("pane-1", plotSignal("VehicleSpeedRearLeft"));
+    });
+    const { root, q } = await render();
+    cleanup = async () => act(async () => {
+      suspendView("signals");
+      root.unmount();
+    });
+    const grip = q("signals-pane-splitter") as HTMLElement;
+    expect(grip.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(getComputedStyle(grip).cursor).toBe("row-resize");
+    expect(grip.getAttribute("tabindex")).toBe("0");
+    // Restored at start: pane 1 holds 30 %, pane 2 the rest.
+    expect(grip.getAttribute("aria-valuenow")).toBe("30");
+    expect(getComputedStyle(q("signals-pane-box-1") as HTMLElement).flexGrow).toBe("0.3");
+    expect(getComputedStyle(q("signals-pane-box-2") as HTMLElement).flexGrow).toBe("0.7");
+    const key = (k: string) =>
+      act(async () => {
+        grip.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+      });
+    await key("ArrowDown");
+    expect(paneSplitSetting.getSnapshot()).toBeCloseTo(0.35, 9);
+    await key("ArrowUp");
+    await key("ArrowUp");
+    expect(paneSplitSetting.getSnapshot()).toBeCloseTo(0.25, 9);
+    for (let n = 0; n < 5; n++) await key("ArrowUp");
+    expect(paneSplitSetting.getSnapshot()).toBeCloseTo(0.15, 9);
+    await act(async () => {
+      grip.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(paneSplitSetting.getSnapshot()).toBe(0.5);
+    // Collapsing to one pane keeps the split for the next split.
+    await act(async () => plotStore.setSplit(false));
+    expect(q("signals-pane-splitter")).toBeNull();
+    expect(paneSplitSetting.getSnapshot()).toBe(0.5);
+    paneSplitSetting.load(undefined);
+  });
+
+  it("the Export button is on once a visible signal is plotted; split, it asks which pane (MG-004)", async () => {
+    const { root, q } = await render();
+    cleanup = async () => act(async () => {
+      suspendView("signals");
+      root.unmount();
+    });
+    const btn = () => q("plotter-export-btn") as HTMLButtonElement;
+    expect(btn().disabled).toBe(true);
+    await act(async () => {
+      plotStore.setSplit(true);
+      plotStore.assign("pane-2", plotSignal("VehicleSpeedRearLeft"));
+    });
+    expect(btn().disabled).toBe(false);
+    await act(async () => btn().click());
+    const p1 = document.querySelector("[data-testid='plotter-export-pane-1']") as HTMLElement;
+    const p2 = document.querySelector("[data-testid='plotter-export-pane-2']") as HTMLElement;
+    expect(p1.textContent).toBe("Pane 1 — 0 signals");
+    expect(p1.getAttribute("aria-disabled")).toBe("true");
+    expect(p2.textContent).toBe("Pane 2 — 1 signal");
   });
 });

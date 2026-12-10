@@ -281,6 +281,7 @@ WebView localStorage (`radeau.*`).
 | Signals › Time / FFT tab | `ui.signals.tab` | Time | WebView before first paint |
 | Signals › FFT length, auto rate, manual rate, window (FF-002) | `ui.signals.fft` | 1024, auto, 100 Hz, Hann | WebView before first paint |
 | Signals › FFT picture-in-picture geometry (FF-005) | `ui.signals.fftPip` | 440 × 300 at (48, 96), clamped on load | WebView before first paint |
+| Signals › split view divider, pane 1's share (MG-006) | `ui.signals.paneSplit` | 0.5 (15–85 %, each pane ≥ 80 px at layout) | WebView before first paint |
 | Signals › zoom mode, autoscale, markers, shared cursor, live window | `ui.signals.plotOptions` | x, on, off, on, 300 s | WebView before first paint |
 | Network › topology groups shown | `ui.network.showGroups` | shown | WebView before first paint |
 | Protocols › selected page (VU-033) | `ui.protocols.page` | first available page | WebView before first paint |

@@ -137,6 +137,7 @@ fn main() {
             window::ui_stats_report,
             commands::plot_report,
             commands::plot_state,
+            commands::plot_export_write,
             window::ui_close_clicked,
             window::ui_close_confirmed,
             commands::topology_snapshot,

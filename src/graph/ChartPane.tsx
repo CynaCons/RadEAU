@@ -27,9 +27,9 @@ import {
   MIN_X_SPAN,
   MIN_Y_SPAN,
   nearestIndex,
-  normalizeRange,
   panRange,
   rangesEqual,
+  shownXRange,
   WindowAutoscaler,
   ZOOM_IN,
   ZOOM_OUT,
@@ -409,17 +409,7 @@ export function ChartPane(props: Props) {
         }
         const len = data.length;
         const x = data.x;
-        let xRange: Range | null = null;
-        if (len > 0) {
-          const first = x[0] as number;
-          const last = x[len - 1] as number;
-          const bounds = { min: first, max: Math.max(last, first + MIN_X_SPAN) };
-          if (snap.live) {
-            xRange = normalizeRange({ min: Math.max(first, last - snap.windowS), max: last }, MIN_X_SPAN);
-          } else {
-            xRange = clampRange(plotStore.xRange ?? bounds, bounds, MIN_X_SPAN);
-          }
-        }
+        const xRange = shownXRange(x, len, snap.live, snap.windowS, plotStore.xRange);
         let yRange: Range | null = null;
         if (snap.autoscale) {
           manualYRef.current = null;

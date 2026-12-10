@@ -614,6 +614,18 @@ pub fn dispatch(
         }
         // AU-026..AU-028: the signals plotted in the Signals view.
         "plot_get" | "plot_set" | "plot_add" | "plot_remove" => plot_method(app, method, params),
+        // MG-004: the Export button's CSV of a pane, written where the agent says.
+        "plot_export_csv" => {
+            if !app.windowed() {
+                return Err((
+                    -32004,
+                    "plot_export_csv is not supported by radeau-headless: there is no Signals view"
+                        .into(),
+                ));
+            }
+            let p: crate::plot::PlotExportParams = parse(params)?;
+            serde_json::to_value(crate::plot::export(app, &p)?).map_err(encode)
+        }
         "ui_stats" => {
             // HL-005: the headless engine keeps the method and says why it
             // cannot answer, so both hosts share one method list.
@@ -725,7 +737,13 @@ mod tests {
     fn au_028_headless_answers_plot_methods_not_supported() {
         // AU-028 / HL-005: same method list, honest answer.
         let headless = Engine::new(Paths::default(), None);
-        for m in ["plot_get", "plot_set", "plot_add", "plot_remove"] {
+        for m in [
+            "plot_get",
+            "plot_set",
+            "plot_add",
+            "plot_remove",
+            "plot_export_csv",
+        ] {
             let (code, message) = dispatch(&headless, m, None, true).unwrap_err();
             assert_eq!(code, -32004, "{m}");
             assert!(message.contains("not supported"), "{m}");
@@ -787,6 +805,90 @@ mod tests {
                 .0,
             -32602
         );
+    }
+
+    #[test]
+    fn mg_004_plot_export_csv_waits_for_the_view_and_answers_what_it_wrote() {
+        // MG-004 over the dispatch table: a window that answers `plot:export`
+        // by handing over its CSV, as SignalsView does.
+        use std::sync::{Arc, Mutex};
+        struct Answering(Mutex<Option<Engine>>);
+        impl crate::EventSink for Answering {
+            fn emit(&self, event: &str, payload: &serde_json::value::RawValue) {
+                if event != crate::plot::EVENT_PLOT_EXPORT {
+                    return;
+                }
+                let req: Value = serde_json::from_str(payload.get()).unwrap();
+                let engine = self.0.lock().unwrap().clone().unwrap();
+                std::thread::spawn(move || {
+                    let csv = "time [s],Speed [km/h]\n0.100000,12.5\n0.200000,13\n";
+                    let state = engine.state::<crate::plot::PlotState>();
+                    crate::plot::write_csv(
+                        &state,
+                        crate::plot::PlotCsv {
+                            request: req["id"].as_u64(),
+                            pane: req["pane"].as_u64().unwrap() as usize,
+                            path: req["path"].as_str().unwrap().into(),
+                            csv: csv.into(),
+                            rows: 2,
+                            columns: vec!["time [s]".into(), "Speed [km/h]".into()],
+                        },
+                    )
+                    .unwrap();
+                });
+            }
+        }
+        let sink = Arc::new(Answering(Mutex::new(None)));
+        let engine = Engine::new(Paths::default(), Some(sink.clone()));
+        *sink.0.lock().unwrap() = Some(engine.clone());
+        let path = std::env::temp_dir().join(format!("radeau-mg004-{}.csv", std::process::id()));
+        let path_s = path.to_str().unwrap().to_string();
+        // Before the view reported anything it is not running.
+        assert_eq!(
+            dispatch(
+                &engine,
+                "plot_export_csv",
+                Some(json!({ "path": path_s })),
+                true
+            )
+            .unwrap_err()
+            .0,
+            -32000
+        );
+        engine
+            .state::<crate::plot::PlotState>()
+            .report(crate::plot::PlotReport {
+                layout: crate::plot::PlotLayout::default(),
+                applied: 0,
+            });
+        // Pane 2 of an unsplit view, a relative path, pane 3: refused.
+        for bad in [
+            json!({ "pane": 2, "path": path_s }),
+            json!({ "path": "pane.csv" }),
+            json!({ "pane": 3, "path": path_s }),
+        ] {
+            assert_eq!(
+                dispatch(&engine, "plot_export_csv", Some(bad.clone()), true)
+                    .unwrap_err()
+                    .0,
+                -32602,
+                "{bad}"
+            );
+        }
+        let done = dispatch(
+            &engine,
+            "plot_export_csv",
+            Some(json!({ "pane": 1, "path": path_s })),
+            true,
+        )
+        .unwrap();
+        assert_eq!(done["rows"], 2);
+        assert_eq!(done["pane"], 1);
+        assert_eq!(done["columns"], json!(["time [s]", "Speed [km/h]"]));
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(written.starts_with("time [s],Speed [km/h]\n0.100000,12.5"));
+        assert_eq!(done["bytes"], written.len());
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
