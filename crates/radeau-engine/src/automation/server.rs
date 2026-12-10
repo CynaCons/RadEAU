@@ -229,7 +229,11 @@ fn serve_client(
                 &mut writer,
                 id,
                 -32003,
-                "writing a file is only allowed for clients on this machine; omit `path` to get the text",
+                if method == "restbus_export" {
+                    "writing a file is only allowed for clients on this machine; omit `path` to get the text"
+                } else {
+                    "writing a file is only allowed for clients on this machine"
+                },
             );
             handler.record_call(&method, peer, false, Duration::ZERO);
             continue;
@@ -279,10 +283,10 @@ fn prepare_view(
     views.prepare(spec).map(Some)
 }
 
-/// RB-028: calls that write a file named by the client run only for clients
-/// on this machine, even when the server is opened to the network.
+/// RB-028, MG-004: calls that write a file named by the client run only for
+/// clients on this machine, even when the server is opened to the network.
 fn writes_local_file(method: &str, params: Option<&Value>) -> bool {
-    method == "restbus_export"
+    matches!(method, "restbus_export" | "plot_export_csv")
         && params
             .and_then(|p| p.get("path"))
             .is_some_and(|p| !p.is_null())
@@ -678,6 +682,11 @@ mod tests {
             Some(&json!({}))
         ));
         assert!(!super::writes_local_file("restbus_export", None));
+        // MG-004: a pane's CSV is written where the client says.
+        assert!(super::writes_local_file(
+            "plot_export_csv",
+            Some(&json!({ "pane": 1, "path": "/tmp/pane.csv" }))
+        ));
         assert!(!super::writes_local_file(
             "restbus_export",
             Some(&json!({ "path": null }))
