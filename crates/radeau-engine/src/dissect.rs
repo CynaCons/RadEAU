@@ -78,6 +78,10 @@ pub struct FrameRing {
     /// session sees the change and starts over instead of skipping frames
     /// whose indexes restarted below its cursor.
     generation: u64,
+    /// Bumped by [`FrameRing::clear`] only (a new session or a replay
+    /// seek), not by AU-023's clear: the DoIP console keeps its rows across
+    /// the latter (DG-051).
+    session: u64,
 }
 
 impl Default for FrameRing {
@@ -97,10 +101,12 @@ impl FrameRing {
             session_epoch_ns: None,
             axis_zero_ns: None,
             generation: 0,
+            session: 0,
         }
     }
     pub fn clear(&mut self) {
         self.generation = self.generation.wrapping_add(1);
+        self.session = self.session.wrapping_add(1);
         self.frames.clear();
         self.total_bytes = 0;
         self.greatest_seen = None;
@@ -139,6 +145,10 @@ impl FrameRing {
 
     pub(crate) fn generation(&self) -> u64 {
         self.generation
+    }
+
+    pub(crate) fn session(&self) -> u64 {
+        self.session
     }
 
     /// Visits up to `limit` retained frames with an index greater than

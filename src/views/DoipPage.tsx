@@ -34,11 +34,13 @@ import CloseIcon from "@mui/icons-material/Close";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
+import ListAltIcon from "@mui/icons-material/ListAlt";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import SendIcon from "@mui/icons-material/Send";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import TimelineIcon from "@mui/icons-material/Timeline";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
 import { isDesktop, onDiagDbState } from "../runtime/desktop";
@@ -60,6 +62,24 @@ import {
   type UdsRecord,
 } from "../runtime/doipDisplay";
 import { DOIP_POLL_MS, doipStore } from "../runtime/doipStore";
+import {
+  CONSOLE_POLL_MS,
+  CONSOLE_SHOWN_MAX,
+  EMPTY_CONSOLE_FILTER,
+  addr,
+  captureTime,
+  consoleRowView,
+  countersNote,
+  doipConsoleStore,
+  ecusSeen,
+  fromRequestMs,
+  matchesFilter,
+  sourceText,
+  type ConsoleFilter,
+  type ConsoleRow,
+  type OutcomeFilter,
+} from "../runtime/doipConsole";
+import { traceJumpStore } from "../runtime/traceJump";
 import { useStoreSelector } from "../runtime/useStoreSelector";
 import { MONO } from "./AnalysisTables";
 
@@ -333,7 +353,9 @@ function MessagesTable({ rec }: { rec: UdsRecord }) {
                 {m.axis ?? "no capture time"}
               </TableCell>
               <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap", color: "text.secondary" }}>
-                {m.frameIdx === null ? "" : `frame ${m.frameIdx}`}
+                {m.frameIdx === null ? "" : (
+                  <ShowInTrace frameIdx={m.frameIdx} testId={`doip-history-show-${rec.id}-${m.key}`} />
+                )}
               </TableCell>
             </TableRow>
           ))}
@@ -533,6 +555,289 @@ function RequestConsole(props: {
           </Alert>
         ) : null}
         <History active={active} />
+      </Stack>
+    </RaisedPanel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Console from the trace (SRS_diagnostics §16): DG-051 sources, DG-052 the
+// table, DG-054 connection events on a switch.
+
+function ShowInTrace({ frameIdx, testId }: { frameIdx: number; testId: string }) {
+  return (
+    <Tooltip title={`Show frame ${frameIdx} in the Trace`}>
+      <Button
+        size="small"
+        startIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}
+        onClick={(e) => {
+          e.stopPropagation();
+          traceJumpStore.request(frameIdx);
+        }}
+        sx={{ fontSize: 12, py: 0, minWidth: 0, textTransform: "none", whiteSpace: "nowrap" }}
+        data-testid={testId}
+      >
+        frame {frameIdx}
+      </Button>
+    </Tooltip>
+  );
+}
+
+function ConsoleMessages({ row }: { row: ConsoleRow }) {
+  return (
+    <Box sx={{ py: 1, pl: 4 }} data-testid={`doip-trace-detail-${row.seq}`}>
+      <Typography sx={{ ...MONO, fontSize: 12, color: "text.secondary", mb: 0.5 }}>
+        {row.conn} · {row.transport.toUpperCase()}
+        {row.ecuName ? ` · database ECU ${row.ecuName}` : ""}
+      </Typography>
+      <Table size="small">
+        <TableBody>
+          {row.messages.map((m, i) => (
+            <TableRow key={`${m.frameIdx}-${i}`}>
+              <TableCell
+                sx={{
+                  ...CELL_SX,
+                  ...MONO,
+                  width: 80,
+                  color: m.kind === "request" ? "var(--accent-secondary)" : "var(--info)",
+                }}
+              >
+                {m.kind}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap", color: "text.secondary" }}>
+                {addr(m.source)}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, wordBreak: "break-all" }}>
+                {m.hex}
+                {m.len > 4096 ? ` … (${m.len} bytes)` : ""}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }} align="right">
+                {fromRequestMs(row, m)}
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap", color: "text.secondary" }}>
+                {captureTime(m.tNs)} s
+              </TableCell>
+              <TableCell sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>
+                <ShowInTrace frameIdx={m.frameIdx} testId={`doip-trace-show-${row.seq}-${i}`} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Box>
+  );
+}
+
+function TraceConsole({ active }: { active: boolean }) {
+  const state = useStoreSelector(doipConsoleStore, (s) => s, Object.is, active);
+  const [filter, setFilter] = useState<ConsoleFilter>(EMPTY_CONSOLE_FILTER);
+  const [follow, setFollow] = useState(true);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!active || !isDesktop()) return;
+    void doipConsoleStore.refresh();
+    const id = window.setInterval(() => void doipConsoleStore.refresh(), CONSOLE_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [active]);
+
+  const ecus = useMemo(() => ecusSeen(state.rows), [state.rows]);
+  const matched = useMemo(() => state.rows.filter((r) => matchesFilter(r, filter)), [state.rows, filter]);
+  const shown = matched.length > CONSOLE_SHOWN_MAX ? matched.slice(matched.length - CONSOLE_SHOWN_MAX) : matched;
+  const requests = state.rows.filter((r) => r.kind === "request").length;
+
+  const newestRev = shown.length > 0 ? shown[shown.length - 1]!.rev : 0;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (follow && el) el.scrollTop = el.scrollHeight;
+  }, [follow, shown.length, newestRev]);
+
+  const toggle = (seq: number) => {
+    const next = new Set(expanded);
+    if (next.has(seq)) next.delete(seq);
+    else next.add(seq);
+    setExpanded(next);
+  };
+  const note = countersNote(state.counters);
+  return (
+    <RaisedPanel
+      icon={<ListAltIcon sx={{ color: "var(--info)" }} />}
+      title="Console"
+      subtitle="Every diagnostic request in the capture, from any tester (this page, an agent, CANoe, a flashing tool), paired with its acknowledgement, response pending (0x78) and final answer. Follows the running capture or replay; an opened recording or Wireshark file is read whole without playing it."
+      testId="doip-trace-console"
+    >
+      <Stack spacing={1.25}>
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <TextField
+            select
+            size="small"
+            label="ECU"
+            value={filter.ecu || "all"}
+            onChange={(e) => setFilter({ ...filter, ecu: e.target.value === "all" ? "" : e.target.value })}
+            sx={{ width: 130 }}
+            slotProps={{ htmlInput: { "data-testid": "doip-trace-ecu" } }}
+          >
+            <MenuItem value="all">all</MenuItem>
+            {ecus.map((e) => (
+              <MenuItem key={e} value={e}>
+                {e}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            size="small"
+            label="Outcome"
+            value={filter.outcome}
+            onChange={(e) => setFilter({ ...filter, outcome: e.target.value as OutcomeFilter })}
+            sx={{ width: 170 }}
+            slotProps={{ htmlInput: { "data-testid": "doip-trace-outcome" } }}
+          >
+            <MenuItem value="all">all</MenuItem>
+            <MenuItem value="positive">positive</MenuItem>
+            <MenuItem value="negative">negative (NRC)</MenuItem>
+            <MenuItem value="noResponse">no response</MenuItem>
+            <MenuItem value="problems">NRC, NACK or none</MenuItem>
+            <MenuItem value="open">waiting</MenuItem>
+          </TextField>
+          <TextField
+            size="small"
+            placeholder="Search: service, bytes, NRC"
+            value={filter.text}
+            onChange={(e) => setFilter({ ...filter, text: e.target.value })}
+            sx={{ flex: 1, minWidth: 180, ...FIELD_SX }}
+            slotProps={{ htmlInput: { "data-testid": "doip-trace-search", spellCheck: false } }}
+          />
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                checked={filter.events}
+                onChange={(e) => setFilter({ ...filter, events: e.target.checked })}
+                data-testid="doip-trace-events-switch"
+              />
+            }
+            label={<Typography sx={{ fontSize: 13 }}>Connection events</Typography>}
+          />
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                checked={follow}
+                onChange={(e) => setFollow(e.target.checked)}
+                data-testid="doip-trace-follow-switch"
+              />
+            }
+            label={<Typography sx={{ fontSize: 13 }}>Follow newest</Typography>}
+          />
+        </Stack>
+        <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="doip-trace-source">
+          {requests.toLocaleString("en-US")} request{requests === 1 ? "" : "s"} {sourceText(state)}
+          {matched.length !== state.rows.length ? ` · ${matched.length.toLocaleString("en-US")} match` : ""}
+          {matched.length > shown.length ? ` · newest ${shown.length} shown, narrow with the filters` : ""}
+        </Typography>
+        {state.error ? (
+          <Alert severity="error" data-testid="doip-trace-error">
+            {state.error}
+          </Alert>
+        ) : null}
+        {shown.length === 0 ? (
+          <Box sx={{ position: "relative", height: 48 }}>
+            <EmptyState
+              text={
+                state.rows.length === 0
+                  ? "no DoIP diagnostic traffic in the capture yet; start a capture, replay a recording or open a Wireshark file"
+                  : "no request matches the filters"
+              }
+              inset
+              testId="doip-trace-empty"
+            />
+          </Box>
+        ) : (
+          <TableContainer
+            ref={scrollRef}
+            sx={{ border: "1px solid var(--border)", borderRadius: 1, maxHeight: 480 }}
+            data-testid="doip-trace-table"
+          >
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ ...HEAD_SX, width: 28 }} />
+                  <TableCell sx={HEAD_SX}>Time (s)</TableCell>
+                  <TableCell sx={HEAD_SX}>Tester</TableCell>
+                  <TableCell sx={HEAD_SX}>ECU</TableCell>
+                  <TableCell sx={HEAD_SX}>Service</TableCell>
+                  <TableCell sx={{ ...HEAD_SX, ...MONO }}>Request</TableCell>
+                  <TableCell sx={HEAD_SX}>Outcome</TableCell>
+                  <TableCell sx={HEAD_SX} align="right">Latency</TableCell>
+                  <TableCell sx={HEAD_SX} align="right">Pending</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {shown.map((r) => {
+                  const v = consoleRowView(r);
+                  const open = expanded.has(r.seq);
+                  const event = r.kind === "event";
+                  return (
+                    <Fragment key={r.seq}>
+                      <TableRow
+                        hover
+                        onClick={() => toggle(r.seq)}
+                        sx={{ cursor: "pointer", ...(event ? { "& td": { color: "text.secondary" } } : null) }}
+                        data-testid={`doip-trace-row-${r.seq}`}
+                      >
+                        <TableCell sx={{ ...CELL_SX, px: 0.5 }}>
+                          {open ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+                        </TableCell>
+                        <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{v.time}</TableCell>
+                        <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{v.tester}</TableCell>
+                        <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>
+                          {v.ecu}
+                          {v.responders ? (
+                            <Typography component="div" sx={{ ...MONO, fontSize: 11, color: "text.secondary" }}>
+                              {v.responders}
+                            </Typography>
+                          ) : null}
+                        </TableCell>
+                        <TableCell sx={{ ...CELL_SX, whiteSpace: event ? "normal" : "nowrap" }} colSpan={event ? 2 : 1}>
+                          {v.service}
+                        </TableCell>
+                        {event ? null : <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{v.request}</TableCell>}
+                        <TableCell sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>
+                          {event ? null : (
+                            <Stack direction="row" spacing={0.75} alignItems="center">
+                              <Dot tone={v.tone} />
+                              <span data-testid={`doip-trace-outcome-${r.seq}`}>{v.outcome}</span>
+                            </Stack>
+                          )}
+                        </TableCell>
+                        <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }} align="right">
+                          {v.latency}
+                        </TableCell>
+                        <TableCell sx={{ ...CELL_SX, ...MONO }} align="right">
+                          {v.pendings}
+                        </TableCell>
+                      </TableRow>
+                      {open ? (
+                        <TableRow>
+                          <TableCell colSpan={9} sx={{ p: 0, borderColor: "var(--border)" }}>
+                            <ConsoleMessages row={r} />
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {note ? (
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="doip-trace-counters">
+            {note}
+          </Typography>
+        ) : null}
       </Stack>
     </RaisedPanel>
   );
@@ -806,6 +1111,7 @@ export function DoipPage({ active }: { active: boolean }) {
     <Stack spacing={2} data-testid="doip-page">
       <ConnectionStrip active={active} />
       <RequestConsole active={active} input={input} onInput={setInput} />
+      <TraceConsole active={active} />
       <RecoveryPanel active={active} />
       <DatabasePanel active={active} onPick={setInput} />
     </Stack>

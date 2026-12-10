@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 55 · Planned 50 · Superseded 11 · Verified 238
+**354 requirements** — Implemented 62 · Planned 43 · Superseded 11 · Verified 238
 
 ## SRS_analysis.md
 
@@ -49,7 +49,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-020 | Verified | `signal_samples {keys: [{service, event, signal}], after?, generation?}` returns decoded catalog signal val… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-mcp/src/lib.rs` |
 | AU-021 | Verified | Every `trace_query` row carries `utc`, the frame's absolute time on the source clock (RFC 3339 UTC with ns)… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/rows.rs` | `crates/radeau-engine/src/capture.rs` |
 | AU-022 | Verified | `message_stats` returns per-message count, bytes, first/last time (UTC and `tNs`) and min/mean/max interval… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/msgstats.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/msgstats.rs` |
-| AU-023 | Verified | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and f… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`src/runtime/replayStore.test.ts` |
+| AU-023 | Verified | `trace_clear` empties the frame ring and the message statistics while the capture runs; the time axis and f… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`src/runtime/replayStore.test.ts` |
 | AU-024 | Verified | `recording_start {path}` records to exactly `path` (parent folders created), one file without rotation; ref… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/recording.rs` |
 | AU-025 | Verified | `app_shutdown` answers `{shuttingDown: true}`, then stops the rest-bus and the capture, closes the recordin… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/host.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-engine/src/automation/methods.rs` |
 | AU-026 | Implemented | `plot_get` returns the signals plotted in the Signals view per pane with path, ids, unit, colour and visibi… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/App.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/graph/plotSync.test.ts` |
@@ -114,7 +114,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-004 | Verified | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the … | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/names.rs` | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-005 | Verified | Alive check answered with 0x0008 + tester address within 5 ms, also during a 0x78 chain and in silent mode | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-006 | Verified | `doip_discover` sends one vehicle identification request and lists the announcements | `crates/radeau-doip/src/discover.rs` | `crates/radeau-doip/tests/sim.rs` |
-| DG-007 | Verified | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SettingsView.tsx` | `crates/radeau-engine/src/doip.rs` |
+| DG-007 | Verified | DoIP methods refused for non-loopback automation clients unless "Allow diagnostics from remote clients" is on | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SettingsView.tsx` | `crates/radeau-engine/src/doip.rs` |
 | DG-008 | Verified | Connection configs stored per name and restored at start, not auto-connected | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/savedSettings.ts` | `crates/radeau-engine/src/doip.rs` |
 | DG-010 | Verified | One outstanding request per (connection, target); queue cap 64; targets behind one gateway run in parallel | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-011 | Verified | `uds_request` sends raw hex (or `hexFile`) as 0x8001 to a physical or functional target | `crates/radeau-doip/src/codec.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/codec.rs` |
@@ -151,13 +151,13 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-045 | Verified | DEXT per-element diagnostics | `crates/radeau-diagdb/src/dext.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
 | DG-046 | Verified | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/diagdb.rs` | `crates/radeau-engine/src/diagdb.rs` |
 | DG-047 | Verified | `diag_services` word search and `diag_service` detail | `crates/radeau-diagdb/src/query.rs`<br>`crates/radeau-engine/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`crates/radeau-engine/src/diagdb.rs` |
-| DG-048 | Verified | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs` |
-| DG-049 | Planned | DoIP messages are extracted from captured frames on TCP and UDP 13400 (IPv4, IPv6, VLAN): per connection an… | — | — |
-| DG-050 | Planned | Diagnostic messages are paired into requests: tester→ECU request with ACK/NACK, every 0x78 and the final re… | — | — |
-| DG-051 | Planned | The console source is the frame ring while live or replaying (incremental, new rows as frames arrive) or a … | — | — |
-| DG-052 | Planned | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, re… | — | — |
-| DG-053 | Planned | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` r… | — | — |
-| DG-054 | Planned | Connection events seen in the trace (routing activation request/response and code, alive check, entity stat… | — | — |
+| DG-048 | Verified | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs` |
+| DG-049 | Implemented | DoIP messages are extracted from captured frames on TCP and UDP 13400 (IPv4, IPv6, VLAN): per connection an… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-mcp/src/lib.rs` | — |
+| DG-050 | Implemented | Diagnostic messages are paired into requests: tester→ECU request with ACK/NACK, every 0x78 and the final re… | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
+| DG-051 | Implemented | The console source is the frame ring while live or replaying (incremental, new rows as frames arrive) or a … | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/doipConsole.ts`<br>`src/views/DoipPage.tsx` | — |
+| DG-052 | Implemented | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, re… | `src/views/DoipPage.tsx` | `src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
+| DG-053 | Implemented | `doip_trace_history {from: {kind:"ring"} \| {kind:"file", path}, ecu?, sid?, outcome?, afterSeq?, limit?}` r… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` | — |
+| DG-054 | Implemented | Connection events seen in the trace (routing activation request/response and code, alive check, entity stat… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`src/views/DoipPage.tsx` | `src/views/DoipPage.render.test.tsx` |
 
 ## SRS_ecu_netsim.md
 
@@ -265,7 +265,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-014 | Verified | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/ChartPane.tsx`<br>`src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
 | GR-015 | Verified | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
-| GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
+| GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
 | GR-018 | Verified | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 … | `src/graph/engine/pack.ts` | `src/graph/engine/pack.test.ts` |
 | GR-019 | Planned | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | — | — |
 | FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
@@ -366,7 +366,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-021 | Verified | The detail of a frame the capture cut (captured length below the length on the wire) starts with a Frame la… | `crates/radeau-engine/src/dissect.rs` | `crates/radeau-engine/src/analysis.rs` |
 | TR-022 | Implemented | Every data column header has a resize handle on its right edge (not the expand and pin icon columns): dragg… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/runtime/traceColumns.test.ts`<br>`src/views/TraceView.layout.test.tsx`<br>`src/views/TraceView.resize.test.tsx` |
 | TR-023 | Implemented | Resizing a column never re-renders or remounts the virtual table: an expanded frame detail stays open, with… | `src/runtime/traceColumns.ts`<br>`src/views/TraceView.tsx` | `src/views/TraceView.resize.test.tsx` |
-| TR-024 | Planned | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history) or an … | — | — |
+| TR-024 | Implemented | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history), selec… | `src/runtime/traceJump.ts`<br>`src/views/TraceView.tsx` | `src/runtime/traceJump.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 | TR-025 | Planned | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 a… | — | — |
 | TR-026 | Planned | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per fr… | — | — |
 
@@ -420,7 +420,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (17): DG-016, DG-036, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023.
+Implemented requirements with no test trace yet (20): DG-016, DG-036, DG-049, DG-051, DG-053, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023.
 
 ## Untraced source files
 

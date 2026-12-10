@@ -36,6 +36,9 @@ const rec = (id: number, hex: string, answer: string, positive: boolean) => ({
 
 const tester = vi.hoisted(() => ({
   agentEvents: [] as { requestId: number; seq: number }[],
+  /** DG-052: rows doip_trace_history answers. */
+  console: [] as Record<string, unknown>[],
+  consoleRev: 0,
 }));
 
 // VU-037: the database the core holds, and the diagdb:state listener.
@@ -117,6 +120,18 @@ vi.mock("../runtime/desktop", async (importOriginal) => {
           return status;
         case "uds_request":
           return rec(7, String(params["hex"]), "7F2231", false);
+        case "doip_trace_history": {
+          const since = Number(params["changedSince"] ?? 0);
+          return {
+            rows: tester.console.filter((r) => Number(r["rev"]) > since),
+            more: false,
+            rev: tester.consoleRev,
+            total: tester.console.length,
+            generation: 1,
+            counters: { frames: 900, doipFrames: 12, messages: 12, gaps: 1, resyncs: 0, retransmittedBytes: 0, evictedConns: 0, droppedRows: 0, unmatched: 0 },
+            source: { kind: "ring", running: true },
+          };
+        }
         default:
           throw new Error(`unexpected ${method}`);
       }
@@ -150,6 +165,8 @@ vi.mock("../runtime/desktop", async (importOriginal) => {
 });
 
 import { doipStore } from "../runtime/doipStore";
+import { traceJumpStore } from "../runtime/traceJump";
+import { navigationStore } from "../shell/navigationStore";
 import { DoipPage } from "./DoipPage";
 
 async function renderPage() {
@@ -178,6 +195,8 @@ describe("DoipPage", () => {
     vi.useFakeTimers();
     calls.log = [];
     tester.agentEvents = [];
+    tester.console = [];
+    tester.consoleRev = 0;
     doipStore.resetForTest();
     db.status = null;
     db.services = null;
@@ -262,6 +281,54 @@ describe("DoipPage", () => {
     await act(async () => q("doip-history-row-7")!.click());
     expect(q("doip-history-detail-7")?.textContent).toContain("negative response from 0x1001");
     expect(q("doip-history-detail-7")?.textContent).toContain("no capture session");
+    await act(async () => root.unmount());
+  });
+
+  it("lists every request of the capture with its answers and jumps to a frame (DG-052, TR-024)", async () => {
+    const msg = (kind: string, frameIdx: number, tNs: number, hex: string, source: number) => ({ kind, frameIdx, tNs, hex, len: hex.split(" ").length, source });
+    const req = (seq: number, rev: number, extra: Record<string, unknown>) => ({
+      seq, kind: "request", tNs: 1_500_000_000, conn: "10.0.0.1:50000 → 10.0.0.2:13400", transport: "tcp",
+      tester: 0x0e81, target: 0x1001, functional: false, sid: 0x22, service: "ReadDataByIdentifier",
+      requestHex: "22 F1 90", requestLen: 3, pendings: 0, open: false, rev, messages: [msg("request", 40, 1_500_000_000, "22 F1 90", 0x0e81)], ...extra,
+    });
+    tester.console = [
+      req(1, 1, { outcome: "pending", open: true }),
+      { seq: 2, kind: "event", tNs: 1_000_000, conn: "x", transport: "tcp", functional: false, requestHex: "", requestLen: 0, pendings: 0, open: false, rev: 2, event: "Routing activation response 0x10", messages: [msg("routingActivationResponse", 3, 1_000_000, "02 FD", 0x1001)] },
+      req(3, 3, { sid: 0x27, service: "SecurityAccess", requestHex: "27 02 11 22", outcome: "negative", nrc: 0x35, nrcName: "invalidKey", latencyMs: 2.5 }),
+    ];
+    tester.consoleRev = 3;
+    const { root, q } = await renderPage();
+    expect(q("doip-trace-source")?.textContent).toContain("2 requests from the running capture");
+    expect(q("doip-trace-outcome-1")?.textContent).toBe("waiting");
+    expect(q("doip-trace-row-3")?.textContent).toContain("NRC 0x35 invalidKey");
+    expect(q("doip-trace-row-2"), "events hidden by default (DG-054)").toBeNull();
+    expect(q("doip-trace-counters")?.textContent).toBe("1 TCP gap skipped");
+
+    // The answer lands later: the row is updated in place, by revision.
+    tester.console[0] = { ...tester.console[0], outcome: "positive", rev: 4, latencyMs: 12, messages: [msg("request", 40, 1_500_000_000, "22 F1 90", 0x0e81), msg("positive", 44, 1_512_000_000, "62 F1 90 41", 0x1001)] };
+    tester.consoleRev = 4;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    const polls = calls.log.filter((c) => c.method === "doip_trace_history");
+    expect(polls[polls.length - 1]!.params).toMatchObject({ changedSince: 3, events: true });
+    expect(q("doip-trace-outcome-1")?.textContent).toBe("positive");
+
+    // Filters: outcome, then the events switch.
+    await act(async () => typeInto(q<HTMLInputElement>("doip-trace-search")!, "invalidkey"));
+    expect(q("doip-trace-row-1")).toBeNull();
+    expect(q("doip-trace-row-3")).not.toBeNull();
+    await act(async () => typeInto(q<HTMLInputElement>("doip-trace-search")!, ""));
+    await act(async () => q<HTMLInputElement>("doip-trace-events-switch")!.querySelector("input")!.click());
+    expect(q("doip-trace-row-2")?.textContent).toContain("Routing activation response");
+
+    // Expand, then Show in Trace on the positive response's frame.
+    await act(async () => q("doip-trace-row-1")!.click());
+    expect(q("doip-trace-detail-1")?.textContent).toContain("+12.000 ms");
+    navigationStore.navigate("protocols");
+    await act(async () => q<HTMLButtonElement>("doip-trace-show-1-1")!.click());
+    expect(navigationStore.getSnapshot()).toBe("trace");
+    expect(traceJumpStore.getSnapshot()?.idx).toBe(44);
     await act(async () => root.unmount());
   });
 

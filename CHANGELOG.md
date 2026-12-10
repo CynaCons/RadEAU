@@ -5,6 +5,12 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **DoIP console from the trace.** Protocols › DoIP has a new **Console** that lists every diagnostic request seen in the capture, whoever sent it (RadEAU's tester, an agent, CANoe, a flashing tool, a script): time, tester, ECU, service name (from the loaded diagnostic database, else the UDS name), request bytes, outcome (positive, NRC with its name, NACK, no response, waiting, superseded, suppressed), latency and the number of 0x78 response-pending answers. A functional request lists every ECU that answered. Filters by ECU, outcome and words; connection events (routing activation, alive check, TCP open and close) on a switch. It follows a running capture or replay, keeps its rows when the trace ring moves on, and reads an opened recording or Wireshark file whole without playing it. DoIP over TCP is now reassembled per connection: messages split over segments or several in one segment, retransmissions and gaps are handled (DG-049..DG-054).
+- **Show in Trace.** Every message in the console and in the tester's request history has a **frame N** button that opens the Trace at that frame with its detail expanded; a frame the Trace no longer holds is said so (TR-024).
+- **`doip_trace_history` for agents.** The same rows over automation and MCP, from the ring or a file (`from {kind:"file", path}`), filtered by `ecu`, `tester`, `sid`, `outcome` and `text`, paged with `afterSeq` or `changedSince`, `brief` to leave out the messages. It only reads the capture, so remote clients may call it without the diagnostics switch (DG-053).
+
 ## v0.1.41 — 2026-12-10
 
 On top of v0.1.39. Nothing since v0.1.16 was published as a build, so this is

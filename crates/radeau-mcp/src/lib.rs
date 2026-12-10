@@ -1075,6 +1075,33 @@ fn doip_recovery_arm_schema() -> Value {
     })
 }
 
+fn doip_trace_history_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "from": {
+                "description": "Default: the recording opened for replay (or replaying) when there is one, else the capture's frame ring",
+                "oneOf": [
+                    { "type": "object", "properties": { "kind": { "const": "ring" } }, "required": ["kind"], "additionalProperties": false },
+                    { "type": "object", "properties": { "kind": { "const": "file" }, "path": { "type": "string", "description": "pcap or pcapng file, read whole without playing it" } }, "required": ["kind", "path"], "additionalProperties": false }
+                ]
+            },
+            "ecu": { "type": ["string", "integer"], "description": "ECU logical address (target or responder), e.g. \"0x1001\"" },
+            "tester": { "type": ["string", "integer"], "description": "Tester logical address" },
+            "sid": { "type": ["string", "integer"], "description": "Request service ID, e.g. \"0x22\"" },
+            "outcome": { "type": "string", "description": "One or more of positive, negative, pending, noResponse, superseded, nack, suppressed, open (comma separated)" },
+            "text": { "type": "string", "description": "Words that must all appear in the request hex, service name, NRC name, connection or event text" },
+            "events": { "type": "boolean", "description": "Include connection events (routing activation, alive check, entity status, announcements, TCP open/close); default false" },
+            "afterSeq": { "type": "integer", "description": "Only rows after this seq (use the last answer's nextSeq)" },
+            "changedSince": { "type": "integer", "description": "Only rows new or changed since this rev (the last answer's rev)" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 20000, "description": "Default 500" },
+            "wait": { "type": "boolean", "description": "File source: wait (at most 20 s) until the file is read whole" },
+            "brief": { "type": "boolean", "description": "Leave out each row's messages" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn uds_cancel_schema() -> Value {
     json!({
         "type": "object",
@@ -1488,6 +1515,11 @@ const METHODS: &[MethodSpec] = &[
         schema: doip_recovery_arm_schema,
     },
     MethodSpec {
+        name: "doip_trace_history",
+        description: "Diagnostic console over captured traffic (DG-049..053): every UDS request seen on DoIP TCP/UDP 13400, from any tester (RadEAU's own, CANoe, a script), paired with its ACK/NACK, 0x78 pendings and final answer. One row per request: {seq, tNs, epochNs, conn, tester, target, functional, responders, sid, service (database name, else SID name), requestHex, outcome positive|negative|pending|noResponse|superseded|nack|suppressed, nrc, nrcName, pendings, latencyMs, messages [{kind, tNs, frameIdx, hex}]}. Reads the live/replay frame ring (followed in the background, rows kept when the ring wraps) or a whole pcap/pcapng file without playing it. Read-only: allowed for remote clients. Answers {rows, matched, more, nextSeq, rev, total, counters, source, generation, progress (file)}.",
+        schema: doip_trace_history_schema,
+    },
+    MethodSpec {
         name: "app_shutdown",
         description: "Stop the rest-bus and the capture, close the recording, then end RadEAU (radeau-headless exits with code 0; the desktop app closes). Replies {shuttingDown:true} before it goes.",
         schema: empty_object_schema,
@@ -1573,6 +1605,7 @@ mod tests {
         "doip_tester_present",
         "doip_silent",
         "doip_recovery_arm",
+        "doip_trace_history",
         "app_shutdown",
         "ui_stats",
     ];
