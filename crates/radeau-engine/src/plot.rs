@@ -105,6 +105,10 @@ struct Inner {
     /// Last agent revision the view reported applied.
     applied: u64,
     reported_at: Option<Instant>,
+    /// VU-040: reports are saved to settings once the start's restore has
+    /// run, and only those that echo its revision (an older report from a
+    /// view that started before the restore would save an empty plot).
+    persist_from: Option<u64>,
 }
 
 #[derive(Default)]
@@ -485,13 +489,35 @@ fn check_count(layout: PlotLayout) -> Result<PlotLayout, PlotError> {
 
 impl PlotState {
     /// The view's report (or the first one after it started).
-    pub fn report(&self, report: PlotReport) {
+    /// Returns the layout to save when saving is open (VU-040).
+    pub fn report(&self, report: PlotReport) -> Option<PlotLayout> {
+        let mut save = None;
         if let Ok(mut i) = self.inner.lock() {
+            // Reports come on every plot store change (zoom, cursor); only
+            // a changed layout is worth a write, and a reset (VU-041) is not
+            // undone by the next zoom.
+            let changed = i.layout != report.layout || i.reported_at.is_none();
             i.layout = report.layout;
             i.applied = i.applied.max(report.applied);
             i.reported_at = Some(Instant::now());
+            if changed && i.persist_from.is_some_and(|rev| report.applied >= rev) {
+                save = Some(i.layout.clone());
+            }
         }
         self.reported.notify_all();
+        save
+    }
+
+    /// VU-040: from now on, reports at or after `revision` are saved.
+    pub fn open_persist(&self, revision: u64) {
+        if let Ok(mut i) = self.inner.lock() {
+            i.persist_from = Some(revision);
+        }
+    }
+
+    /// The current agent revision (0 before any change).
+    pub fn revision(&self) -> u64 {
+        self.inner.lock().map(|i| i.revision).unwrap_or(0)
     }
 
     /// What the view should show: read by a view at start.
@@ -593,9 +619,80 @@ pub fn apply(engine: &crate::Engine, layout: PlotLayout, not_plotted: Vec<String
     state.wait_applied(payload.revision, APPLY_WAIT, not_plotted)
 }
 
-/// Desktop command: the view reports its plot after every change.
-pub fn plot_report(state: crate::host::State<'_, PlotState>, report: PlotReport) {
-    state.report(report);
+/// Desktop command: the view reports its plot after every change; once the
+/// start's restore has run, the layout is remembered (VU-040).
+pub fn plot_report(
+    state: crate::host::State<'_, PlotState>,
+    settings: crate::host::State<'_, crate::settings::SettingsState>,
+    report: PlotReport,
+) {
+    if let Some(layout) = state.report(report) {
+        settings.remember_plot(layout);
+    }
+}
+
+/// VU-040: the saved plot, resolved against the catalog now active. Each
+/// signal is found by service id, event id and signal name, keeping its
+/// colour and visibility; the ones not found are returned by path.
+pub fn restore_layout(
+    catalog: Option<&radeau_catalog::Catalog>,
+    saved: &PlotLayout,
+) -> (PlotLayout, Vec<String>) {
+    let mut missing = Vec::new();
+    let mut panes = Vec::new();
+    for (n, pane) in saved.panes.iter().take(2).enumerate() {
+        let mut signals = Vec::new();
+        for s in &pane.signals {
+            let r = SignalRef::Key {
+                service: s.service,
+                event: s.event,
+                signal: s.signal.clone(),
+                visible: None,
+            };
+            match catalog.and_then(|c| find(c, &r)) {
+                Some(mut found) if signals.len() + panes_len(&panes) < MAX_PLOTTED => {
+                    found.color = s.color.clone();
+                    found.visible = s.visible;
+                    signals.push(found);
+                }
+                _ => missing.push(format!("{}.{}.{}", s.service_name, s.event_name, s.signal)),
+            }
+        }
+        panes.push(PlotPane {
+            id: pane_id(n + 1),
+            signals,
+        });
+    }
+    if panes.is_empty() {
+        panes.push(PlotPane {
+            id: pane_id(1),
+            signals: Vec::new(),
+        });
+    }
+    (PlotLayout { panes }, missing)
+}
+
+fn panes_len(panes: &[PlotPane]) -> usize {
+    panes.iter().map(|p| p.signals.len()).sum()
+}
+
+/// VU-040: at start, after the network description: puts the saved plot
+/// back in the window (as an agent's change would) and opens saving. A
+/// signal no longer in the catalog becomes a restore note.
+pub fn restore_at_start(engine: &crate::Engine) -> Vec<String> {
+    let state = engine.state::<PlotState>();
+    let settings = engine.state::<crate::settings::SettingsState>();
+    let saved = settings.get().plot;
+    let Some(saved) = saved.filter(|l| l.panes.iter().any(|p| !p.signals.is_empty())) else {
+        state.open_persist(state.revision());
+        return Vec::new();
+    };
+    let catalog = engine.state::<crate::catalog::CatalogState>();
+    let (layout, missing) = catalog.with_active(|c| restore_layout(c, &saved));
+    let payload = state.begin_change(layout);
+    state.open_persist(payload.revision);
+    let _ = engine.emit(EVENT_PLOT_APPLY, &payload);
+    missing
 }
 
 /// Desktop command: the view reads the agent's layout when it starts.
@@ -802,5 +899,74 @@ mod tests {
         let apply = serde_json::to_value(state.state()).unwrap();
         assert_eq!(apply["revision"], 0);
         assert_eq!(apply["panes"][0]["signals"][0]["serviceName"], "Svc");
+    }
+
+    #[test]
+    fn saved_plot_comes_back_in_its_colours_and_missing_signals_are_named_vu_040() {
+        let cat = catalog();
+        let svc = &cat.services[0];
+        let ev = svc.events.iter().find(|e| e.signals.len() >= 2).unwrap();
+        let mut a = super::plotted(svc, ev, &ev.signals[0]);
+        a.color = Some("#123456".into());
+        a.visible = false;
+        let b = super::plotted(svc, ev, &ev.signals[1]);
+        let mut gone = b.clone();
+        gone.id = "1:2:Gone".into();
+        gone.signal = "Gone".into();
+        gone.name = "Gone".into();
+        let saved = PlotLayout {
+            panes: vec![
+                PlotPane {
+                    id: "pane-1".into(),
+                    signals: vec![a.clone(), gone],
+                },
+                PlotPane {
+                    id: "pane-2".into(),
+                    signals: vec![b.clone()],
+                },
+            ],
+        };
+        let (layout, missing) = restore_layout(Some(&cat), &saved);
+        assert_eq!(layout.panes.len(), 2);
+        assert_eq!(layout.panes[0].signals, vec![a]);
+        assert_eq!(layout.panes[1].signals, vec![b]);
+        assert_eq!(missing.len(), 1);
+        assert!(missing[0].ends_with(".Gone"), "{missing:?}");
+        let (none, all_missing) = restore_layout(None, &saved);
+        assert!(none.panes.iter().all(|p| p.signals.is_empty()));
+        assert_eq!(all_missing.len(), 3);
+    }
+
+    #[test]
+    fn reports_are_saved_only_after_the_restore_and_only_when_changed_vu_040() {
+        let state = PlotState::default();
+        let report = |layout: PlotLayout, applied: u64| PlotReport { layout, applied };
+        let empty = PlotLayout::default();
+        // A view that starts before the restore: not saved.
+        assert!(state.report(report(empty.clone(), 0)).is_none());
+        let restored = PlotLayout {
+            panes: vec![
+                PlotPane {
+                    id: "pane-1".into(),
+                    signals: vec![],
+                },
+                PlotPane {
+                    id: "pane-2".into(),
+                    signals: vec![],
+                },
+            ],
+        };
+        let rev = state.begin_change(restored.clone()).revision;
+        state.open_persist(rev);
+        // A late report from before the restore: not saved.
+        assert!(state.report(report(empty.clone(), 0)).is_none());
+        // The echo of the restore, then a user change: saved.
+        state.report(report(restored.clone(), rev));
+        assert_eq!(
+            state.report(report(empty.clone(), rev)),
+            Some(empty.clone())
+        );
+        // The same layout again (a zoom): no write.
+        assert!(state.report(report(empty, rev)).is_none());
     }
 }

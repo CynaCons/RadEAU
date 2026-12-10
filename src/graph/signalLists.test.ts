@@ -7,10 +7,9 @@ import {
   clampWidth,
   dropEffectFor,
   filterServices,
-  loadWidths,
+  parsePanelWidths,
   matchesAllWords,
   queryWords,
-  saveWidths,
 } from "./signalLists";
 
 const sig = (name: string) => ({ name, byteOffset: 0, byteLen: 1, base: "uint8", factor: 1, offset: 0, unit: "" });
@@ -76,16 +75,12 @@ describe("panel widths (GR-010)", () => {
     expect(clampWidth("legend", Number.NaN)).toBe(PANEL_LIMITS.legend.def);
   });
 
-  it("round-trips through storage and survives a corrupt entry", () => {
-    const mem = new Map<string, string>();
-    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
-    expect(loadWidths(storage)).toEqual({ explorer: 340, legend: 240 });
-    saveWidths({ explorer: 520, legend: 410 }, storage);
-    expect(loadWidths(storage)).toEqual({ explorer: 520, legend: 410 });
-    mem.set("radeau.signals.panelWidths", JSON.stringify({ explorer: 99999, legend: "x" }));
-    expect(loadWidths(storage)).toEqual({ explorer: PANEL_LIMITS.explorer.max, legend: 240 });
-    mem.set("radeau.signals.panelWidths", "{not json");
-    expect(loadWidths(storage)).toEqual({ explorer: 340, legend: 240 });
+  it("reads stored widths (object or the old JSON text) and survives a corrupt entry", () => {
+    expect(parsePanelWidths(undefined)).toEqual({ explorer: 340, legend: 240 });
+    expect(parsePanelWidths({ explorer: 520, legend: 410 })).toEqual({ explorer: 520, legend: 410 });
+    expect(parsePanelWidths(JSON.stringify({ explorer: 520, legend: 410 }))).toEqual({ explorer: 520, legend: 410 });
+    expect(parsePanelWidths({ explorer: 99999, legend: "x" })).toEqual({ explorer: PANEL_LIMITS.explorer.max, legend: 240 });
+    expect(parsePanelWidths("{not json")).toEqual({ explorer: 340, legend: 240 });
   });
 });
 

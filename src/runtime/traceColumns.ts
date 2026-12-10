@@ -9,9 +9,10 @@
  * operator resizes (TR-023). The store is written once, on release.
  */
 
-import { PersistedValue } from "./persistedValue";
+import { unwrapJson, uiSetting } from "./uiSettings";
+import { shallowEqual } from "./useStoreSelector";
 
-export const TRACE_COLUMN_WIDTHS_KEY = "radeau.trace.columnWidths";
+export const TRACE_COLUMN_WIDTHS_KEY = "trace.columnWidths";
 export const MIN_COLUMN_WIDTH = 40;
 export const MAX_COLUMN_WIDTH = 2000;
 
@@ -23,10 +24,10 @@ export function clampColumnWidth(width: number): number {
 }
 
 /** Parses the stored widths; drops anything that is not a finite number. */
-export function parseColumnWidths(raw: string | null): ColumnWidths {
-  if (raw === null) return {};
+export function parseColumnWidths(raw: unknown): ColumnWidths {
+  if (raw === null || raw === undefined) return {};
   try {
-    const value: unknown = JSON.parse(raw);
+    const value: unknown = unwrapJson(raw);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
     const out: Record<string, number> = {};
     for (const [id, w] of Object.entries(value as Record<string, unknown>)) {
@@ -38,7 +39,10 @@ export function parseColumnWidths(raw: string | null): ColumnWidths {
   }
 }
 
-export const traceColumnWidths = new PersistedValue<ColumnWidths>(TRACE_COLUMN_WIDTHS_KEY, parseColumnWidths);
+export const traceColumnWidths = uiSetting<ColumnWidths>(TRACE_COLUMN_WIDTHS_KEY, {}, parseColumnWidths, {
+  sample: { name: 640, time: 150 },
+  equals: shallowEqual,
+});
 
 export function setColumnWidth(id: string, width: number): void {
   const prev = traceColumnWidths.getSnapshot();

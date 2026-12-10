@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { SIGNAL_DRAG_TYPE } from "../graph/ChartPane";
 import { plotStore } from "../graph/plotState";
+import { panelWidthsSetting } from "../graph/signalsSettings";
 import { PLOTTED_DRAG_TYPE } from "../graph/signalLists";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
@@ -185,7 +186,7 @@ describe("SignalsView side lists", () => {
   });
 
   it("restores saved panel widths and offers a resize handle on each list (GR-010)", async () => {
-    localStorage.setItem("radeau.signals.panelWidths", JSON.stringify({ explorer: 512, legend: 400 }));
+    panelWidthsSetting.load({ explorer: 512, legend: 400 });
     await act(async () => plotStore.assign("pane-1", plotSignal("VehicleSpeedRearLeft")));
     const { root, q } = await render();
     cleanup = async () => act(async () => {
@@ -199,8 +200,8 @@ describe("SignalsView side lists", () => {
     await act(async () => {
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
-    expect(JSON.parse(localStorage.getItem("radeau.signals.panelWidths")!)).toEqual({ explorer: 528, legend: 400 });
+    expect(panelWidthsSetting.getSnapshot()).toEqual({ explorer: 528, legend: 400 });
     expect(q("signals-legend-resize")).not.toBeNull();
-    localStorage.removeItem("radeau.signals.panelWidths");
+    panelWidthsSetting.load(undefined);
   });
 });
