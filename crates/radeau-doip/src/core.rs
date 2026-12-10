@@ -348,6 +348,11 @@ pub struct Tester {
     actions: Vec<Action>,
     events: Vec<Event>,
     next_seq: u64,
+    /// Process-wide event numbering (DG-058): the runner hands every tester
+    /// the same counter, so a connection replaced by `doip_connect` goes on
+    /// numbering above the old one and a client's `afterSeq` stays valid.
+    seq_source: Option<fn() -> u64>,
+    last_seq: u64,
     write_info: HashMap<u64, (WriteKind, Option<ReqId>, Option<u16>)>,
     requests: HashMap<ReqId, Req>,
     changed: BTreeSet<ReqId>,
@@ -386,6 +391,8 @@ impl Tester {
             actions: Vec::new(),
             events: Vec::new(),
             next_seq: 1,
+            seq_source: None,
+            last_seq: 0,
             write_info: HashMap::new(),
             requests: HashMap::new(),
             changed: BTreeSet::new(),
@@ -518,9 +525,21 @@ impl Tester {
 
     // ---- events -------------------------------------------------------
 
+    /// Number events from `source` instead of 1, 2, 3 … of this tester
+    /// alone (DG-058).
+    pub fn set_seq_source(&mut self, source: fn() -> u64) {
+        self.seq_source = Some(source);
+    }
+
     fn seq(&mut self) -> u64 {
-        let s = self.next_seq;
-        self.next_seq += 1;
+        let s = if let Some(f) = self.seq_source {
+            f()
+        } else {
+            let s = self.next_seq;
+            self.next_seq += 1;
+            s
+        };
+        self.last_seq = s;
         s
     }
 
@@ -1070,7 +1089,7 @@ impl Tester {
                     Phase::Active,
                     json!({ "entityAddress": addr_text(entity) }),
                 );
-                let seq = self.next_seq - 1;
+                let seq = self.last_seq;
                 self.recovery_anchor_all("routingActive", now, Some(seq));
                 if reconnected {
                     // DG-033: a new connection starts in the default session.

@@ -26,6 +26,7 @@ const DONE_CAP: usize = 2_000;
 
 static BASE: OnceLock<Instant> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_EVENT_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Now on the process-wide monotonic axis, with the wall clock read alongside.
 pub fn now() -> Stamp {
@@ -41,6 +42,14 @@ pub fn now() -> Stamp {
 /// connection name.
 pub fn next_request_id() -> ReqId {
     NEXT_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Event seqs are unique and rising across connections (DG-058): a
+/// connection opened again under the same name (disconnect, then
+/// `doip_connect`) numbers above everything a client has already read, so a
+/// kept `afterSeq` cursor never skips its first events.
+pub fn next_event_seq() -> u64 {
+    NEXT_EVENT_SEQ.fetch_add(1, Ordering::Relaxed)
 }
 
 #[derive(Debug, Clone)]
@@ -269,7 +278,8 @@ impl Drop for TimerResolution {
 fn run(poll: Poll, rx: mpsc::Receiver<Cmd>, shared: Arc<Shared>, spec: ConnectSpec) {
     #[cfg(windows)]
     let _timer = TimerResolution::raise();
-    let tester = Tester::new(spec.config.clone());
+    let mut tester = Tester::new(spec.config.clone());
+    tester.set_seq_source(next_event_seq);
     let mut lp = Loop {
         poll,
         tester,

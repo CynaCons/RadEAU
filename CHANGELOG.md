@@ -7,6 +7,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+- **DoIP history after a reconnect (DG-058).** After Disconnect and Connect on the DoIP page the request history skipped the first requests of the new connection: its event numbers started again at 1 while the page kept reading after the old connection's last one. Event numbers now keep rising across connections, so the page and any agent paging `doip_events` see every request.
 - **DoIP console fits at 1440 px (DG-052).** Long requests wrap at their byte spaces instead of pushing the Latency column and the expanded rows' **frame N** links off to the right.
 - **Rest-bus edits on Enter (RB-017).** A cycle or payload typed into the Rest-bus table applies when Enter is pressed, not only when the field loses focus.
 - **Run control after a late window load (AU-003).** A capture started through automation or a script before the window had loaded left the run control on Start while the capture ran; the window now asks the core for the run state when it loads.

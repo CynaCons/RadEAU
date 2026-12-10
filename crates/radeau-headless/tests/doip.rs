@@ -174,6 +174,68 @@ fn dg_032_recovery_report_in_events_and_status() {
     eprintln!("DG-032: recovered in {total} ms; event and status agree");
 }
 
+/// DG-058: event seqs keep rising across a disconnect and a new
+/// `doip_connect` under the same name, so a client that pages `doip_events`
+/// with the `nextSeq` it kept from the first connection (the DoIP page does,
+/// VU-034) sees every request of the second one. They used to start again
+/// at 1 and the first requests after the reconnect were skipped.
+#[test]
+fn dg_058_request_history_survives_disconnect_and_reconnect() {
+    let sim = sim(json!({
+        "listen": "127.0.0.1:0",
+        "udp": false,
+        "ecus": [{ "address": "0x1001", "name": "ECU_A", "rules": [] }]
+    }));
+    let h = Headless::start("dg058", &[]);
+    let mut c = h.client();
+    let connect = json!({ "entity": sim.addr().to_string(), "targets": [{ "address": "0x1001" }], "reconnect": false });
+    let st = c.call("doip_connect", connect.clone());
+    assert_eq!(st["state"], "active", "{st}");
+    let mut cursor = 0;
+    let mut seen: Vec<u64> = Vec::new();
+    let mut sent: Vec<u64> = Vec::new();
+    let pull = |c: &mut common::Rpc, cursor: &mut u64, seen: &mut Vec<u64>| {
+        let page = c.call(
+            "doip_events",
+            json!({ "afterSeq": *cursor, "kinds": ["request"], "limit": 200 }),
+        );
+        for e in page["events"].as_array().unwrap() {
+            seen.push(e["requestId"].as_u64().unwrap());
+        }
+        *cursor = page["nextSeq"].as_u64().unwrap();
+    };
+    for hex in ["22 F1 90", "22 F1 8C", "3E 00"] {
+        let r = c.call("uds_request", json!({ "hex": hex }));
+        assert_eq!(r["state"], "done", "{r}");
+        sent.push(r["id"].as_u64().unwrap());
+    }
+    pull(&mut c, &mut cursor, &mut seen);
+    let before = cursor;
+    let st = c.call("doip_disconnect", json!({}));
+    assert_ne!(st["state"], "active", "{st}");
+    pull(&mut c, &mut cursor, &mut seen);
+    let st = c.call("doip_connect", connect);
+    assert_eq!(st["state"], "active", "{st}");
+    // Two requests: fewer events than the first connection logged, the case
+    // a restarted numbering hid entirely.
+    for hex in ["22 F1 90", "10 01"] {
+        let r = c.call("uds_request", json!({ "hex": hex }));
+        assert_eq!(r["state"], "done", "{r}");
+        sent.push(r["id"].as_u64().unwrap());
+    }
+    pull(&mut c, &mut cursor, &mut seen);
+    let all = c.call("doip_events", json!({ "limit": 2000 }));
+    let first = all["events"][0]["seq"].as_u64().unwrap();
+    assert!(
+        first > before,
+        "new connection numbered from {first}, cursor was {before}"
+    );
+    assert_eq!(seen, sent, "history after the reconnect");
+    eprintln!(
+        "DG-058: cursor {before} before the reconnect, new log from seq {first}; requests {seen:?}"
+    );
+}
+
 // ------------------------------------------------------------------ capture
 
 fn doip_msg(ty: u16, body: &[u8]) -> Vec<u8> {
