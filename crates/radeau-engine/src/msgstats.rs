@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::codes::PROTO_GPTP;
 use crate::frame::GenFrame;
 use crate::rows::{frame_row, utc_string, EndpointNames};
 
@@ -35,7 +36,17 @@ impl MessageKey {
         Self {
             proto: frame.proto,
             svc: frame.svc,
-            method: frame.method,
+            // The gPTP classifier keeps the sequence id in `method` for the
+            // trace row; it numbers frames, it does not name a message. Keyed
+            // on it, every Sync, Follow_Up and Pdelay became a message of its
+            // own and filled the table to MAX_MESSAGES in about half an hour
+            // of simulator capture (found by the v0.1.64 soak, PF-006), after
+            // which new messages went untracked.
+            method: if frame.proto == PROTO_GPTP {
+                0
+            } else {
+                frame.method
+            },
             msg_type: frame.msg_type,
             src_ip: frame.src_ip,
             // An IP sender is named by its address; only non-IP traffic by MAC.
@@ -299,6 +310,33 @@ mod tests {
         assert_eq!(row.interval_mean_ns, Some(10_000_000));
         assert_eq!(row.first_utc, utc_string(T0));
         assert_eq!(out.since_utc.as_deref(), Some(row.first_utc.as_str()));
+    }
+
+    #[test]
+    fn au_022_gptp_sequence_ids_are_one_message() {
+        // AU-022 / PF-006: a gPTP sender's Syncs are one message whatever
+        // their sequence id (the soak found one entry per sequence id).
+        let mut stats = MessageStats::default();
+        let sync = |seq: u16, msg_type: u8| GenFrame {
+            proto: PROTO_GPTP,
+            svc: 0,
+            method: seq,
+            msg_type,
+            src_ip: 0,
+            dst_ip: 0,
+            src_mac: 0x0252_4144_0001,
+            ..someip(0, 0, 0)
+        };
+        for seq in 0..1_000u16 {
+            stats.observe(&sync(seq, 0), T0 + u64::from(seq) * 125_000_000);
+            stats.observe(&sync(seq, 1), T0 + u64::from(seq) * 125_000_000 + 1);
+        }
+        let out = stats
+            .query(&MessageStatsQuery::default(), Some(T0))
+            .unwrap();
+        assert_eq!(out.tracked, 2, "one message per gPTP type and sender");
+        assert!(out.messages.iter().all(|m| m.count == 1_000));
+        assert_eq!(out.untracked_frames, 0);
     }
 
     #[test]

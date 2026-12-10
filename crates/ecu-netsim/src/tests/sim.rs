@@ -597,3 +597,91 @@ fn icmpv6_checksum_matches_fixed_vector() {
     let message = [133, 0, 0, 0, 0, 0, 0, 0];
     assert_eq!(icmpv6_checksum(src, dst, &message), 0x3c9c);
 }
+
+#[test]
+fn au_034_inject_records_enter_the_switch_on_port_7_for_every_monitor_client() {
+    // AU-034: RadEAU's node plane injects on the monitor connection; the
+    // frame enters the switch on port 7 and reaches every monitor client.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let running = Arc::new(AtomicBool::new(true));
+    let stop = Arc::clone(&running);
+    let worker = thread::spawn(move || {
+        let catalog =
+            radeau_catalog::from_arxml(include_str!("../../../../catalog/sensor-fusion.arxml"))
+                .map(|(catalog, _)| catalog)
+                .expect("checked-in extract");
+        run(
+            listener,
+            &crate::scenario::Scenario::with(7, Vec::new()),
+            stop,
+            &catalog,
+            None,
+            None,
+        )
+    });
+    let connect = || {
+        let stream = TcpStream::connect(address).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line, HANDSHAKE);
+        reader
+    };
+    let mut injector = connect();
+    let mut observer = connect();
+    let mut frame = vec![0xff; 6];
+    frame.extend_from_slice(&[0x02, 0, 0, 0, 0, 0x0a, 0x88, 0xb5]);
+    frame.extend_from_slice(b"radeau-node-plane-inject");
+    let mut record = Vec::new();
+    record.extend_from_slice(&(11 + frame.len() as u32).to_be_bytes());
+    record.extend_from_slice(&0u64.to_be_bytes());
+    record.extend_from_slice(&0u16.to_be_bytes());
+    record.push(0);
+    record.extend_from_slice(&frame);
+    std::io::Write::write_all(injector.get_mut(), &record).unwrap();
+    let seen = |reader: &mut BufReader<TcpStream>| {
+        for _ in 0..20_000 {
+            let mut len = [0; 4];
+            reader.read_exact(&mut len).unwrap();
+            let mut body = vec![0; u32::from_be_bytes(len) as usize];
+            reader.read_exact(&mut body).unwrap();
+            if body[11..] == frame[..] {
+                return u16::from_be_bytes([body[8], body[9]]);
+            }
+        }
+        panic!("injected frame never came back");
+    };
+    assert_eq!(seen(&mut observer), crate::monitor::INJECT_PORT);
+    assert_eq!(seen(&mut injector), crate::monitor::INJECT_PORT);
+    running.store(false, Ordering::Relaxed);
+    worker.join().unwrap();
+}
+
+#[test]
+fn au_034_inject_parser_skips_gap_and_control_records_and_rejects_bad_lengths() {
+    let mut buf = Vec::new();
+    // gap record
+    buf.extend_from_slice(&23u32.to_be_bytes());
+    buf.extend_from_slice(&[0; 8]);
+    buf.extend_from_slice(&0xffffu16.to_be_bytes());
+    buf.push(0xff);
+    buf.extend_from_slice(&[0; 12]);
+    assert_eq!(crate::monitor::next_inject(&mut buf), Some(Ok(None)));
+    assert!(buf.is_empty());
+    buf.extend_from_slice(&(11 + 20u32).to_be_bytes());
+    buf.extend_from_slice(&[0; 8]);
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.push(0);
+    assert_eq!(crate::monitor::next_inject(&mut buf), None);
+    buf.extend_from_slice(&[7; 20]);
+    assert_eq!(
+        crate::monitor::next_inject(&mut buf),
+        Some(Ok(Some(vec![7; 20])))
+    );
+    buf.extend_from_slice(&(1u32 << 20).to_be_bytes());
+    assert_eq!(crate::monitor::next_inject(&mut buf), Some(Err(())));
+}

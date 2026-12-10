@@ -18,6 +18,14 @@ pub fn capture_stop(engine: tauri::State<'_, Engine>) -> Result<(), String> {
     radeau_engine::capture::capture_stop(engine.state(), engine.inner().clone())
 }
 
+/// AU-003: the run state the WebView asks for when it loads.
+#[tauri::command]
+pub fn capture_status(
+    engine: tauri::State<'_, Engine>,
+) -> radeau_engine::capture::CaptureStatusDto {
+    radeau_engine::capture::capture_status(engine.state())
+}
+
 #[tauri::command]
 pub fn capture_list_interfaces() -> Result<Vec<radeau_engine::capture::InterfaceInfo>, String> {
     radeau_engine::capture::capture_list_interfaces()
@@ -384,6 +392,16 @@ pub async fn doip_call(
     radeau_engine::doip::doip_call(engine.inner().clone(), method, params).await
 }
 
+/// AU-032: the Automation view's script runner.
+#[tauri::command]
+pub async fn script_call(
+    engine: tauri::State<'_, Engine>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    radeau_engine::scripts::script_call(engine.inner().clone(), method, params).await
+}
+
 #[tauri::command]
 pub fn doip_set_allow_remote(
     engine: tauri::State<'_, Engine>,
@@ -473,6 +491,12 @@ pub fn restbus_export_file(
     path: String,
 ) -> Result<String, String> {
     radeau_engine::settings::restbus_export_file(engine.state(), path)
+}
+
+/// AU-035: the node plane's nodes for the Network view.
+#[tauri::command]
+pub fn nodes_list(engine: tauri::State<'_, Engine>) -> radeau_engine::nodeplane::NodesList {
+    radeau_engine::nodeplane::nodes_list(&engine)
 }
 
 #[tauri::command]

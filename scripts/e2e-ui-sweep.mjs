@@ -8,6 +8,11 @@
  *           ten digit shapes (tabular numerals in the bundled fonts)
  *   VU-010  the nav rail measures 65 px collapsed and 240 px expanded, and
  *           every entry keeps its accessible name in both states
+ *   VU-020  without the media query, the same sweep over every view with the
+ *           rails open and closed finds a non-zero transition or animation
+ *           only on the permitted sites: the rail width/label transition
+ *           (inside a `*-rail` element, 225 ms width or opacity) and toast
+ *           entry; the startup overlay keeps its fade and pulse
  *   VU-021  with prefers-reduced-motion forced, a computed-style sweep of every
  *           element (and ::before/::after) of every view, with the rails open
  *           and closed, finds no non-zero transition or animation; the
@@ -59,25 +64,31 @@ const check = (ok, what) => {
 
 /** VU-021 / VU-020: elements whose computed transition or animation is not zero. */
 const MOTION_SWEEP = `(() => {
+  // VU-020 permitted sites: the rail transition and toast entry.
+  const permitted = (el, cs) =>
+    (el.closest('[data-testid$="-rail"]') && /^(width|opacity)$/.test(cs.transitionProperty) && cs.transitionDuration === "0.225s" && cs.animationName === "none") ||
+    !!el.closest('[data-toast]');
   const secs = (v) => Math.max(...v.split(",").map((s) => (s.trim().endsWith("ms") ? parseFloat(s) / 1000 : parseFloat(s)) || 0));
   const moving = [];
   const probe = (el, pseudo) => {
     const cs = getComputedStyle(el, pseudo);
     const t = secs(cs.transitionDuration) + secs(cs.transitionDelay);
     const a = cs.animationName !== "none" ? secs(cs.animationDuration) : 0;
-    if (t > 0 || a > 0) {
+    if ((t > 0 || a > 0) && pseudo === null && permitted(el, cs)) allowed += 1;
+    else if (t > 0 || a > 0) {
       const id = el.getAttribute("data-testid") || el.id || (typeof el.className === "string" ? el.className.split(" ")[0] : el.tagName);
       moving.push((pseudo ?? "") + el.tagName.toLowerCase() + "[" + id + "] " + (t > 0 ? "transition " + cs.transitionProperty + " " + cs.transitionDuration : "") + (a > 0 ? " animation " + cs.animationName + " " + cs.animationDuration : ""));
     }
   };
   let n = 0;
+  let allowed = 0;
   for (const el of document.querySelectorAll("*")) {
     n += 1;
     probe(el, null);
     probe(el, "::before");
     probe(el, "::after");
   }
-  return { elements: n, moving };
+  return { elements: n, moving, allowed };
 })()`;
 
 /** The startup overlay is gone after mount: put a copy back to read its rules. */
@@ -88,7 +99,7 @@ const OVERLAY_PROBE = `(() => {
   m.className = "mark";
   o.appendChild(m);
   document.body.appendChild(o);
-  const r = { overlay: getComputedStyle(o).transitionDuration, mark: getComputedStyle(m).animationName + " " + getComputedStyle(m).animationDuration };
+  const r = { overlay: getComputedStyle(o).transitionDuration, overlayProperty: getComputedStyle(o).transitionProperty, mark: getComputedStyle(m).animationName + " " + getComputedStyle(m).animationDuration };
   o.remove();
   return r;
 })()`;
@@ -150,6 +161,15 @@ const RAIL_PROBE = `(() => {
   return { width: rail ? rail.getBoundingClientRect().width : null, names };
 })()`;
 
+/** Opens the first MUI select found (a Menu in a Popover); true when its listbox appeared. */
+const MENU_OPEN = `(async () => {
+  const b = document.querySelector('[role="combobox"][aria-haspopup="listbox"]');
+  if (!b) return false;
+  b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  await new Promise((r) => setTimeout(r, 300));
+  return !!document.querySelector('[role="menu"], [role="listbox"]');
+})()`;
+
 const click = (testId) => `(() => { const el = document.querySelector('[data-testid="${testId}"]'); if (!el) return false; el.click(); return true; })()`;
 
 // --- run -------------------------------------------------------------------
@@ -180,7 +200,7 @@ try {
   await waitFor(() => cdp.eval(`!!document.querySelector('[data-testid="nav-rail"]')`), 30_000, "app shell");
   await cdp.eval(`document.fonts.ready.then(() => true)`);
 
-  const result = { vu007: null, vu010: null, vu021: null, vu020Normal: null };
+  const result = { vu007: null, vu010: null, vu020: null, vu021: null };
 
   // VU-010: measured widths and names in both states.
   const collapsed = await cdp.eval(RAIL_PROBE);
@@ -210,9 +230,48 @@ try {
     check(/tabular-nums/.test(s.tabular), `VU-007 ${s.name}: font-variant-numeric ${s.tabular}`);
   }
 
-  // VU-020 (informational): what moves without the media query.
-  const normal = await cdp.eval(MOTION_SWEEP);
-  result.vu020Normal = { elements: normal.elements, moving: normal.moving.length, sample: normal.moving.slice(0, 12) };
+  // VU-020: what moves without the media query, over every view, rails open
+  // and closed, with each view's menus closed (MUI menus and dialogs mount
+  // only when open; their transitions come from the same theme).
+  {
+    const movingNormal = new Set();
+    let sweptNormal = 0;
+    let railMoving = 0;
+    for (const view of VIEWS) {
+      await cdp.eval(click(`nav-${view}`));
+      await sleep(600);
+      for (const railOpen of [false, true]) {
+        if (railOpen) await cdp.eval(click("appbar-rail-toggle"));
+        await sleep(400);
+        const s = await cdp.eval(MOTION_SWEEP);
+        sweptNormal += s.elements;
+        railMoving += s.allowed;
+        for (const m of s.moving) movingNormal.add(`${view}: ${m}`);
+        if (railOpen) await cdp.eval(click("appbar-rail-toggle"));
+      }
+    }
+    // An open MUI select menu (Settings) as well: Popover, Menu, Backdrop.
+    await cdp.eval(click("nav-settings"));
+    await sleep(400);
+    const opened = await cdp.eval(MENU_OPEN);
+    await sleep(400);
+    if (opened) {
+      const s = await cdp.eval(MOTION_SWEEP);
+      sweptNormal += s.elements;
+      for (const m of s.moving) movingNormal.add(`menu: ${m}`);
+      await cdp.eval(`(() => { const l = document.querySelector('[role="listbox"]'); l && l.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
+      await sleep(300);
+    }
+    check(opened, "VU-020 no MUI select menu could be opened for the sweep");
+    const overlayNormal = await cdp.eval(OVERLAY_PROBE);
+    result.vu020 = { elementsSwept: sweptNormal, views: VIEWS.length, menuOpened: opened, railTransitions: railMoving, movingCount: movingNormal.size, moving: [...movingNormal].slice(0, 20), overlay: overlayNormal };
+    check(railMoving > 0, "VU-020 the rail transition is gone (no permitted rail element moves)");
+    check(movingNormal.size === 0, `VU-020 ${movingNormal.size} elements move outside the permitted sites: ${[...movingNormal].slice(0, 8).join("; ")}`);
+    check(
+      overlayNormal.overlay === "0.22s" && /^startup-pulse 1\.2s$/.test(overlayNormal.mark),
+      `VU-020 startup overlay fade/pulse missing: ${JSON.stringify(overlayNormal)}`,
+    );
+  }
 
   // VU-021: the same sweep over every view with prefers-reduced-motion forced.
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -249,4 +308,4 @@ if (failures.length > 0) {
   console.error(`FAIL (${failures.length}):\n- ${failures.join("\n- ")}`);
   process.exit(1);
 }
-console.log("e2e-ui-sweep: VU-007, VU-010, VU-021 passed");
+console.log("e2e-ui-sweep: VU-007, VU-010, VU-020, VU-021 passed");

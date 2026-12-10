@@ -476,6 +476,247 @@ pub async fn signal_samples(
     samples(&capture, &catalog, &source, &query)
 }
 
+// ------------------------------------------------------- subscriptions
+
+/// AU-030: interval floor and default of a subscription, in ms.
+pub const SUB_MIN_INTERVAL_MS: u64 = 10;
+pub const SUB_DEFAULT_INTERVAL_MS: u64 = 100;
+/// Longest interval a client may ask for.
+const SUB_MAX_INTERVAL_MS: u64 = 60_000;
+/// Ring scans per tick: bounds one tick's work after a burst; the rest is
+/// read on the next tick, nothing is skipped.
+const SUB_SCANS_PER_TICK: usize = 8;
+
+/// `signal_subscribe` params (AU-030).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubscribeParams {
+    /// Catalog paths `Service.Event.Signal` or `{service, event, signal}`.
+    pub signals: Vec<crate::plot::SignalRef>,
+    #[serde(default)]
+    pub min_interval_ms: Option<u64>,
+}
+
+/// One subscribed signal: its key, the path it is reported under, its unit.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubSignal {
+    #[serde(rename = "signal")]
+    pub path: String,
+    pub service: u16,
+    pub event: u16,
+    #[serde(skip)]
+    pub name: String,
+    pub unit: String,
+}
+
+/// One value of a `signal_update` notification.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalValue {
+    pub signal: String,
+    /// Session time in seconds, as `signal_samples` reports it.
+    pub t: f64,
+    pub value: f64,
+    pub unit: String,
+}
+
+/// `signal_update` notification params.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalUpdate {
+    pub sub: u64,
+    pub values: Vec<SignalValue>,
+    /// Values decoded within the interval and overwritten by a later one.
+    pub dropped: u64,
+}
+
+/// Latest value wins per signal within an interval; every overwritten
+/// value is counted (AU-030).
+#[derive(Debug, Default)]
+pub struct Coalescer {
+    latest: Vec<Option<(f64, f64)>>,
+    dropped: u64,
+}
+
+impl Coalescer {
+    pub fn new(signals: usize) -> Self {
+        Self {
+            latest: vec![None; signals],
+            dropped: 0,
+        }
+    }
+
+    pub fn push(&mut self, col: usize, t: f64, value: f64) {
+        let Some(slot) = self.latest.get_mut(col) else {
+            return;
+        };
+        if slot.is_some() {
+            self.dropped += 1;
+        }
+        *slot = Some((t, value));
+    }
+
+    /// The latest `(col, t, value)` per signal and the drop count, reset.
+    pub fn take(&mut self) -> (Vec<(usize, f64, f64)>, u64) {
+        let values = self
+            .latest
+            .iter_mut()
+            .enumerate()
+            .filter_map(|(col, slot)| slot.take().map(|(t, v)| (col, t, v)))
+            .collect();
+        (values, std::mem::take(&mut self.dropped))
+    }
+}
+
+/// One subscription of one automation connection: a cursor over the frame
+/// ring and a coalescer. It decodes only when its connection's pusher ticks,
+/// so with no subscriber nothing is decoded for subscriptions.
+pub struct Subscription {
+    pub id: u64,
+    pub signals: Vec<SubSignal>,
+    pub interval: std::time::Duration,
+    pub next_due: std::time::Instant,
+    query: SignalQuery,
+    coalescer: Coalescer,
+}
+
+impl Subscription {
+    /// `start` is the ring's `(last index, generation)`: only frames
+    /// retained after the subscription are reported.
+    pub fn new(
+        id: u64,
+        signals: Vec<SubSignal>,
+        interval: std::time::Duration,
+        start: (Option<u64>, u64),
+    ) -> Self {
+        let keys = signals
+            .iter()
+            .map(|s| SignalKey {
+                service: s.service,
+                event: s.event,
+                signal: s.name.clone(),
+            })
+            .collect();
+        let coalescer = Coalescer::new(signals.len());
+        Self {
+            id,
+            signals,
+            interval,
+            next_due: std::time::Instant::now() + interval,
+            query: SignalQuery {
+                keys,
+                after: start.0,
+                generation: Some(start.1),
+            },
+            coalescer,
+        }
+    }
+
+    /// Feeds one `signal_samples`-shaped batch and advances the cursor.
+    pub fn feed(&mut self, batch: &SignalBatch) {
+        for (row, &t) in batch.t.iter().enumerate() {
+            for (col, column) in batch.values.iter().enumerate() {
+                if let Some(Some(v)) = column.get(row) {
+                    self.coalescer.push(col, t, *v);
+                }
+            }
+        }
+        self.query.after = batch.next;
+        self.query.generation = Some(batch.generation);
+    }
+
+    /// The notification for the interval just ended; `None` when nothing
+    /// was decoded in it.
+    pub fn take_update(&mut self) -> Option<SignalUpdate> {
+        let (latest, dropped) = self.coalescer.take();
+        if latest.is_empty() {
+            return None;
+        }
+        let values = latest
+            .into_iter()
+            .map(|(col, t, value)| SignalValue {
+                signal: self.signals[col].path.clone(),
+                t,
+                value,
+                unit: self.signals[col].unit.clone(),
+            })
+            .collect();
+        Some(SignalUpdate {
+            sub: self.id,
+            values,
+            dropped,
+        })
+    }
+
+    /// One tick over a ring (pure; [`poll_ring`] holds the locks).
+    pub(crate) fn tick(&mut self, ring: &FrameRing, catalog: Option<&Catalog>) -> bool {
+        let batch = scan(ring, &self.query, catalog);
+        let more = batch.more;
+        self.feed(&batch);
+        more
+    }
+}
+
+/// Resolves `signal_subscribe` params against the active catalog.
+pub fn subscribe_resolve(
+    catalog: Option<&Catalog>,
+    params: Option<serde_json::Value>,
+) -> Result<(Vec<SubSignal>, std::time::Duration), (i64, String)> {
+    let params: SubscribeParams =
+        serde_json::from_value(params.unwrap_or_else(|| serde_json::json!({})))
+            .map_err(|e| (-32602, format!("invalid params: {e}")))?;
+    if params.signals.is_empty() || params.signals.len() > MAX_KEYS {
+        return Err((-32602, format!("signals: give 1 to {MAX_KEYS} signals")));
+    }
+    let ms = params
+        .min_interval_ms
+        .unwrap_or(SUB_DEFAULT_INTERVAL_MS)
+        .clamp(SUB_MIN_INTERVAL_MS, SUB_MAX_INTERVAL_MS);
+    let resolved = crate::plot::resolve(catalog, &params.signals)?;
+    let signals = resolved
+        .into_iter()
+        .map(|p| SubSignal {
+            path: format!("{}.{}.{}", p.service_name, p.event_name, p.signal),
+            service: p.service,
+            event: p.event,
+            name: p.signal,
+            unit: p.unit,
+        })
+        .collect();
+    Ok((signals, std::time::Duration::from_millis(ms)))
+}
+
+/// The ring's newest index and generation, where a subscription starts.
+pub(crate) fn ring_cursor(capture: &CaptureState) -> (Option<u64>, u64) {
+    capture
+        .with_frame_ring(|ring| (ring.last_idx(), ring.generation()))
+        .unwrap_or((None, 0))
+}
+
+/// One tick of a subscription: reads what the ring retained since its
+/// cursor (bounded per tick) and returns the coalesced update. Values come
+/// from the same decoder as `signal_samples` on the ring.
+pub(crate) fn poll_ring(
+    sub: &mut Subscription,
+    capture: &CaptureState,
+    catalog: &CatalogState,
+) -> Option<SignalUpdate> {
+    catalog.with_active(|active| {
+        for _ in 0..SUB_SCANS_PER_TICK {
+            match capture.with_frame_ring(|ring| sub.tick(ring, active)) {
+                Ok(true) => continue,
+                _ => break,
+            }
+        }
+    });
+    sub.take_update()
+}
+
+/// Test fixtures other modules' tests share (AU-030 server tests).
+#[cfg(test)]
+pub(crate) use tests::{catalog as test_catalog, someip_msg as test_someip_msg};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,7 +724,7 @@ mod tests {
     use radeau_catalog::{BaseType, Event, EventKind, Service};
     use std::collections::BTreeMap;
 
-    fn catalog() -> Catalog {
+    pub(crate) fn catalog() -> Catalog {
         let sig = |name: &str, off: usize, base: BaseType, factor: f64| Signal {
             name: name.into(),
             byte_offset: off,
@@ -535,7 +776,7 @@ mod tests {
         }
     }
 
-    fn someip_msg(service: u16, method: u16, payload: &[u8]) -> Vec<u8> {
+    pub(crate) fn someip_msg(service: u16, method: u16, payload: &[u8]) -> Vec<u8> {
         let mut m = Vec::new();
         m.extend_from_slice(&service.to_be_bytes());
         m.extend_from_slice(&method.to_be_bytes());
@@ -924,5 +1165,93 @@ mod tests {
         assert_eq!(b.values[0], vec![Some(3.0), None]);
         assert_eq!(b.values[1], vec![Some(3_735_928_559.0), Some(16.0)]);
         assert_eq!(b.values[2], vec![None, None]);
+    }
+
+    // AU-030: a 1 kHz feed read every 100 ms gives one update per interval
+    // with the latest value per signal; the 99 overwritten values of each
+    // signal are counted. Values equal what signal_samples decodes.
+    #[test]
+    fn au_030_coalesces_a_1khz_feed_per_100ms_interval_and_counts_drops() {
+        let cat = catalog();
+        let (signals, interval) = subscribe_resolve(
+            Some(&cat),
+            Some(serde_json::json!({ "signals": [
+                "VehicleDynamics.Motion.speed",
+                { "service": 0x1104, "event": 0x8001, "signal": "yaw" }
+            ] })),
+        )
+        .unwrap();
+        assert_eq!(interval, std::time::Duration::from_millis(100));
+        let mut ring = FrameRing::default();
+        // Retained before the subscription: never reported.
+        push(&mut ring, 0, 0.0, someip_msg(0x1104, 0x8001, &[0, 1, 0, 1]));
+        let mut sub = Subscription::new(1, signals, interval, (ring.last_idx(), ring.generation()));
+        let mut idx = 1u64;
+        let mut updates = Vec::new();
+        for _ in 0..10 {
+            for _ in 0..100 {
+                let raw = idx as u16;
+                push(
+                    &mut ring,
+                    idx,
+                    idx as f64 / 1000.0,
+                    someip_msg(0x1104, 0x8001, &[(raw >> 8) as u8, raw as u8, 0, 2]),
+                );
+                idx += 1;
+            }
+            sub.tick(&ring, Some(&cat));
+            updates.extend(sub.take_update());
+        }
+        assert_eq!(updates.len(), 10, "one update per 100 ms over 1 s");
+        let all = scan(
+            &ring,
+            &SignalQuery {
+                keys: vec![key(0x8001, "speed"), key(0x8001, "yaw")],
+                after: None,
+                generation: None,
+            },
+            Some(&cat),
+        );
+        for (i, update) in updates.iter().enumerate() {
+            let last = ((i + 1) * 100) as f64;
+            assert_eq!(update.sub, 1);
+            assert_eq!(update.dropped, 2 * 99);
+            assert_eq!(update.values.len(), 2);
+            assert_eq!(update.values[0].signal, "VehicleDynamics.Motion.speed");
+            assert_eq!(update.values[1].signal, "VehicleDynamics.Motion.yaw");
+            assert_eq!(update.values[0].t, last / 1000.0);
+            assert!((update.values[0].value - last * 0.1).abs() < 1e-9);
+            let row = all.t.iter().position(|&t| t == update.values[0].t).unwrap();
+            assert_eq!(all.values[0][row], Some(update.values[0].value));
+            assert_eq!(all.values[1][row], Some(update.values[1].value));
+        }
+        sub.tick(&ring, Some(&cat));
+        assert!(sub.take_update().is_none(), "nothing new, no update");
+    }
+
+    // AU-030: the interval floor, the default and the refused signals.
+    #[test]
+    fn au_030_subscribe_params_clamp_the_interval_and_name_unknown_signals() {
+        let cat = catalog();
+        let (_, floor) = subscribe_resolve(
+            Some(&cat),
+            Some(serde_json::json!({ "signals": ["VehicleDynamics.Steering.angle"], "minIntervalMs": 1 })),
+        )
+        .unwrap();
+        assert_eq!(floor, std::time::Duration::from_millis(SUB_MIN_INTERVAL_MS));
+        let err = subscribe_resolve(
+            Some(&cat),
+            Some(serde_json::json!({ "signals": ["No.Such.signal"] })),
+        )
+        .unwrap_err();
+        assert_eq!(err.0, -32602);
+        assert!(err.1.contains("No.Such.signal"));
+        let none = subscribe_resolve(Some(&cat), Some(serde_json::json!({ "signals": [] })));
+        assert_eq!(none.unwrap_err().0, -32602);
+        let no_catalog = subscribe_resolve(
+            None,
+            Some(serde_json::json!({ "signals": ["VehicleDynamics.Steering.angle"] })),
+        );
+        assert_eq!(no_catalog.unwrap_err().0, -32000);
     }
 }

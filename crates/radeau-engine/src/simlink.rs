@@ -26,6 +26,10 @@ pub const MAX_RECORD_LEN: u32 = 64 * 1024;
 /// Gap record markers.
 pub const GAP_PORT_ID: u16 = 0xFFFF;
 pub const GAP_DIRECTION: u8 = 0xFF;
+/// AU-033: a control record of the node plane: the body is one JSON object.
+/// The simulator never sends one; the node plane uses the same framing.
+pub const CONTROL_PORT_ID: u16 = 0xFFFE;
+pub const CONTROL_DIRECTION: u8 = 0xFE;
 
 const LINK_NAME: &str = "ecu-netsim-monitor";
 const LINK_VERSION: u32 = 1;
@@ -241,8 +245,8 @@ impl FrameMapper {
     }
 }
 
-/// Encode one frame record into `out` (test / fixture helper).
-#[cfg(test)]
+/// Encode one frame record into `out`. The node plane (AU-033) writes its
+/// frame stream with this, and RadEAU's inject records to the simulator too.
 pub fn encode_frame_record(
     switch_time_ns: u64,
     port_id: u16,
@@ -258,8 +262,7 @@ pub fn encode_frame_record(
     out.extend_from_slice(frame);
 }
 
-/// Encode one gap record into `out` (test / fixture helper).
-#[cfg(test)]
+/// Encode one gap record into `out` (a node plane queue overflow, AU-034).
 pub fn encode_gap_record(switch_time_ns: u64, dropped_count: u32, span_ns: u64, out: &mut Vec<u8>) {
     let length = (RECORD_HEADER_LEN + 12) as u32;
     out.extend_from_slice(&length.to_be_bytes());
@@ -268,6 +271,18 @@ pub fn encode_gap_record(switch_time_ns: u64, dropped_count: u32, span_ns: u64, 
     out.push(GAP_DIRECTION);
     out.extend_from_slice(&dropped_count.to_be_bytes());
     out.extend_from_slice(&span_ns.to_be_bytes());
+}
+
+/// AU-033: encode one node plane control record (a JSON body) into `out`.
+pub fn encode_control_record(switch_time_ns: u64, body: &serde_json::Value, out: &mut Vec<u8>) {
+    let text = body.to_string();
+    encode_frame_record(
+        switch_time_ns,
+        CONTROL_PORT_ID,
+        CONTROL_DIRECTION,
+        text.as_bytes(),
+        out,
+    );
 }
 
 #[cfg(test)]

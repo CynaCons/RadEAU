@@ -112,6 +112,26 @@ pub fn attach_virtual_reader() -> VirtualBusReader {
     VirtualBusReader { id, rx }
 }
 
+/// AU-034: a node plane frame onto the virtual bus, stamped `ts_ns`
+/// (wall clock). Fails when no `virtual` capture reads the bus or it is full.
+pub fn virtual_bus_send(ts_ns: u64, frame: &[u8]) -> Result<(), String> {
+    let guard = VIRTUAL_BUS
+        .tx
+        .lock()
+        .map_err(|_| "virtual bus poisoned".to_string())?;
+    let Some((_, tx)) = guard.as_ref() else {
+        return Err("no virtual capture reads the virtual bus".into());
+    };
+    match tx.try_send((ts_ns, frame.to_vec())) {
+        Ok(()) => Ok(()),
+        Err(TrySendError::Full(_)) => {
+            VIRTUAL_BUS.dropped.fetch_add(1, Ordering::Relaxed);
+            Err("virtual bus full".into())
+        }
+        Err(TrySendError::Disconnected(_)) => Err("virtual bus closed".into()),
+    }
+}
+
 fn virtual_observed() -> bool {
     VIRTUAL_BUS.tx.lock().map(|g| g.is_some()).unwrap_or(false)
 }

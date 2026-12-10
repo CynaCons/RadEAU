@@ -5,8 +5,11 @@ import {
   connectionPanelModel,
   formatClassCounts,
   NETWORK_EMPTY,
+  nodeRows,
+  nodesCaption,
   SESSION_STOPPED_HINT,
 } from "./networkDisplay";
+import type { NodeInfo, NodesList } from "./desktop";
 import {
   PROTO_ARP,
   PROTO_GPTP,
@@ -230,5 +233,62 @@ describe("networkDisplay Connection panel", () => {
     expect(NETWORK_EMPTY.topologyBrowser).toMatch(/desktop core/);
     expect(NETWORK_EMPTY.sdMonitor).toMatch(/SD traffic/);
     expect(NETWORK_EMPTY.ptp).toMatch(/PTP/);
+  });
+});
+
+describe("AU-035 external node list", () => {
+  const node = (partial: Partial<NodeInfo>): NodeInfo => ({
+    serial: 1,
+    id: "ecu-a",
+    name: "ECU A",
+    peer: "127.0.0.1:40000",
+    state: "ACTIVE",
+    reason: null,
+    connectedMs: 0,
+    stateMs: 0,
+    injected: 1200,
+    injectErrors: 0,
+    delivered: 3400,
+    dropped: 0,
+    ...partial,
+  });
+  const list = (nodes: NodeInfo[], over: Partial<NodesList> = {}): NodesList => ({
+    nodes,
+    attached: nodes.filter((n) => n.state !== "CLOSED" && n.state !== "REJECTED").length,
+    active: nodes.filter((n) => n.state === "ACTIVE").length,
+    max: 16,
+    queueFrames: 4096,
+    port: 5562,
+    injectChannel: "sim",
+    ...over,
+  });
+
+  it("shows nothing until a node attaches", () => {
+    expect(nodeRows(null)).toBeNull();
+    expect(nodeRows(list([]))).toBeNull();
+    expect(nodesCaption(null)).toBe(NETWORK_EMPTY.externalNodes);
+  });
+
+  it("lists nodes with the Trace source label, state, counters and reason", () => {
+    const rows = nodeRows(
+      list([
+        node({}),
+        node({ serial: 2, id: "ecu-b", name: "ECU B", injectErrors: 2, injected: 5, dropped: 17 }),
+        node({ serial: 3, id: "", name: "", state: "REJECTED", reason: "protocol version 2, expected 1" }),
+      ]),
+    )!;
+    expect(rows.map((r) => r.node)).toEqual(["node:ecu-a", "node:ecu-b", "#3"]);
+    expect(rows[0]).toMatchObject({ state: "ACTIVE", injected: "1,200", received: "3,400", dropped: "0", attached: true });
+    expect(rows[1]!.injected).toBe("5 (2 refused)");
+    expect(rows[1]!.dropped).toBe("17");
+    expect(rows[2]).toMatchObject({ name: "—", state: "REJECTED", reason: "protocol version 2, expected 1", attached: false });
+  });
+
+  it("names the port, the slots and the channel nodes inject on", () => {
+    expect(nodesCaption(list([node({})]))).toBe("node plane on port 5562 · 1/16 attached · injecting on the simulator link");
+    expect(nodesCaption(list([node({})], { injectChannel: "virtual" }))).toMatch(/virtual bus$/);
+    expect(nodesCaption(list([node({})], { injectChannel: null, port: 0 }))).toBe(
+      "node plane not listening · 1/16 attached · no session that can carry node frames",
+    );
   });
 });

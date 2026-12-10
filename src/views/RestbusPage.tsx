@@ -83,7 +83,7 @@ function errorText(err: unknown): string {
   return typeof err === "string" ? err : String(err);
 }
 
-function MessageRow(props: {
+export function MessageRow(props: {
   m: RestbusMessageStatus;
   running: boolean;
   onStatus: (s: RestbusStatus) => void;
@@ -99,6 +99,17 @@ function MessageRow(props: {
     restbusUpdate(update).then(onStatus, (e: unknown) => onError(errorText(e)));
   const cycleValue = parseCycle(cycle);
   const payloadOk = isHexPayload(payload);
+  // RB-009 / RB-017: an edit applies on Enter as well as when the field loses focus.
+  const commitCycle = () => {
+    if (cycleValue !== null && cycleValue !== m.cycleMs) {
+      void apply({ name: m.name, cycleMs: cycleValue });
+    }
+  };
+  const commitPayload = () => {
+    if (payloadOk && payload.trim() !== m.payload) {
+      void apply({ name: m.name, payload });
+    }
+  };
   const testId = `restbus-row-${m.name}`;
   return (
     <Fragment>
@@ -138,13 +149,13 @@ function MessageRow(props: {
           value={cycle}
           error={cycleValue === null}
           onChange={(e) => setCycle(e.target.value)}
-          onBlur={() => {
-            if (cycleValue !== null && cycleValue !== m.cycleMs) {
-              void apply({ name: m.name, cycleMs: cycleValue });
-            }
+          onBlur={commitCycle}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commitCycle();
           }}
           inputProps={{ "aria-label": `Cycle of ${m.name} in ms`, sx: MONO }}
-          helperText={formatCycle(m.cycleMs)}
+          // VU-023: an invalid entry says so in words (and the outline is dashed).
+          helperText={cycleValue === null ? "invalid" : formatCycle(m.cycleMs)}
           data-testid={`${testId}-cycle`}
         />
       </TableCell>
@@ -163,11 +174,11 @@ function MessageRow(props: {
             fullWidth
             value={payload}
             error={!payloadOk}
+            {...(payloadOk ? {} : { helperText: "invalid hex" })}
             onChange={(e) => setPayload(e.target.value)}
-            onBlur={() => {
-              if (payloadOk && payload.trim() !== m.payload) {
-                void apply({ name: m.name, payload });
-              }
+            onBlur={commitPayload}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitPayload();
             }}
             inputProps={{ "aria-label": `Payload of ${m.name}`, sx: MONO }}
             data-testid={`${testId}-payload`}

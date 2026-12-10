@@ -873,7 +873,13 @@ function TraceConsole({ active }: { active: boolean }) {
                             </Typography>
                           ) : null}
                         </TableCell>
-                        {event ? null : <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{v.request}</TableCell>}
+                        {event ? null : (
+                          // DG-052: up to 32 bytes wrap at their spaces, so Latency and the
+                          // expanded rows' frame links stay in view at 1440 px.
+                          <TableCell sx={{ ...CELL_SX, ...MONO, minWidth: 160 }} data-testid={`doip-trace-request-${r.seq}`}>
+                            {v.request}
+                          </TableCell>
+                        )}
                         <TableCell sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>
                           {event ? null : (
                             <Stack direction="row" spacing={0.75} alignItems="center">

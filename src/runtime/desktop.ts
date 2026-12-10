@@ -148,10 +148,22 @@ export interface UiFrameStats {
   graph?: GraphStats;
 }
 
+/** PF-006: used JS heap where the WebView exposes it (Chromium/WebView2 only). */
+function jsHeapBytes(): number | undefined {
+  const memory = (performance as Performance & { memory?: { usedJSHeapSize?: unknown } }).memory;
+  const used = memory?.usedJSHeapSize;
+  return typeof used === "number" && Number.isFinite(used) && used >= 0 ? Math.round(used) : undefined;
+}
+
 export function reportUiStats(stats: UiFrameStats): void {
   if (!isDesktop()) return;
   void invoke<void>("ui_stats_report", {
-    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)), graph: graphStats() },
+    stats: {
+      ...stats,
+      longFrames: Math.max(0, Math.round(stats.longFrames)),
+      graph: graphStats(),
+      jsHeapBytes: jsHeapBytes(),
+    },
   }).catch(() => undefined);
 }
 
@@ -446,6 +458,21 @@ export interface CaptureStateEvent {
 
 export function onCaptureState(cb: (state: CaptureStateEvent) => void): () => void {
   return listenEvent<CaptureStateEvent>(CAPTURE_STATE_EVENT, cb);
+}
+
+/** AU-003: the core's run state now (`capture:state` is not replayed). */
+export interface CaptureStatusSnapshot extends CaptureStateEvent {
+  stats: CaptureStats | null;
+}
+
+/**
+ * AU-003: asks the core whether a capture runs, for a window that loaded
+ * after an agent or a script started one. Browser mode: null (the mirror
+ * capture lives in this page).
+ */
+export function captureStatus(): Promise<CaptureStatusSnapshot | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<CaptureStatusSnapshot>("capture_status");
 }
 
 // ---------------------------------------------------------------------------
@@ -1157,6 +1184,48 @@ export function onAutomationClients(
   cb: (state: AutomationClientsEvent) => void,
 ): () => void {
   return listenEvent<AutomationClientsEvent>(AUTOMATION_CLIENTS_EVENT, cb);
+}
+
+/** AU-033: a node plane state change carries the whole list. */
+const NODES_STATE_EVENT = "nodes:state";
+
+/** AU-033..AU-035: one external node on the node plane (TCP 5562). */
+export interface NodeInfo {
+  readonly serial: number;
+  readonly id: string;
+  readonly name: string;
+  readonly peer: string;
+  readonly state: "CONNECTED" | "DECLARED" | "ACTIVE" | "CLOSED" | "REJECTED";
+  readonly reason: string | null;
+  readonly connectedMs: number;
+  readonly stateMs: number;
+  readonly injected: number;
+  readonly injectErrors: number;
+  readonly delivered: number;
+  readonly dropped: number;
+}
+
+/** AU-035: `nodes_list`. */
+export interface NodesList {
+  readonly nodes: readonly NodeInfo[];
+  readonly attached: number;
+  readonly active: number;
+  readonly max: number;
+  readonly queueFrames: number;
+  readonly port: number;
+  readonly injectChannel: string | null;
+}
+
+export function onNodesState(cb: (list: NodesList) => void): () => void {
+  return listenEvent<NodesList>(NODES_STATE_EVENT, cb);
+}
+
+/** AU-035: the node plane's nodes. */
+export function nodesList(): Promise<NodesList> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the node plane runs in the desktop core"));
+  }
+  return invoke<NodesList>("nodes_list");
 }
 
 /**
@@ -1922,4 +1991,71 @@ export function writePlotCsv(csv: PlotCsv): Promise<PlotExportDone> {
 
 export function onPlotExport(cb: (req: PlotExportRequest) => void): () => void {
   return listenEvent<PlotExportRequest>("plot:export", cb);
+}
+
+// Script runner (SRS_automation AU-032), for the Automation view.
+
+export interface ScriptSummary {
+  readonly id: number;
+  readonly path: string;
+  readonly name: string;
+  readonly args: readonly string[];
+  readonly interpreter: string;
+  readonly pid: number;
+  readonly running: boolean;
+  readonly stopping: boolean;
+  readonly stopped: boolean;
+  readonly exitCode: number | null;
+  readonly signal: number | null;
+  readonly error: string | null;
+  readonly startedMs: number;
+  readonly elapsedMs: number;
+  readonly lines: number;
+  readonly droppedStdout: number;
+  readonly droppedStderr: number;
+}
+
+export interface ScriptLine {
+  readonly n: number;
+  readonly stream: "stdout" | "stderr";
+  readonly tMs: number;
+  readonly text: string;
+}
+
+export interface ScriptList {
+  readonly scripts: readonly ScriptSummary[];
+  readonly running: number;
+  readonly max: number;
+}
+
+export interface ScriptDetail {
+  readonly script: ScriptSummary;
+  readonly lines: readonly ScriptLine[];
+  readonly firstLine: number;
+  readonly nextLine: number;
+  readonly more: boolean;
+}
+
+/** AU-032: the engine's script methods. Browser mode rejects honestly. */
+export function scriptCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  if (!isDesktop()) return Promise.reject(new Error("scripts run in the desktop app only"));
+  return invoke<T>("script_call", { method, params });
+}
+
+/** Native open dialog for a Python script; null on cancel or without a dialog. */
+export async function pickScriptFile(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({
+      multiple: false,
+      filters: [
+        { name: "Python scripts", extensions: ["py"] },
+        { name: "All files", extensions: ["*"] },
+      ],
+    });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
+  }
 }

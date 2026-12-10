@@ -4,7 +4,7 @@ mod methods;
 mod server;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -44,6 +44,8 @@ impl Default for AutomationConfig {
 #[derive(Default)]
 pub struct AutomationState {
     clients: AtomicUsize,
+    /// The bound port, 0 until it is open (AU-032 hands it to scripts).
+    port: AtomicU16,
     last_method: Mutex<Option<String>>,
     last_emit: Mutex<Option<Instant>>,
 }
@@ -129,6 +131,17 @@ pub(crate) fn validate_bind(config: &AutomationConfig) -> Result<(), String> {
         return Err("non-loopback automation bind requires a non-empty client allowlist".into());
     }
     Ok(())
+}
+
+impl AutomationState {
+    /// The automation port, 0 while it is not open.
+    pub fn port(&self) -> u16 {
+        self.port.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_port(&self, port: u16) {
+        self.port.store(port, Ordering::Release);
+    }
 }
 
 pub(crate) fn client_connected(app: &Engine) {

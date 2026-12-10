@@ -658,9 +658,19 @@ title and a clear button; output is `font-mono` at 14 px, 1.5 line height,
 16 px right margin, then the message in `text-primary`, or `error` for the
 error stream. Lines wrap, long tokens break, the view follows the tail.
 
-Until the automation surface lands (v0.7.1) the script list is the empty
-state "no scripts — automation surface arrives v0.7" and the console carries
-no fabricated output; the run/stop/delete actions do not appear.
+Since v0.1.65 the list is the engine's script runner (SRS_automation
+AU-032): a path field with a file picker and a Run button (`success`) above
+the scripts started this session, newest first, each with its state (running,
+stopping…, `exit N`, `stopped (SIGTERM)`; a non-zero exit in `error`) and a
+stop action (`error`) while it runs. Selecting a script shows its output in
+the console, timestamps in seconds since the script started; the header names
+the script and its state, and in `warning` how many lines were over the
+50 lines/s limit and not shown. The view reads the runner every 300 ms while
+it is shown. Finished scripts roll off after 16 (no delete action). With no
+script run yet the list is the empty state "no scripts run yet — pick a Python
+script and run it; it reaches RadEAU on the automation port"; in a browser the
+Run button is disabled and the panel says the runner is desktop-only. Nothing
+is fabricated.
 
 ### 5.6 Protocols
 
@@ -829,7 +839,12 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   terminal states) as a fixed-width state chip, plus per-node injected/received
   counters and drop count. Automation clients (PRD §8.1) list the same way when
   that surface lands. Empty states name what is absent ("no external nodes
-  attached").
+  attached"). As built (v0.1.66, AU-035): a caption (`node plane on port
+  5562 · 2/16 attached · injecting on the simulator link`) over a table of
+  Node (`node:<id>`), Name, State (mono text, not a chip), Peer, Injected
+  (with refused injections in brackets), Received, Dropped and Reason;
+  attached nodes first, then the last 16 that ended; state changes arrive as
+  `nodes:state`, counters refresh once a second while a node is attached.
 - **Topology panel:** a 640 px canvas of every MAC address seen on the wire
   and who talks to whom, derived live from the session's traffic
   (SRS_ecu_netsim NV-005..NV-008), with a 300 px details column on the right.
@@ -1021,6 +1036,14 @@ table rows, legend rows, live values and every chart surface. And
 query the three permitted transitions drop to zero and the pulse is suppressed.
 That is the whole implementation, testable in one assertion.
 
+As built (v0.1.63): the MUI theme (`src/theme/muiTheme.ts`) is where MUI's
+motion is switched off — `transitions.create` returns `none`, every duration is
+0 (Grow, Fade and Collapse settle at once), ripples are off and the input
+autofill-probe keyframes are dropped. A busy indicator (`CircularProgress`) is
+a still three-quarter arc, not a spinner: a spinner is animation and is not on
+the permitted list. No toast component exists yet; when one lands its entry
+motion is the fourth permitted site (`data-toast` in the sweep's allow-list).
+
 Active recording is shown by a static `error` fill on the indicator plus the
 run button's color change — never a pulsing animation, which would run
 continuously for a whole capture, precisely when the render thread can least
@@ -1082,10 +1105,10 @@ afford it.
 | VU-017 | Draw point markers only below 2 samples per pixel, sized 4–8 px | Must | Superseded (by GR-014, GR-018) | No markers above the threshold; size matches the formula at 0.5 and 1.5 samples/px |
 | VU-018 | Suppress the axis overlay when either pane dimension is below 32 CSS px | Must | Verified | Revealing a hidden pane produces no frame with oversized labels |
 | VU-019 | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | Must | Verified | Computed-style audit over table rows, legend rows and chart surfaces reports 0 s durations |
-| VU-020 | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | Must | Verified | An automated computed-style sweep finds no other non-zero transition or animation |
+| VU-020 | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | Must | Verified | An automated computed-style sweep finds no other non-zero transition or animation. v0.1.63: the MUI theme builds no transition (`transitions.create` → `none`, every duration 0, autofill-probe keyframes dropped, ripples off) and the busy indicator is a still arc; `e2e-ui-sweep.mjs` without the media query swept 46,616 elements (with ::before/::after) over all 8 views, rails open and closed, plus an open select menu: 0 moving outside the rail (352 permitted rail transitions seen), startup overlay `opacity 0.22s` and `startup-pulse 1.2s` intact (before: 303 moving on the Trace view alone); unit `src/theme/motion.test.tsx` |
 | VU-021 | Drop every permitted transition to zero duration under prefers-reduced-motion | Must | Verified | A single assertion over the same sweep with the media query forced; v0.1.62: a global reduced-motion rule in `index.html` zeroes every remaining transition and animation (MUI's own included); `e2e-ui-sweep.mjs` with `prefers-reduced-motion: reduce` emulated swept 43,706 elements (with ::before/::after) over all 8 views, rails open and closed: 0 moving; the startup overlay reads `0s` / `none` |
 | VU-022 | Give every interactive element a stable kebab-case data-testid and, if icon-only, a matching aria-label | Must | Verified | A CI static scan reports zero interactive elements lacking either attribute |
-| VU-023 | Give every color-indicated state a second non-chromatic indicator | Must | Implemented | Grayscale review of each view identifies all states unambiguously; v0.1.62 grayscale review of the running app (Trace, Signals, Network, Recorder, Simulation, Automation, Protocols DoIP/SOME/IP, Settings during a simulator capture): one failure found and fixed, the app-bar autosave button (same icon in two colours, now filled / outlined, unit `AppTopBar.render.test.tsx`); not reviewed: rest-bus running states, SD state, DoIP negative outcomes and the Signals engine selector; stays Implemented |
+| VU-023 | Give every color-indicated state a second non-chromatic indicator | Must | Verified | Grayscale review of each view identifies all states unambiguously; v0.1.62 grayscale review of the running app (Trace, Signals, Network, Recorder, Simulation, Automation, Protocols DoIP/SOME/IP, Settings during a simulator capture): one failure found and fixed, the app-bar autosave button (same icon in two colours, now filled / outlined, unit `AppTopBar.render.test.tsx`). v0.1.67 review finished it (running Linux debug build under Xvfb, ecu-netsim capture with `stop_offer`/`pause_node` faults, doip-ecu-sim, each crop rendered with `convert -colorspace Gray`, before/after crops in `/mnt/project-files/vu023-grayscale/`). Pass as they were: Rest-bus switches (thumb), Start/Stop and `Sending`/`Relay lost` (words), SD monitor service and subscription states (`up`/`down`/`acked`/`nacked`/`expired` words), PTP clock states (words), DoIP outcomes and NRC rows (`positive`/`negative`/`NACK`/`no response` and the NRC name beside the dot), DoIP connection state, Trace capture button (play / stop glyph), filter-bar state (words), Settings interface `up`/`down`, topology active links and nodes (lighter in gray as well as blue). Failed and fixed: (1) Trace catalog badge, a 6 px dot green / amber / red only: warnings now `!`, a failed import `✕` (`catalogDisplay.test.ts`); (2) selected toggle buttons (Signals renderer Auto/WebGL/Canvas, Hex/Dec, PTP history and every other ToggleButton), told apart by accent colour and a 4 % fill: a 2 px bar along the selected one's foot from the theme (`stateCues.test.tsx`); (3) Signals toolbar pressed icon toggles, the legend's spectrum toggle and the FFT detach button: the same bar (`stateCues.test.tsx`); (4) an invalid text field (Rest-bus cycle and payload, DoIP period, catalog-add fields …) was a red outline only: the outline is dashed and 2 px app-wide, and the Rest-bus cycle and payload say `invalid` / `invalid hex` (`stateCues.test.tsx`, `RestbusPage.render.test.tsx`); (5) a filtered Trace column's header icon was the same glyph in blue: a funnel now (`stateCues.test.tsx`). Not states and left as they are: plot series colours (legend names each) |
 | VU-024 | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | Must | Verified | Tabbing through each view shows a ring at every stop |
 | VU-025 | Paint a startup overlay before framework mount and fade it over 220 ms after mount | Should | Verified | No frame between window creation and mount shows a blank window |
 | VU-026 | Meet 4.5:1 contrast for text and 3:1 for series colors against their surfaces | Must | Verified | Automated contrast check over the token set and all 16 series colors passes |

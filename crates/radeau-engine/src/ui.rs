@@ -31,6 +31,10 @@ pub struct UiFrameStats {
     /// WebViews before v0.1.50.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graph: Option<GraphStats>,
+    /// PF-006: used JS heap bytes where the WebView exposes them
+    /// (`performance.memory`, Chromium/WebView2 only); absent elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub js_heap_bytes: Option<u64>,
 }
 
 /// Which engine the mounted charts run and how their WebGL2 contexts fared
@@ -175,6 +179,7 @@ mod tests {
                 context_recoveries: 1,
                 fallbacks: 0,
             }),
+            js_heap_bytes: Some(48_000_000),
         });
         let snap = state.snapshot();
         assert!(snap.report_age_ms.is_some_and(|ms| ms < 1_000));
@@ -191,6 +196,19 @@ mod tests {
         assert_eq!(json["graph"]["contextLosses"], 1);
         assert_eq!(json["graph"]["contextRecoveries"], 1);
         assert_eq!(json["graph"]["fallbacks"], 0);
+        // PF-006: the JS heap rides along where the WebView exposes it, and
+        // a report without it (WebKitGTK) omits the field.
+        assert_eq!(json["jsHeapBytes"], 48_000_000u64);
+        let without: UiFrameStats = serde_json::from_value(serde_json::json!({
+            "active": true, "fps": 60.0, "longFrames": 0, "medianMs": 16.7,
+            "maxMs": 17.0, "batchesPerSec": 30.0, "batchAgeMs": null
+        }))
+        .unwrap();
+        assert_eq!(without.js_heap_bytes, None);
+        assert!(serde_json::to_value(&without)
+            .unwrap()
+            .get("jsHeapBytes")
+            .is_none());
     }
 
     #[test]

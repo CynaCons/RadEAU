@@ -23,7 +23,7 @@ describe("SimulationView honesty (v0.1.6)", () => {
   });
 });
 
-describe("AutomationView honesty (v0.1.6)", () => {
+describe("AutomationView honesty (v0.1.6, AU-032)", () => {
   it("renders the empty script list and an empty console with no fabricated output", () => {
     const html = renderToStaticMarkup(<AutomationView />);
     expect(html).toContain('data-testid="automation-script-list"');
@@ -32,7 +32,9 @@ describe("AutomationView honesty (v0.1.6)", () => {
     expect(html).toContain('data-testid="automation-console"');
     expect(html).toContain('data-testid="automation-console-clear-btn"');
     expect(html).not.toContain("sd_monitor_soak.py");
-    expect(html).not.toContain("automation-run-btn");
+    // AU-032: the runner is desktop-only; the browser says so and cannot run.
+    expect(html).toContain('data-testid="automation-desktop-only"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="automation-run-btn"|<button[^>]*data-testid="automation-run-btn"[^>]*disabled=""/);
     expect(html).not.toContain("automation-stop-btn");
     expect(html).not.toContain("automation-delete-btn");
     expect(html).not.toContain("fusion-baseline");

@@ -7,10 +7,12 @@ const desktopState = vi.hoisted(() => ({
   captureStateCb: null as ((s: unknown) => void) | null,
   mirrorRunning: false,
   savedCapture: null as Record<string, unknown> | null,
+  coreStatus: null as Record<string, unknown> | null,
   saves: [] as unknown[],
 }));
 
 vi.mock("./desktop", () => ({
+  captureStatus: vi.fn(async () => desktopState.coreStatus),
   settingsGet: vi.fn(async () => ({ capture: desktopState.savedCapture })),
   settingsSetCapture: vi.fn(async (c: unknown) => {
     desktopState.saves.push(c);
@@ -380,6 +382,47 @@ describe("SessionStore", () => {
     desktopState.captureStateCb?.({ running: false, source: null });
     expect(store.getSnapshot().running).toBe(false);
     expect(stopCapture).not.toHaveBeenCalled();
+  });
+});
+
+describe("SessionStore load-time capture state (AU-003)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  afterEach(() => {
+    desktopState.coreStatus = null;
+  });
+
+  it("AU-003: a capture an agent started before the window loaded shows as running", async () => {
+    desktopState.coreStatus = {
+      running: true,
+      source: { kind: "sim", addr: "127.0.0.1:5560" },
+      stats: { seq: 4, received: 1234 },
+    };
+    const store = new SessionStore();
+    await settle();
+    await settle();
+    const snap = store.getSnapshot();
+    expect(snap.running).toBe(true);
+    expect(snap.sourceKind).toBe("sim");
+    expect(snap.simAddr).toBe("127.0.0.1:5560");
+    expect(snap.stats?.received).toBe(1234);
+    expect(startCapture).not.toHaveBeenCalled();
+  });
+
+  it("AU-003: a capture:state event newer than the load-time answer wins", async () => {
+    desktopState.coreStatus = { running: true, source: { kind: "sim", addr: "127.0.0.1:5560" }, stats: null };
+    const store = new SessionStore();
+    desktopState.captureStateCb?.({ running: false, source: null });
+    await settle();
+    await settle();
+    expect(store.getSnapshot().running).toBe(false);
+  });
+
+  it("AU-003: nothing running at load leaves the store stopped", async () => {
+    desktopState.coreStatus = { running: false, source: null, stats: null };
+    const store = new SessionStore();
+    await settle();
+    expect(store.getSnapshot().running).toBe(false);
   });
 });
 

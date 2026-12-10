@@ -64,13 +64,20 @@ fn main() {
             // AU-025: app_shutdown closes the desktop app like its close button.
             let handle = app.handle().clone();
             engine.set_shutdown_hook(move || handle.exit(0));
+            // CP-025: SIGTERM / SIGINT / SIGHUP close the app the same way,
+            // with the signal in the log first.
+            #[cfg(unix)]
+            window::exit_on_signal(app.handle().clone());
             app.manage(engine.clone());
+            // AU-033: the node plane on 5562 (PRD §8.3).
+            radeau_engine::nodeplane::start(engine.clone());
             automation::start(engine);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::capture_start,
             commands::capture_stop,
+            commands::capture_status,
             commands::capture_list_interfaces,
             commands::ack_frames,
             commands::export_ring,
@@ -123,6 +130,7 @@ fn main() {
             commands::restbus_export,
             commands::doip_call,
             commands::doip_set_allow_remote,
+            commands::script_call,
             commands::settings_get,
             commands::settings_set_capture,
             commands::settings_set_ui,
@@ -141,6 +149,7 @@ fn main() {
             window::ui_close_clicked,
             window::ui_close_confirmed,
             commands::topology_snapshot,
+            commands::nodes_list,
             commands::sd_state,
             commands::ptp_state,
         ])

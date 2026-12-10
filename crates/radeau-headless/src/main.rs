@@ -125,6 +125,9 @@ fn run(opts: &cli::Options) -> ExitCode {
             return fail(EXIT_BAD_ARGS, "automation port unavailable", &error)
         }
     };
+    // AU-033: the node plane on 5562 (RADEAU_NODE_PORT; `off` disables). A
+    // port in use is logged, not fatal: the automation port is the contract.
+    radeau_engine::nodeplane::start(engine.clone());
 
     if let Some(path) = &opts.catalog {
         let params = serde_json::json!({ "path": path.display().to_string() });

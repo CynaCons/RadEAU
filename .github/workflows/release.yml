@@ -63,6 +63,12 @@ jobs:
       - name: Simulator + fixture tarball
         run: |
           cargo build --release -p ecu-netsim -p radeau-mcp -p radeau-relay -p doip-ecu-sim -p radeau-headless
+          # HL-007: the tarball binaries load on glibc 2.35 (weak references excluded).
+          for b in ecu-netsim radeau-mcp radeau-relay doip-ecu-sim radeau-headless; do
+            need=$(objdump -T "target/release/$b" | awk '$2 != "w"' | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+            echo "$b needs glibc $need"
+            [ "$(printf '%s\n2.35\n' "$need" | sort -V | tail -1)" = "2.35" ] || { echo "::error::$b needs glibc $need > 2.35"; exit 1; }
+          done
           v=$(node -p "require('./src-tauri/tauri.conf.json').version")
           stage="RadEAU-$v-linux-x64"
           mkdir -p "$stage"

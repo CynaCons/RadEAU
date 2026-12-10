@@ -448,29 +448,30 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.63 — Verify the engine, diagnostics, rest-bus and capture requirements
 **Goal:** Same for the core. IDs: DG-016, DG-032, DG-036, DG-049..DG-054, RB-015, RB-016, RB-017, RB-019, RB-023, RB-033, CP-025, NS-004, HL-007.
-- [ ] DoIP tests against doip-ecu-sim: long-poll `uds_result` (DG-016), recovery report (DG-032), host/wire offset on a live lo capture (DG-036), console extraction/pairing/sources on ring and file (DG-049..054) [agent: claude]
-- [ ] Rest-bus: timing loop jitter measurement (RB-015), automation methods (RB-016), raw mode on a veth pair with tcpdump (RB-033), E2E P6 vectors (RB-019), page checks (RB-017, RB-023) [agent: claude]
-- [ ] CP-025 exit logging (kill paths), NS-004 pacing (±2 ms p99 over 60 s), HL-007 (glibc symbol check of the tarball binary); flip statuses with numbers [agent: claude]
+- [x] DoIP tests against doip-ecu-sim: long-poll `uds_result` (DG-016), recovery report (DG-032), host/wire offset on a live lo capture (DG-036), console extraction/pairing/sources on ring and file (DG-049..054) [agent: claude]
+- [x] Rest-bus: timing loop jitter measurement (RB-015), automation methods (RB-016), raw mode on a veth pair with tcpdump (RB-033), E2E P6 vectors (RB-019), page checks (RB-017, RB-023) [agent: claude]
+- [x] CP-025 exit logging (kill paths), NS-004 pacing (±2 ms p99 over 60 s), HL-007 (glibc symbol check of the tarball binary); flip statuses with numbers [agent: claude]
+- [x] VU-020 made true without reduced motion: MUI theme transitions off (zero durations, no ripple, no autofill keyframes, a still busy arc); `e2e-ui-sweep.mjs` fails on any motion outside the rail, startup overlay and toast [agent: claude]
 
 ### v0.1.64 — Soak harness and memory gates
 **Goal:** The overnight resident-memory gate of SRS_streaming §8 has never existed. Build the harness, run the hour profile in the cloud, leave the 8 h run to a bench machine. IDs: PF-006, PF-007 (new).
-- [ ] `scripts/soak.mjs`: profiles smoke/hour/overnight, radeau-headless + ecu-netsim (and `--app` under Xvfb with plotting), RSS and heap sampling, progress assertion, slope gates, evidence bundle (PF-006) [agent: claude]
-- [ ] Run `hour` headless and app in the cloud; record slopes and any leak found; fix leaks found (PF-006) [agent: claude]
-- [ ] Release checklist line for the overnight run with the PF-007 thresholds (PF-007) [agent: claude] *veto: 5 MB/h headless, 20 MB/h app*
+- [x] `scripts/soak.mjs`: profiles smoke/hour/overnight, radeau-headless + ecu-netsim (and `--app` under Xvfb with plotting), RSS and heap sampling, progress assertion, slope gates, evidence bundle (PF-006) [agent: claude]
+- [x] Run `hour` headless and app in the cloud; record slopes and any leak found; fix leaks found (PF-006) [agent: claude] — headless hour twice (before and after the fix of the gPTP message-stats leak), app 25 min (debug build); numbers in SRS_streaming §9.1
+- [x] Release checklist line for the overnight run with the PF-007 thresholds (PF-007) [agent: claude] *veto: 5 MB/h headless, 20 MB/h app*
 - [ ] Overnight run on a bench or CI machine (PF-007) [agent: user]
 
 ### v0.1.65 — Pushed signal updates and the script runner
 **Goal:** PRD §8.1 subscriptions (pushed, coalesced, rate-limited decoded values) and §8.4 script runner, both specified since the PRD and never built. IDs: AU-030, AU-031, AU-032 (new).
-- [ ] `signal_subscribe` / `signal_unsubscribe` and `signal_update` notifications on the automation connection, coalesced latest-wins per signal, drop counts, zero-subscriber short-circuit (AU-030) [agent: claude]
-- [ ] `signal_poll` for MCP clients in `radeau-mcp` (AU-031) [agent: claude]
-- [ ] Script runner in the engine (no shell, `python3 -u`, `RADEAU_PORT`, rate-limited lines, stop and reap, max 4) and Automation view › Scripts (AU-032) [agent: claude] *veto: any local automation client may start a script — same trust as the rest of the loopback port*
-- [ ] Integration on 127.0.0.1:5555 against the simulator; unit tests per criterion [agent: claude]
+- [x] `signal_subscribe` / `signal_unsubscribe` and `signal_update` notifications on the automation connection, coalesced latest-wins per signal, drop counts, zero-subscriber short-circuit (AU-030) [agent: claude]
+- [x] `signal_poll` for MCP clients in `radeau-mcp` (AU-031) [agent: claude]
+- [x] Script runner in the engine (no shell, `python3 -u`, `RADEAU_PORT`, rate-limited lines, stop and reap, max 4) and Automation view › Scripts (AU-032) [agent: claude] *veto: any local automation client may start a script — same trust as the rest of the loopback port*
+- [x] Integration on 127.0.0.1:5555 against the simulator; unit tests per criterion [agent: claude]
 
 ### v0.1.66 — Node plane (TCP 5562)
 **Goal:** External processes attach as nodes through RadEAU's core (PRD §8.3): handshake and state machine, fan-out without echo, injection into the pipeline and onto the virtual bus or simulator link. Physical NIC transmit is left out. IDs: AU-033, AU-034, AU-035 (new).
-- [ ] Node plane server with the PRD §8.3 state machine, shared framing with the simulator monitor link, 16-node cap, loopback default (AU-033) [agent: claude]
-- [ ] Origin-tagged fan-out without echo, injection tagged `remote` + node id into the pipeline, onto the virtual bus / simulator link; bounded per-node queues with drops (AU-034) [agent: claude] *veto: no injection onto a live NIC (as declined for replay onto the network)*
-- [ ] Trace source column, Network view node list, `nodes_list` (AU-035); integration test with two Python/Rust test nodes over both backends [agent: claude]
+- [x] Node plane server with the PRD §8.3 state machine, shared framing with the simulator monitor link, 16-node cap, loopback default (AU-033) [agent: claude]
+- [x] Origin-tagged fan-out without echo, injection tagged `remote` + node id into the pipeline, onto the virtual bus / simulator link; bounded per-node queues with drops (AU-034) [agent: claude] *veto: no injection onto a live NIC (as declined for replay onto the network)*
+- [x] Trace source column, Network view node list, `nodes_list` (AU-035); integration test with two Python/Rust test nodes over both backends [agent: claude]
 
 ### v0.1.67 — Integration and release
 **Goal:** Verify main end to end after v0.1.48–v0.1.66 merge and release one build.

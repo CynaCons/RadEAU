@@ -40,6 +40,20 @@ Releases are built by [`.github/workflows/release.yml`](.github/workflows/releas
 when a `v*` tag is pushed; the release body is that version's
 [CHANGELOG.md](CHANGELOG.md) section.
 
+**Release checklist** (before pushing the tag):
+
+- [ ] CI green on the commit to tag (workspace tests, clippy, fmt, cargo-deny,
+      typecheck, unit suite, trace matrix).
+- [ ] Overnight soak on a machine that stays up, release builds
+      (`cargo build --release -p radeau-headless -p ecu-netsim`, and the
+      release app for `--app`):
+      `node scripts/soak.mjs --profile overnight` and
+      `node scripts/soak.mjs --profile overnight --app` (Linux, X display).
+      Both exit 0: resident-memory slope over the last 7 h at most
+      **5 MB/h headless** and **20 MB/h app**, the frame count rising at every
+      sample, no process exit (PF-007). Link the two `summary.json` bundles
+      from the version's CHANGELOG section.
+
 ## Stack
 
 Tauri 2 (Rust core + WebView), React 19 + TypeScript + Vite, MUI (dark),

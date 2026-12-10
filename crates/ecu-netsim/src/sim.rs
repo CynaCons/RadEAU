@@ -8,7 +8,7 @@ use crate::{
     faults::SwitchFaults,
     frames::{arp_frame, event, next_id, node_mac, router_solicitation, runt_frame},
     gptp_clock::{self, GM},
-    monitor::{accept, fanout, Client, Record},
+    monitor::{accept, fanout, Client, Record, INJECT_PORT},
     scenario::Scenario,
     sd_lifecycle::{self, Fault, NODE_NAMES},
     someip_transport, standard_traffic,
@@ -275,7 +275,8 @@ pub(crate) fn emit(
     let released = plane.release(record.time);
     for record in released.into_iter().chain(plane.pass(record)) {
         fanout(clients, record.clone());
-        if let Some(udp) = udp {
+        // AU-034: injected frames stay on the virtual switch, never a socket.
+        if let Some(udp) = udp.as_mut().filter(|_| record.port != INJECT_PORT) {
             udp.send_record(&record);
         }
     }
@@ -314,8 +315,22 @@ pub(crate) fn run(
     let mut ptp = gptp_clock::GptpDomain::new(seed, &faults);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.clone());
     let mut diagnostic_ms = 0u64;
+    // AU-034: frames injected by monitor clients (RadEAU's node plane).
+    let (inject_tx, inject_rx) = mpsc::sync_channel::<Vec<u8>>(crate::monitor::QUEUE);
     while running.load(Ordering::Relaxed) {
-        accept(&listener, &mut clients);
+        accept(&listener, &mut clients, &inject_tx);
+        while let Ok(frame) = inject_rx.try_recv() {
+            emit(
+                &mut clients,
+                &mut udp,
+                &mut plane,
+                Record {
+                    time: ns(start),
+                    port: INJECT_PORT,
+                    frame,
+                },
+            );
+        }
         // NS-005: control-channel calls, faults applied at the next millisecond.
         if let Some(control) = &control {
             while let Ok(request) = control.try_recv() {

@@ -58,6 +58,16 @@ export function catalogBadgeTone(input: {
   return "success";
 }
 
+/**
+ * VU-023: the badge's second cue beside its colour. Success stays a plain
+ * dot; warnings show "!", a failed import "✕".
+ */
+export function catalogBadgeGlyph(tone: CatalogBadgeTone): string {
+  if (tone === "error") return "✕";
+  if (tone === "warning") return "!";
+  return "";
+}
+
 /** Popover Alert body when the last import failed (previous catalog stays). */
 export function catalogLastErrorMessage(lastError: string): string {
   return `Previous catalog stays active. ${lastError}`;

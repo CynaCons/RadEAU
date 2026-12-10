@@ -54,10 +54,12 @@ pub struct Inner {
     doip: crate::doip::DoipState,
     doip_console: crate::doip_console::DoipConsoleState,
     settings: crate::settings::SettingsState,
+    scripts: crate::scripts::ScriptState,
     signals: crate::signals::SignalSourceState,
     ui: crate::ui::UiState,
     plot: crate::plot::PlotState,
     tracefile: crate::tracefile::TraceFileState,
+    nodes: crate::nodeplane::NodePlaneState,
 }
 
 /// A piece of engine state reachable through [`Engine::state`].
@@ -87,10 +89,12 @@ managed! {
     crate::doip::DoipState => doip,
     crate::doip_console::DoipConsoleState => doip_console,
     crate::settings::SettingsState => settings,
+    crate::scripts::ScriptState => scripts,
     crate::signals::SignalSourceState => signals,
     crate::ui::UiState => ui,
     crate::plot::PlotState => plot,
     crate::tracefile::TraceFileState => tracefile,
+    crate::nodeplane::NodePlaneState => nodes,
 }
 
 /// A borrowed piece of engine state, shaped like `crate::host::State`.
@@ -140,10 +144,12 @@ impl Engine {
             doip: Default::default(),
             doip_console: Default::default(),
             settings: Default::default(),
+            scripts: Default::default(),
             signals: Default::default(),
             ui: Default::default(),
             plot: Default::default(),
             tracefile: Default::default(),
+            nodes: Default::default(),
         }))
     }
 
@@ -201,8 +207,10 @@ impl Engine {
     }
 
     /// Stops what holds files or the network open: the rest-bus, the
-    /// capture session, and with it the active recording (HL-006).
+    /// capture session, and with it the active recording (HL-006), and
+    /// the scripts it started (AU-032).
     pub fn stop_all(&self) {
+        self.state::<crate::scripts::ScriptState>().stop_all();
         let _ = self.state::<crate::restbus::RestbusState>().stop();
         let capture = self.state::<crate::capture::CaptureState>();
         if capture.is_running() {

@@ -15,8 +15,8 @@ rows cite.
 | PF-003 | Credit-based backpressure: emission pauses at 3 unacked batches; the UI acks exactly once per animation frame; credits reset on session start/stop. | Verified | `cargo test --workspace` (`capture::tests`) + UI ack loop (`TraceView.tsx`) |
 | PF-004 | Bounded accumulator: 4,000 frames, drop oldest; cleared per session stop; an empty read never flushes a waiting batch. | Verified | `capture::tests::accumulator_evicts_oldest_at_cap` |
 | PF-005 | UI render and paint budgets are measured under the devgen stress profile with the ring at its cap (`npm run test:perf`, scenarios per view) and enforced against `perf/budgets.json`; a regression past a budget fails the run. | Verified | `scripts/e2e-perf.mjs --check` |
-| PF-006 | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb with the Signals view plotting) against ecu-netsim for a named profile (`smoke` 10 min, `hour` 60 min, `overnight` 8 h): after a 30 s warm-up it samples resident memory (and JS heap through `ui_stats` for the app) every 5 s, asserts that the frame count rises at every sample, and fails past 80 MB/min resident or 40 MB/min heap slope; it writes an evidence bundle (samples CSV, summary JSON, logs) (plan v0.1.64) | Planned | `node scripts/soak.mjs --profile hour` green in the cloud with the bundle attached to the plan entry |
-| PF-007 | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h for radeau-headless and 20 MB/h for the app, with no uncounted frame loss; the release checklist records the run (plan v0.1.64) | Planned | Overnight run on a bench or CI machine; evidence bundle linked from the release's CHANGELOG section |
+| PF-006 | A soak harness (`scripts/soak.mjs`) runs `radeau-headless` (and, with `--app`, the desktop app under Xvfb with the Signals view plotting) against ecu-netsim for a named profile (`smoke` 10 min, `hour` 60 min, `overnight` 8 h): after a 30 s warm-up it samples resident memory (and JS heap through `ui_stats` for the app) every 5 s, asserts that the frame count rises at every sample, and fails past 80 MB/min resident or 40 MB/min heap slope; it writes an evidence bundle (samples CSV, summary JSON, logs) (plan v0.1.64) | Verified | `scripts/soak-verdict.test.mjs` (profiles, slope fit, progress stalls, each gate at and past its limit, CSV); v0.1.64 cloud runs (§9.1): `node scripts/soak.mjs --profile hour` green twice against release radeau-headless (0.21 MB/min after the fix; 1,403,175 frames, 0 stalls, 120 fault verbs), `--app` 25 min green on the debug app under Xvfb (WebKitGTK: JS heap not exposed, recorded as not measured); bundles in /mnt/project-files/soak/ |
+| PF-007 | Overnight release gate: the `overnight` profile's resident-memory slope over its last 7 h is at most 5 MB/h for radeau-headless and 20 MB/h for the app, with no uncounted frame loss; the release checklist records the run (plan v0.1.64) | Implemented | `scripts/soak-verdict.test.mjs` (the last-7/8 window, 5 and 20 MB/h, enforced on `overnight` only); release checklist line in README.md. Not yet met: the overnight run on a bench or CI machine (owner task); in the cloud hour the advisory last-7/8 slope was 3.86 MB/h headless (§9.1) |
 
 ---
 
@@ -162,3 +162,89 @@ keep frame data out of the JS heap where practical (workers over
 transferable/shared buffers; coalesce at the producer so one user-visible update
 is one allocation), and push decoding, projection, and signal processing off the
 UI main thread — cheap before there are consumers, expensive after.
+
+## 9. Soak harness (PF-006) and the overnight gate (PF-007)
+
+`node scripts/soak.mjs --profile smoke|hour|overnight [--app]` starts
+ecu-netsim (monitor link and control channel) and radeau-headless — or, with
+`--app`, the desktop app on an X display, opened on the Signals view with four
+catalog signals plotted in two panes (`plot_set` answering `applied` is also
+the readiness probe: a capture started before the WebView listens leaves the
+UI showing "stopped") — then starts a `sim` capture and, until the profile's
+duration (`--minutes` overrides it):
+
+- every 5 s samples the resident set of the target and all its descendants
+  (the WebKit processes for the app) and CPU from `/proc`, the capture
+  counters (`capture_status`: received, gaps, accumulator and kernel drops,
+  malformed) and for the app `ui_stats` (fps, batches/s, `jsHeapBytes` where
+  the WebView exposes `performance.memory`);
+- once a minute reads `trace_stats` (ring frames), `signal_samples` for the
+  four signals (incremental `after`) and a 200-row `trace_query`, as an agent
+  would;
+- every 30 s sends the next fault verb over the control channel (`stop_offer`
+  / `resume_offer`, `drop_events`, `pause_node` / `resume_node`,
+  `delay_events`, `clock_step`, `link_flap`, `reboot_node`), so SD, PTP and
+  the rings churn.
+
+The bundle (`--out`, default `$TMPDIR/radeau-soak/<profile>-<target>-<stamp>`)
+holds `samples.csv` (rewritten every minute, so a crashed run keeps its
+samples), `summary.json` (settings, ecu-netsim's final `scenario_status`, the
+last `capture_status`, fault and RPC-error events, the verdict) and every
+process's log. The verdict (`scripts/soak-verdict.mjs`, unit-tested in
+`scripts/soak-verdict.test.mjs`) is a least-squares slope of resident memory
+in MB (2^20 bytes):
+
+| Gate | Window | Limit | Enforced |
+|---|---|---|---|
+| Run completed, no process exit | whole run | planned duration | always |
+| Frame count rises at every sample | after the 30 s warm-up | 0 stalls | always |
+| Resident-memory slope | after the warm-up | 80 MB/min | always |
+| JS heap slope | after the warm-up | 40 MB/min | when the WebView reports it (WebView2; not WebKitGTK) |
+| Resident-memory slope (PF-007) | last 7/8 of the run (the last 7 h of 8) | 5 MB/h headless, 20 MB/h app | `overnight` (or `--enforce-release`); advisory otherwise |
+
+Exit 0 when every enforced gate passes, 1 otherwise, 2 when the harness
+itself failed. The thresholds of PF-007 are a best guess made without the
+owner (plan veto point): SRS §8 gives only the 80 MB/min CI slope.
+
+### 9.1 Evidence (cloud, 2026-12-10, release radeau-headless and ecu-netsim, 4 shared cores)
+
+Resident set in MB; slopes are least-squares fits from the harness's own
+verdict code. Bundles (samples.csv, summary.json, logs, console) are in
+`/mnt/project-files/soak/`. The machine was shared with another builder's
+compiles and with the other runs listed here; CPU figures are the target's own.
+
+| Run | Duration | Frames, stalls | Resident set (MB) at 5 / 10 / 30 / 60 min | Slope after warm-up | Slope over last 7/8 (PF-007, advisory) | Verdict |
+|---|---|---|---|---|---|---|
+| headless `hour`, before the fix | 3,600 s | 1,403,170, 0 | 62.9 / 70.6 / 96.0 / 97.5 | 0.77 MB/min | 30.85 MB/h | PASS (exit 0) |
+| headless `hour`, after the fix | 3,600 s | 1,403,175, 0 | 58.9 / 61.4 / 62.7 / 64.8 | 0.21 MB/min | 3.86 MB/h (r² 0.95) | PASS (exit 0) |
+| headless, no fault verbs (diagnostic) | 1,500 s | 596,005, 0 | 59.4 / 61.3 / — / — (61.9 at 25 min) | 0.85 MB/min | 2.21 MB/h; 0.86 MB/h after 15 min | PASS |
+| headless, a verb every 10 s (diagnostic) | 1,500 s | 583,597, 0 | 57.1 / 59.2 / — / — (60.1 at 25 min) | 0.86 MB/min | 2.99 MB/h; 1.69 MB/h after 15 min | PASS |
+| `--app`, debug build, Xvfb 1600×1000, Signals view, 4 signals in 2 panes | 1,500 s | 583,820, 0 | 1,090 / 1,292 / — / — (1,310 at 25 min; radeau 275 + WebKitWebProcess 1,019 + WebKitNetworkProcess 48 at 14 min) | 16.3 MB/min | 595.5 MB/h from 188 s; 1.45 MB/h over the last 10 min | PASS (exit 0) |
+
+- **Leak found and fixed (AU-022 message statistics).** The message key
+  included the gPTP sequence id (the classifier keeps it in `method` for the
+  trace row), so every Sync, Follow_Up and Pdelay frame became a message of
+  its own: 39,907 entries after 20 min, filling `MAX_MESSAGES` (65,536) at
+  about 33 min — 34 MB of the 97.5 MB, and every message first seen after
+  that went untracked. After the fix the same capture has 92 messages after
+  20 min and the hour ends at 64.8 MB.
+- **Residual growth.** After the fix the resident set still rises about
+  4–5 MB/h over the second half hour (62.0 MB at 25 min, 64.8 MB at 60 min,
+  in 1 MB steps). The 25-minute diagnostics with and without fault verbs do
+  not separate it (0.9–1.7 MB/h after 15 min); allocator fragmentation under
+  the 65,536-frame ring's variable payload sizes is a plausible cause but is
+  not shown. It sits just under the 5 MB/h PF-007 limit, so the overnight run
+  decides it.
+- **App.** Growth stops once the Signals view's buffers fill (about 10 min);
+  the last 10 min are flat (1.45 MB/h, r² 0.001). CPU 164 % mean (WebKit
+  software rendering under Xvfb), fps mean 35.1, min 6.4. WebKitGTK exposes no
+  `performance.memory`, so the JS heap gate is recorded as not measured; it
+  is exercised only by the unit tests. A 25-minute debug run says nothing
+  about the 20 MB/h release gate.
+- **Found, not fixed.** A capture started through automation before the
+  WebView has loaded leaves the UI showing "Start" (stopped) while the
+  capture runs: `capture:state` is an event, not replayed, and the UI does
+  not ask for the state at load. The harness waits for `plot_set` to answer
+  `applied` first.
+- **Not run:** the `overnight` profile (PF-007; needs a machine that stays
+  up) and `--app` against a release build.

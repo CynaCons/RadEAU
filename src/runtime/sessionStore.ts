@@ -24,6 +24,7 @@ import {
 import { liveCaptureDependency } from "./dependencyDisplay";
 import type { RateProfile } from "./devGenMirror";
 import {
+  captureStatus,
   dependencyProbe,
   onCaptureLink,
   onCaptureSession,
@@ -93,6 +94,8 @@ export class SessionStore {
   /** VU-031: key of the capture source last saved; null until restore settled. */
   private savedKey: string | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** AU-003: a capture:state event arrived (newer than the load-time query). */
+  private captureStateSeen = false;
 
   constructor() {
     this.snapshot = this.buildSnapshot();
@@ -121,11 +124,34 @@ export class SessionStore {
       this.publish();
     });
     onCaptureState((state) => {
+      this.captureStateSeen = true;
       this.applyCaptureState(state.running, state.source);
     });
+    // AU-003: a capture started before this window loaded (by an agent or a
+    // script) announced itself before anything listened: ask once.
+    void this.syncCaptureState();
     // VU-031: the source of the last run comes back first; the default
     // rule only applies when nothing was saved.
     void this.restoreSavedSource().then(() => this.applyDefaultSource());
+  }
+
+  /**
+   * AU-003: mirrors a capture already running when the window loaded. An
+   * event or a local start since the query was sent is newer and wins.
+   */
+  private async syncCaptureState(): Promise<void> {
+    let status;
+    try {
+      status = await captureStatus();
+    } catch {
+      return;
+    }
+    if (!status?.running || this.running || this.startInFlight || this.captureStateSeen) return;
+    this.applyCaptureState(true, status.source);
+    if (status.stats && this.stats === null) {
+      this.stats = status.stats;
+      this.publish();
+    }
   }
 
   /** VU-031: applies the saved capture source, unless the user already picked. */
