@@ -8,6 +8,8 @@ use std::{
     fmt,
 };
 
+mod classic;
+
 pub const MAX_ARXML_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -1943,6 +1945,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         "SERVICE-INSTANCE-COLLECTION-SET",
         "SOCKET-ADDRESS",
         "PDU-TRIGGERING",
+        "I-SIGNAL-I-PDU",
     ] {
         let mut v = Vec::new();
         all(&root, marker, &mut v);
@@ -1951,7 +1954,9 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 &mut markers,
                 Severity::Error,
                 n,
-                format!("classic-platform System Description marker {marker}"),
+                format!(
+                    "classic-platform System Description marker {marker} without a SOME/IP PDU route (HEADER-ID)"
+                ),
             );
         }
     }
@@ -1962,6 +1967,12 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     for n in nodes {
         let c = parse_compu(n, &idx, &mut ds);
         compus.insert(n.path.clone(), c);
+    }
+    // SP-036: services a classic System Description routes over SOME/IP. A
+    // deployment of one of them is classic: its payloads are the PDUs.
+    let classic = classic::import(&root, &idx, &compus, &mut ds);
+    if !classic.is_empty() {
+        markers.clear();
     }
     // SP-027: application data types reach their implementation type through
     // the data type mapping sets.
@@ -2104,6 +2115,12 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     nodes = Vec::new();
     all(&root, "SOMEIP-SERVICE-INTERFACE-DEPLOYMENT", &mut nodes);
     for n in nodes {
+        if text(n, "SERVICE-INTERFACE-ID")
+            .and_then(|x| parse_num(&x))
+            .is_some_and(|id| classic.iter().any(|c| u64::from(c.service_id) == id))
+        {
+            continue;
+        }
         let Some(ir) = text(n, "SERVICE-INTERFACE-REF") else {
             diag(&mut ds, Severity::Error, n, "missing SERVICE-INTERFACE-REF");
             continue;
@@ -2299,6 +2316,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             methods,
         });
     }
+    services.extend(classic);
     // The same type reached from several events reports once.
     let mut seen = std::collections::HashSet::new();
     ds.retain(|d| seen.insert((d.severity as u8, d.path.clone(), d.message.clone())));
@@ -2309,8 +2327,9 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             markers,
         ));
     }
-    // A full system extract may carry classic sections next to the adaptive
-    // deployments; that is only fatal when nothing adaptive was found.
+    // A full system extract may carry classic sections without SOME/IP PDU
+    // routes next to the services; that is only fatal when no service was
+    // found.
     for mut m in markers {
         m.severity = Severity::Info;
         ds.insert(0, m);
@@ -2712,23 +2731,6 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
         assert_eq!(
             event.signals[2].value_table.get(&1).map(String::as_str),
             Some("on")
-        );
-    }
-
-    #[test]
-    fn classic_system_description_is_loud_and_fatal() {
-        let xml = include_str!("../../../fixtures/arxml/classic-system-description.arxml");
-        let error = from_arxml(xml).unwrap_err();
-        assert_eq!(error.message, "ARXML import yielded zero services");
-        assert_eq!(
-            error.diagnostics,
-            vec![Diagnostic {
-                severity: Severity::Error,
-                path: "/ClassicSystem/ClassicInstances".into(),
-                message:
-                    "classic-platform System Description marker SERVICE-INSTANCE-COLLECTION-SET"
-                        .into(),
-            }]
         );
     }
 

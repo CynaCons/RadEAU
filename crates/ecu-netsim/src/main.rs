@@ -5,6 +5,7 @@
 //! derives from the supplied seed; monitor clients use bounded, independent
 //! writer queues.
 
+mod classic_traffic;
 mod cli;
 mod control;
 mod diagnostic;
@@ -69,6 +70,7 @@ fn main() {
         scenario.seed = seed;
     }
     scenario.faults.extend(args.faults.iter().copied());
+    scenario.classic = args.classic;
     if let Some(path) = args.write_pcap {
         let duration = args.duration_seconds.expect("validated by args");
         match write_pcap(&path, duration, &scenario, &catalog) {
@@ -143,6 +145,11 @@ fn main() {
 #[cfg(test)]
 #[path = "tests/sim.rs"]
 mod tests;
+
+// SP-036 classic traffic profile tests.
+#[cfg(test)]
+#[path = "tests/classic.rs"]
+mod classic_tests;
 
 // SD-002..SD-007 lifecycle tests (kept last: code after a test attribute counts as test code).
 #[cfg(test)]

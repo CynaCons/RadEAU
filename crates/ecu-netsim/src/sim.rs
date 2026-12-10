@@ -2,6 +2,7 @@
 //! (monitor link).
 
 use crate::{
+    classic_traffic,
     control::{self, Call, RpcError},
     diagnostic,
     faults::SwitchFaults,
@@ -91,6 +92,7 @@ where
     let mut frames = 0u64;
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
+    let mut classic = classic_traffic::ClassicTraffic::new(scenario.classic);
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.to_vec());
     let mut ptp = gptp_clock::GptpDomain::new(seed, faults);
@@ -125,6 +127,16 @@ where
             )?;
         }
         for scheduled in standard.frames_at(time_ms, &mut ident) {
+            send(
+                &mut plane,
+                Record {
+                    time,
+                    port: scheduled.port,
+                    frame: scheduled.frame,
+                },
+            )?;
+        }
+        for scheduled in classic.frames_at(time_ms, &mut ident) {
             send(
                 &mut plane,
                 Record {
@@ -297,6 +309,7 @@ pub(crate) fn run(
     let mut ident = 1;
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
+    let mut classic = classic_traffic::ClassicTraffic::new(scenario.classic);
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut ptp = gptp_clock::GptpDomain::new(seed, &faults);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.clone());
@@ -334,6 +347,18 @@ pub(crate) fn run(
                 );
             }
             for scheduled in standard.frames_at(diagnostic_ms, &mut ident) {
+                emit(
+                    &mut clients,
+                    &mut udp,
+                    &mut plane,
+                    Record {
+                        time: diagnostic_ms.saturating_mul(1_000_000),
+                        port: scheduled.port,
+                        frame: scheduled.frame,
+                    },
+                );
+            }
+            for scheduled in classic.frames_at(diagnostic_ms, &mut ident) {
                 emit(
                     &mut clients,
                     &mut udp,

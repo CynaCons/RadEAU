@@ -664,7 +664,7 @@ fn catalog_import_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "path": { "type": "string", "description": "An ARXML file (adaptive AUTOSAR communication extract) on the app's machine" },
+            "path": { "type": "string", "description": "An ARXML file (adaptive communication extract or classic System Description) on the app's machine" },
             "text": { "type": "string", "description": "The ARXML itself (requests are capped at 1 MiB; use path for larger files)" }
         },
         "additionalProperties": false
@@ -1381,7 +1381,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "catalog_import",
-        description: "Import a network description (adaptive AUTOSAR ARXML) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
+        description: "Import a network description (AUTOSAR ARXML: an adaptive communication extract, or a classic System Description whose SOME/IP PDU routes lead to I-signal I-PDUs) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
         schema: catalog_import_schema,
     },
     MethodSpec {

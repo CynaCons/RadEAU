@@ -36,6 +36,9 @@ pub struct Scenario {
     /// Event cycle per node, ms (in `NODES` order).
     pub cycles: [u64; 5],
     pub faults: Vec<Fault>,
+    /// SP-036: the classic gateway's traffic (`--profile classic`); not part
+    /// of the file.
+    pub classic: bool,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +78,7 @@ impl Scenario {
             seed,
             cycles: NODES.map(|n| n.cycle),
             faults,
+            classic: false,
         }
     }
 
@@ -217,6 +221,7 @@ impl Scenario {
             seed,
             cycles,
             faults,
+            classic: false,
         })
     }
 }

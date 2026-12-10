@@ -18,7 +18,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | MG- | Multi-pane graphing | SRS_graphing.md | 001–005, 006 (v0.1.49) | 007 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005, 006–007 reserved (v0.1.64) | 008 |
-| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 reserved (v0.1.58) | 037 |
+| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 (v0.1.58) | 037 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006 | 007 |
