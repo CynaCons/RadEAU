@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { graphStats } from "../../runtime/graphStats";
 import type { ChartData } from "./types";
-import { FORCED_REINIT_MS, INIT_ATTEMPTS, LOSS_BUDGET, WATCHDOG_MS, WebGL2Engine } from "./webgl2";
+import { FORCED_REINIT_MS, INIT_ATTEMPTS, LOSS_BUDGET, LOSS_DECAY_MS, WATCHDOG_MS, WebGL2Engine } from "./webgl2";
 
 class FakeParent {
   children: FakeCanvas[] = [];
@@ -244,6 +244,46 @@ describe("WebGL2 context-loss recovery (GR-006)", () => {
     vi.advanceTimersByTime(FORCED_REINIT_MS);
     expect(t.current()).not.toBe(t.host);
     expect(t.instancedDraws()).toBe(1);
+    t.engine.dispose();
+  });
+  it("forgives one loss per 60 s of stable rendering, not per minute since mount", () => {
+    const t = setup();
+    const forgiven = () => t.log().filter((m) => m.startsWith("stable for 60 s")).length;
+    // Lost at 59 s after mount, recovered on a new canvas at 69 s.
+    vi.advanceTimersByTime(LOSS_DECAY_MS - 1_000);
+    t.lose();
+    vi.advanceTimersByTime(FORCED_REINIT_MS);
+    // 120 s after mount, 51 s after the recovery: a fixed timer from mount
+    // would forgive the loss here; 51 s of stable rendering does not.
+    vi.advanceTimersByTime(2 * LOSS_DECAY_MS - (LOSS_DECAY_MS - 1_000 + FORCED_REINIT_MS));
+    t.engine.redraw();
+    expect(forgiven()).toBe(0);
+    vi.advanceTimersByTime(FORCED_REINIT_MS - 1_000 - 1);
+    t.engine.redraw();
+    expect(forgiven()).toBe(0);
+    vi.advanceTimersByTime(1); // 60 s after the recovery
+    t.engine.redraw();
+    expect(t.log()).toContain(`stable for 60 s: one loss forgiven (0/${LOSS_BUDGET})`);
+    // With the loss forgiven, three more losses recover and only a fourth falls back.
+    for (let k = 1; k <= LOSS_BUDGET; k++) {
+      t.lose();
+      vi.advanceTimersByTime(FORCED_REINIT_MS);
+    }
+    expect(t.reasons).toEqual([]);
+    t.lose();
+    expect(t.reasons).toEqual([`context lost more than ${LOSS_BUDGET} times`]);
+    t.engine.dispose();
+  });
+
+  it("records the plot's feed decisions in the engine diagnostics (LM-003)", () => {
+    const t = setup();
+    t.engine.count("feed.skip.unchanged");
+    t.engine.gauge("feed.rows", 3451);
+    t.engine.note("info", "feed", "skip: unchanged");
+    const d = t.engine.getDiagnostics();
+    expect(d.counters["feed.skip.unchanged"]).toBe(1);
+    expect(d.counters["feed.rows"]).toBe(3451);
+    expect(t.log()).toContain("skip: unchanged");
     t.engine.dispose();
   });
 });

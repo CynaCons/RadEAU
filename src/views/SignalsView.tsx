@@ -253,7 +253,7 @@ function PanelResizeHandle(props: {
           cursor: "col-resize",
           touchAction: "none",
           userSelect: "none",
-          "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5, outline: "none" },
+          "&:hover, &:focus-visible, &:active": { bgcolor: "var(--accent-primary)", opacity: 0.5 },
         }}
       />
     </Box>
@@ -333,7 +333,6 @@ function PaneSplitGrip(props: {
         userSelect: "none",
         display: "flex",
         alignItems: "center",
-        outline: "none",
         "&::before": { content: '""', flex: 1, height: "2px", bgcolor: "var(--border)" },
         "&:hover::before, &:focus-visible::before, &:active::before": { bgcolor: "var(--accent-primary)" },
       }}

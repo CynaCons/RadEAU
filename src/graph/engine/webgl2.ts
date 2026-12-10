@@ -142,7 +142,8 @@ export const FORCED_REINIT_MS = 10_000;
 export const WATCHDOG_MS = 30_000;
 /** Re-init attempts, one animation frame apart, before falling back (GR-006). */
 export const INIT_ATTEMPTS = 3;
-const LOSS_DECAY_MS = 60_000;
+/** Stable rendering that forgives one counted loss (GR-006, §2). */
+export const LOSS_DECAY_MS = 60_000;
 const CONTEXT_ATTRS: WebGLContextAttributes = { antialias: true, premultipliedAlpha: false };
 const POINT_ATTRS = ["aP", "aA", "aB", "aC"] as const;
 
@@ -225,7 +226,12 @@ export class WebGL2Engine extends EngineBase {
   private reinitTimer: ReturnType<typeof setTimeout> | null = null;
   private cancelAttempt: (() => void) | null = null;
   private watchdog: ReturnType<typeof setInterval> | null = null;
-  private decayTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * Start of the current stretch of stable rendering (Date.now ms): set at
+   * init and each recovery, restarted by a draw exception or a forgiveness,
+   * cleared while the context is lost.
+   */
+  private stableSince: number | null = null;
   private readonly createCanvas: () => HTMLCanvasElement;
 
   constructor(
@@ -257,10 +263,7 @@ export class WebGL2Engine extends EngineBase {
         this.handleLoss();
       }
     }, WATCHDOG_MS);
-    // A transient loss an hour ago must not count against an all-day session.
-    this.decayTimer = setInterval(() => {
-      if (this.available && this.losses > 0) this.losses -= 1;
-    }, LOSS_DECAY_MS);
+    this.stableSince = Date.now();
   }
 
   private listen(canvas: HTMLCanvasElement): void {
@@ -318,6 +321,7 @@ export class WebGL2Engine extends EngineBase {
     if (!this.available || this.gaveUp) return;
     this.available = false;
     this.losses += 1;
+    this.stableSince = null;
     noteContextLoss();
     // Drop handles and zero recorded sizes so the next sync allocates afresh
     // instead of writing a subrange into a dead buffer.
@@ -367,6 +371,7 @@ export class WebGL2Engine extends EngineBase {
       if (mode === "replace" || this.gl.isContextLost()) this.replaceCanvas();
       this.init();
       this.available = true;
+      this.stableSince = Date.now();
       noteContextRecovery();
       this.diag.count("contextRecoveries");
       this.diag.log(
@@ -443,11 +448,28 @@ export class WebGL2Engine extends EngineBase {
     try {
       this.drawInner();
       this.drawExceptions = 0;
+      this.forgiveIfStable();
     } catch (err) {
       this.drawExceptions += 1;
+      this.stableSince = Date.now();
       this.diag.log("error", "draw", "draw threw", err);
       if (this.drawExceptions >= MAX_DRAW_EXCEPTIONS) this.fallBack("three consecutive draw exceptions");
     }
+  }
+
+  /**
+   * GR-006 loss decay: a transient loss an hour ago must not count against an
+   * all-day session, but a loss must not be forgiven by the clock alone. A
+   * successful draw that ends 60 s of rendering without a loss, recovery or
+   * draw exception forgives one counted loss and starts the next minute.
+   */
+  private forgiveIfStable(): void {
+    if (this.losses === 0 || this.stableSince === null) return;
+    const now = Date.now();
+    if (now - this.stableSince < LOSS_DECAY_MS) return;
+    this.losses -= 1;
+    this.stableSince = now;
+    this.diag.log("info", "context", `stable for 60 s: one loss forgiven (${this.losses}/${LOSS_BUDGET})`);
   }
 
   /** Size-guarded upload (§3.4): reallocates only when the byte size changes. */
@@ -680,7 +702,6 @@ export class WebGL2Engine extends EngineBase {
     if (this.reinitTimer !== null) clearTimeout(this.reinitTimer);
     this.cancelAttempt?.();
     if (this.watchdog !== null) clearInterval(this.watchdog);
-    if (this.decayTimer !== null) clearInterval(this.decayTimer);
     if (this.available) {
       for (const s of this.series) {
         if (s.buffer) this.gl.deleteBuffer(s.buffer);

@@ -46,6 +46,31 @@ export const muiTheme = createTheme({
   },
   shape: { borderRadius: 4 },
   components: {
+    // VU-024: one keyboard focus ring for every interactive element — 2 px
+    // accent-primary outline at 2 px offset, on :focus-visible only (a mouse
+    // press shows none). `body` lifts it over the zero outline MUI puts on
+    // ButtonBase and InputBase. Switches, checkboxes, radios and slider thumbs
+    // focus a hidden input; MUI marks their visible root `Mui-focusVisible`.
+    MuiCssBaseline: {
+      styleOverrides: {
+        "body :focus-visible, body .Mui-focusVisible": {
+          outline: `2px solid ${token("accent-primary")}`,
+          outlineOffset: "2px",
+        },
+      },
+    },
+    // VU-024: a tab strip is exactly as tall as its tabs and the WebView clips
+    // a ring drawn outside it, so a tab draws its ring 2 px inside its box.
+    MuiTab: {
+      styleOverrides: {
+        root: { "&.Mui-focusVisible, &:focus-visible": { outlineOffset: "-2px" } },
+      },
+    },
+    // VU-024: a switch's root clips its thumb's box (for the ripple, which is
+    // off): let the thumb's ring show whole.
+    MuiSwitch: {
+      styleOverrides: { root: { overflow: "visible" } },
+    },
     // VU-003: no depth-based background tinting anywhere.
     MuiPaper: {
       defaultProps: { elevation: 0 },

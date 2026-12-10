@@ -415,7 +415,10 @@ pane two into pane one. The cursor readout — `@12.34s` in `accent-primary` —
 lives in the legend header and is the only element that re-renders on cursor
 movement. Empty state: `Drag signals here to plot` at 13 px `text-secondary`,
 inset 12 px from the pane's top-left with pointer events disabled, covering
-neither the axes nor the drop target.
+neither the axes nor the drop target. Pause is a mode with an indicator inside
+the region it affects, as in the Trace (§5.2): while the plot is paused every
+pane carries a 2 px `warning` rule along its top edge and, once it holds
+samples, a `warning`-outlined `Paused` tag at the plot box's top-left (VU-015).
 
 **FFT tab.** Three columns: a 260 px configuration rail, a 200 px
 enabled-signal panel, and the spectrum chart. The rail holds a header with a
@@ -898,8 +901,11 @@ below the axis and never within 2 px of the pane edge; Y labels right-align
 
 **Tick density.** Allocate at least 60 px per tick:
 `maxTicks = max(2, floor(availablePx / 60))`, target `min(maxTicks, 8)`. Steps
-come from the 1/2/5/10 series scaled by a power of ten, with a hard cap of 20
-emitted ticks as a guard. Labels use fixed decimals derived from the step,
+come from the 1/2/5/10 series scaled by a power of ten; when the rounded step
+would still emit more than the target, or space ticks under 60 px, or (on the
+X axis) bring neighbouring labels within 8 px of each other after the
+edge rule below pushes the last one inward, the step climbs the series until
+it does not (VU-016). A hard cap of 20 emitted ticks stays as a guard. Labels use fixed decimals derived from the step,
 switching to two-digit exponential notation outside 10⁻³ to 10⁶. Below 32 px in
 either dimension the axis overlay does not draw at all — a scaled vector
 overlay on a near-zero box produces enormous stretched glyphs, and the skip
@@ -995,7 +1001,12 @@ afford it.
 - **Focus.** Every interactive element shows a 2 px `accent-primary` outline at
   2 px offset on keyboard focus. Suppressing the ring on mouse interaction is
   fine; suppressing it on the keyboard path never is. Tab order follows visual
-  order: app bar, rail, then view content in reading order.
+  order: app bar, rail, then view content in reading order. *As built
+  (v0.1.51):* one global rule in the MUI theme (`:focus-visible`, and
+  `Mui-focusVisible` for switches, checkboxes and slider thumbs, whose
+  focused input is hidden); a switch's root no longer clips its thumb's
+  ring; a tab draws its ring 2 px *inside* its box, because the WebView clips
+  a ring drawn outside a tab strip exactly as tall as its tabs (VU-024).
 - **Icon-only controls.** Every one carries an `aria-label` matching its
   tooltip text; toggles additionally expose `aria-pressed`, navigation items
   `aria-current`.
@@ -1026,7 +1037,7 @@ afford it.
 | VU-002 | Define all colors once in a token module; no component contains a color literal | Must | Verified | A CI lint rule fails the build on any hex or rgb literal outside the token module |
 | VU-003 | Apply no depth-based background tinting to panel surfaces | Must | Verified | Sampled panel luminance is identical at nesting depths 1 and 3 |
 | VU-004 | Contain exactly the 16 specified series colors in the specified order | Must | Verified | Unit test asserts contents and order |
-| VU-005 | Assign a new series the first unused palette color, falling back to index modulo 16 | Must | Planned | Removing and re-adding a signal reclaims the freed color; 17 signals do not crash |
+| VU-005 | Assign a new series the first unused palette color, falling back to index modulo 16 | Must | Verified | Removing and re-adding a signal reclaims the freed color; 17 signals do not crash |
 | VU-006 | Bundle both font stacks with the application | Must | Verified | Rendering is identical on a host with neither family installed |
 | VU-007 | Use tabular numerals in all numeric columns and live readouts | Must | Implemented | Element width is unchanged across 1000 updates spanning all digit shapes |
 | VU-008 | Run undecorated with an application-drawn title bar and drag region | Must | Verified | Dragging the app bar background moves the window; dragging any control does not |
@@ -1036,16 +1047,16 @@ afford it.
 | VU-012 | Declare a constant row height on every virtualized list: 48 px legend, 32 px trace | Must | Implemented | No measurement callback fires during a 10,000-row scroll |
 | VU-013 | Zero-pad frame identifiers to their format's digit count and right-align all numeric columns | Must | Verified | Column width is stable across identifier lengths; decimal points align vertically |
 | VU-014 | Carry frame direction and error status by a text token as well as a color | Must | Verified | A grayscale capture of a mixed trace distinguishes received, transmitted and malformed frames |
-| VU-015 | Indicate the paused state inside the affected region, not only on its control | Must | Planned | A user viewing only the table area can determine the paused state without panning |
-| VU-016 | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | Must | Planned | A 200 px axis carries at most 3 ticks; no labels overlap at any pane size |
+| VU-015 | Indicate the paused state inside the affected region, not only on its control | Must | Verified | A user viewing only the table area can determine the paused state without panning |
+| VU-016 | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | Must | Verified | A 200 px axis carries at most 3 ticks; no labels overlap at any pane size |
 | VU-017 | Draw point markers only below 2 samples per pixel, sized 4–8 px | Must | Superseded (by GR-014, GR-018) | No markers above the threshold; size matches the formula at 0.5 and 1.5 samples/px |
-| VU-018 | Suppress the axis overlay when either pane dimension is below 32 CSS px | Must | Planned | Revealing a hidden pane produces no frame with oversized labels |
+| VU-018 | Suppress the axis overlay when either pane dimension is below 32 CSS px | Must | Verified | Revealing a hidden pane produces no frame with oversized labels |
 | VU-019 | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | Must | Verified | Computed-style audit over table rows, legend rows and chart surfaces reports 0 s durations |
 | VU-020 | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | Must | Verified | An automated computed-style sweep finds no other non-zero transition or animation |
 | VU-021 | Drop every permitted transition to zero duration under prefers-reduced-motion | Must | Implemented | A single assertion over the same sweep with the media query forced |
 | VU-022 | Give every interactive element a stable kebab-case data-testid and, if icon-only, a matching aria-label | Must | Verified | A CI static scan reports zero interactive elements lacking either attribute |
 | VU-023 | Give every color-indicated state a second non-chromatic indicator | Must | Implemented | Grayscale review of each view identifies all states unambiguously |
-| VU-024 | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | Must | Planned | Tabbing through each view shows a ring at every stop |
+| VU-024 | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | Must | Verified | Tabbing through each view shows a ring at every stop |
 | VU-025 | Paint a startup overlay before framework mount and fade it over 220 ms after mount | Should | Verified | No frame between window creation and mount shows a blank window |
 | VU-026 | Meet 4.5:1 contrast for text and 3:1 for series colors against their surfaces | Must | Verified | Automated contrast check over the token set and all 16 series colors passes |
 | VU-027 | A hidden keep-alive view performs zero React commits; a visible view and the app bar re-render only when a value they display changes — live counters re-render as isolated leaves at the stats rate | Must | Verified | Render-count unit test (stats republish does not re-render a non-stats component); perf: hidden views 0 commits/s, app bar ≤ 2/s |

@@ -9,7 +9,8 @@
 import { Box, Typography } from "@mui/material";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "../components/EmptyState";
-import { axesSvg, resolveRenderer, type RendererPref } from "./ChartPane";
+import { axesSvg } from "./axes";
+import { resolveRenderer, type RendererPref } from "./ChartPane";
 import { Canvas2DEngine } from "./engine/canvas2d";
 import type { ChartEngine, RendererKind } from "./engine/types";
 import { WebGL2Engine } from "./engine/webgl2";

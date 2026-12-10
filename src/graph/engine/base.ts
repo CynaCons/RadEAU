@@ -6,7 +6,7 @@
 import { computeLayout, type ChartLayout, type Range } from "../layout";
 import { padY, rangesEqual, scanY, type Viewport } from "../viewport";
 import { registerEngine, unregisterEngine } from "../../runtime/graphStats";
-import { DiagnosticsLog, type DiagnosticsSnapshot } from "./diagnostics";
+import { DiagnosticsLog, type DiagLevel, type DiagnosticsSnapshot } from "./diagnostics";
 import {
   dataXRange,
   type ChartData,
@@ -115,6 +115,18 @@ export abstract class EngineBase implements ChartEngine {
 
   getDiagnostics(): DiagnosticsSnapshot {
     return this.diag.snapshot();
+  }
+
+  count(name: string, by = 1): void {
+    this.diag.count(name, by);
+  }
+
+  gauge(name: string, value: number): void {
+    this.diag.counters[name] = value;
+  }
+
+  note(level: DiagLevel, context: string, message: string): void {
+    this.diag.log(level, context, message);
   }
 
   dispose(): void {

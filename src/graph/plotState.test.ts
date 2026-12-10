@@ -25,6 +25,20 @@ describe("plot state (MG-001, VU-005)", () => {
     expect(p.getSnapshot().colors.get(sig("d").id)).toBe(SERIES_PALETTE[1]);
   });
 
+  it("VU-005: 17 signals do not crash; the 17th falls back to index modulo 16, and a removed signal's colour is reclaimed", () => {
+    const p = new PlotStore();
+    expect(SERIES_PALETTE).toHaveLength(16);
+    for (let i = 0; i < 17; i++) p.assign("pane-1", sig(`s${i}`));
+    const colors = p.getSnapshot().colors;
+    expect(colors.size).toBe(17);
+    expect(new Set([...colors.values()].slice(0, 16)).size).toBe(16);
+    expect(colors.get(sig("s16").id)).toBe(SERIES_PALETTE[16 % 16]);
+    // Removing and re-adding a signal gets a free colour back.
+    p.remove(sig("s5").id);
+    p.assign("pane-1", sig("s5"));
+    expect(p.getSnapshot().colors.get(sig("s5").id)).toBe(SERIES_PALETTE[5]);
+  });
+
   it("moves a signal between panes without loss and merges on collapse", () => {
     const p = new PlotStore();
     p.setSplit(true);

@@ -214,8 +214,12 @@ a restored context re-initialises on the same canvas; with no restore after
 10 s the engine re-initialises on a new canvas inserted in the poisoned one's
 place (the host's canvas is hidden, not removed, since React owns it); a
 failed attempt is retried one frame later on a fresh canvas, three attempts
-in all; the fourth loss within the budget (one forgiven per stable minute),
-or three failed attempts, hands the pane to Canvas2D. Each step is in the
+in all; the fourth loss within the budget, or three failed attempts, hands
+the pane to Canvas2D. A loss is forgiven by stable rendering, not by the
+clock (v0.1.51): the first successful draw 60 s or more after the last loss,
+recovery, draw exception or forgiveness forgives one counted loss (before, a
+fixed 60 s interval from mount did, so a loss just before a tick was
+forgiven seconds after its recovery). Each step is in the
 engine diagnostics, and `ui_stats.graph` counts engines, losses, recoveries
 and fallbacks. A debug build loses every chart's context on Ctrl+Alt+Shift+L.
 The Canvas2D engine is hand-written (no uPlot).
@@ -229,11 +233,28 @@ event redraws it. Hidden when ended, outside the window, live or closed.
 
 **Loop and policy.** `src/graph/ChartPane.tsx` runs the single rAF loop per
 pane, reading refs and stores; the effect depends on the engine identity
-only. Push dedup is by the store's version counter. The windowed fetch of
-§7 (LM-003) is not built: the store holds history in the UI and the engine
-materializes only the visible window ±15%. Hover is coalesced per animation
+only. Windowed feed and push dedup (LM-003, v0.1.51, `src/graph/feed.ts`):
+the store holds history in the UI (the engine is the GPU/Canvas2D handle, so
+the "fetch" of §7 is what the loop hands the handle). Each frame the pane
+passes the handle only the shown window — the live window or the explicit
+range — plus 15 % on each side and one row beyond each end; a view that
+stays inside the last fed window (a pan, a live step) keeps that window, so
+the fed rows stay within window + 30 % however much history the store holds.
+A frame feeds only when that slice differs by row count, first and last time,
+series count or a column's 4-sample tail, or the columns or styles changed;
+otherwise it records why in the engine diagnostics: counters
+`feed.skip.unchanged`, `feed.skip.no data`, `feed.skip.all hidden`,
+`feed.skip.live off` (paused: the feed is frozen at the rows it had when the
+pause began), one ring entry per change of reason, and `feed.rows` /
+`feed.historyRows` for the last feed. The one recovery path: a live window
+holding no row (the source's clock ran backwards) feeds the whole history
+that frame, logged at most once per 5 s. Hover is coalesced per animation
 frame and deduplicated by snapped index; there is no separate 16 ms DOM
 throttle.
+
+**Paused state (VU-015, v0.1.51).** While the plot is paused each time pane
+shows a 2 px `warning` rule along its top edge (as the Trace table does) and,
+once it holds samples, a `Paused` tag at the top-left of the plot rectangle.
 
 **Panes.** Up to two panes share one X range and the cursor through
 `src/graph/plotState.ts`. Signals move between panes by dragging an explorer
@@ -295,7 +316,7 @@ series store keeps polling when another view shows.
 | AS-004 | Deadband max(0.05, 1% of span) per bound | Must | Implemented | Sub-1% drift → unchanged range and labels over 60 s |
 | LM-001 | One rAF loop per plot; engines draw only in handle calls | Must | Implemented | One callback per mounted plot; no draw outside handle calls |
 | LM-002 | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | Must | Implemented | Threshold crossing → 33 ± 2 ms with unchanged drawn count; live off → < 0.1 ms/frame, no gap on resume |
-| LM-003 | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | Must | Planned | Static data → zero engine data calls over 600 frames with recorded reason; fetch ≈ window + 30% regardless of history |
+| LM-003 | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | Must | Verified | Static data → zero engine data calls over 600 frames with recorded reason; fetch ≈ window + 30% regardless of history |
 | LM-004 | Loop inputs via refs; start effect independent of viewport | Must | Implemented | 100 wheel notches during streaming → zero loop restarts, zero viewport reversions |
 | LM-005 | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 fps or leaves it unlimited, default 60, kept between starts (`radeau.ui.maxFps`); the cap holds its average on displays that are not a multiple of it (144, 165, 240 Hz) and tolerates timestamp jitter; while the display is within 10 % of the cap the gate stands aside and every animation frame draws; a late frame keeps the cadence's phase, so the frame after a hitch is not dropped; the backpressure credit loop (TR-002) is not capped; `ui_stats` reports the drawn `fps`, the raw `displayHz` and the `maxFps` in force | Must | Implemented | Unit: simulated 60–240 Hz displays draw the cap ±2 %, 60 Hz with ±3 ms jitter drops no frame, a stall restarts the cadence without a burst, the monitor reads fps ≈ 60 and displayHz ≈ 144 on a 144 Hz clock; Running app (Chromium, vsync off, ~2,000–4,000 rAF/s): readout 30 / 60 / 120 at those caps, ~2,000 unlimited |
 | MG-001 | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | Must | Implemented | Cross-pane drag lossless; collapse merges; zoom updates all panes same frame |

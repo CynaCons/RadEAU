@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 68 · Planned 38 · Superseded 13 · Verified 256
+**375 requirements** — Implemented 68 · Planned 32 · Superseded 13 · Verified 262
 
 ## SRS_analysis.md
 
@@ -263,7 +263,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AS-004 | Implemented | Deadband max(0.05, 1% of span) per bound | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | LM-001 | Implemented | One rAF loop per plot; engines draw only in handle calls | `src/graph/ChartPane.tsx`<br>`src/graph/engine/base.ts` | — |
 | LM-002 | Implemented | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | — |
-| LM-003 | Planned | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx` | — |
+| LM-003 | Verified | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts`<br>`src/graph/feed.ts` | `src/graph/engine/webgl2.test.ts`<br>`src/graph/feed.test.ts` |
 | LM-004 | Implemented | Loop inputs via refs; start effect independent of viewport | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | — |
 | LM-005 | Implemented | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 f… | `crates/radeau-engine/src/ui.rs`<br>`src/graph/ChartPane.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameLimit.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameLimit.test.ts`<br>`src/runtime/frameRate.test.ts` |
 | MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts` | `src/graph/plotState.test.ts` |
@@ -399,7 +399,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-002 | Verified | Define all colors once in a token module; no component contains a color literal | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
 | VU-003 | Verified | Apply no depth-based background tinting to panel surfaces | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
 | VU-004 | Verified | Contain exactly the 16 specified series colors in the specified order | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
-| VU-005 | Planned | Assign a new series the first unused palette color, falling back to index modulo 16 | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
+| VU-005 | Verified | Assign a new series the first unused palette color, falling back to index modulo 16 | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 | VU-006 | Verified | Bundle both font stacks with the application | `src/main.tsx` | `src/theme/visualContract.test.ts` |
 | VU-007 | Implemented | Use tabular numerals in all numeric columns and live readouts | `src/views/TraceView.tsx` | — |
 | VU-008 | Verified | Run undecorated with an application-drawn title bar and drag region | `src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.render.test.tsx`<br>`src/theme/visualContract.test.ts` |
@@ -409,16 +409,16 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-012 | Implemented | Declare a constant row height on every virtualized list: 48 px legend, 32 px trace | `src/views/TraceView.tsx` | — |
 | VU-013 | Verified | Zero-pad frame identifiers to their format's digit count and right-align all numeric columns | `src/views/TraceView.tsx` | `src/runtime/frameModel.test.ts` |
 | VU-014 | Verified | Carry frame direction and error status by a text token as well as a color | `src/views/TraceView.tsx` | `src/runtime/frameModel.test.ts` |
-| VU-015 | Planned | Indicate the paused state inside the affected region, not only on its control | — | — |
-| VU-016 | Planned | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | — | — |
+| VU-015 | Verified | Indicate the paused state inside the affected region, not only on its control | `src/graph/ChartPane.tsx` | `src/graph/ChartPane.paused.test.tsx` |
+| VU-016 | Verified | Allocate at least 60 px per axis tick and emit at most 8 ticks per axis | `src/graph/layout.ts` | `src/graph/layout.test.ts` |
 | VU-017 | Superseded | Draw point markers only below 2 samples per pixel, sized 4–8 px | — | — |
-| VU-018 | Planned | Suppress the axis overlay when either pane dimension is below 32 CSS px | — | — |
+| VU-018 | Verified | Suppress the axis overlay when either pane dimension is below 32 CSS px | `src/graph/axes.ts` | `src/graph/axes.test.ts` |
 | VU-019 | Verified | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
 | VU-020 | Verified | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | `src/theme/muiTheme.ts` | `src/shell/NavRail.test.tsx` |
 | VU-021 | Implemented | Drop every permitted transition to zero duration under prefers-reduced-motion | `src/shell/NavRail.tsx` | `src/shell/NavRail.test.tsx` |
 | VU-022 | Verified | Give every interactive element a stable kebab-case data-testid and, if icon-only, a matching aria-label | `src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs` |
 | VU-023 | Implemented | Give every color-indicated state a second non-chromatic indicator | `src/views/TraceView.tsx` | — |
-| VU-024 | Planned | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | — | — |
+| VU-024 | Verified | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | `src/theme/muiTheme.ts` | `src/theme/focusRing.test.tsx` |
 | VU-025 | Verified | Paint a startup overlay before framework mount and fade it over 220 ms after mount | `src/main.tsx` | `src/theme/visualContract.test.ts` |
 | VU-026 | Verified | Meet 4.5:1 contrast for text and 3:1 for series colors against their surfaces | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
 | VU-027 | Verified | A hidden keep-alive view performs zero React commits; a visible view and the app bar re-render only when a … | `src/runtime/signalSeries.ts`<br>`src/shell/AppTopBar.tsx`<br>`src/shell/viewLifecycle.ts` | `src/shell/viewLifecycle.test.tsx`<br>`src/views/TraceView.render.test.tsx` |

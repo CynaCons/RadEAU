@@ -252,7 +252,6 @@ const TABLE_WRAP_SX: SxProps = {
     cursor: "col-resize",
     touchAction: "none",
     zIndex: 1,
-    outline: "none",
     "&::after": {
       content: '""',
       position: "absolute",
