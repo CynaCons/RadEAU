@@ -244,8 +244,9 @@ A frame feeds only when that slice differs by row count, first and last time,
 series count or a column's 4-sample tail, or the columns or styles changed;
 otherwise it records why in the engine diagnostics: counters
 `feed.skip.unchanged`, `feed.skip.no data`, `feed.skip.all hidden`,
-`feed.skip.live off` (paused: the feed is frozen at the rows it had when the
-pause began), one ring entry per change of reason, and `feed.rows` /
+`feed.skip.live off` (paused: the feed is frozen at the rows up to the
+newest time when the pause began, `plotStore.pausedAt`, so a front trim of
+the store does not unfreeze it), one ring entry per change of reason, and `feed.rows` /
 `feed.historyRows` for the last feed. The one recovery path: a live window
 holding no row (the source's clock ran backwards) feeds the whole history
 that frame, logged at most once per 5 s. Hover is coalesced per animation
@@ -267,7 +268,9 @@ happened). The signal list has word search (GR-011) and no-wrap rows
 (GR-012). Pane layout persistence came with v0.1.42 (VU-040). The rule between the two panes is a resize grip
 (MG-006, v0.1.49): pane 1's share is the `ui.signals.paneSplit` setting, clamped
 to 15–85 % and 80 px a pane at layout. Each pane exports its visible window as
-CSV (MG-004, v0.1.49) from `src/graph/plotExport.ts`; the automation method
+CSV (MG-004, v0.1.49) from `src/graph/plotExport.ts`; while paused the file
+holds what the frozen chart shows (the window and rows up to the pause time),
+never the rows received since; the automation method
 `plot_export_csv` asks the view for the same file (`plot:export` →
 `plot_export_write`). Not built yet: legend virtualization. The measured legend width (VU-011) gave way to the user-set width of GR-010.
 

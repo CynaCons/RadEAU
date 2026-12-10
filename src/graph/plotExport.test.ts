@@ -113,6 +113,22 @@ describe("pane CSV of the visible window (MG-004)", () => {
     expect(currentPaneCsv(2, plot, s)?.rows).toBe(1);
   });
 
+  it("MG-004: while paused it exports what the frozen chart shows, not the rows received since", () => {
+    const s = store();
+    const plot = new PlotStore();
+    plot.assign("pane-1", speed);
+    plot.setWindow(5);
+    // Paused when the newest row was at 1 s; rows up to 2.5 s arrived since.
+    plot.setPaused(true, 1);
+    expect(currentPaneCsv(1, plot, s)?.csv.split("\n").slice(1, -1)).toEqual(["0.000000,10", "1.000000,12.5"]);
+    // A zoom while paused cannot reach past the frozen rows either.
+    plot.setXRange({ min: 0, max: 2.5 });
+    expect(currentPaneCsv(1, plot, s)?.rows).toBe(2);
+    plot.setPaused(false);
+    plot.setLive(true);
+    expect(currentPaneCsv(1, plot, s)?.rows).toBe(3);
+  });
+
   it("writes values without scaling noise, at full double precision otherwise", () => {
     expect(formatValue(204 * 0.1)).toBe("20.4");
     expect(formatValue(0.007)).toBe("0.007");

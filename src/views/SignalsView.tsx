@@ -1225,7 +1225,12 @@ export function SignalsView() {
               testId="plotter-pause-btn"
               pressed={plot.paused}
               {...(plot.paused ? { glyphColor: "var(--warning)" } : {})}
-              onClick={() => plotStore.setPaused(!plot.paused)}
+              onClick={() =>
+                plotStore.setPaused(
+                  !plot.paused,
+                  signalSeries.length > 0 ? (signalSeries.x[signalSeries.length - 1] as number) : -Infinity,
+                )
+              }
             >
               {plot.paused ? <PlayArrowIcon /> : <PauseIcon />}
             </ToolIconButton>

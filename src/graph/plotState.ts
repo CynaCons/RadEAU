@@ -68,6 +68,14 @@ export class PlotStore extends Emitter {
   revision = 0;
   /** Bumped by Fit All so every pane bypasses its autoscale deadband. */
   fitRequest = 0;
+  /**
+   * While paused: the newest axis time when the pause began (-Infinity when
+   * nothing was plotted yet). The chart and the CSV export (MG-004) both show
+   * the rows up to it, so the export matches the frozen chart. Null when not
+   * paused, or paused without a recorded time (each pane then freezes at its
+   * own first paused frame).
+   */
+  pausedAt: number | null = null;
 
   getSnapshot = (): PlotSnapshot => this.snap;
 
@@ -187,7 +195,10 @@ export class PlotStore extends Emitter {
     this.set({ live: false, autoscale: true });
   }
 
-  setPaused(paused: boolean): void {
+  /** `at`: the newest axis time at the pause (see `pausedAt`). */
+  setPaused(paused: boolean, at: number | null = null): void {
+    if (paused && !this.snap.paused) this.pausedAt = at;
+    if (!paused) this.pausedAt = null;
     this.set({ paused });
   }
 

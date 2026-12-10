@@ -13,6 +13,7 @@
  */
 import type { Range } from "./layout";
 import { plotStore, type PlotSnapshot, type PlotStore } from "./plotState";
+import { frozenRows } from "./feed";
 import { lowerBound, shownXRange, upperBound } from "./viewport";
 import {
   isDesktop,
@@ -73,6 +74,8 @@ export function buildPaneCsv(
   hidden: ReadonlySet<string>,
   src: CsvSource,
   window: Range | null,
+  /** Rows of `src` the chart reads (fewer while paused); all by default. */
+  len: number = src.x.length,
 ): PaneCsv {
   const shown = signals.filter((s) => !hidden.has(s.id));
   const columns = [TIME_HEADER, ...shown.map(columnHeader)];
@@ -82,8 +85,9 @@ export function buildPaneCsv(
   const masks = shown.map((s) => src.sampled(s.id));
   let rows = 0;
   if (window !== null && shown.length > 0) {
-    const from = lowerBound(x, x.length, window.min);
-    const to = upperBound(x, x.length, window.max);
+    const n = Math.min(len, x.length);
+    const from = lowerBound(x, n, window.min);
+    const to = upperBound(x, n, window.max);
     const cells: string[] = new Array<string>(shown.length + 1);
     for (let r = from; r < to; r++) {
       let any = false;
@@ -107,7 +111,10 @@ export function buildPaneCsv(
   return { csv: lines.join("\n") + "\n", rows, columns };
 }
 
-/** The CSV of pane `pane` (1-based) as the view shows it now. */
+/**
+ * The CSV of pane `pane` (1-based) as the view shows it now; while paused,
+ * the frozen chart's window and rows, not the rows received since the pause.
+ */
 export function currentPaneCsv(
   pane: number,
   store: PlotStore = plotStore,
@@ -117,8 +124,9 @@ export function currentPaneCsv(
   const p = snap.panes[pane - 1];
   if (!p) return null;
   const x = src.x;
-  const window = shownXRange(x, x.length, snap.live, snap.windowS, store.xRange);
-  return buildPaneCsv(p.signals, snap.hidden, src, window);
+  const len = snap.paused ? frozenRows(x, x.length, store.pausedAt ?? Infinity) : x.length;
+  const window = shownXRange(x, len, snap.live, snap.windowS, store.xRange);
+  return buildPaneCsv(p.signals, snap.hidden, src, window, len);
 }
 
 /** Visible signals of a pane: the button is off without any. */

@@ -104,6 +104,33 @@ describe("windowed feed and push dedup (LM-003)", () => {
     }
   });
 
+  it("a paused feed stays frozen at the pause time across a front trim of the store", () => {
+    // A store-shaped source that can drop its oldest rows like a full store does.
+    let t = Array.from({ length: 100 }, (_, i) => i * 0.1);
+    const src = {
+      get x() {
+        return Float64Array.from(t);
+      },
+      get length() {
+        return t.length;
+      },
+      structure: 0,
+      column: () => Float64Array.from(t, Math.sin),
+      sampled: () => null,
+    };
+    const out = sink();
+    const feed = new PaneFeed();
+    const paused = input({ paused: true, pausedAt: 9.9, windowS: 5 });
+    expect(feed.next(src, paused, out).view?.max).toBeCloseTo(9.9, 9);
+    t = [...t, ...Array.from({ length: 50 }, (_, i) => 10 + i * 0.1)]; // new rows behind the pause
+    expect(feed.next(src, paused, out)).toMatchObject({ skip: "live off", rows: 100 });
+    t = t.slice(20); // the store trims its oldest rows: indices shift, structure bumps
+    src.structure += 1;
+    const step = feed.next(src, paused, out);
+    expect(step.view?.max).toBeCloseTo(9.9, 9);
+    expect(step.rows).toBe(80);
+  });
+
   it("new rows feed again; the dedup sees the 4-sample tail, not only the length", () => {
     const s = store(10);
     const out = sink();

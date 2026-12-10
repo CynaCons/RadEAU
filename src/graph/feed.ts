@@ -18,8 +18,10 @@
  * assigned (the source's clock ran backwards) feeds the whole history that
  * frame, logged at most once every 5 s.
  *
- * While paused the feed is frozen at the row count it had when the pause
- * began; the store keeps filling behind it.
+ * While paused the feed is frozen at the rows up to the newest time it had
+ * when the pause began (`pausedAt`, or the newest time at its first paused
+ * frame); the store keeps filling behind it, and a front trim of the store
+ * does not unfreeze it.
  */
 import type { ChartData, SeriesStyle } from "./engine/types";
 import type { DiagLevel } from "./engine/diagnostics";
@@ -60,6 +62,8 @@ export interface FeedInput {
   readonly styleKey: string;
   readonly allHidden: boolean;
   readonly paused: boolean;
+  /** The newest axis time when the pause began (plotStore.pausedAt), if recorded. */
+  readonly pausedAt?: number | null;
   readonly live: boolean;
   readonly windowS: number;
   /** The explicit (shared) X range while live follow is off. */
@@ -91,7 +95,7 @@ function guarded(view: Range): Range {
 export class PaneFeed {
   private structure = -1;
   private styleKey: string | null = null;
-  private frozen: number | null = null;
+  private frozenAt: number | null = null;
   private fetched: Range | null = null;
   /** Signature of the last fed slice: i0, n, first t, last t, series count, tails. */
   private sig: number[] = [];
@@ -102,10 +106,11 @@ export class PaneFeed {
 
   next(src: FeedSource, input: FeedInput, sink: FeedSink): FeedStep {
     const structural = src.structure !== this.structure || input.styleKey !== this.styleKey;
-    if (!input.paused) this.frozen = null;
-    else if (this.frozen === null || src.structure !== this.structure) this.frozen = src.length;
-    const rows = input.paused ? Math.min(this.frozen ?? src.length, src.length) : src.length;
     const x = src.x;
+    if (!input.paused) this.frozenAt = null;
+    else if (input.pausedAt !== undefined && input.pausedAt !== null) this.frozenAt = input.pausedAt;
+    else if (this.frozenAt === null) this.frozenAt = src.length > 0 ? (x[src.length - 1] as number) : -Infinity;
+    const rows = input.paused ? frozenRows(x, src.length, this.frozenAt) : src.length;
     const view = shownXRange(x, rows, input.live, input.windowS, input.shared);
 
     let i0 = 0;
@@ -189,6 +194,11 @@ export class PaneFeed {
     sink.gauge("feed.historyRows", src.length);
     return { data, skip: null, view, rows, structural, current: data };
   }
+}
+
+/** Rows shown while paused: those up to the newest time at the pause. */
+export function frozenRows(x: ArrayLike<number>, len: number, at: number | null): number {
+  return at === null ? len : upperBound(x, len, at);
 }
 
 function sameSignature(a: readonly number[], b: readonly number[]): boolean {

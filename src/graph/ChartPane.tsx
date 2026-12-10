@@ -377,6 +377,7 @@ export function ChartPane(props: Props) {
           styleKey,
           allHidden: sigs.length > 0 && sigs.every((s) => snap.hidden.has(s.id)),
           paused: snap.paused,
+          pausedAt: plotStore.pausedAt,
           live: snap.live,
           windowS: snap.windowS,
           shared: plotStore.xRange,
