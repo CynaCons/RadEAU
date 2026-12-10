@@ -10,7 +10,19 @@
  * session state and the "Analyze buffered trace" action that fills them.
  */
 
-import { Alert, Box, Button, Chip, CircularProgress, Stack, Typography } from "@mui/material";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  FormControlLabel,
+  MenuItem,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from "@mui/material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import CellTowerIcon from "@mui/icons-material/CellTower";
 import LanIcon from "@mui/icons-material/Lan";
@@ -18,7 +30,7 @@ import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import QueryStatsIcon from "@mui/icons-material/QueryStats";
 import ScheduleIcon from "@mui/icons-material/Schedule";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { RaisedPanel } from "../components/RaisedPanel";
 import { SecondaryRail, type RailPage } from "../components/SecondaryRail";
 import { analysisStore } from "../runtime/analysisStore";
@@ -33,6 +45,14 @@ import {
   protocolsRailStore,
   type ProtocolPageId,
 } from "../runtime/protocolsDisplay";
+import {
+  autoRefreshStore,
+  ProtocolsRefreshLoop,
+  refreshCaption,
+  REFRESH_PERIODS_MS,
+  refreshPeriodStore,
+  type RefreshPeriodMs,
+} from "../runtime/protocolsRefresh";
 import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
@@ -60,6 +80,14 @@ const RAIL_PAGES: readonly RailPage<ProtocolPageId>[] = PROTOCOL_PAGES.map((p) =
 }));
 
 /**
+ * VU-042: one loop for the three analysis pages; it re-runs the ring analysis
+ * keeping the previous tables on screen until the new snapshot lands.
+ */
+const refreshLoop = new ProtocolsRefreshLoop(() =>
+  analysisStore.run({ kind: "ring" }, undefined, { keepResult: true }),
+);
+
+/**
  * The source strip every analysis-backed page starts with (§5.6 skeleton):
  * whether a session runs, and the action that takes a snapshot of the
  * buffered trace for the tables below.
@@ -76,6 +104,12 @@ function AnalysisSourceStrip(props: {
     shallowEqual,
     active,
   );
+  const autoRefresh = useStoreSelector(autoRefreshStore, (v) => v, Object.is, active);
+  const periodMs = useStoreSelector(refreshPeriodStore, (v) => v, Object.is, active);
+  const loop = useStoreSelector(refreshLoop, (v) => v, Object.is, active);
+  const refreshText = refreshCaption(autoRefresh, periodMs, loop);
+  // A refresh every period would flash the spinner: only a press shows it.
+  const showSpinner = analysis.busy && !(autoRefresh && running);
   return (
     <Stack spacing={1} data-testid="protocols-source-strip">
       <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
@@ -91,7 +125,7 @@ function AnalysisSourceStrip(props: {
         <Button
           variant="outlined"
           size="small"
-          startIcon={analysis.busy ? <CircularProgress size={14} color="inherit" /> : <QueryStatsIcon />}
+          startIcon={showSpinner ? <CircularProgress size={14} color="inherit" /> : <QueryStatsIcon />}
           disabled={analysis.busy}
           onClick={() => {
             void analysisStore.run({ kind: "ring" });
@@ -100,6 +134,42 @@ function AnalysisSourceStrip(props: {
         >
           Analyze buffered trace
         </Button>
+        <FormControlLabel
+          sx={{ mr: 0 }}
+          control={
+            <Switch
+              size="small"
+              checked={autoRefresh}
+              onChange={(e) => autoRefreshStore.set(e.target.checked)}
+              inputProps={{ "aria-label": "Auto refresh" }}
+              data-testid="protocols-autorefresh-switch"
+            />
+          }
+          label={<Typography sx={{ fontSize: 13 }}>Auto refresh</Typography>}
+        />
+        <TextField
+          select
+          size="small"
+          label="Every"
+          value={periodMs}
+          onChange={(e) => refreshPeriodStore.set(Number(e.target.value) as RefreshPeriodMs)}
+          sx={{ width: 96 }}
+          slotProps={{ htmlInput: { "data-testid": "protocols-refresh-period" } }}
+        >
+          {REFRESH_PERIODS_MS.map((ms) => (
+            <MenuItem key={ms} value={ms}>
+              {ms / 1000} s
+            </MenuItem>
+          ))}
+        </TextField>
+        {refreshText ? (
+          <Typography
+            sx={{ fontSize: 12, color: "text.secondary" }}
+            data-testid="protocols-refresh-caption"
+          >
+            {refreshText}
+          </Typography>
+        ) : null}
         {tables ? (
           <Typography
             sx={{ fontSize: 12, color: "text.secondary" }}
@@ -204,6 +274,19 @@ export function ProtocolsView() {
   const activePage = useStoreSelector(protocolPageStore, (v) => v, Object.is, true);
   const result = useStoreSelector(analysisStore, (s) => s.result, Object.is, active);
   const tables = useMemo(() => (result ? buildNetworkAnalysisTables(result) : null), [result]);
+  // The session state is read even while hidden so a stop is never missed.
+  const running = useStoreSelector(sessionStore, (s) => s.running, Object.is, true);
+  const autoRefresh = useStoreSelector(autoRefreshStore, (v) => v, Object.is, true);
+  const periodMs = useStoreSelector(refreshPeriodStore, (v) => v, Object.is, true);
+  const analysisPage = activePage !== "doip";
+  useEffect(() => {
+    refreshLoop.update({
+      enabled: autoRefresh,
+      running,
+      visible: active && analysisPage,
+      periodMs,
+    });
+  }, [autoRefresh, running, active, analysisPage, periodMs]);
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row" }}>

@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 55 · Planned 50 · Superseded 11 · Verified 238
+**354 requirements** — Implemented 56 · Planned 48 · Superseded 11 · Verified 239
 
 ## SRS_analysis.md
 
@@ -415,8 +415,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-039 | Planned | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory wit… | — | — |
 | VU-040 | Planned | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored net… | — | — |
 | VU-041 | Planned | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed);… | — | — |
-| VU-042 | Planned | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | — | — |
-| VU-043 | Planned | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | — | — |
+| VU-042 | Verified | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | `src/runtime/analysisStore.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/views/ProtocolsView.tsx` | `src/runtime/protocolsRefresh.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
+| VU-043 | Implemented | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | `src/runtime/protocolsRefresh.ts` | `src/runtime/protocolsRefresh.test.ts` |
 
 ## Verification gap
 

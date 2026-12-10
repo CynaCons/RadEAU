@@ -20,6 +20,12 @@ import {
   protocolPageStore,
   protocolsRailStore,
 } from "../runtime/protocolsDisplay";
+import {
+  AUTO_REFRESH_KEY,
+  autoRefreshStore,
+  refreshPeriodStore,
+} from "../runtime/protocolsRefresh";
+import { sessionStore } from "../runtime/sessionStore";
 import { resumeView, suspendView } from "../shell/viewLifecycle";
 import { VIEWS } from "../shell/viewRegistry";
 import { fixtureReport } from "./analysisReport.fixture";
@@ -137,5 +143,76 @@ describe("ProtocolsView", () => {
     expect(parseProtocolPage("garbage{")).toBe("doip");
     expect(parseProtocolPage('"sd"')).toBe("sd");
     expect(parseRailExpanded(null)).toBe(true);
+  });
+
+  it("auto refresh re-runs the analysis every period while the session runs, keeping the tables (VU-042)", async () => {
+    vi.useFakeTimers();
+    try {
+      desktopMock.traceAnalyze.mockResolvedValue(fixtureReport);
+      protocolPageStore.set("someip");
+      refreshPeriodStore.set(2000);
+      const { root, q } = await renderProtocols();
+      expect(q("protocols-refresh-caption")).toBeNull();
+
+      await act(async () => q("protocols-autorefresh-switch")?.querySelector("input")?.click());
+      expect(autoRefreshStore.getSnapshot()).toBe(true);
+      expect(localStorage.getItem(AUTO_REFRESH_KEY)).toBe("true");
+      // Session stopped: nothing runs yet (§4.3)
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(desktopMock.traceAnalyze).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await sessionStore.start();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(desktopMock.traceAnalyze).toHaveBeenCalledTimes(1);
+      expect(q("network-someip-table")).not.toBeNull();
+      expect(q("protocols-refresh-caption")?.textContent).toMatch(/^refreshed \d\d:\d\d:\d\d · every 2 s$/);
+
+      // The next refresh is in flight: the previous tables stay on screen
+      let release: (r: typeof fixtureReport) => void = () => {};
+      desktopMock.traceAnalyze.mockImplementationOnce(
+        () => new Promise((resolve) => (release = resolve)),
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(desktopMock.traceAnalyze).toHaveBeenCalledTimes(2);
+      expect(q("network-someip-table")).not.toBeNull();
+      await act(async () => {
+        release(fixtureReport);
+        await Promise.resolve();
+      });
+      expect(q("network-someip-table")).not.toBeNull();
+
+      // Stop: one last refresh, then idle
+      await act(async () => {
+        await sessionStore.stop();
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      const afterStop = desktopMock.traceAnalyze.mock.calls.length;
+      expect(afterStop).toBe(3);
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(desktopMock.traceAnalyze).toHaveBeenCalledTimes(3);
+
+      await act(async () => {
+        autoRefreshStore.set(false);
+        suspendView("protocols");
+        root.unmount();
+      });
+    } finally {
+      await act(async () => {
+        await sessionStore.stop();
+      });
+      vi.useRealTimers();
+    }
   });
 });
