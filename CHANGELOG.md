@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Your ARXML and diagnostic database come back at start.** The diagnostic database (ODX-D, PDX or DEXT) you last imported on the DoIP page, or an agent imported with `diag_db_import`, is now imported again when RadEAU starts, like the last ARXML network description already was. If a file has moved, the app still starts and the DoIP page says which file did not come back; put it back and it loads at the next start (VU-037).
+
 ## v0.1.39 — 2026-12-07
 
 Headless mode on top of v0.1.38. v0.1.17 to v0.1.38 were never published as a

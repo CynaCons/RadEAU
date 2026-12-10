@@ -426,12 +426,14 @@ pub fn dispatch(
         // DG-046..047: the diagnostic database (ODX-D / DEXT) for agents.
         "diag_db_import" => {
             let params: crate::diagdb::ImportParams = parse(params)?;
-            serde_json::to_value(
-                app.state::<crate::diagdb::DiagDbState>()
-                    .import_blocking(params)
-                    .map_err(domain)?,
-            )
-            .map_err(encode)
+            let path = params.path.clone();
+            let state = app.state::<crate::diagdb::DiagDbState>();
+            let result = state.import_blocking(params);
+            if result.is_ok() {
+                crate::diagdb::remember(app, &path);
+            }
+            crate::diagdb::emit_state(state.inner(), app);
+            serde_json::to_value(result.map_err(domain)?).map_err(encode)
         }
         "diag_db_status" => {
             serde_json::to_value(app.state::<crate::diagdb::DiagDbState>().status()).map_err(encode)

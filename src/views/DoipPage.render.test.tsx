@@ -38,6 +38,13 @@ const tester = vi.hoisted(() => ({
   agentEvents: [] as { requestId: number; seq: number }[],
 }));
 
+// VU-037: the database the core holds, and the diagdb:state listener.
+const db = vi.hoisted(() => ({
+  status: null as Record<string, unknown> | null,
+  services: null as Record<string, unknown>[] | null,
+  onState: null as null | ((s: unknown) => void),
+}));
+
 vi.mock("../runtime/desktop", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runtime/desktop")>();
   const status = {
@@ -114,7 +121,13 @@ vi.mock("../runtime/desktop", async (importOriginal) => {
           throw new Error(`unexpected ${method}`);
       }
     },
-    diagDbStatus: async () => ({
+    onDiagDbState: (cb: (s: unknown) => void) => {
+      db.onState = cb;
+      return () => {
+        if (db.onState === cb) db.onState = null;
+      };
+    },
+    diagDbStatus: async () => db.status ?? ({
       loaded: true,
       kind: "odx",
       source: "/x/synthetic-bcm.pdx",
@@ -125,7 +138,7 @@ vi.mock("../runtime/desktop", async (importOriginal) => {
       warnings: 0,
       lastError: null,
     }),
-    diagServices: async () => ({
+    diagServices: async () => db.services ? { total: db.services.length, truncated: false, services: db.services } : ({
       total: 2,
       truncated: false,
       services: [
@@ -166,6 +179,8 @@ describe("DoipPage", () => {
     calls.log = [];
     tester.agentEvents = [];
     doipStore.resetForTest();
+    db.status = null;
+    db.services = null;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -264,5 +279,43 @@ describe("DoipPage", () => {
     expect(q<HTMLButtonElement>("doip-send-btn")?.disabled).toBe(true);
     expect(q("doip-console-panel")?.textContent).toContain("fill {Key:4} first");
     await act(async () => root.unmount());
+  });
+
+  it("follows a database restored at start or imported by an agent without a page switch (VU-037)", async () => {
+    db.status = { loaded: false, kind: null, source: null, version: null, ecus: [], serviceCount: 0, errors: 0, warnings: 0, lastError: null };
+    const { root, q } = await renderPage();
+    expect(q("doip-db-status")?.textContent).toBe("no database loaded");
+    expect(db.onState).not.toBeNull();
+
+    // The restore at start finishes after the page is open.
+    db.status = { loaded: true, kind: "dext", source: "/x/ecu.arxml", version: "AUTOSAR_00049.xsd", ecus: [{ id: "BCM", name: "BCM", logicalAddress: 0x1a01 }], serviceCount: 1, errors: 0, warnings: 0, lastError: null };
+    db.services = [{ ecu: "BCM", name: "Reset", longName: "Hard Reset", sid: 0x11, subfunction: 1, did: null, rid: null, addressing: "physical", requestTemplate: "11 01", sessions: [], security: [] }];
+    await act(async () => {
+      db.onState?.(db.status);
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(q("doip-db-status")?.textContent).toBe("DEXT AUTOSAR_00049.xsd · BCM · 1 services");
+    expect(q("doip-db-service-BCM-Reset")).not.toBeNull();
+    expect(q("doip-db-count")?.textContent).toBe("1 services");
+
+    // An agent imports another database while one is loaded: the list follows.
+    db.status = { ...db.status, source: "/x/other.arxml", serviceCount: 1 };
+    db.services = [{ ecu: "BCM", name: "VIN", longName: "Read VIN", sid: 0x22, subfunction: null, did: 0xf190, rid: null, addressing: "physical", requestTemplate: "22 F1 90", sessions: [], security: [] }];
+    await act(async () => {
+      db.onState?.(db.status);
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(q("doip-db-service-BCM-VIN")).not.toBeNull();
+    expect(q("doip-db-service-BCM-Reset")).toBeNull();
+
+    // A file that did not come back: the panel says why.
+    db.status = { loaded: false, kind: null, source: null, version: null, ecus: [], serviceCount: 0, errors: 0, warnings: 0, lastError: "/x/gone.pdx: No such file or directory (os error 2)" };
+    await act(async () => {
+      db.onState?.(db.status);
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(q("doip-db-restore-error")?.textContent).toContain("/x/gone.pdx");
+    await act(async () => root.unmount());
+    expect(db.onState).toBeNull();
   });
 });

@@ -282,6 +282,11 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Release workflow ships `radeau-headless` in the Linux tarball, built on Ubuntu 22.04 (glibc 2.35) (HL-007) [agent: claude]
 - [ ] Deploy on LinuxB: check glibc and libpcap, `setcap cap_net_raw+ep`, first runner run [agent: user]
 
+### v0.1.40 — Imported files come back at start
+**Goal:** Requested 2026-12-10: "when an ARXML/database is loaded, the app should remember and load that next time too". The last ARXML has been re-imported at start since v0.1.28 (VU-031); the diagnostic database was not remembered at all. ID: VU-037.
+- [x] Remember the last imported diagnostic database (app and `diag_db_import`) and import it again at start; missing file is a restore note, path kept; DoIP page follows `diagdb:state` (VU-037) [agent: claude]
+- [x] Check in the running app with a fresh settings folder across restarts: ARXML and database both loaded after restart, missing files noted [agent: claude]
+
 ## v0.2 — Graphing
 
 **Goal:** The chart subsystem per PRD §5 — the product's core — developed against
