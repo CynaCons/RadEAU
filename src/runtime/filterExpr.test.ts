@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compiledFilterExpr, formatFilterError, parseFilterExpr, type FilterRow } from "./filterExpr";
+import { compiledFilterExpr, formatFilterError, parseFilterExpr, portableRegex, type FilterRow } from "./filterExpr";
 import { DevGenMirror, projectMirrorBatch } from "./devGenMirror";
 import { projectRow, type FrameBatchRaw, type TraceFrame } from "./frameModel";
 import { applyFilter, EMPTY_FILTER, isFilterActive, matches, type TraceFilter } from "./traceFilter";
@@ -46,6 +46,7 @@ interface Corpus {
   rows: CorpusRow[];
   valid: { expr: string; match: number[] }[];
   invalid: { expr: string; message: string; pos: number }[];
+  regex: { pattern: string; js?: string; refused?: string }[];
 }
 
 const corpus = JSON.parse(readFileSync(join(repoRoot, "fixtures", "filter-corpus.json"), "utf8")) as Corpus;
@@ -116,6 +117,36 @@ describe("filterExpr — the shared corpus (TR-027)", () => {
       if (p.ok) continue;
       expect(p.error, c.expr).toEqual({ message: c.message, pos: c.pos });
     }
+  });
+
+  it("TR-027: `matches` patterns are one dialect: written as the corpus says, or refused alike", () => {
+    expect(corpus.regex.length).toBeGreaterThanOrEqual(80);
+    for (const c of corpus.regex) {
+      let got: { js?: string; refused?: string };
+      try {
+        got = { js: portableRegex(c.pattern) };
+        expect(() => new RegExp(got.js!, "iu"), c.pattern).not.toThrow();
+      } catch (e) {
+        got = { refused: (e as Error).message };
+      }
+      expect(got, c.pattern).toEqual(c.js !== undefined ? { js: c.js } : { refused: c.refused });
+    }
+  });
+
+  it("TR-027: a pattern that could backtrack exponentially is refused before it reaches the ring", () => {
+    const p = parseFilterExpr('name matches "(a+)+$"');
+    expect(p.ok ? null : p.error).toEqual({ message: "nested repetition in regular expression", pos: 13 });
+    expect(parseFilterExpr('name matches "a*a*a*b"')).toEqual({
+      ok: false,
+      error: { message: "too many repetitions in regular expression", pos: 13 },
+    });
+    // The costliest accepted shape stays far from a frozen UI over a long text.
+    const wide = parseFilterExpr(`name matches "a*a*a?a?b"`);
+    if (!wide.ok) throw new Error("wide");
+    const row = { ...rows[0]!, name: "a".repeat(200) };
+    const t0 = performance.now();
+    expect(wide.test(row)).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(250);
   });
 
   it("TR-027: && binds tighter than ||, ! tightest; positions count characters", () => {

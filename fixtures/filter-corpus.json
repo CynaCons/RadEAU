@@ -1,5 +1,5 @@
 {
- "about": "TR-027 shared display-filter corpus: run by crates/radeau-engine/src/filter_expr.rs and src/runtime/filterExpr.test.ts. Rows are the primitive Trace row columns (p proto class, sv/m, ty, se, sa/da IPv4, sm source MAC, vl VLAN or -1, rc SOME/IP return code (absent = -1), len wire length, po/pb payload offset and preview bytes) plus the Name and Type texts. pos counts characters from 0.",
+ "about": "TR-027 shared display-filter corpus: run by crates/radeau-engine/src/filter_expr.rs and src/runtime/filterExpr.test.ts. Rows are the primitive Trace row columns (p proto class, sv/m, ty, se, sa/da IPv4, sm source MAC, vl VLAN or -1, rc SOME/IP return code (absent = -1), len wire length, po/pb payload offset and preview bytes) plus the Name and Type texts. pos counts characters from 0. regex: `matches` patterns and the ECMAScript each parser writes for them (portableRegex / portable_regex), or the refusal.",
  "rows": [
   {
    "id": 1,
@@ -945,6 +945,125 @@
     11,
     12
    ]
+  },
+  {
+   "expr": "name matches \"\\\\d\"",
+   "match": [
+    3,
+    4,
+    5,
+    9,
+    10,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"^vehicle\\\\.\\\\w+$\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\bspeed\\\\b\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "info matches \"^[a-z]+$\"",
+   "match": [
+    1,
+    2,
+    3,
+    6,
+    7,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"[^\\\\x00-\\\\x7F]\"",
+   "match": [
+    3,
+    4,
+    5,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\u2192\"",
+   "match": [
+    4,
+    5
+   ]
+  },
+  {
+   "expr": "name matches \"(?:get)?speed$\"",
+   "match": [
+    1,
+    2
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\s·\\\\s\"",
+   "match": [
+    3,
+    10,
+    11
+   ]
+  },
+  {
+   "expr": "name matches \"^.{13}$\"",
+   "match": [
+    1
+   ]
+  },
+  {
+   "expr": "info matches \"\"",
+   "match": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  {
+   "expr": "name matches \"\\\\\\\\1\"",
+   "match": []
+  },
+  {
+   "expr": "info matches \"^-+$\" || name matches \"[-:]\"",
+   "match": [
+    4,
+    5,
+    8,
+    9,
+    10
+   ]
+  },
+  {
+   "expr": "len> 100",
+   "match": [
+    4
+   ]
+  },
+  {
+   "expr": "len >　100",
+   "match": [
+    4
+   ]
   }
  ],
  "invalid": [
@@ -1132,6 +1251,586 @@
    "expr": "someip.rc ==",
    "message": "expected a value after '=='",
    "pos": 12
+  },
+  {
+   "expr": "name matches \"a\\\\-b\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"\\\\0\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(?i)x\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"[^]\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"\\\\pL\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"a**\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"[a-z&&b]\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(?<n>a)\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a+)+$\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(a|ab)*\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"(x?){2,}\"",
+   "message": "nested repetition in regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "name matches \"x{1001}\"",
+   "message": "invalid regular expression",
+   "pos": 13
+  },
+  {
+   "expr": "len﻿== 1",
+   "message": "unexpected character '﻿'",
+   "pos": 3
+  },
+  {
+   "expr": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!udp",
+   "message": "expression nested too deeply",
+   "pos": 64
+  },
+  {
+   "expr": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((udp)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "message": "expression nested too deeply",
+   "pos": 64
+  },
+  {
+   "expr": "not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not udp",
+   "message": "expression nested too deeply",
+   "pos": 256
+  },
+  {
+   "expr": "udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp || udp",
+   "message": "expression longer than 2000 characters",
+   "pos": 2000
+  },
+  {
+   "expr": "name matches \".*.*.*x\"",
+   "message": "too many repetitions in regular expression",
+   "pos": 13
+  }
+ ],
+ "regex": [
+  {
+   "pattern": "a\\-b",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\:",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{2",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "x{,3}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\0",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\cA",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?i)abc",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?i:abc)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?P<n>a)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?<n>a)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[[:alpha:]]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\pL",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{L}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\A",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\z",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\Z",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\h",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\e",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a-\\d]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\w-z]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\/",
+   "js": "\\u{2F}"
+  },
+  {
+   "pattern": "\\x41",
+   "js": "\\u{41}"
+  },
+  {
+   "pattern": "\\x{41}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "A",
+   "js": "\\u{41}"
+  },
+  {
+   "pattern": "\\u{41}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\101",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\8",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\B",
+   "js": "\\B"
+  },
+  {
+   "pattern": "(?:a)",
+   "js": "(?:\\u{61})"
+  },
+  {
+   "pattern": "a**",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a+?",
+   "js": "\\u{61}+?"
+  },
+  {
+   "pattern": "a{2}{3}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?s).",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[^]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[]a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\Q",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a&&b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a--b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[a~~b]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\k",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\\\1",
+   "js": "\\u{5C}\\u{31}"
+  },
+  {
+   "pattern": "\\N",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\R",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\X",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\G",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(?#c)",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\ ",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\#",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\ä",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{3,2}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\'",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\\"",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\%",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\@",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\<",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\>",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\_",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\!",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\=",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\,",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\;",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\&",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\~",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\`",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[\\-]",
+   "js": "[\\u{2D}]"
+  },
+  {
+   "pattern": "[\\:]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\t",
+   "js": "\\u{9}"
+  },
+  {
+   "pattern": "\\v",
+   "js": "\\u{B}"
+  },
+  {
+   "pattern": "\\f",
+   "js": "\\u{C}"
+  },
+  {
+   "pattern": "\\n",
+   "js": "\\u{A}"
+  },
+  {
+   "pattern": "\\r",
+   "js": "\\u{D}"
+  },
+  {
+   "pattern": "\\b",
+   "js": "\\b"
+  },
+  {
+   "pattern": "()",
+   "js": "()"
+  },
+  {
+   "pattern": "(|a)",
+   "js": "(|\\u{61})"
+  },
+  {
+   "pattern": "a||b",
+   "js": "\\u{61}||\\u{62}"
+  },
+  {
+   "pattern": "[z-a]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{Greek}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\p{Script=Greek}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\P{L}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{0}",
+   "js": "\\u{61}{0}"
+  },
+  {
+   "pattern": "x{1,65536}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "x{1001}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "(a+)+$",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(a|ab)*",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(?:ab)*",
+   "js": "(?:\\u{61}\\u{62})*"
+  },
+  {
+   "pattern": "((a)+)+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(a)+",
+   "js": "(\\u{61})+"
+  },
+  {
+   "pattern": "(a|b)?",
+   "js": "(\\u{61}|\\u{62})?"
+  },
+  {
+   "pattern": "a{2,1}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{1000}",
+   "js": "\\u{61}{1000}"
+  },
+  {
+   "pattern": "a{1001}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "a{2}a{999}",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "\\d{3}-\\d+",
+   "js": "[0-9]{3}\\u{2D}[0-9]+"
+  },
+  {
+   "pattern": "[\\d-z]",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "[-a]",
+   "js": "[\\u{2D}\\u{61}]"
+  },
+  {
+   "pattern": "[a-]",
+   "js": "[\\u{61}\\u{2D}]"
+  },
+  {
+   "pattern": "[^-]",
+   "js": "[^\\u{2D}]"
+  },
+  {
+   "pattern": "é",
+   "js": "\\u{E9}"
+  },
+  {
+   "pattern": "\\uD83D",
+   "refused": "invalid regular expression"
+  },
+  {
+   "pattern": "café",
+   "js": "\\u{63}\\u{61}\\u{66}\\u{E9}"
+  },
+  {
+   "pattern": "🚗+",
+   "js": "\\u{1F697}+"
+  },
+  {
+   "pattern": "\\bspeed\\b",
+   "js": "\\b\\u{73}\\u{70}\\u{65}\\u{65}\\u{64}\\b"
+  },
+  {
+   "pattern": ".+",
+   "js": ".+"
+  },
+  {
+   "pattern": "x{0,1}",
+   "js": "\\u{78}{0,1}"
+  },
+  {
+   "pattern": "(x{0,1})+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "(x?)+",
+   "refused": "nested repetition in regular expression"
+  },
+  {
+   "pattern": "a+?b??",
+   "js": "\\u{61}+?\\u{62}??"
+  },
+  {
+   "pattern": "^vehicle\\.(get)?speed$",
+   "js": "^\\u{76}\\u{65}\\u{68}\\u{69}\\u{63}\\u{6C}\\u{65}\\u{2E}(\\u{67}\\u{65}\\u{74})?\\u{73}\\u{70}\\u{65}\\u{65}\\u{64}$"
+  },
+  {
+   "pattern": "^(nrc|error)$",
+   "js": "^(\\u{6E}\\u{72}\\u{63}|\\u{65}\\u{72}\\u{72}\\u{6F}\\u{72})$"
+  },
+  {
+   "pattern": "a*a*a*b",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "a?a?a?a?a?",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "\\d+\\.\\d+",
+   "js": "[0-9]+\\u{2E}[0-9]+"
+  },
+  {
+   "pattern": ".*foo.*",
+   "js": ".*\\u{66}\\u{6F}\\u{6F}.*"
+  },
+  {
+   "pattern": "x{0,5}y{2,3}",
+   "js": "\\u{78}{0,5}\\u{79}{2,3}"
+  },
+  {
+   "pattern": "x{0,5}y{0,5}z{0,5}",
+   "refused": "too many repetitions in regular expression"
+  },
+  {
+   "pattern": "(ab){2}",
+   "js": "(\\u{61}\\u{62}){2}"
+  },
+  {
+   "pattern": "(a+){1}",
+   "js": "(\\u{61}+){1}"
   }
  ]
 }

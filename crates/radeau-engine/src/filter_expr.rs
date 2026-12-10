@@ -436,10 +436,16 @@ pub struct RowText<'a> {
     pub info: &'a str,
 }
 
+/// Longest expression, in characters (the UI's bar holds as many).
+const MAX_EXPR_CHARS: usize = 2_000;
+/// Deepest `!` / `(` nesting: the parser and evaluator recurse on it.
+const MAX_NESTING: usize = 64;
+
 struct Parser {
     toks: Vec<Token>,
     at: usize,
     uses_text: bool,
+    depth: usize,
 }
 
 impl Parser {
@@ -477,8 +483,18 @@ impl Parser {
 
     fn unary(&mut self) -> Result<Expr, FilterError> {
         let t = self.bump();
+        if matches!(t.tok, Tok::Not | Tok::LParen) {
+            self.depth += 1;
+            if self.depth > MAX_NESTING {
+                return err("expression nested too deeply", t.pos);
+            }
+        }
         match t.tok {
-            Tok::Not => Ok(Expr::Not(Box::new(self.unary()?))),
+            Tok::Not => {
+                let inner = self.unary()?;
+                self.depth -= 1;
+                Ok(Expr::Not(Box::new(inner)))
+            }
             Tok::LParen => {
                 let inner = self.or()?;
                 let close = self.peek().clone();
@@ -486,6 +502,7 @@ impl Parser {
                     return err("expected ')'", close.pos);
                 }
                 self.bump();
+                self.depth -= 1;
                 Ok(inner)
             }
             Tok::Word(w) => self.test(&w, t.pos),
@@ -601,21 +618,359 @@ impl Parser {
                     return Ok(Expr::Contains(field, text.to_lowercase()));
                 }
                 match compile_regex(&text) {
-                    Some(re) => Ok(Expr::Matches(field, re)),
-                    None => err("invalid regular expression", vpos),
+                    Ok(re) => Ok(Expr::Matches(field, re)),
+                    Err(why) => err(why, vpos),
                 }
             }
         }
     }
 }
 
-/// The regex subset both engines read alike: no look-around, no back-references.
-fn compile_regex(pattern: &str) -> Option<Regex> {
-    RegexBuilder::new(pattern)
+/// Why a `matches` pattern is refused (both parsers, the same words).
+const REGEX_INVALID: &str = "invalid regular expression";
+const REGEX_NESTED: &str = "nested repetition in regular expression";
+const REGEX_COSTLY: &str = "too many repetitions in regular expression";
+/// Open-ended repetitions (`*`, `+`, `{n,}`, `{n,m}` with m > n + 1) per
+/// pattern, at most: k of them that overlap cost the UI's backtracking
+/// engine about len^(k+1) steps on a row that does not match.
+const REGEX_MAX_OPEN: u32 = 2;
+/// Repetitions of any kind (`?` and `{n,n+1}` too) per pattern, at most.
+const REGEX_MAX_VARIABLE: u32 = 4;
+/// Groups deeper than this are refused (the `regex` crate stops at 250).
+const REGEX_MAX_DEPTH: usize = 32;
+/// The sum of the `{n,m}` counts of a pattern, at most.
+const REGEX_MAX_COUNTS: u32 = 1_000;
+
+/// Which engine a portable pattern is written out for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+enum Dialect {
+    /// The `regex` crate (this file).
+    Rust,
+    /// ECMAScript with the `iu` flags (`filterExpr.ts`).
+    Js,
+}
+
+/// TR-027: the one regular expression dialect both parsers accept, checked
+/// and written out for one engine so both match the same text: literals,
+/// `.` `^` `$` `|`, `(…)` and `(?:…)`, classes with ranges, the escapes
+/// `\d \w \s` (ASCII; `\D \W \S` outside classes), `\b \B`, `\t \n \r \f \v`,
+/// `\xHH`, `\uHHHH` and escaped metacharacters, and the quantifiers `* + ?
+/// {n} {n,} {n,m}` (optionally lazy). Everything else (look-around,
+/// back-references, named groups, flags, POSIX classes, class set
+/// operations, `\p{…}`, …) is refused: one engine or the other reads it
+/// differently or not at all. A repeated group that holds a repetition or
+/// an alternation (`(a+)+`, `(a|ab)*`) is refused too, and so is a pattern
+/// with more than two open-ended or four variable repetitions: the UI's
+/// backtracking engine takes exponential or high polynomial time on them,
+/// on its UI thread (the core's engine cannot, but both parsers agree).
+fn portable_regex(pattern: &str, dialect: Dialect) -> Result<String, &'static str> {
+    fn hex(chars: &[char], at: usize, n: usize) -> Option<u32> {
+        let digits = chars.get(at..at + n)?;
+        if !digits.iter().all(char::is_ascii_hexdigit) {
+            return None;
+        }
+        u32::from_str_radix(&digits.iter().collect::<String>(), 16).ok()
+    }
+    fn digits(chars: &[char], i: &mut usize) -> Option<u32> {
+        let start = *i;
+        while chars.get(*i).is_some_and(char::is_ascii_digit) {
+            *i += 1;
+        }
+        if *i == start || *i - start > 4 {
+            return None;
+        }
+        chars[start..*i].iter().collect::<String>().parse().ok()
+    }
+    /// One code point written as an escape both engines read.
+    fn code(out: &mut String, cp: u32, dialect: Dialect) {
+        match dialect {
+            Dialect::Rust => out.push_str(&format!("\\x{{{cp:X}}}")),
+            Dialect::Js => out.push_str(&format!("\\u{{{cp:X}}}")),
+        }
+    }
+    /// An escape that stands for one character: its code point.
+    fn char_escape(chars: &[char], i: &mut usize, class: bool) -> Option<u32> {
+        let e = *chars.get(*i)?;
+        *i += 1;
+        let cp = match e {
+            't' => 0x09,
+            'n' => 0x0A,
+            'v' => 0x0B,
+            'f' => 0x0C,
+            'r' => 0x0D,
+            'x' => {
+                let v = hex(chars, *i, 2)?;
+                *i += 2;
+                v
+            }
+            'u' => {
+                let v = hex(chars, *i, 4)?;
+                *i += 4;
+                if (0xD800..=0xDFFF).contains(&v) {
+                    return None;
+                }
+                v
+            }
+            '\\' | '.' | '^' | '$' | '|' | '?' | '*' | '+' | '(' | ')' | '[' | ']' | '{' | '}'
+            | '/' => u32::from(e),
+            '-' if class => u32::from(e),
+            _ => {
+                *i -= 1;
+                return None;
+            }
+        };
+        Some(cp)
+    }
+    const DIGIT: &str = "0-9";
+    const WORD: &str = "0-9A-Za-z_";
+    const SPACE: &str = "\\t\\n\\x0B\\x0C\\r ";
+
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut out = String::with_capacity(pattern.len() + 16);
+    // Per open group: holds a quantifier or '|'.
+    let mut risky: Vec<bool> = vec![false];
+    // The last thing written can take a quantifier; `Some(r)` when it is a
+    // group (holding a repetition or alternation when `r`).
+    let mut atom = false;
+    let mut group: Option<bool> = None;
+    let mut counts = 0u32;
+    let (mut open, mut variable) = (0u32, 0u32);
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        i += 1;
+        match c {
+            '\\' => {
+                group = None;
+                atom = true;
+                match chars.get(i) {
+                    Some('d') => out.push_str("[0-9]"),
+                    Some('D') => out.push_str("[^0-9]"),
+                    Some('w') => out.push_str("[0-9A-Za-z_]"),
+                    Some('W') => out.push_str("[^0-9A-Za-z_]"),
+                    Some('s') => out.push_str(&format!("[{SPACE}]")),
+                    Some('S') => out.push_str(&format!("[^{SPACE}]")),
+                    Some(&b @ ('b' | 'B')) => {
+                        out.push_str(match (dialect, b) {
+                            (Dialect::Rust, 'b') => "(?-u:\\b)",
+                            (Dialect::Rust, _) => "(?-u:\\B)",
+                            (Dialect::Js, 'b') => "\\b",
+                            (Dialect::Js, _) => "\\B",
+                        });
+                        atom = false;
+                    }
+                    _ => {
+                        let cp = char_escape(&chars, &mut i, false).ok_or(REGEX_INVALID)?;
+                        code(&mut out, cp, dialect);
+                        continue;
+                    }
+                }
+                i += 1;
+            }
+            '[' => {
+                out.push('[');
+                if chars.get(i) == Some(&'^') {
+                    out.push('^');
+                    i += 1;
+                }
+                let mut items = 0;
+                loop {
+                    let Some(&k) = chars.get(i) else {
+                        return Err(REGEX_INVALID);
+                    };
+                    i += 1;
+                    // A single character of the class, or a class escape.
+                    let single = match k {
+                        ']' if items > 0 => break,
+                        ']' | '[' => return Err(REGEX_INVALID),
+                        '&' | '-' | '~' if chars.get(i) == Some(&k) => return Err(REGEX_INVALID),
+                        '-' if items > 0 && chars.get(i) != Some(&']') => {
+                            return Err(REGEX_INVALID)
+                        }
+                        '\\' => match chars.get(i) {
+                            Some(&e @ ('d' | 'w' | 's')) => {
+                                i += 1;
+                                out.push_str(match e {
+                                    'd' => DIGIT,
+                                    'w' => WORD,
+                                    _ => SPACE,
+                                });
+                                items += 1;
+                                if chars.get(i) == Some(&'-') && chars.get(i + 1) != Some(&']') {
+                                    return Err(REGEX_INVALID);
+                                }
+                                continue;
+                            }
+                            _ => char_escape(&chars, &mut i, true).ok_or(REGEX_INVALID)?,
+                        },
+                        _ => u32::from(k),
+                    };
+                    items += 1;
+                    code(&mut out, single, dialect);
+                    // A range `a-z` (a `-` before `]` is literal).
+                    if chars.get(i) == Some(&'-') && chars.get(i + 1).is_some_and(|n| *n != ']') {
+                        i += 1;
+                        let end = match chars[i] {
+                            '\\' => {
+                                i += 1;
+                                char_escape(&chars, &mut i, true).ok_or(REGEX_INVALID)?
+                            }
+                            '[' | ']' => return Err(REGEX_INVALID),
+                            '-' | '&' | '~' if chars.get(i + 1) == Some(&chars[i]) => {
+                                return Err(REGEX_INVALID)
+                            }
+                            e => {
+                                i += 1;
+                                u32::from(e)
+                            }
+                        };
+                        if end < single {
+                            return Err(REGEX_INVALID);
+                        }
+                        out.push('-');
+                        code(&mut out, end, dialect);
+                    }
+                }
+                out.push(']');
+                atom = true;
+                group = None;
+            }
+            '(' => {
+                if chars.get(i) == Some(&'?') {
+                    if chars.get(i + 1) != Some(&':') {
+                        return Err(REGEX_INVALID);
+                    }
+                    i += 2;
+                    out.push_str("(?:");
+                } else {
+                    out.push('(');
+                }
+                risky.push(false);
+                if risky.len() > REGEX_MAX_DEPTH + 1 {
+                    return Err(REGEX_INVALID);
+                }
+                atom = false;
+                group = None;
+            }
+            ')' => {
+                if risky.len() < 2 {
+                    return Err(REGEX_INVALID);
+                }
+                let r = risky.pop().unwrap_or(false);
+                if let Some(parent) = risky.last_mut() {
+                    *parent |= r;
+                }
+                out.push(')');
+                atom = true;
+                group = Some(r);
+            }
+            '|' => {
+                if let Some(top) = risky.last_mut() {
+                    *top = true;
+                }
+                out.push('|');
+                atom = false;
+                group = None;
+            }
+            '*' | '+' | '?' | '{' => {
+                if !atom {
+                    return Err(REGEX_INVALID);
+                }
+                // (repeats more than once, open-ended, variable)
+                let (repeats, open_ended, varies) = match c {
+                    '{' => {
+                        let n = digits(&chars, &mut i).ok_or(REGEX_INVALID)?;
+                        let m = if chars.get(i) == Some(&',') {
+                            i += 1;
+                            if chars.get(i) == Some(&'}') {
+                                None
+                            } else {
+                                Some(digits(&chars, &mut i).ok_or(REGEX_INVALID)?)
+                            }
+                        } else {
+                            Some(n)
+                        };
+                        if chars.get(i) != Some(&'}') || m.is_some_and(|m| m < n) {
+                            return Err(REGEX_INVALID);
+                        }
+                        i += 1;
+                        counts += m.unwrap_or(n).max(n);
+                        if counts > REGEX_MAX_COUNTS {
+                            return Err(REGEX_INVALID);
+                        }
+                        out.push_str(&match m {
+                            Some(m) if m == n => format!("{{{n}}}"),
+                            Some(m) => format!("{{{n},{m}}}"),
+                            None => format!("{{{n},}}"),
+                        });
+                        (
+                            m.is_none_or(|m| m > 1),
+                            m.is_none_or(|m| m > n + 1),
+                            m != Some(n),
+                        )
+                    }
+                    '?' => {
+                        out.push('?');
+                        (false, false, true)
+                    }
+                    _ => {
+                        out.push(c);
+                        (true, true, true)
+                    }
+                };
+                if chars.get(i) == Some(&'?') {
+                    out.push('?');
+                    i += 1;
+                }
+                if repeats && group == Some(true) {
+                    return Err(REGEX_NESTED);
+                }
+                open += u32::from(open_ended);
+                variable += u32::from(varies);
+                if open > REGEX_MAX_OPEN || variable > REGEX_MAX_VARIABLE {
+                    return Err(REGEX_COSTLY);
+                }
+                if let Some(top) = risky.last_mut() {
+                    *top = true;
+                }
+                atom = false;
+                group = None;
+            }
+            '}' | ']' => return Err(REGEX_INVALID),
+            '.' => {
+                out.push_str(match dialect {
+                    Dialect::Rust => "[^\\n\\r\\x{2028}\\x{2029}]",
+                    Dialect::Js => ".",
+                });
+                atom = true;
+                group = None;
+            }
+            '^' | '$' => {
+                out.push(c);
+                atom = false;
+                group = None;
+            }
+            _ => {
+                code(&mut out, u32::from(c), dialect);
+                atom = true;
+                group = None;
+            }
+        }
+    }
+    if risky.len() != 1 {
+        return Err(REGEX_INVALID);
+    }
+    Ok(out)
+}
+
+fn compile_regex(pattern: &str) -> Result<Regex, &'static str> {
+    let portable = portable_regex(pattern, Dialect::Rust)?;
+    RegexBuilder::new(&portable)
         .case_insensitive(true)
-        .size_limit(1 << 20)
+        .size_limit(8 << 20)
         .build()
-        .ok()
+        .map_err(|_| REGEX_INVALID)
 }
 
 fn equality_val(field: Field, word: &str, lit: Lit, pos: usize) -> Result<Val, FilterError> {
@@ -649,11 +1004,18 @@ fn equality_val(field: Field, word: &str, lit: Lit, pos: usize) -> Result<Val, F
 /// Parses `src` into a filter, or names what is wrong and where.
 pub fn parse(src: &str) -> Result<FilterExpr, FilterError> {
     let chars: Vec<char> = src.chars().collect();
+    if chars.len() > MAX_EXPR_CHARS {
+        return err(
+            format!("expression longer than {MAX_EXPR_CHARS} characters"),
+            MAX_EXPR_CHARS,
+        );
+    }
     let toks = lex(&chars)?;
     let mut p = Parser {
         toks,
         at: 0,
         uses_text: false,
+        depth: 0,
     };
     let expr = p.or()?;
     let rest = p.peek();
@@ -974,6 +1336,52 @@ mod tests {
             assert_eq!(e.message, case["message"].as_str().unwrap(), "{src}");
             assert_eq!(e.pos as u64, case["pos"].as_u64().unwrap(), "{src}");
         }
+    }
+
+    #[test]
+    fn tr_027_regex_dialect_is_written_alike_and_refused_alike() {
+        // TR-027: both parsers read `matches` patterns as one dialect; the
+        // corpus pins the ECMAScript each writes (filterExpr.test.ts checks
+        // portableRegex against the same list) and every accepted pattern
+        // compiles here.
+        let c = corpus();
+        let cases = c["regex"].as_array().unwrap();
+        assert!(cases.len() >= 80, "{}", cases.len());
+        for case in cases {
+            let p = case["pattern"].as_str().unwrap();
+            match (portable_regex(p, Dialect::Js), case["js"].as_str()) {
+                (Ok(js), Some(want)) => {
+                    assert_eq!(js, want, "{p}");
+                    assert!(compile_regex(p).is_ok(), "{p}");
+                }
+                (Err(why), None) => {
+                    assert_eq!(why, case["refused"].as_str().unwrap(), "{p}");
+                    assert_eq!(compile_regex(p).err(), Some(why), "{p}");
+                }
+                (got, _) => panic!("{p}: {got:?}"),
+            }
+        }
+        // The widest pattern the limits allow still compiles.
+        assert!(compile_regex(&format!("{}{}", r"\w{500}", r".{500}")).is_ok());
+    }
+
+    #[test]
+    fn tr_027_hostile_expressions_are_refused_not_overflowed() {
+        // TR-027 / TR-028: `trace_query {filter}` takes any string from an
+        // agent; deep nesting and long input are refused, not recursed on.
+        for src in ["!".repeat(100_000), "(".repeat(100_000)] {
+            let e = parse(&src).unwrap_err();
+            assert_eq!(e.pos, MAX_EXPR_CHARS, "{}", e.message);
+        }
+        let deep = format!("{}udp", "!".repeat(MAX_NESTING + 1));
+        assert_eq!(
+            parse(&deep).unwrap_err(),
+            FilterError {
+                message: "expression nested too deeply".into(),
+                pos: MAX_NESTING
+            }
+        );
+        assert!(parse(&format!("{}udp", "!".repeat(MAX_NESTING))).is_ok());
     }
 
     #[test]

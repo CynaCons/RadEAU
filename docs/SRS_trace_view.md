@@ -57,16 +57,34 @@ expression. Two parsers read it: `src/runtime/filterExpr.ts` filters the UI
 ring (inside the frame budget: 50,000 rows in about 9 ms in the unit test)
 and `crates/radeau-engine/src/filter_expr.rs` filters a listed file in the
 core (TR-025) and answers `trace_query {filter}`. Both pass the same corpus,
-`fixtures/filter-corpus.json`, which holds 12 rows, 81 valid expressions with
-the rows each one matches and 37 invalid ones with the exact message and
-position. A change to the grammar changes both parsers and the corpus.
+`fixtures/filter-corpus.json`, which holds 12 rows, 95 valid expressions with
+the rows each one matches, 55 invalid ones with the exact message and
+position, and 122 `matches` patterns with the ECMAScript both parsers write
+for them or their refusal. A change to the grammar changes both parsers and
+the corpus.
 
 - **Grammar.** From loosest to tightest: `||` / `or`, `&&` / `and`, `!` /
   `not`, parentheses. A test is `field op value`, `field in {v1 v2 …}`
   (commas optional) or a bare name. The operators are `==`, `!=`, `<`, `<=`,
-  `>`, `>=` (or `eq` … `ge`), `contains` and `matches`. `matches` takes a
-  regular expression with no look-around and no back-references, and both
-  parsers refuse those.
+  `>`, `>=` (or `eq` … `ge`), `contains` and `matches`. An expression is
+  at most 2,000 characters and 64 `!` / `(` deep; whitespace is Unicode
+  White_Space in both parsers.
+- **Regular expressions.** `matches` takes one dialect that both engines
+  read alike (the `regex` crate and ECMAScript differ on escapes, classes,
+  flags and Unicode classes), checked and rewritten by both parsers:
+  literals, `.` `^` `$` `|`, `(…)` and `(?:…)`, classes with ranges, `\d`
+  `\w` `\s` (ASCII; `\D` `\W` `\S` outside classes), `\b` `\B`, `\t` `\n`
+  `\r` `\f` `\v`, `\xHH`, `\uHHHH`, escaped metacharacters, and `*` `+` `?`
+  `{n}` `{n,}` `{n,m}` (lazy too, counts summing to at most 1,000).
+  Anything else (look-around, back-references, named groups, inline flags,
+  `\p{…}`, POSIX classes, class set operations) is refused with "invalid
+  regular expression". The UI matches on its thread with a backtracking
+  engine, so both parsers also refuse what could freeze it: a repeated
+  group that holds a repetition or `|` ("nested repetition in regular
+  expression"), and more than two open-ended repetitions (`*`, `+`,
+  `{n,}`, `{n,m}` with m > n + 1) or four of any kind ("too many
+  repetitions in regular expression"). The worst accepted pattern costs
+  about 0.4 ms on a 64-character text that almost matches.
 - **Values.** Values can be decimal or `0x` hex numbers up to 2^32−1, `"text"`
   with `\` escapes, bare words (`rx`, `someip`, `Response`), IPv4 addresses,
   CIDR prefixes (`10.42.0.0/24`), and MAC addresses (`:` or `-`).

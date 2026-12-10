@@ -247,7 +247,9 @@ function lex(chars: readonly string[]): Token[] {
   };
   while (i < chars.length) {
     const c = chars[i]!;
-    if (/^\s$/u.test(c)) {
+    // Rust's `char::is_whitespace` (Unicode White_Space): not JS `\s`,
+    // which adds U+FEFF and lacks U+0085.
+    if (/^\p{White_Space}$/u.test(c)) {
       i += 1;
       continue;
     }
@@ -367,13 +369,289 @@ type Val =
   | { k: "ip"; addr: number; mask: number }
   | { k: "mac"; mac: number };
 
-/** The regex subset both engines read alike: no look-around, no back-references. */
-function compileRegex(pattern: string): RegExp | null {
-  if (/\(\?<?[=!]|\\[1-9]|\\k</.test(pattern)) return null;
+/** Why a `matches` pattern is refused (both parsers, the same words). */
+const REGEX_INVALID = "invalid regular expression";
+const REGEX_NESTED = "nested repetition in regular expression";
+const REGEX_COSTLY = "too many repetitions in regular expression";
+/** Open-ended repetitions (`*`, `+`, `{n,}`, `{n,m}` with m > n + 1) per pattern: k overlapping ones cost ~len^(k+1) steps here. */
+const REGEX_MAX_OPEN = 2;
+/** Repetitions of any kind (`?` and `{n,n+1}` too) per pattern, at most. */
+const REGEX_MAX_VARIABLE = 4;
+/** Groups deeper than this are refused (the core's engine stops at 250). */
+const REGEX_MAX_DEPTH = 32;
+/** The sum of the `{n,m}` counts of a pattern, at most. */
+const REGEX_MAX_COUNTS = 1000;
+
+class RegexRefusal extends Error {}
+
+const isHex = (c: string | undefined): boolean => c !== undefined && /^[0-9A-Fa-f]$/.test(c);
+const isDigit = (c: string | undefined): boolean => c !== undefined && c >= "0" && c <= "9";
+
+/**
+ * TR-027: the one regular expression dialect both parsers accept, checked
+ * and written out as ECMAScript (`iu`) — a mirror of `portable_regex` in
+ * filter_expr.rs, which writes the same pattern for the `regex` crate.
+ * Literals, `.` `^` `$` `|`, `(…)` and `(?:…)`, classes with ranges, `\d \w
+ * \s` (ASCII; `\D \W \S` outside classes), `\b \B`, `\t \n \r \f \v`, `\xHH`,
+ * `\uHHHH`, escaped metacharacters and `* + ? {n} {n,} {n,m}` (optionally
+ * lazy); everything else is refused, as is a repeated group that holds a
+ * repetition or an alternation (`(a+)+`, `(a|ab)*`) and a pattern with more
+ * than two open-ended or four variable repetitions: this engine backtracks
+ * and would take exponential or high polynomial time on them, on the UI
+ * thread (the ring filter's frame budget).
+ */
+export function portableRegex(pattern: string): string {
+  const chars = Array.from(pattern);
+  const fail = (why: string = REGEX_INVALID): never => {
+    throw new RegexRefusal(why);
+  };
+  const hex = (at: number, n: number): number | null => {
+    for (let k = at; k < at + n; k++) if (!isHex(chars[k])) return null;
+    return parseInt(chars.slice(at, at + n).join(""), 16);
+  };
+  let i = 0;
+  const digits = (): number => {
+    const start = i;
+    while (isDigit(chars[i])) i += 1;
+    if (i === start || i - start > 4) fail();
+    return Number(chars.slice(start, i).join(""));
+  };
+  const code = (cp: number): string => `\\u{${cp.toString(16).toUpperCase()}}`;
+  /** An escape that stands for one character (after the `\`): its code point. */
+  const charEscape = (inClass: boolean): number => {
+    const e = chars[i];
+    if (e === undefined) return fail();
+    i += 1;
+    switch (e) {
+      case "t":
+        return 0x09;
+      case "n":
+        return 0x0a;
+      case "v":
+        return 0x0b;
+      case "f":
+        return 0x0c;
+      case "r":
+        return 0x0d;
+      case "x": {
+        const v = hex(i, 2);
+        if (v === null) return fail();
+        i += 2;
+        return v;
+      }
+      case "u": {
+        const v = hex(i, 4);
+        if (v === null || (v >= 0xd800 && v <= 0xdfff)) return fail();
+        i += 4;
+        return v;
+      }
+      default:
+        if ("\\.^$|?*+()[]{}/".includes(e) || (inClass && e === "-")) return e.codePointAt(0)!;
+        return fail();
+    }
+  };
+  const DIGIT = "0-9";
+  const WORD = "0-9A-Za-z_";
+  const SPACE = "\\t\\n\\x0B\\x0C\\r ";
+
+  let out = "";
+  // Per open group: holds a quantifier or '|'.
+  const risky: boolean[] = [false];
+  let atom = false;
+  // The last thing written is a group (true: holding a repetition or alternation).
+  let group: boolean | null = null;
+  let counts = 0;
+  let open = 0;
+  let variable = 0;
+  while (i < chars.length) {
+    const c = chars[i]!;
+    i += 1;
+    switch (c) {
+      case "\\": {
+        group = null;
+        atom = true;
+        const e = chars[i];
+        if (e === "d") out += "[0-9]";
+        else if (e === "D") out += "[^0-9]";
+        else if (e === "w") out += "[0-9A-Za-z_]";
+        else if (e === "W") out += "[^0-9A-Za-z_]";
+        else if (e === "s") out += `[${SPACE}]`;
+        else if (e === "S") out += `[^${SPACE}]`;
+        else if (e === "b" || e === "B") {
+          out += `\\${e}`;
+          atom = false;
+        } else {
+          out += code(charEscape(false));
+          break;
+        }
+        i += 1;
+        break;
+      }
+      case "[": {
+        out += "[";
+        if (chars[i] === "^") {
+          out += "^";
+          i += 1;
+        }
+        let items = 0;
+        for (;;) {
+          const k = chars[i];
+          if (k === undefined) fail();
+          i += 1;
+          let single: number;
+          if (k === "]" && items > 0) break;
+          if (k === "]" || k === "[") fail();
+          if ((k === "&" || k === "-" || k === "~") && chars[i] === k) fail();
+          if (k === "-" && items > 0 && chars[i] !== "]") fail();
+          if (k === "\\") {
+            const e = chars[i];
+            if (e === "d" || e === "w" || e === "s") {
+              i += 1;
+              out += e === "d" ? DIGIT : e === "w" ? WORD : SPACE;
+              items += 1;
+              if (chars[i] === "-" && chars[i + 1] !== "]") fail();
+              continue;
+            }
+            single = charEscape(true);
+          } else {
+            single = k!.codePointAt(0)!;
+          }
+          items += 1;
+          out += code(single);
+          // A range `a-z` (a `-` before `]` is literal).
+          if (chars[i] === "-" && chars[i + 1] !== undefined && chars[i + 1] !== "]") {
+            i += 1;
+            const e = chars[i]!;
+            let end: number;
+            if (e === "\\") {
+              i += 1;
+              end = charEscape(true);
+            } else if (e === "[" || e === "]") {
+              return fail();
+            } else if ((e === "-" || e === "&" || e === "~") && chars[i + 1] === e) {
+              return fail();
+            } else {
+              i += 1;
+              end = e.codePointAt(0)!;
+            }
+            if (end < single) fail();
+            out += "-" + code(end);
+          }
+        }
+        out += "]";
+        atom = true;
+        group = null;
+        break;
+      }
+      case "(": {
+        if (chars[i] === "?") {
+          if (chars[i + 1] !== ":") fail();
+          i += 2;
+          out += "(?:";
+        } else {
+          out += "(";
+        }
+        risky.push(false);
+        if (risky.length > REGEX_MAX_DEPTH + 1) fail();
+        atom = false;
+        group = null;
+        break;
+      }
+      case ")": {
+        if (risky.length < 2) fail();
+        const r = risky.pop()!;
+        risky[risky.length - 1] = risky[risky.length - 1]! || r;
+        out += ")";
+        atom = true;
+        group = r;
+        break;
+      }
+      case "|":
+        risky[risky.length - 1] = true;
+        out += "|";
+        atom = false;
+        group = null;
+        break;
+      case "*":
+      case "+":
+      case "?":
+      case "{": {
+        if (!atom) fail();
+        let repeats: boolean;
+        let openEnded: boolean;
+        let varies: boolean;
+        if (c === "{") {
+          const n = digits();
+          let m: number | null = n;
+          if (chars[i] === ",") {
+            i += 1;
+            m = chars[i] === "}" ? null : digits();
+          }
+          if (chars[i] !== "}" || (m !== null && m < n)) fail();
+          i += 1;
+          counts += Math.max(m ?? n, n);
+          if (counts > REGEX_MAX_COUNTS) fail();
+          out += m === n ? `{${n}}` : m === null ? `{${n},}` : `{${n},${m}}`;
+          repeats = m === null || m > 1;
+          openEnded = m === null || m > n + 1;
+          varies = m !== n;
+        } else {
+          out += c;
+          repeats = c !== "?";
+          openEnded = c !== "?";
+          varies = true;
+        }
+        if (chars[i] === "?") {
+          out += "?";
+          i += 1;
+        }
+        if (repeats && group === true) fail(REGEX_NESTED);
+        open += openEnded ? 1 : 0;
+        variable += varies ? 1 : 0;
+        if (open > REGEX_MAX_OPEN || variable > REGEX_MAX_VARIABLE) fail(REGEX_COSTLY);
+        risky[risky.length - 1] = true;
+        atom = false;
+        group = null;
+        break;
+      }
+      case "}":
+      case "]":
+        fail();
+        break;
+      case ".":
+        out += ".";
+        atom = true;
+        group = null;
+        break;
+      case "^":
+      case "$":
+        out += c;
+        atom = false;
+        group = null;
+        break;
+      default:
+        out += code(c.codePointAt(0)!);
+        atom = true;
+        group = null;
+    }
+  }
+  if (risky.length !== 1) fail();
+  return out;
+}
+
+/** A `matches` pattern compiled for this engine, or why it is refused. */
+function compileRegex(pattern: string): RegExp | string {
+  let portable: string;
   try {
-    return new RegExp(pattern, "iu");
+    portable = portableRegex(pattern);
+  } catch (e) {
+    if (e instanceof RegexRefusal) return e.message;
+    throw e;
+  }
+  try {
+    return new RegExp(portable, "iu");
   } catch {
-    return null;
+    return REGEX_INVALID;
   }
 }
 
@@ -613,8 +891,14 @@ function equalsFn(field: Field, v: Val): FilterPredicate {
 
 // --- Parser ---------------------------------------------------------------
 
+/** Longest expression, in characters (the bar holds as many). */
+const MAX_EXPR_CHARS = 2000;
+/** Deepest `!` / `(` nesting (mirrors filter_expr.rs, whose parser recurses on it). */
+const MAX_NESTING = 64;
+
 class Parser {
   private at = 0;
+  private depth = 0;
   constructor(private readonly toks: Token[]) {}
 
   peek(): Token {
@@ -651,8 +935,13 @@ class Parser {
 
   unary(): FilterPredicate {
     const t = this.bump();
+    if (t.tok.t === "not" || t.tok.t === "(") {
+      this.depth += 1;
+      if (this.depth > MAX_NESTING) throw new ParseError("expression nested too deeply", t.pos);
+    }
     if (t.tok.t === "not") {
       const inner = this.unary();
+      this.depth -= 1;
       return (r) => !inner(r);
     }
     if (t.tok.t === "(") {
@@ -660,6 +949,7 @@ class Parser {
       const close = this.peek();
       if (close.tok.t !== ")") throw new ParseError("expected ')'", close.pos);
       this.bump();
+      this.depth -= 1;
       return inner;
     }
     if (t.tok.t === "word") return this.test(t.tok.w, t.pos);
@@ -762,7 +1052,7 @@ class Parser {
           return (r) => texts(field, r).some((x) => x.toLowerCase().includes(needle));
         }
         const re = compileRegex(lit.s);
-        if (re === null) throw new ParseError("invalid regular expression", vpos);
+        if (typeof re === "string") throw new ParseError(re, vpos);
         return (r) => texts(field, r).some((x) => re.test(x));
       }
     }
@@ -772,7 +1062,10 @@ class Parser {
 /** Parses `source` into a row test, or names what is wrong and where. */
 export function parseFilterExpr(source: string): ParseResult {
   try {
-    const toks = lex(Array.from(source));
+    const chars = Array.from(source);
+    if (chars.length > MAX_EXPR_CHARS)
+      throw new ParseError(`expression longer than ${MAX_EXPR_CHARS} characters`, MAX_EXPR_CHARS);
+    const toks = lex(chars);
     const p = new Parser(toks);
     const test = p.or();
     const rest = p.peek();
