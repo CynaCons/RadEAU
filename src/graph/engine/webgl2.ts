@@ -87,15 +87,16 @@ void main() {
   vec2 a = ndc(aA.xy) * hs;
   vec2 b = ndc(aB.xy) * hs;
   vec2 t1 = unit(b - a);
-  if (t1 == vec2(0.0)) {
-    gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
-    return;
-  }
+  // A sub-MIN_SEGMENT_PX segment (dense or held rows) has no reliable
+  // direction: it is still drawn, along +X with square ends and no joins, so
+  // a dense flat run stays a continuous stroke.
+  bool tiny = t1 == vec2(0.0);
+  if (tiny) t1 = vec2(1.0, 0.0);
   vec2 n1 = perp(t1);
   bool atB = aCorner.x > 0.5;
   vec2 e = atB ? b : a;
   vec2 tn = atB ? unit(ndc(aC.xy) * hs - b) : unit(a - ndc(aP.xy) * hs);
-  bool joined = (atB ? aC.z > 0.5 : aP.z > 0.5) && tn != vec2(0.0);
+  bool joined = !tiny && (atB ? aC.z > 0.5 : aP.z > 0.5) && tn != vec2(0.0);
   vec2 nn = perp(tn);
   vec2 off;
   if (aCorner.z < 0.5) {

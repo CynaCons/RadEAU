@@ -204,16 +204,33 @@ describe("mitred joins (GR-020)", () => {
     expect(dist(second[0]!, { x: 100, y: 0 })).toBeCloseTo(Math.SQRT2 * H, 9);
   });
 
-  it("draws no segment shorter than MIN_SEGMENT_PX and makes no join with one", () => {
+  it("draws a segment shorter than MIN_SEGMENT_PX square along +X, and makes no join with it", () => {
     const pts = polyline([
       [0, 0],
       [100, 0],
       [100 + MIN_SEGMENT_PX / 2, 0],
       [100 + MIN_SEGMENT_PX / 2, 100],
     ]);
-    expect(drawn(pts, 1)).toBe(false);
+    const tiny = instance(pts, 1, H);
+    expect(tiny[0]).toEqual({ x: 100, y: H }); // A+, plain half-width
+    expect(tiny[1]).toEqual({ x: 100, y: -H }); // A-
+    for (const v of [6, 7, 8]) expect(dist(tiny[v]!, { x: 100, y: 0 })).toBe(0); // no join triangle
     const first = instance(pts, 0, H);
     expect(dist(first[2]!, { x: 100, y: 0 })).toBeCloseTo(H, 9); // square end
+  });
+
+  it("a dense flat run of sub-MIN_SEGMENT_PX segments stays one continuous stroke", () => {
+    // 1000 rows over 4 px: every segment is 0.004 px long.
+    const xy = Array.from({ length: 1000 }, (_, i): [number, number] => [i * 0.004, 50]);
+    const pts = polyline(xy);
+    let covered = 0;
+    for (let i = 0; i < pts.length - 3; i++) {
+      const q = instance(pts, i, H);
+      expect(q[0]).not.toBeNull();
+      expect(q[0]!.y - q[1]!.y).toBeCloseTo(2 * H, 3); // full stroke width
+      covered += q[2]!.x - q[0]!.x;
+    }
+    expect(covered).toBeCloseTo(999 * 0.004, 3);
   });
 
   it("a gap ends the strip with no join", () => {

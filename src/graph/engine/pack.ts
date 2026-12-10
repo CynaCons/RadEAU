@@ -147,8 +147,9 @@ export interface LinePoint extends Vec2 {
 
 /**
  * Screen segments shorter than this (px) have no reliable direction on the
- * GPU (rounding of the projection): such a segment is not drawn and a
- * neighbour that short is no join.
+ * GPU (rounding of the projection): such a segment is drawn along +X with
+ * square ends (a dense or held run must stay a continuous stroke) and makes
+ * no join with its neighbours.
  */
 export const MIN_SEGMENT_PX = 0.01;
 
@@ -181,8 +182,7 @@ export function cornerOffset(n: Vec2, m: Vec2, joined: boolean, half: number): V
 /**
  * Screen position of template vertex `v` (0..8) of the segment instance
  * (P, A, B, C) at half-width `half` px, or null when the instance is not
- * drawn (A or B is a gap, or A→B is shorter than MIN_SEGMENT_PX). Mirrors
- * the shader exactly.
+ * drawn (A or B is a gap). Mirrors the shader exactly.
  */
 export function segmentVertex(
   p: LinePoint,
@@ -196,12 +196,14 @@ export function segmentVertex(
   const atB = (LINE_TEMPLATE[v * 3] as number) > 0.5;
   const side = LINE_TEMPLATE[v * 3 + 1] as number;
   const role = LINE_TEMPLATE[v * 3 + 2] as number;
-  const t1 = unit(sub(b, a));
-  if (isZero(t1)) return null;
+  const u = unit(sub(b, a));
+  // Too short for a direction: drawn along +X, square ends, no joins.
+  const tiny = isZero(u);
+  const t1 = tiny ? { x: 1, y: 0 } : u;
   const n1 = perp(t1);
   const e = atB ? b : a;
   const tn = atB ? unit(sub(c, b)) : unit(sub(a, p));
-  const joined = (atB ? c.valid : p.valid) && !isZero(tn);
+  const joined = !tiny && (atB ? c.valid : p.valid) && !isZero(tn);
   const nn = perp(tn);
   let off: Vec2;
   if (role < 0.5) {

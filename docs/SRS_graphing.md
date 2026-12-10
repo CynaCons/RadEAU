@@ -209,7 +209,10 @@ the core frame ring (65,536 frames).
 handle over shared state in `base.ts`; layout is `src/graph/layout.ts`.
 Thick lines are drawn instanced from 3 floats per sample, with mitred joins
 capped at 4 × half-width and bevelled beyond (GR-020, v0.1.50; before, each
-segment was its own quad and corners notched). Context loss (GR-006, v0.1.50):
+segment was its own quad and corners notched). A segment under 0.01 px on
+screen (dense or held rows) has no reliable direction: it is drawn along +X
+with square ends and no joins, never dropped, so a dense flat run stays a
+continuous stroke. Context loss (GR-006, v0.1.50):
 a restored context re-initialises on the same canvas; with no restore after
 10 s the engine re-initialises on a new canvas inserted in the poisoned one's
 place (the host's canvas is hidden, not removed, since React owns it); a
