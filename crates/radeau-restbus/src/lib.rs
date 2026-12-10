@@ -712,6 +712,74 @@ mod tests {
     }
 
     #[test]
+    fn catalog_bit_slices_bind_and_per_message_members_are_skipped_sp_022() {
+        // SP-022, SP-035: the importer's MSB0 / Intel bit slices bind to
+        // rest-bus signals that encode what the catalog decoder reads back;
+        // members placed per message and strings are named and skipped.
+        let xml = include_str!("../../../fixtures/arxml/adaptive-variable-size.arxml");
+        let (catalog, _) = radeau_catalog::from_arxml(xml).unwrap();
+        let json = serde_json::to_value(&catalog).unwrap();
+        let opts = catalog_bind::BindOptions {
+            name: None,
+            node: "A".into(),
+            cycle_ms: 20.0,
+            dst: config::Destination {
+                mac: None,
+                ip: Some("239.9.9.9".into()),
+                port: Some(30509),
+            },
+            src_port: None,
+        };
+        let want = [
+            ("Mode", 5.0),
+            ("Active", 1.0),
+            ("Level", 6844.0),
+            ("Temp", -1.5),
+            ("Count", 200.0),
+            ("Spare", 22.0),
+            ("Speed", 4660.0),
+            ("Odo", 100_000.0),
+            ("Gear", 6.0),
+            ("Torque", -100.0),
+            ("Tail", 127.0),
+        ];
+        for (si, ei, bytes) in [
+            (0, 1, "BD5E7AC8B0"),
+            (1, 0, "3412A0860100C6397F"),
+            (1, 1, "1234000186A06E707F"),
+        ] {
+            let service = &json["services"][si];
+            let event = &service["events"][ei];
+            let (mut message, notes) =
+                catalog_bind::someip_event_from_catalog(service, event, &opts).unwrap();
+            assert!(notes.is_empty(), "{notes:?}");
+            let mut payload = vec![0u8; message.payload_length.unwrap()];
+            for sig in &mut message.signals {
+                sig.value = want.iter().find(|w| w.0 == sig.name).unwrap().1;
+                sig.encode(&mut payload).unwrap();
+            }
+            let want_bytes: Vec<u8> = (0..bytes.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&bytes[i..i + 2], 16).unwrap())
+                .collect();
+            assert_eq!(payload, want_bytes, "{}", event["name"]);
+            let signals = &catalog.services[si].events[ei].signals;
+            for d in radeau_catalog::decode(signals, &payload) {
+                let w = want.iter().find(|w| w.0 == d.name).unwrap().1;
+                assert_eq!(d.scaled, w, "{}", d.name);
+            }
+        }
+        let tracker = &json["services"][0];
+        let (message, notes) =
+            catalog_bind::someip_event_from_catalog(tracker, &tracker["events"][0], &opts).unwrap();
+        let names: Vec<_> = message.signals.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Seq", "Tracks._ArrayLength"]);
+        assert!(notes
+            .iter()
+            .any(|n| n == "Tail: placed per message behind a variable-size member, skipped"));
+    }
+
+    #[test]
     fn profile6_frames_match_the_independent_reference_rb_019() {
         // RB-019, SP-030: the RadarFront.Mode field notifier of the synthetic
         // chassis extract is E2E P06 protected. The frames the rest-bus sends

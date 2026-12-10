@@ -886,7 +886,13 @@ fn waveform(signal: &Signal, phase: f64, rng: &mut u64) -> f64 {
 }
 
 fn encode_signal(signal: &Signal, physical: f64, payload: &mut [u8]) {
-    if signal.factor == 0.0 {
+    // Whole-byte fields at a fixed offset only (no bit slices, no members
+    // placed per message, no strings).
+    if signal.factor == 0.0
+        || signal.bits.is_some()
+        || !signal.steps.is_empty()
+        || signal.byte_len != signal.base.byte_len()
+    {
         return;
     }
     let raw = ((physical - signal.offset) / signal.factor).round();
@@ -914,6 +920,7 @@ fn encode_signal(signal: &Signal, physical: f64, payload: &mut [u8]) {
         BaseType::F32 => out.copy_from_slice(&(raw as f32).to_be_bytes()),
         BaseType::F64 => out.copy_from_slice(&raw.to_be_bytes()),
         BaseType::Bool => out.copy_from_slice(&[u8::from(raw != 0.0)]),
+        BaseType::String => {}
     }
 }
 fn ip_frame(node: Node, dst: [u8; 4], message: &[u8], ident: &mut u16) -> Vec<u8> {

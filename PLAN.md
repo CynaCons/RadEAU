@@ -403,9 +403,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.57 — ARXML: variable-size members, MSB0 bit slices, byte-order override
 **Goal:** Adaptive events whose types hold vectors, strings or dynamic structs decode past those members, and classic-style packed bit slices and per-service byte order decode exactly. IDs: SP-035 (new), SP-022.
-- [ ] Per-message layout in `radeau-catalog`: length fields per SOME/IP transformation props, vectors of structs, strings, empty vectors, length past payload → rest missing (SP-035) [agent: claude]
-- [ ] MSB0 bit slices (byte offset + bit offset + width, straddling bytes) and a per-service byte-order override in the catalog model and `decode_scaled`; shared vector corpus in `fixtures/` (SP-022) [agent: claude] *veto: SP-022's "core and UI decoders" reads as the core decoder only — the UI no longer decodes payloads (GR-009)*
-- [ ] Synthetic adaptive fixture with these constructs; decoded values equal hand-computed ones [agent: claude]
+- [x] Per-message layout in `radeau-catalog`: length fields per SOME/IP transformation props, vectors of structs, strings, empty vectors, length past payload → rest missing (SP-035) [agent: claude]
+- [x] MSB0 bit slices (byte offset + bit offset + width, straddling bytes) and a per-service byte-order override in the catalog model and `decode_scaled`; shared vector corpus in `fixtures/` (SP-022) [agent: claude] *veto: SP-022's "core and UI decoders" reads as the core decoder only — the UI no longer decodes payloads (GR-009)*
+- [x] Synthetic adaptive fixture with these constructs; decoded values equal hand-computed ones [agent: claude]
 
 ### v0.1.58 — Classic System Description ingest
 **Goal:** A classic-platform System Description (SOME/IP service instances, socket addresses, PDU triggerings, I-signal to I-PDU mappings) imports into the same catalog, so a classic extract plots signals like an adaptive one; today it is refused with one error. Built on synthetic fixtures only — no real classic extract is available. ID: SP-036 (new).

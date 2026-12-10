@@ -485,6 +485,8 @@ mod tests {
             value_table: BTreeMap::new(),
             byte_order: radeau_catalog::ByteOrder::Big,
             bitfield: Vec::new(),
+            bits: None,
+            steps: Vec::new(),
         };
         Catalog {
             services: vec![Service {

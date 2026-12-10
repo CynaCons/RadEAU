@@ -551,7 +551,9 @@ mod tests {
             .unwrap();
         assert_eq!(
             (r.source.as_str(), r.services, r.signals),
-            ("inline", 1, 19)
+            // SP-035: the trailing `Log` vector adds its length field and
+            // 64 elements.
+            ("inline", 1, 19 + 1 + 64)
         );
         let status = serde_json::to_value(s.status()).unwrap();
         assert_eq!(status["sourceKind"], "inline");
@@ -564,7 +566,7 @@ mod tests {
         let all = s.signals(&SignalQuery::default()).unwrap();
         assert_eq!(
             (all.signal_count, all.truncated, all.events.len()),
-            (19, false, 3)
+            (19 + 1 + 64, false, 3)
         );
         let pos = s
             .signals(&SignalQuery {
@@ -587,7 +589,12 @@ mod tests {
             .unwrap();
         let json = serde_json::to_value(&one).unwrap();
         assert_eq!(json["events"][0]["byteOrder"], "little");
-        assert_eq!(json["events"][0]["layoutComplete"], false);
+        assert_eq!(json["events"][0]["layoutComplete"], true);
+        // SP-035: elements are placed per message; the walk is in the JSON.
+        let log1 = &json["events"][0]["signals"][5];
+        assert_eq!(log1["name"], "Log[1]");
+        assert_eq!(log1["steps"][1]["op"], "element");
+        assert_eq!(log1["steps"][1]["index"], 1);
         let capped = s
             .signals(&SignalQuery {
                 limit: Some(5),

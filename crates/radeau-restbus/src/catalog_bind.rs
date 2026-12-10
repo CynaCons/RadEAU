@@ -83,6 +83,21 @@ pub fn someip_event_from_catalog(
             notes.push(format!("{name}: no byte layout, skipped"));
             continue;
         };
+        // SP-035: a member placed per message (behind or inside a vector,
+        // string or dynamic struct) and a string have no fixed bytes to set.
+        if s.get("steps")
+            .and_then(Value::as_array)
+            .is_some_and(|v| !v.is_empty())
+        {
+            notes.push(format!(
+                "{name}: placed per message behind a variable-size member, skipped"
+            ));
+            continue;
+        }
+        if s.get("base").and_then(Value::as_str) == Some("string") {
+            notes.push(format!("{name}: a string, skipped"));
+            continue;
+        }
         span = span.max(byte_offset + byte_len);
         if byte_len == 0 || byte_len > 8 {
             notes.push(format!(
@@ -96,11 +111,20 @@ pub fn someip_event_from_catalog(
             byte_len,
             encoding: encoding(s.get("base").and_then(Value::as_str).unwrap_or("u8")),
             byte_order: byte_order(s.get("byteOrder"), event_order),
+            // SP-022: the importer's bit slice (`bits.bitPosition` is the
+            // LSB index in the container) or a flat hand-written one.
             bit_position: s
-                .get("bitPosition")
+                .get("bits")
+                .and_then(|b| b.get("bitPosition"))
+                .or_else(|| s.get("bitPosition"))
                 .and_then(Value::as_u64)
                 .map(|n| n as u8),
-            bit_length: s.get("bitLength").and_then(Value::as_u64).map(|n| n as u8),
+            bit_length: s
+                .get("bits")
+                .and_then(|b| b.get("bitLen"))
+                .or_else(|| s.get("bitLength"))
+                .and_then(Value::as_u64)
+                .map(|n| n as u8),
             factor: s
                 .get("factor")
                 .and_then(Value::as_f64)
