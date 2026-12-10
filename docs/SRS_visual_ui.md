@@ -283,6 +283,8 @@ WebView localStorage (`radeau.*`).
 | Network › topology groups shown | `ui.network.showGroups` | shown | WebView before first paint |
 | Protocols › selected page (VU-033) | `ui.protocols.page` | first available page | WebView before first paint |
 | Protocols › rail expanded (VU-033) | `ui.protocols.railExpanded` | expanded | WebView before first paint |
+| Protocols › Auto refresh (VU-042) | `ui.protocols.autoRefresh` | off | WebView before first paint |
+| Protocols › Auto refresh period (VU-042) | `ui.protocols.refreshPeriodMs` | 2000 | WebView before first paint |
 | Simulation › rail expanded | `ui.simulation.railExpanded` | expanded | WebView before first paint |
 | Simulation › selected page | `ui.simulation.page` | Rest-bus | WebView before first paint |
 | DoIP › connection fields (entity, addresses, activation, version) | `ui.doip.connectForm` | tester 0x0E80, functional 0xE400, v3 | WebView before first paint |
@@ -724,6 +726,19 @@ the session stops there is one last refresh, then nothing (§4.3). A run that
 takes longer than half the period doubles the period (up to 30 s) and the
 caption says so. Switch and period are settings (§4.3a).
 
+As built (v0.1.43, 2026-12-10): `src/runtime/protocolsRefresh.ts` (loop, cost
+guard, caption) and the strip in `ProtocolsView.tsx`; switch and period in
+localStorage `radeau.protocols.autoRefresh` / `radeau.protocols.refreshPeriodMs`
+until v0.1.42 moves them into `settings.json`. The analysis store's
+`keepResult` keeps the tables during a refresh; the button's spinner shows
+only for a press. Running app (Linux debug build, Xvfb, ecu-netsim ≈ 310
+frames/s): tables refresh every second; with the ring full (65,536 frames)
+and a 1 s period the window ran at 57.6–58.8 fps with 1–2 frames over 50 ms
+(max 65–84 ms) per stats window, against 62 fps and max 17 ms with auto
+refresh off; no stretch was needed (each run under half a second). Stopping
+the session gave one last refresh, then none. Not measured: a max-speed
+replay of a large file.
+
 Amended 2026-12-10 (DG-052), DoIP **Console**: below the request console a
 second list shows every DoIP diagnostic request seen in the trace, from any
 tester (SRS_diagnostics §16), one row per request: capture time, tester and
@@ -1044,5 +1059,5 @@ afford it.
 | VU-039 | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory with key and default; localStorage `radeau.*` keys are migrated once and removed | Must | Implemented | Unit (`uiSettings.test.ts`): every inventory row set to its sample value comes back after a reload from the file; key-coverage check against the §4.3a table both ways (TS for `ui.*`, `settings.rs` for core keys); migration of the `radeau.*` keys; malformed values read as defaults; desktop run |
 | VU-040 | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored network description; a signal that no longer resolves is a restore note | Must | Implemented | Unit (`plot.rs`): a saved plot resolves against the catalog with its colours and visibility, a missing signal is named; reports are saved only after the restore and only when the layout changed; desktop run: two panes plotted, restart, same panes |
 | VU-041 | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed); `settings_get` returns the whole file to agents | Should | Implemented | Unit (`settings.rs`): reset forgets every setting and keeps presets; running app: Settings › Saved settings and `settings_get` over JSON-RPC |
-| VU-042 | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, default 2 s): while on, a session runs and the view is shown, the ring analysis re-runs every period, never overlapping, keeping the previous tables until the new snapshot lands; one last refresh at session stop, then idle; switch and period are settings | Must | Planned | Unit (fake timers): cadence, no overlap, no empty flash, stop behaviour, hidden view idle; running app on the simulator |
-| VU-043 | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with auto refresh on a full ring the UI frame rate stays within its budget | Should | Planned | Unit; running app: `ui_stats` on the simulator and on a max-speed replay with auto refresh on and off |
+| VU-042 | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, default 2 s): while on, a session runs and the view is shown, the ring analysis re-runs every period, never overlapping, keeping the previous tables until the new snapshot lands; one last refresh at session stop, then idle; switch and period are settings | Must | Verified | Unit (fake timers): cadence, no overlap, no empty flash, stop behaviour, hidden view idle; running app on the simulator |
+| VU-043 | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with auto refresh on a full ring the UI frame rate stays within its budget | Should | Implemented | Unit; running app: `ui_stats` on the simulator and on a max-speed replay with auto refresh on and off |

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../graph/signalsSettings";
 import "./frameLimit";
 import "./protocolsDisplay";
+import "./protocolsRefresh";
 import "./traceColumns";
 import "./traceSettings";
 import "./viewSettings";

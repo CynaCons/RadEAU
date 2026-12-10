@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 59 · Planned 46 · Superseded 11 · Verified 238
+**354 requirements** — Implemented 60 · Planned 44 · Superseded 11 · Verified 239
 
 ## SRS_analysis.md
 
@@ -412,11 +412,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-036 | Verified | Picking a database service on the DoIP page fills the request input with its template | `src/runtime/doipDisplay.ts`<br>`src/views/DoipPage.tsx` | `src/runtime/doipDisplay.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
 | VU-037 | Verified | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db… | `crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/DoipPage.render.test.tsx` |
 | VU-038 | Implemented | The app-bar autosave toggle is saved (`autosave`, default on) and governs every user setting: on, a change … | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/autosaveStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/shell/AppTopBar.tsx` | `src/runtime/uiSettings.test.ts` |
-| VU-039 | Implemented | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory wit… | `crates/radeau-engine/src/settings.rs`<br>`src/App.tsx`<br>`src/graph/signalsSettings.ts`<br>`src/main.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/protocolsDisplay.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/traceSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/runtime/useUiSetting.ts`<br>`src/runtime/viewSettings.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/SignalsView.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/traceColumns.test.ts`<br>`src/runtime/uiSettings.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
+| VU-039 | Implemented | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory wit… | `crates/radeau-engine/src/settings.rs`<br>`src/App.tsx`<br>`src/graph/signalsSettings.ts`<br>`src/main.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/protocolsDisplay.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/traceSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/runtime/useUiSetting.ts`<br>`src/runtime/viewSettings.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/SignalsView.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/traceColumns.test.ts`<br>`src/runtime/uiSettings.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-040 | Implemented | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored net… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/graph/signalsSettings.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/views/SignalsView.tsx` | — |
 | VU-041 | Implemented | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed);… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/autosaveStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SavedSettingsPanel.tsx` | — |
-| VU-042 | Planned | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | — | — |
-| VU-043 | Planned | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | — | — |
+| VU-042 | Verified | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | `src/runtime/analysisStore.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/views/ProtocolsView.tsx` | `src/runtime/protocolsRefresh.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
+| VU-043 | Implemented | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | `src/runtime/protocolsRefresh.ts` | `src/runtime/protocolsRefresh.test.ts` |
 
 ## Verification gap
 
