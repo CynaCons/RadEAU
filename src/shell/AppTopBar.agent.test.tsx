@@ -80,7 +80,7 @@ vi.mock("../runtime/desktop", () => ({
   })),
 }));
 
-import { AppTopBar, closeConfirmText } from "./AppTopBar";
+import { AGENT_SLOT_WIDTH, AppTopBar, FPS_SLOT_WIDTH, closeConfirmText } from "./AppTopBar";
 
 describe("AppTopBar automation mirroring", () => {
   let host: HTMLDivElement;
@@ -130,6 +130,34 @@ describe("AppTopBar automation mirroring", () => {
     });
 
     expect(q("appbar-agent-chip")).toBeNull();
+  });
+
+  it("VU-044 keeps the agent and fps slots laid out whether or not they show", async () => {
+    // The bar's children in order, and each slot's fixed width, before and after.
+    const layout = () => {
+      const bar = q("app-bar");
+      const order = Array.from(bar?.children ?? []).map((el) => el.getAttribute("data-testid") ?? el.tagName);
+      const width = (id: string) => q(id) && getComputedStyle(q(id) as HTMLElement).width;
+      return { order, agent: width("appbar-agent-slot"), fps: width("appbar-fps-slot") };
+    };
+    const idle = layout();
+    expect(idle.agent).toBe(`${AGENT_SLOT_WIDTH}px`);
+    expect(idle.fps).toBe(`${FPS_SLOT_WIDTH}px`);
+
+    await act(async () => {
+      desktopState.automationCb?.({ count: 1, lastMethod: "trace_query" });
+      desktopState.captureStateCb?.({ running: true, source: { kind: "sim", addr: "127.0.0.1:5560" } });
+    });
+    expect(q("appbar-agent-slot")?.contains(q("appbar-agent-chip"))).toBe(true);
+    expect(q("appbar-fps-slot")?.contains(q("appbar-fps"))).toBe(true);
+    expect(layout()).toEqual(idle);
+
+    await act(async () => {
+      desktopState.automationCb?.({ count: 0, lastMethod: "trace_query" });
+      desktopState.captureStateCb?.({ running: false, source: null });
+    });
+    expect(q("appbar-agent-chip")).toBeNull();
+    expect(layout()).toEqual(idle);
   });
 
   it("VU-029 shows the fps readout only while a session runs", async () => {

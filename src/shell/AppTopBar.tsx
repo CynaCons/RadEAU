@@ -67,21 +67,34 @@ const WINDOW_BUTTON_SX = {
   color: "text.secondary",
 } as const;
 
+/**
+ * VU-044: the app bar never reflows when its live indicators come and go.
+ * Each sits in a slot of fixed width that is always laid out, so the session
+ * title, record controls, run control and window buttons stay where they are.
+ */
+export const AGENT_SLOT_WIDTH = 64;
+export const FPS_SLOT_WIDTH = 68;
+
 function AgentChip() {
   const { count, lastMethod } = useStoreSelector(automationClientsStore, (state) => state);
-  if (count <= 0) return null;
   return (
-    <Tooltip title={`${count} agent client(s) · last: ${lastMethod ?? "none"}`}>
-      <Chip
-        {...noDrag}
-        label="Agent"
-        size="small"
-        color="info"
-        variant="outlined"
-        data-testid="appbar-agent-chip"
-        sx={{ mr: 1 }}
-      />
-    </Tooltip>
+    <Box
+      data-testid="appbar-agent-slot"
+      sx={{ width: AGENT_SLOT_WIDTH, flexShrink: 0, display: "flex", alignItems: "center" }}
+    >
+      {count > 0 && (
+        <Tooltip title={`${count} agent client(s) · last: ${lastMethod ?? "none"}`}>
+          <Chip
+            {...noDrag}
+            label="Agent"
+            size="small"
+            color="info"
+            variant="outlined"
+            data-testid="appbar-agent-chip"
+          />
+        </Tooltip>
+      )}
+    </Box>
   );
 }
 
@@ -91,28 +104,32 @@ function AgentChip() {
  */
 function FrameRateReadout() {
   const snap = useStoreSelector(frameRateMonitor, (s) => s);
-  if (!snap.active) return null;
   return (
-    <Tooltip title={<span style={{ whiteSpace: "pre-line" }}>{frameRateTooltip(snap)}</span>}>
-      <Typography
-        {...noDrag}
-        component="span"
-        data-testid="appbar-fps"
-        data-long-frames={snap.longFrames}
-        sx={{
-          fontFamily: "var(--font-mono)",
-          fontSize: 12,
-          fontVariantNumeric: "tabular-nums",
-          color: "text.secondary",
-          minWidth: 52,
-          textAlign: "right",
-          mr: 2,
-          whiteSpace: "nowrap",
-        }}
-      >
-        {formatFps(snap.fps)}
-      </Typography>
-    </Tooltip>
+    <Box
+      data-testid="appbar-fps-slot"
+      sx={{ width: FPS_SLOT_WIDTH, flexShrink: 0, display: "flex", justifyContent: "flex-end", pr: 2 }}
+    >
+      {snap.active && (
+        <Tooltip title={<span style={{ whiteSpace: "pre-line" }}>{frameRateTooltip(snap)}</span>}>
+          <Typography
+            {...noDrag}
+            component="span"
+            data-testid="appbar-fps"
+            data-long-frames={snap.longFrames}
+            sx={{
+              fontFamily: "var(--font-mono)",
+              fontSize: 12,
+              fontVariantNumeric: "tabular-nums",
+              color: "text.secondary",
+              textAlign: "right",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {formatFps(snap.fps)}
+          </Typography>
+        </Tooltip>
+      )}
+    </Box>
   );
 }
 

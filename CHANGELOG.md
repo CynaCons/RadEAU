@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **App bar stays still (VU-044).** The Agent chip appearing when an agent connected, and going when it disconnected, pushed the record controls, the session title and the run control sideways, so the whole bar jumped every time; the frame-rate readout did the same at every session start and stop. Both now sit in slots of fixed width that are always laid out: the chip and the readout show and hide inside them and nothing else in the bar moves.
+
 ## v0.1.67 — 2026-12-10
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to

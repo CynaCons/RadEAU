@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**376 requirements** — Implemented 4 · Superseded 13 · Verified 359
+**377 requirements** — Implemented 4 · Superseded 13 · Verified 360
 
 ## SRS_analysis.md
 
@@ -439,6 +439,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-041 | Verified | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed);… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/autosaveStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SavedSettingsPanel.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/SavedSettingsPanel.render.test.tsx` |
 | VU-042 | Verified | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | `src/runtime/analysisStore.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/views/ProtocolsView.tsx` | `src/runtime/protocolsRefresh.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-043 | Verified | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | `src/runtime/protocolsRefresh.ts` | `src/runtime/protocolsRefresh.test.ts` |
+| VU-044 | Verified | Nothing in the app bar moves when a live indicator appears or goes: the Agent chip (AU-009) and the frame-r… | `src/shell/AppTopBar.tsx` | `src/shell/AppTopBar.agent.test.tsx` |
 
 ## Verification gap
 
