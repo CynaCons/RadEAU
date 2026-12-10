@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**376 requirements** — Implemented 5 · Superseded 13 · Verified 358
+**376 requirements** — Implemented 4 · Superseded 13 · Verified 359
 
 ## SRS_analysis.md
 
@@ -418,7 +418,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-020 | Verified | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | `src/theme/muiTheme.ts` | `scripts/e2e-ui-sweep.mjs`<br>`src/shell/NavRail.test.tsx`<br>`src/theme/motion.test.tsx` |
 | VU-021 | Verified | Drop every permitted transition to zero duration under prefers-reduced-motion | `src/shell/NavRail.tsx` | `scripts/e2e-ui-sweep.mjs`<br>`src/shell/NavRail.test.tsx` |
 | VU-022 | Verified | Give every interactive element a stable kebab-case data-testid and, if icon-only, a matching aria-label | `src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs` |
-| VU-023 | Implemented | Give every color-indicated state a second non-chromatic indicator | `src/shell/AppTopBar.tsx`<br>`src/views/TraceView.tsx` | `src/shell/AppTopBar.render.test.tsx` |
+| VU-023 | Verified | Give every color-indicated state a second non-chromatic indicator | `src/runtime/catalogDisplay.ts`<br>`src/shell/AppTopBar.tsx`<br>`src/theme/muiTheme.ts`<br>`src/theme/stateCues.ts`<br>`src/views/RestbusPage.tsx`<br>`src/views/SignalsView.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/catalogDisplay.test.ts`<br>`src/shell/AppTopBar.render.test.tsx`<br>`src/theme/stateCues.test.tsx`<br>`src/views/RestbusPage.render.test.tsx` |
 | VU-024 | Verified | Show keyboard focus as a 2 px accent outline at 2 px offset on every interactive element | `src/theme/muiTheme.ts` | `src/theme/focusRing.test.tsx` |
 | VU-025 | Verified | Paint a startup overlay before framework mount and fade it over 220 ms after mount | `src/main.tsx` | `src/theme/visualContract.test.ts` |
 | VU-026 | Verified | Meet 4.5:1 contrast for text and 3:1 for series colors against their surfaces | `src/theme/muiTheme.ts` | `src/theme/tokens.test.ts` |
@@ -446,7 +446,7 @@ Implemented requirements with no test trace yet (1): VU-012.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (42). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (41). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/radeau-diagdb/src/common.rs`
@@ -480,7 +480,6 @@ Implementation files that reference no requirement (42). Each is either covered 
 - `src/devPerfTracks.ts`
 - `src/graph/engine/diagnostics.ts`
 - `src/runtime/appInfoStore.ts`
-- `src/runtime/catalogDisplay.ts`
 - `src/runtime/catalogStore.ts`
 - `src/runtime/frameDetail.ts`
 - `src/runtime/perfProbe.tsx`

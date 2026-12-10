@@ -7,6 +7,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+- **States readable without colour (VU-023).** The grayscale review now covers every view. A selected toggle (renderer, Hex/Dec, PTP history) and a pressed Signals toolbar, legend-spectrum or detach button carry a 2 px bar along their foot; an invalid field's outline is dashed, and the Rest-bus cycle and payload fields say `invalid`; the Trace catalog badge shows `!` for warnings and `✕` for a failed import; a filtered Trace column shows a funnel. Rest-bus, SD monitor, PTP and DoIP outcome states already named themselves in words.
 - **DoIP history after a reconnect (DG-058).** After Disconnect and Connect on the DoIP page the request history skipped the first requests of the new connection: its event numbers started again at 1 while the page kept reading after the old connection's last one. Event numbers now keep rising across connections, so the page and any agent paging `doip_events` see every request.
 - **DoIP console fits at 1440 px (DG-052).** Long requests wrap at their byte spaces instead of pushing the Latency column and the expanded rows' **frame N** links off to the right.
 - **Rest-bus edits on Enter (RB-017).** A cycle or payload typed into the Rest-bus table applies when Enter is pressed, not only when the field loses focus.

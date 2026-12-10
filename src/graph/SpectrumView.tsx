@@ -41,6 +41,7 @@ import {
   type PipGeometry,
 } from "./signalsSettings";
 import { formatDb, formatHz, SpectrumChart } from "./SpectrumChart";
+import { pressedBarSx } from "../theme/stateCues";
 
 const RAIL_PX = 260;
 const LIST_PX = 200;
@@ -93,6 +94,7 @@ function SpectrumRail(props: { pipOpen: boolean; onDetach: () => void; signals: 
                 borderRadius: 1,
                 color: pipOpen ? "var(--accent-primary)" : "var(--text-secondary)",
                 bgcolor: pipOpen ? "var(--fill-subtle)" : "transparent",
+                ...pressedBarSx(pipOpen),
                 "& svg": { fontSize: 18 },
               }}
             >

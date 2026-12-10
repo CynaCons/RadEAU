@@ -154,7 +154,8 @@ export function MessageRow(props: {
             if (e.key === "Enter") commitCycle();
           }}
           inputProps={{ "aria-label": `Cycle of ${m.name} in ms`, sx: MONO }}
-          helperText={formatCycle(m.cycleMs)}
+          // VU-023: an invalid entry says so in words (and the outline is dashed).
+          helperText={cycleValue === null ? "invalid" : formatCycle(m.cycleMs)}
           data-testid={`${testId}-cycle`}
         />
       </TableCell>
@@ -173,6 +174,7 @@ export function MessageRow(props: {
             fullWidth
             value={payload}
             error={!payloadOk}
+            {...(payloadOk ? {} : { helperText: "invalid hex" })}
             onChange={(e) => setPayload(e.target.value)}
             onBlur={commitPayload}
             onKeyDown={(e) => {

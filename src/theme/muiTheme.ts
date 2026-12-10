@@ -1,4 +1,5 @@
 import { createTheme } from "@mui/material/styles";
+import { PRESSED_BAR } from "./stateCues";
 import tokensJson from "./tokens.json";
 
 /**
@@ -92,6 +93,13 @@ export const muiTheme = createTheme({
     MuiSwitch: {
       styleOverrides: { root: { overflow: "visible" } },
     },
+    // VU-023: a selected toggle (renderer, Hex/Dec, PTP history …) differs in
+    // shape, not only in colour and a faint fill: a 2 px bar along its foot.
+    MuiToggleButton: {
+      styleOverrides: {
+        root: { "&.Mui-selected": { boxShadow: PRESSED_BAR } },
+      },
+    },
     // VU-003: no depth-based background tinting anywhere.
     MuiPaper: {
       defaultProps: { elevation: 0 },
@@ -136,6 +144,8 @@ export const muiTheme = createTheme({
           "&:hover .MuiOutlinedInput-notchedOutline": {
             borderColor: color["border-hairline-hover"],
           },
+          // VU-023: an invalid field's outline is dashed and 2 px, not only red.
+          "&.Mui-error .MuiOutlinedInput-notchedOutline": { borderStyle: "dashed", borderWidth: 2 },
         },
       },
     },

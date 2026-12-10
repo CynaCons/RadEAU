@@ -21,6 +21,7 @@ import {
 import type { SxProps } from "@mui/material";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import DownloadIcon from "@mui/icons-material/Download";
+import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import PauseIcon from "@mui/icons-material/Pause";
@@ -57,6 +58,7 @@ import {
   type TraceExpansion,
 } from "../runtime/frameDetail";
 import {
+  catalogBadgeGlyph,
   catalogBadgeTone,
   catalogCountsLabel,
   catalogDiagCountLabel,
@@ -452,7 +454,7 @@ export function makeTableComponents(columns: ColumnDef[]): TableComponents<Trace
   };
 }
 
-function renderHeader(
+export function renderHeader(
   columns: ColumnDef[],
   filter: TraceFilter,
   onOpenFilter: (column: TraceFilterColumn, el: HTMLElement) => void,
@@ -488,7 +490,12 @@ function renderHeader(
                       : "text.secondary",
                   }}
                 >
-                  <FilterListIcon sx={{ fontSize: 14 }} />
+                  {/* VU-023: a filtered column shows a funnel, an unfiltered one the list glyph. */}
+                  {isColumnFilterActive(filter, c.filter.column) ? (
+                    <FilterAltIcon sx={{ fontSize: 14 }} data-testid={`${c.filter.testId}-active`} />
+                  ) : (
+                    <FilterListIcon sx={{ fontSize: 14 }} />
+                  )}
                 </IconButton>
               </Tooltip>
             </Box>
@@ -1458,6 +1465,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
       : badgeTone === "warning"
         ? "var(--warning)"
         : "var(--success)";
+  const badgeGlyph = catalogBadgeGlyph(badgeTone);
   const clearLabel =
     !traceSummary.empty ? "Clear trace" : "Trace is already empty";
   const exportLabel =
@@ -1647,17 +1655,26 @@ function ActiveTraceView({ active }: { active: boolean }) {
               data-testid="trace-catalog-btn"
               sx={{ color: "text.secondary" }}
             >
+              {/* VU-023: a loaded catalog is a plain dot; warnings carry "!" and a
+                  failed import "✕" (the diagnostics' own glyphs), not only a colour. */}
               <Badge
-                variant="dot"
+                variant={badgeGlyph === "" ? "dot" : "standard"}
+                badgeContent={badgeGlyph === "" ? undefined : badgeGlyph}
                 overlap="circular"
                 invisible={badgeTone === "hidden"}
                 data-testid="trace-catalog-badge"
+                data-tone={badgeTone}
                 sx={{
                   "& .MuiBadge-badge": {
                     backgroundColor: badgeColorVar,
-                    minWidth: "6px",
-                    width: "6px",
-                    height: "6px",
+                    color: "var(--surface-canvas)",
+                    minWidth: badgeGlyph === "" ? "6px" : "12px",
+                    width: badgeGlyph === "" ? "6px" : "12px",
+                    height: badgeGlyph === "" ? "6px" : "12px",
+                    p: 0,
+                    fontSize: 9,
+                    fontWeight: 700,
+                    lineHeight: 1,
                     borderRadius: "50%",
                   },
                 }}

@@ -67,4 +67,31 @@ describe("Rest-bus message row (RB-017)", () => {
     await act(async () => root.unmount());
     container.remove();
   });
+
+  it("VU-023: an invalid cycle or payload says so in words, not only with a red outline", async () => {
+    // Grayscale review (v0.1.67): "abc" in the cycle field and "00 0G" in the
+    // payload showed only a red outline and a red helper with the old value.
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement("table", null,
+          createElement("tbody", null,
+            createElement(MessageRow, { m: message, running: true, onStatus: () => {}, onError: () => {} }),
+          ),
+        ),
+      );
+    });
+    const field = (id: string) => container.querySelector<HTMLElement>(`[data-testid="restbus-row-Alive-${id}"]`)!;
+    expect(field("cycle").textContent).not.toMatch(/invalid/);
+    expect(field("payload").textContent).not.toMatch(/invalid/);
+    await act(async () => typeInto(field("cycle").querySelector("input")!, "abc"));
+    await act(async () => typeInto(field("payload").querySelector("input")!, "00 0G"));
+    expect(field("cycle").textContent).toContain("invalid");
+    expect(field("payload").textContent).toContain("invalid hex");
+    await act(async () => root.unmount());
+    container.remove();
+  });
 });

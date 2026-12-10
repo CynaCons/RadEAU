@@ -85,6 +85,7 @@ import type { CatalogService } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
+import { pressedBarSx } from "../theme/stateCues";
 
 const hex4 = (v: number) => `0x${v.toString(16).toUpperCase().padStart(4, "0")}`;
 const hexKey = (v: number) => v.toString(16).padStart(4, "0");
@@ -163,6 +164,8 @@ function ToolIconButton(props: {
             p: "4px",
             color: glyphColor ?? (pressed ? "var(--accent-primary)" : "var(--text-secondary)"),
             bgcolor: pressed ? "var(--fill-subtle)" : "transparent",
+            // VU-023: pressed also differs in shape: a 2 px bar along the foot.
+            ...pressedBarSx(pressed === true),
             "& svg": { fontSize: iconSize ?? 18 },
           }}
         >
@@ -665,6 +668,8 @@ const LegendRow = memo(function LegendRow(props: {
             sx={{
               p: "2px",
               color: spectrum ? "var(--accent-primary)" : "var(--text-tertiary)",
+              borderRadius: 1,
+              ...pressedBarSx(spectrum),
               "& svg": { fontSize: 14 },
             }}
           >

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  catalogBadgeGlyph,
   catalogBadgeTone,
   catalogCountsLabel,
   catalogDiagCountLabel,
@@ -62,5 +63,13 @@ describe("catalogDisplay popover model", () => {
     expect(catalogSeverityGlyph("error")).toBeTruthy();
     expect(catalogSeverityGlyph("warn")).toBeTruthy();
     expect(catalogSeverityGlyph("info")).toBeTruthy();
+  });
+
+  it("VU-023: the badge's tones differ in glyph, not only in colour", () => {
+    // Grayscale review (v0.1.67): the 6 px dot was green, amber or red and
+    // nothing else, so a failed import looked like a clean catalog.
+    const glyphs = (["success", "warning", "error"] as const).map(catalogBadgeGlyph);
+    expect(glyphs).toEqual(["", "!", "✕"]);
+    expect(new Set(glyphs).size).toBe(3);
   });
 });
