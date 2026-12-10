@@ -429,3 +429,15 @@ pub fn topology_snapshot(
 ) -> Result<radeau_engine::topology::TopologySnapshot, String> {
     radeau_engine::topology::topology_snapshot(engine.state(), engine.state())
 }
+
+/// AU-027: the Signals view reports its plotted signals after every change.
+#[tauri::command]
+pub fn plot_report(engine: tauri::State<'_, Engine>, report: radeau_engine::plot::PlotReport) {
+    radeau_engine::plot::plot_report(engine.state(), report)
+}
+
+/// AU-027: the Signals view reads an agent's layout when it starts.
+#[tauri::command]
+pub fn plot_state(engine: tauri::State<'_, Engine>) -> radeau_engine::plot::PlotApply {
+    radeau_engine::plot::plot_state(engine.state())
+}

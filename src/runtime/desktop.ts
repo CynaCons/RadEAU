@@ -1577,3 +1577,44 @@ export function topologySnapshot(): Promise<TopologySnapshot> {
   }
   return invoke<TopologySnapshot>("topology_snapshot");
 }
+
+// AU-026..AU-028: the plotted signals, shared with the core so agents can set them.
+export interface PlotSyncSignal {
+  id: string;
+  service: number;
+  event: number;
+  signal: string;
+  name: string;
+  unit: string;
+  eventName: string;
+  serviceName: string;
+  color: string | null;
+  visible: boolean;
+}
+
+export interface PlotSyncPane {
+  id: string;
+  signals: PlotSyncSignal[];
+}
+
+/** `plot:apply` payload and `plot_state` result: an agent's layout. */
+export interface PlotApply {
+  revision: number;
+  panes: PlotSyncPane[];
+}
+
+const PLOT_APPLY_EVENT = "plot:apply";
+
+export function fetchPlotState(): Promise<PlotApply | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<PlotApply>("plot_state").catch(() => null);
+}
+
+export function reportPlot(panes: PlotSyncPane[], applied: number): void {
+  if (!isDesktop()) return;
+  void invoke<void>("plot_report", { report: { panes, applied } }).catch(() => undefined);
+}
+
+export function onPlotApply(cb: (apply: PlotApply) => void): () => void {
+  return listenEvent<PlotApply>(PLOT_APPLY_EVENT, cb);
+}

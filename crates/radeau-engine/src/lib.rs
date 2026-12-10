@@ -27,6 +27,7 @@ pub mod frame;
 pub mod host;
 pub mod log;
 pub mod msgstats;
+pub mod plot;
 pub mod recording;
 pub mod replay;
 pub mod restbus;

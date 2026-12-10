@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Agents set the plotted signals.** New automation and MCP methods `plot_get`, `plot_set`, `plot_add` and `plot_remove` read and change the signals plotted in the Signals view: per pane (two when split), named `Service.Event.Signal` or by ids, shown hidden with `visible: false`. A change answers once the window shows it (`applied`), with each signal's colour; `plot_get` also sees what the user dragged in. Not supported by `radeau-headless`, which has no graph (AU-026..AU-028).
+
 ## v0.1.39 — 2026-12-07
 
 Headless mode on top of v0.1.38. v0.1.17 to v0.1.38 were never published as a

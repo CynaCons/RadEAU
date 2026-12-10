@@ -55,6 +55,7 @@ pub struct Inner {
     settings: crate::settings::SettingsState,
     signals: crate::signals::SignalSourceState,
     ui: crate::ui::UiState,
+    plot: crate::plot::PlotState,
 }
 
 /// A piece of engine state reachable through [`Engine::state`].
@@ -85,6 +86,7 @@ managed! {
     crate::settings::SettingsState => settings,
     crate::signals::SignalSourceState => signals,
     crate::ui::UiState => ui,
+    crate::plot::PlotState => plot,
 }
 
 /// A borrowed piece of engine state, shaped like `crate::host::State`.
@@ -135,6 +137,7 @@ impl Engine {
             settings: Default::default(),
             signals: Default::default(),
             ui: Default::default(),
+            plot: Default::default(),
         }))
     }
 

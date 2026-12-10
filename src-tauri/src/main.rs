@@ -129,6 +129,8 @@ fn main() {
             commands::restbus_preset_delete,
             commands::restbus_export_file,
             window::ui_stats_report,
+            commands::plot_report,
+            commands::plot_state,
             window::ui_close_clicked,
             window::ui_close_confirmed,
             commands::topology_snapshot,

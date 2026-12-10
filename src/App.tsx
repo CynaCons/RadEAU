@@ -9,6 +9,14 @@ import { ReplayTimeBar } from "./shell/ReplayTimeBar";
 import { navigationStore } from "./shell/navigationStore";
 import { PerfZone } from "./runtime/perfProbe";
 import { useStoreSelector } from "./runtime/useStoreSelector";
+import { fetchPlotState, isDesktop, onPlotApply, reportPlot } from "./runtime/desktop";
+import { plotStore } from "./graph/plotState";
+import { startPlotSync } from "./graph/plotSync";
+
+// AU-026..AU-028: agents read and set the plotted signals through the core.
+if (isDesktop()) {
+  startPlotSync(plotStore, { fetchState: fetchPlotState, report: reportPlot, onApply: onPlotApply });
+}
 
 export function App() {
   const [railExpanded, setRailExpanded] = useState(false);
