@@ -33,14 +33,19 @@ export class AnalysisStore {
 
   getSnapshot = (): AnalysisSnapshot => this.snapshot;
 
+  /**
+   * `keepResult` (the Protocols auto refresh, VU-042) leaves the previous
+   * snapshot on screen until the new one lands instead of clearing it.
+   */
   async run(
     from: AnalysisFrom = { kind: "ring" },
     sections?: AnalysisSections,
+    options: { readonly keepResult?: boolean } = {},
   ): Promise<void> {
     if (this.running) return;
     const seq = ++this.runSeq;
     this.running = true;
-    this.result = null;
+    if (!options.keepResult) this.result = null;
     this.error = null;
     this.publish();
     try {
