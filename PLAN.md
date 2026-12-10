@@ -337,11 +337,11 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.48 — FFT view
 **Goal:** The Signals view's FFT tab, empty since the shell, shows the spectrum of the plotted signals per SRS_graphing §9 and SRS_visual_ui §5.1 (planned 2026-12-10 for the unattended build of the remaining spec backlog; decisions marked *veto* are best guesses while Constantin is away). IDs: FF-001..FF-005.
-- [ ] One compute module `src/graph/fft.ts`: median-delta fs over ≤ 512 stamps, zero-order-hold resample onto N points ending at the newest stamp, Hann window, in-place radix-2 over Float64 re/im, one-sided 1/N–2/N scaling, 1e-20 floor; N 256–4096 clamped down to a power of two, cap 65,536; one result object (FF-002, FF-003) [agent: claude]
-- [ ] Spectrum pane on the existing chart stack (X Hz, Y dB, 1.5 px strokes), 100 ms timer gated on the tab being visible, asymmetric dB hold (expand at once, decay ~3 %/s), reset on N / rate mode / signal set / Reset Y (FF-001, FF-004) [agent: claude]
-- [ ] FFT tab layout: configuration rail (auto rate switch and field, N and window selects, fs/N and N/fs captions, reset Y, peak frequency), enabled-signal list fed by the legend's spectrum toggle, cursor chip `<freq> Hz · <mag> dB` (FF-001) [agent: claude]
-- [ ] Detached picture-in-picture panel through a root portal (440 × 300 default, 280 × 180 min, 64 px on screen, geometry a `ui` setting), rendering the same result object (FF-005) [agent: claude]
-- [ ] Unit tests for every FF acceptance criterion (50 Hz sine at 1 kHz within one bin, 100 Hz stream with a 5 s gap within 1 %, all-zero input finite, decay timing, hidden tab runs zero transforms) and a running-app check on the simulator [agent: claude]
+- [x] One compute module `src/graph/fft.ts`: median-delta fs over ≤ 512 stamps, zero-order-hold resample onto N points ending at the newest stamp, Hann window, in-place radix-2 over Float64 re/im, one-sided 1/N–2/N scaling, 1e-20 floor; N 256–4096 clamped down to a power of two, cap 65,536; one result object (FF-002, FF-003) [agent: claude]
+- [x] Spectrum pane on the existing chart stack (X Hz, Y dB, 1.5 px strokes), 100 ms timer gated on the tab being visible, asymmetric dB hold (expand at once, decay ~3 %/s), reset on N / rate mode / signal set / Reset Y (FF-001, FF-004) [agent: claude]
+- [x] FFT tab layout: configuration rail (auto rate switch and field, N and window selects, fs/N and N/fs captions, reset Y, peak frequency), enabled-signal list fed by the legend's spectrum toggle, cursor chip `<freq> Hz · <mag> dB` (FF-001) [agent: claude]
+- [x] Detached picture-in-picture panel through a root portal (440 × 300 default, 280 × 180 min, 64 px on screen, geometry a `ui` setting), rendering the same result object (FF-005) [agent: claude]
+- [x] Unit tests for every FF acceptance criterion (50 Hz sine at 1 kHz within one bin, 100 Hz stream with a 5 s gap within 1 %, all-zero input finite, decay timing, hidden tab runs zero transforms) and a running-app check on the simulator [agent: claude]
 
 ### v0.1.49 — Panes: draggable divider and CSV export
 **Goal:** The split view's divider resizes the panes and each pane exports its visible window as CSV; both are disabled placeholders today. IDs: MG-006 (new), MG-004.

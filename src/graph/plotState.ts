@@ -37,6 +37,8 @@ export interface PlotSnapshot {
   readonly panes: readonly PaneState[];
   readonly colors: ReadonlyMap<string, string>;
   readonly hidden: ReadonlySet<string>;
+  /** Signals whose spectrum the FFT view draws (the legend's toggle, FF-001). */
+  readonly spectrum: ReadonlySet<string>;
   readonly live: boolean;
   readonly paused: boolean;
   readonly zoomMode: ZoomMode;
@@ -51,6 +53,7 @@ export class PlotStore extends Emitter {
     panes: [{ id: "pane-1", signals: [] }],
     colors: new Map(),
     hidden: new Set(),
+    spectrum: new Set(),
     live: true,
     paused: false,
     zoomMode: "x",
@@ -86,6 +89,9 @@ export class PlotStore extends Emitter {
   /** Adds a signal to a pane, moving it there if another pane holds it. */
   assign(paneId: string, signal: PlotSignal): void {
     const colors = new Map(this.snap.colors);
+    // A newly plotted signal starts with its spectrum on (FF-001); a move keeps the choice.
+    const plotted = this.snap.panes.some((p) => p.signals.some((s) => s.id === signal.id));
+    const spectrum = plotted ? this.snap.spectrum : new Set([...this.snap.spectrum, signal.id]);
     const panes = this.snap.panes.map((p) => ({
       ...p,
       signals: p.signals.filter((s) => s.id !== signal.id),
@@ -94,7 +100,7 @@ export class PlotStore extends Emitter {
     if (!target) return;
     target.signals = [...target.signals, signal];
     colors.set(signal.id, this.colorFor(signal.id, colors));
-    this.set({ panes, colors });
+    this.set({ panes, colors, spectrum });
   }
 
   /**
@@ -109,10 +115,13 @@ export class PlotStore extends Emitter {
     if (given) for (const [id, c] of given) if (keep.has(id) && SERIES_PALETTE.includes(c)) colors.set(id, c);
     for (const p of panes) for (const s of p.signals) colors.set(s.id, this.colorFor(s.id, colors));
     const first = panes[0] ?? { id: "pane-1", signals: [] };
+    const before = new Set(this.snap.panes.flatMap((p) => p.signals.map((s) => s.id)));
+    const spectrum = new Set([...keep].filter((id) => !before.has(id) || this.snap.spectrum.has(id)));
     this.set({
       panes: [first, ...panes.slice(1, 2)],
       colors,
       hidden: new Set([...hidden].filter((id) => keep.has(id))),
+      spectrum,
     });
   }
 
@@ -122,7 +131,19 @@ export class PlotStore extends Emitter {
     colors.delete(id);
     const hidden = new Set(this.snap.hidden);
     hidden.delete(id);
-    this.set({ panes, colors, hidden });
+    const spectrum = new Set(this.snap.spectrum);
+    spectrum.delete(id);
+    this.set({ panes, colors, hidden, spectrum });
+  }
+
+  /** The legend's spectrum toggle and the FFT list's remove glyph (FF-001). */
+  setSpectrum(id: string, on: boolean): void {
+    if (this.snap.spectrum.has(id) === on) return;
+    if (on && !this.snap.panes.some((p) => p.signals.some((s) => s.id === id))) return;
+    const spectrum = new Set(this.snap.spectrum);
+    if (on) spectrum.add(id);
+    else spectrum.delete(id);
+    this.set({ spectrum });
   }
 
   toggleVisible(id: string): void {

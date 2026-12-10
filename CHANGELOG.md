@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **FFT view (v0.1.48).** The Signals view's FFT tab, empty until now, shows the spectrum of the plotted signals: X in Hz, Y in dB, refreshed every 100 ms while the tab (or the detached panel) is visible and not at all otherwise. Each legend row has a spectrum toggle (on for a newly plotted signal); the tab lists the signals with their spectrum on and their magnitude under the cursor. The rail sets the sample rate (estimated from the samples by default, or typed), the transform length (256 to 4096) and the window (Hann or rectangular), shows the resolution (fs/N) and span (N/fs), the strongest peak, and resets the dB axis, which otherwise widens at once and narrows slowly (3 %/s). A chip at the top right reads `<freq> Hz · <mag> dB` at the pointer. The detach button opens the spectrum in a floating panel that stays above every view, moves by its title bar, resizes from its corner, and comes back where it was left, kept on screen (FF-001..FF-005).
+
 ## v0.1.47 — 2026-12-10
 
 The requests of 2026-12-10 on top of v0.1.41. Nothing since v0.1.16 was

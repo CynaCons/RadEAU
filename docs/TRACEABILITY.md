@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 69 · Planned 47 · Superseded 13 · Verified 246
+**375 requirements** — Implemented 69 · Planned 42 · Superseded 13 · Verified 251
 
 ## SRS_analysis.md
 
@@ -248,7 +248,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 |---|---|---|---|---|
 | GR-001 | Implemented | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | `src/graph/engine/canvas2d.ts` | `src/graph/engine/pack.test.ts` |
 | GR-002 | Implemented | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | `src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
-| GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx` | — |
+| GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx` | — |
 | GR-004 | Implemented | Clip-space projection from a bounds uniform; clip to plot rect | `src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
 | GR-005 | Implemented | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
 | GR-006 | Implemented | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `src/graph/engine/webgl2.ts` | — |
@@ -285,11 +285,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs` | `crates/radeau-engine/src/signals.rs` |
 | GR-020 | Planned | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | — | — |
 | GR-021 | Planned | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | — | — |
-| FF-001 | Planned | Reuse the chart stack; 100 ms recompute gated on visibility | `src/views/SignalsView.tsx` | — |
-| FF-002 | Planned | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | — | — |
-| FF-003 | Planned | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | — | — |
-| FF-004 | Planned | Expand instantly, contract ~3%/s exponential decay | — | — |
-| FF-005 | Planned | Detached panel via root portal, persisted clamped geometry, one compute module | — | — |
+| FF-001 | Verified | Reuse the chart stack; 100 ms recompute gated on visibility | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/plotState.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts`<br>`src/graph/plotState.test.ts` |
+| FF-002 | Verified | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | `src/graph/fft.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/fft.test.ts` |
+| FF-003 | Verified | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | `src/graph/fft.ts` | `src/graph/fft.test.ts` |
+| FF-004 | Verified | Expand instantly, contract ~3%/s exponential decay | `src/graph/fft.ts` | `src/graph/fft.test.ts` |
+| FF-005 | Verified | Detached panel via root portal, persisted clamped geometry, one compute module | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/signalsSettings.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts` |
 
 ## SRS_headless.md
 

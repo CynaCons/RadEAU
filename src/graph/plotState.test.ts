@@ -68,3 +68,28 @@ describe("shared cursor (MG-002)", () => {
     expect(n).toBe(2);
   });
 });
+
+describe("spectrum toggle (FF-001)", () => {
+  it("a newly plotted signal starts on, a move keeps the choice, removal drops it", () => {
+    const p = new PlotStore();
+    p.setSplit(true);
+    p.assign("pane-1", sig("a"));
+    p.assign("pane-1", sig("b"));
+    expect([...p.getSnapshot().spectrum]).toEqual([sig("a").id, sig("b").id]);
+    p.setSpectrum(sig("a").id, false);
+    p.assign("pane-2", sig("a"));
+    expect(p.getSnapshot().spectrum.has(sig("a").id)).toBe(false);
+    p.setSpectrum(sig("zz").id, true); // not plotted: ignored
+    expect(p.getSnapshot().spectrum.has(sig("zz").id)).toBe(false);
+    p.remove(sig("b").id);
+    expect(p.getSnapshot().spectrum.size).toBe(0);
+  });
+
+  it("a replaced layout keeps known choices and turns new signals on", () => {
+    const p = new PlotStore();
+    p.assign("pane-1", sig("a"));
+    p.setSpectrum(sig("a").id, false);
+    p.replace([{ id: "pane-1", signals: [sig("a"), sig("c")] }], new Set());
+    expect([...p.getSnapshot().spectrum]).toEqual([sig("c").id]);
+  });
+});

@@ -68,7 +68,7 @@ function plotBackground(el: HTMLElement): string {
 /** Frame budget (LM-002): 16 ms, 33 ms at 200k visible points × series. */
 const HEAVY_POINTS = 200_000;
 
-function axesSvg(layout: ChartLayout): string {
+export function axesSvg(layout: ChartLayout): string {
   const { rect, xTicks, yTicks, width, height } = layout;
   if (width < MIN_OVERLAY_PX || height < MIN_OVERLAY_PX || rect.w <= 0 || rect.h <= 0) return "";
   const { xRange, yRange } = layout;

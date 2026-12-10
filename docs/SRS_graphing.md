@@ -226,8 +226,32 @@ copy, which the browser refuses for a move-only drag, so the move never
 happened). The signal list has word search (GR-011) and no-wrap rows
 (GR-013); both side lists resize and keep their widths in localStorage
 `radeau.signals.panelWidths` (GR-010); the plotted list takes catalog drops
-(GR-012). Pane layout persistence came with v0.1.42 (VU-040). Not built yet: the draggable pane divider (MG-006), legend virtualization, CSV
-export (MG-004), and the FFT view (FF-001..005; the tab says so); planned v0.1.48 and v0.1.49. The measured legend width (VU-011) gave way to the user-set width of GR-010.
+(GR-012). Pane layout persistence came with v0.1.42 (VU-040). Not built yet: the draggable pane divider (MG-006), legend virtualization and CSV
+export (MG-004); planned v0.1.49. The measured legend width (VU-011) gave way to the user-set width of GR-010.
+
+**FFT view (v0.1.48, FF-001..FF-005).** One module, `src/graph/fft.ts`,
+holds the pipeline, the dB hold and the store with the 100 ms timer; the
+timer exists only while the FFT tab of the shown Signals view or the
+detached panel is visible (and the plot's pause freezes it). Signals enter
+the spectrum through the legend's spectrum toggle (on for a newly plotted
+signal, kept in the plot store). Each signal's rate is estimated from its own
+captured rows on the shared time axis (the GR-014 mask); auto rate takes the
+**highest** of the signals' estimates so no signal aliases on the one
+frequency axis, and every signal is resampled from the held column onto N
+points ending at the newest row. Scaling is 1/N at DC and Nyquist and 2/N
+between, on the windowed samples with **no window-gain correction**: a
+bin-centred sine of amplitude A reads 20·log10(A/2) dB under Hann. The
+window select offers Hann (default) and rectangular. The peak caption skips
+DC's main lobe (2 bins under Hann). The fitted dB range is padded 3 dB, at
+least 20 dB tall and at most 160 dB deep below the highest bin, then held
+(expand at once, decay 3 %/s); N, rate mode, the manual rate, the signal set
+and Reset Y reset the hold, the window does not. `src/graph/SpectrumChart.tsx`
+is the thin mount (same engine handle and fallback as the time panes, 1.5 px
+strokes); the tab and the picture-in-picture panel (`SpectrumView.tsx`,
+portaled to `document.body`) both mount it over the one result. The panel's
+geometry is the `ui.signals.fftPip` setting, clamped on load and on window
+resize; its title bar never goes above the top edge. While it is open the
+series store keeps polling when another view shows.
 
 ## 10. Requirements
 
@@ -272,8 +296,8 @@ export (MG-004), and the FFT view (FF-001..005; the tab says so); planned v0.1.4
 | GR-019 | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfaces, nanosecond, gzip; CP-038..040) opened and not played shows its catalog signals in the Signals view and through `signal_samples` | Must | Verified | Wireshark fixtures of ecu-netsim traffic: the samples of one signal equal those from the Ethernet original |
 | GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Planned | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
 | GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Planned | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
-| FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Planned | Same engine handle; hidden tab executes zero transforms over 60 s |
-| FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Planned | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
-| FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Planned | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
-| FF-004 | Expand instantly, contract ~3%/s exponential decay | Must | Planned | Step reflected within one update; 95% of gap closed in ~100 s after source removal; no oscillation |
-| FF-005 | Detached panel via root portal, persisted clamped geometry, one compute module | Must | Planned | View switches don't destroy the panel; off-screen positions clamp on load; both views read one result |
+| FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Verified | Same engine handle; hidden tab executes zero transforms over 60 s |
+| FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Verified | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
+| FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
+| FF-004 | Expand instantly, contract ~3%/s exponential decay | Must | Verified | Step reflected within one update; 95% of gap closed in ~100 s after source removal; no oscillation |
+| FF-005 | Detached panel via root portal, persisted clamped geometry, one compute module | Must | Verified | View switches don't destroy the panel; off-screen positions clamp on load; both views read one result |

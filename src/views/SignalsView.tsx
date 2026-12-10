@@ -25,6 +25,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FitScreenIcon from "@mui/icons-material/FitScreen";
+import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import LinkIcon from "@mui/icons-material/Link";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
@@ -50,7 +51,10 @@ import {
   panelWidthsSetting,
   rendererSetting,
   signalsTabSetting,
+  spectrumConfigSetting,
 } from "../graph/signalsSettings";
+import { spectrumStore } from "../graph/fft";
+import { SpectrumPanel, SpectrumPip } from "../graph/SpectrumView";
 import { useUiSetting } from "../runtime/useUiSetting";
 import type { RendererKind } from "../graph/engine/types";
 import { cursorStore, plotStore } from "../graph/plotState";
@@ -527,8 +531,9 @@ const LegendRow = memo(function LegendRow(props: {
   hidden: boolean;
   pane: number;
   showCursor: boolean;
+  spectrum: boolean;
 }) {
-  const { signal, color, hidden, pane, showCursor } = props;
+  const { signal, color, hidden, pane, showCursor, spectrum } = props;
   return (
     <Box
       data-testid={`signals-legend-row-${kebab(signal.name)}`}
@@ -559,6 +564,23 @@ const LegendRow = memo(function LegendRow(props: {
           inputProps={{ "aria-label": `Show ${signal.name}` }}
           sx={{ ml: "-8px" }}
         />
+        {/* FF-001: the spectrum toggle feeds the FFT tab's signal list. */}
+        <Tooltip title={spectrum ? `Hide ${signal.name}'s spectrum` : `Show ${signal.name}'s spectrum`}>
+          <IconButton
+            size="small"
+            aria-label={`Spectrum of ${signal.name}`}
+            aria-pressed={spectrum}
+            data-testid={`signals-legend-spectrum-${kebab(signal.name)}`}
+            onClick={() => plotStore.setSpectrum(signal.id, !spectrum)}
+            sx={{
+              p: "2px",
+              color: spectrum ? "var(--accent-primary)" : "var(--text-tertiary)",
+              "& svg": { fontSize: 14 },
+            }}
+          >
+            <GraphicEqIcon />
+          </IconButton>
+        </Tooltip>
         <Tooltip title={`${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
           <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
             {signal.name}
@@ -593,8 +615,11 @@ const LegendRow = memo(function LegendRow(props: {
 
 // ── View ─────────────────────────────────────────────────────────────────────
 
+/** The detached spectrum keeps the samples coming while another view shows (FF-005). */
+let pipShown = false;
+
 const LIFECYCLE = {
-  onSuspend: () => signalSeries.setActive(false),
+  onSuspend: () => signalSeries.setActive(pipShown),
   onResume: () => signalSeries.setActive(true),
 };
 
@@ -662,7 +687,22 @@ export function SignalsView() {
 
   // Feed the shared series store with the union of every pane's signals.
   useEffect(() => signalSeries.setSignals(allSignals), [allSignals]);
-  useEffect(() => signalSeries.setActive(viewActive), [viewActive]);
+  const [pipOpen, setPipOpen] = useState(false);
+  useEffect(() => {
+    pipShown = pipOpen;
+    signalSeries.setActive(viewActive || pipOpen);
+  }, [viewActive, pipOpen]);
+
+  // FF-001..FF-005: the spectrum store computes only while a mount shows.
+  const [spectrumConfig] = useUiSetting(spectrumConfigSetting);
+  const spectrumIds = useMemo(
+    () => allSignals.filter((s) => plot.spectrum.has(s.id)).map((s) => s.id),
+    [allSignals, plot.spectrum],
+  );
+  useEffect(() => spectrumStore.setConfig(spectrumConfig), [spectrumConfig]);
+  useEffect(() => spectrumStore.setSignals(spectrumIds), [spectrumIds]);
+  useEffect(() => spectrumStore.setPaused(plot.paused), [plot.paused]);
+  useEffect(() => spectrumStore.setActive((viewActive && tab === "fft") || pipOpen), [viewActive, tab, pipOpen]);
 
   const onRenderer = useCallback((paneId: string, kind: RendererKind) => {
     setRenderers((prev) => (prev[paneId] === kind ? prev : { ...prev, [paneId]: kind }));
@@ -983,6 +1023,7 @@ export function SignalsView() {
                   hidden={plot.hidden.has(s.id)}
                   pane={pi + 1}
                   showCursor={cursorValues}
+                  spectrum={plot.spectrum.has(s.id)}
                 />
               )),
             )
@@ -1270,16 +1311,19 @@ export function SignalsView() {
           </Box>
         </Box>
 
-        {/* ── FFT panel — honest until v0.2.3 ───────────────────────────── */}
+        {/* ── FFT panel — stays mounted (§5.1, FF-001) ───────────────────── */}
         <Box
           data-testid="signals-fft-panel"
           sx={{ flex: 1, minHeight: 0, display: tab === "fft" ? "flex" : "none", position: "relative" }}
         >
-          <EmptyState
-            text="The spectrum view is not built yet (planned v0.2.3, FF-001..005)"
-            testId="signals-fft-empty"
+          <SpectrumPanel
+            signals={allSignals}
+            rendererPref={rendererPref}
+            pipOpen={pipOpen}
+            onDetach={() => setPipOpen(!pipOpen)}
           />
         </Box>
+        {pipOpen ? <SpectrumPip rendererPref={rendererPref} onClose={() => setPipOpen(false)} /> : null}
       </Box>
     </Box>
   );

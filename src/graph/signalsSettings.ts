@@ -7,6 +7,14 @@
  */
 
 import type { RendererPref } from "./ChartPane";
+import {
+  clampFftSize,
+  DEFAULT_SPECTRUM_CONFIG,
+  MAX_FFT_SIZE,
+  MIN_FFT_SIZE,
+  type FftWindow,
+  type SpectrumConfig,
+} from "./fft";
 import { DEFAULT_LIVE_WINDOW_S, MIN_LIVE_WINDOW_S, plotStore, type PlotSnapshot, type ZoomMode } from "./plotState";
 import { defaultWidths, parsePanelWidths, type PanelWidths } from "./signalLists";
 import { parseBool, parseNumber, parseOneOf, uiSetting } from "../runtime/uiSettings";
@@ -120,3 +128,67 @@ export function linkPlotOptions(): () => void {
     offStore();
   };
 }
+
+// ── FFT view (FF-002, FF-005) ───────────────────────────────────────────────
+
+export function parseSpectrumConfig(v: unknown): SpectrumConfig {
+  if (typeof v !== "object" || v === null) return DEFAULT_SPECTRUM_CONFIG;
+  const o = v as Partial<Record<keyof SpectrumConfig, unknown>>;
+  const d = DEFAULT_SPECTRUM_CONFIG;
+  return {
+    n: clampFftSize(parseNumber(d.n, MIN_FFT_SIZE, MAX_FFT_SIZE)(o.n)),
+    autoRate: parseBool(d.autoRate)(o.autoRate),
+    rate: parseNumber(d.rate, 0.001, 1e9)(o.rate),
+    window: parseOneOf<FftWindow>(["hann", "rect"], d.window)(o.window),
+  };
+}
+
+export const spectrumConfigSetting = uiSetting<SpectrumConfig>(
+  "signals.fft",
+  DEFAULT_SPECTRUM_CONFIG,
+  parseSpectrumConfig,
+  { sample: { n: 4096, autoRate: false, rate: 250, window: "rect" }, equals: shallowEqual },
+);
+
+/** The detached spectrum panel's place and size, CSS px (SRS_visual_ui §5.1). */
+export interface PipGeometry {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export const DEFAULT_PIP: PipGeometry = { x: 48, y: 96, w: 440, h: 300 };
+export const PIP_MIN = { w: 280, h: 180 } as const;
+/** Pixels of the panel that always stay on screen. */
+export const PIP_KEEP_PX = 64;
+
+/**
+ * Clamps a panel into the window (FF-005): at least the minimum size, no
+ * larger than the window, at least 64 px on screen horizontally and
+ * vertically, and the title bar never above the top edge (it is the only
+ * drag handle).
+ */
+export function clampPip(g: PipGeometry, viewW: number, viewH: number): PipGeometry {
+  const w = Math.max(PIP_MIN.w, Math.min(g.w, Math.max(PIP_MIN.w, viewW)));
+  const h = Math.max(PIP_MIN.h, Math.min(g.h, Math.max(PIP_MIN.h, viewH)));
+  const x = Math.min(Math.max(g.x, PIP_KEEP_PX - w), viewW - PIP_KEEP_PX);
+  const y = Math.min(Math.max(g.y, 0), viewH - PIP_KEEP_PX);
+  return { x, y, w, h };
+}
+
+export function parsePip(v: unknown): PipGeometry {
+  if (typeof v !== "object" || v === null) return DEFAULT_PIP;
+  const o = v as Partial<Record<keyof PipGeometry, unknown>>;
+  return {
+    x: parseNumber(DEFAULT_PIP.x, -1e5, 1e5)(o.x),
+    y: parseNumber(DEFAULT_PIP.y, -1e5, 1e5)(o.y),
+    w: parseNumber(DEFAULT_PIP.w, PIP_MIN.w, 1e5)(o.w),
+    h: parseNumber(DEFAULT_PIP.h, PIP_MIN.h, 1e5)(o.h),
+  };
+}
+
+export const spectrumPipSetting = uiSetting<PipGeometry>("signals.fftPip", DEFAULT_PIP, parsePip, {
+  sample: { x: 300, y: 200, w: 600, h: 400 },
+  equals: shallowEqual,
+});
