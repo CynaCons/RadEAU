@@ -414,7 +414,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-017 | Superseded | Draw point markers only below 2 samples per pixel, sized 4–8 px | — | — |
 | VU-018 | Verified | Suppress the axis overlay when either pane dimension is below 32 CSS px | `src/graph/axes.ts` | `src/graph/axes.test.ts` |
 | VU-019 | Verified | Put no CSS transition, hover shadow or ripple on any element that updates with incoming data | `src/views/TraceView.tsx` | `scripts/e2e-perf.mjs` |
-| VU-020 | Verified | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | `src/theme/muiTheme.ts` | `scripts/e2e-ui-sweep.mjs`<br>`src/shell/NavRail.test.tsx` |
+| VU-020 | Verified | Limit all animation to the rail transition, the startup fade and pulse, and toast entry | `src/theme/muiTheme.ts` | `scripts/e2e-ui-sweep.mjs`<br>`src/shell/NavRail.test.tsx`<br>`src/theme/motion.test.tsx` |
 | VU-021 | Verified | Drop every permitted transition to zero duration under prefers-reduced-motion | `src/shell/NavRail.tsx` | `scripts/e2e-ui-sweep.mjs`<br>`src/shell/NavRail.test.tsx` |
 | VU-022 | Verified | Give every interactive element a stable kebab-case data-testid and, if icon-only, a matching aria-label | `src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs` |
 | VU-023 | Implemented | Give every color-indicated state a second non-chromatic indicator | `src/shell/AppTopBar.tsx`<br>`src/views/TraceView.tsx` | `src/shell/AppTopBar.render.test.tsx` |
