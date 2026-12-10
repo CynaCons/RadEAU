@@ -271,7 +271,9 @@ WebView localStorage (`radeau.*`).
 | Trace › Time column session / wall clock | `ui.trace.timeMode` | session | WebView before first paint |
 | Trace › Sequential history window | `ui.trace.historyWindow` | 200,000 rows | WebView before first paint |
 | Trace › pinned rows | `ui.trace.pinned` | none | WebView before first paint |
-| Trace › column filters (service, name, protocol, direction) | `ui.trace.filter` | none | WebView before first paint |
+| Trace › column filters (service, name, protocol, direction) and the applied display filter expression (TR-027) | `ui.trace.filter` | none | WebView before first paint |
+| Trace › display filter history, last 20 applied (TR-028) | `ui.trace.filterHistory` | empty | WebView before first paint |
+| Trace › named saved display filters (TR-028) | `ui.trace.savedFilters` | none | WebView before first paint |
 | Signals › side list widths (GR-010) | `ui.signals.panelWidths` | 340 / 240 px | WebView before first paint |
 | Signals › renderer Auto / WebGL / Canvas | `ui.signals.renderer` | Auto | WebView before first paint |
 | Signals › catalog list collapsed | `ui.signals.explorerCollapsed` | open | WebView before first paint |

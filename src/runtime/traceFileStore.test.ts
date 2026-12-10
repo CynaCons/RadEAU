@@ -104,11 +104,19 @@ describe("traceFileStore (TR-025)", () => {
       names: null,
       protocols: [1],
       dirs: null,
+      expr: null,
     });
     // The same filter again reads nothing new.
     const before = calls.length;
     store.setFilter({ ...EMPTY_FILTER, protocols: new Set([1]) });
     expect(calls.length).toBe(before);
+    // TR-027: the expression goes to the core with the columns, and a new
+    // expression is a new whole-file pass.
+    store.setFilter({ ...EMPTY_FILTER, protocols: new Set([1]), expr: "len > 60" });
+    expect(store.getSnapshot().filtering).toBe(true);
+    expect(store.getSnapshot().filterProgress).toBeNull();
+    await flush();
+    expect(calls[calls.length - 1]!.filter).toMatchObject({ protocols: [1], expr: "len > 60" });
   });
 
   it("goes back to the ring and returns to the file", async () => {

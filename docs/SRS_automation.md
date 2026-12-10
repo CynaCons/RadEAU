@@ -57,7 +57,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `replay_seek` | `{tNs}` | `ReplayPosition` | `replay::replay_seek` |
 | `replay_set_speed` | `{speed: number \| null}` | `ReplayPosition` | `replay::replay_set_speed` (also between `replay_open` and the first play: the replay starts at that speed, CP-033) |
 | `replay_status` | — | `{info, position}` | replay state |
-| `trace_query` | AU-005 | AU-005 | core frame ring |
+| `trace_query` | AU-005, `filter` (TR-028) | AU-005 | core frame ring (`rows::QueryFilters`, `filter_expr::parse`) |
 | `trace_frame` | `{idx}` | `FrameDetail` | `dissect::frame_detail` |
 | `trace_stats` | — | AU-007 | ring + session + stats |
 | `message_stats` | `{protocols?, nameContains?, key?, dir?, minCount?, limit?}` (AU-022; limit 1..5000, default 500) | `{messages: [{key, name, type, protocol, src, dst, dir, count, bytes, firstUtc, lastUtc, firstTNs, lastTNs, intervalMinNs, intervalMeanNs, intervalMaxNs}], total, tracked, untrackedFrames, sinceUtc}` | `CaptureState::message_stats` |

@@ -39,6 +39,7 @@ import { TableVirtuoso } from "react-virtuoso";
 import type { TableComponents, TableVirtuosoHandle } from "react-virtuoso";
 import { EmptyState } from "../components/EmptyState";
 import { TraceDetailPanel } from "../components/TraceDetailPanel";
+import { TraceFilterBar } from "../components/TraceFilterBar";
 import { TraceFilterPopover } from "../components/TraceFilterPopover";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import {
@@ -81,6 +82,7 @@ import {
 } from "../runtime/traceDisplay";
 import {
   EMPTY_FILTER,
+  activeExpr,
   distinctValues,
   isColumnFilterActive,
   isFilterActive,
@@ -1013,7 +1015,9 @@ function TraceFileStrip({ active }: { active: boolean }) {
         {links ? ` · ${links}` : ""}
         {summary?.compressed ? " · gzip" : ""}
         {skipped > 0 ? ` · ${skipped.toLocaleString("en-US")} skipped` : ""}
-        {file.filtering ? " · filtering the whole file…" : ""}
+        {file.filtering
+          ? ` · filtering the whole file…${file.filterProgress === null ? "" : ` ${Math.floor(file.filterProgress * 100)} %`}`
+          : ""}
       </Typography>
       {file.error ? (
         <Typography sx={{ fontSize: 12, color: "var(--error)" }} noWrap>
@@ -1413,6 +1417,16 @@ function ActiveTraceView({ active }: { active: boolean }) {
     setExpansion(null);
     closeFilter();
   };
+
+  // TR-027: the filter bar's expression, ANDed with the column filters.
+  const applyExpr = useCallback(
+    (expr: string | null): void => {
+      setFilter((prev) => (activeExpr(prev) === expr ? prev : { ...prev, expr }));
+      setExpansion(null);
+    },
+    [setFilter],
+  );
+  const appliedExpr = activeExpr(filter);
 
   const captureLabel = captureButtonLabel(capturing, sourceKind);
   const pauseLabel = paused ? "Resume" : "Pause";
@@ -1830,6 +1844,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
 
       {/* Table region — interface *choice* lives in Settings (§4.3 / §5.7). */}
       <Box sx={TABLE_REGION_SX}>
+        <TraceFilterBar applied={appliedExpr} onApply={applyExpr} />
         <TraceFileStrip active={active} />
         <Box sx={TABLE_INNER_SX}>
           {paused ? (

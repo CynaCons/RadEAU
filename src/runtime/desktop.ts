@@ -743,6 +743,14 @@ const REPLAY_SEEK_EVENT = "replay:seek";
 const TRACE_CLEARED_EVENT = "trace:cleared";
 const REPLAY_PREPARE_EVENT = "replay:prepare";
 const REPLAY_OPENED_EVENT = "replay:opened";
+/** TR-027: progress of a file-mode filter pass (`tracefile.rs`). */
+const TRACE_FILE_FILTER_EVENT = "tracefile:filter";
+
+export interface TraceFileFilterProgress {
+  path: string;
+  done: number;
+  total: number;
+}
 const AUTOMATION_CLIENTS_EVENT = "automation:clients";
 
 export interface ExportRingResult {
@@ -789,6 +797,8 @@ export interface FileFilter {
   names: string[] | null;
   protocols: number[] | null;
   dirs: string[] | null;
+  /** TR-027: display filter expression, ANDed with the columns. */
+  expr?: string | null;
 }
 
 /** TR-025: one page of rows of an opened capture file. */
@@ -1128,6 +1138,10 @@ export function onReplayPrepare(
 
 export function onReplayOpened(cb: (info: ReplayInfo) => void): () => void {
   return listenEvent<ReplayInfo>(REPLAY_OPENED_EVENT, cb);
+}
+
+export function onTraceFileFilterProgress(cb: (p: TraceFileFilterProgress) => void): () => void {
+  return listenEvent<TraceFileFilterProgress>(TRACE_FILE_FILTER_EVENT, cb);
 }
 
 export function onAutomationClients(

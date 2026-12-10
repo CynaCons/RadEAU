@@ -570,7 +570,8 @@ fn trace_query_schema() -> Value {
             "toNs": { "type": "integer", "minimum": 0, "description": "Session-relative ns, inclusive" },
             "afterIdx": { "type": "integer", "minimum": 0, "description": "Return frames after this idx (the previous page's nextIdx)" },
             "limit": { "type": "integer", "minimum": 1, "maximum": 500 },
-            "from": trace_from_schema()
+            "from": trace_from_schema(),
+            "filter": { "type": "string", "description": "TR-027 display filter expression, as typed in the Trace filter bar, e.g. someip.service == 0x1234 && dir == rx, ip.src == 10.42.0.0/24 || doip && uds.sid == 0x22, name contains \"speed\"" }
         },
         "additionalProperties": false
     })

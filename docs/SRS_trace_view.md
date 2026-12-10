@@ -47,8 +47,82 @@ filter, mode or history window may re-project the whole ring once.
 | TR-024 | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history), selects it and opens its detail (switching to Sequential, clearing column filters and widening the history window as needed); a frame no longer in the ring says so; agents read the same frame with `trace_frame {idx}` | Must | Implemented | Unit: frame found in the middle of 50,000 rows, evicted and foreign indexes give the note, the request navigates to the Trace; running app: Show in Trace from the DoIP console opens the frame detail |
 | TR-025 | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 as in Wireshark, paged from the file through a frame index built in one background pass (progress shown); scrolling, column filters (run over the whole file in the core) and frame detail work as on the ring; Play feeds the live views as before and the Trace follows the replay; closing the file returns to the ring | Must | Verified | Unit: paging and filters against a 200,000-frame file; running app: a Wireshark fixture listed whole, a frame's detail equal to its ring detail after a replay |
 | TR-026 | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per frame (checkpoint every 256 frames), scrolling end to end stays within the frame budget | Should | Implemented | Release-build bench with a generated 2 M-frame pcapng: time to first rows, index memory, `ui_stats` while dragging the scrollbar |
-| TR-027 | Display filter expression: a filter bar above the Trace accepts an expression over row fields (`proto`, `src`, `dst`, `sport`, `dport`, `port`, `vlan`, `len`, `dir`, `name`, `info`, `someip.service`, `someip.method`, `someip.type`, `someip.rc`, `doip.type`, `doip.sa`, `doip.ta`, `uds.sid`, `uds.nrc`) with `==`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `matches` (regex), `in {…}`, `&&`, `\|\|`, `!`, parentheses, decimal and hex literals and IP/CIDR and MAC literals; a parse error is shown in place with its position and the previous filter keeps applying; the filter is ANDed with the column filters and runs on the ring and, in the core, over a whole file (TR-025) (plan v0.1.59) | Must | Planned | Unit: one shared grammar corpus passes in the TS and Rust parsers (valid, invalid with position, precedence); 50,000-row ring filtered within one frame budget; file mode filter over the 200,000-frame file |
-| TR-028 | Filter history and agents: the last 20 applied expressions and named saved filters are `ui` settings (autosave); `trace_query` takes `filter: <expression>` and refuses an invalid one naming the position (plan v0.1.59) | Should | Planned | Unit: history order and cap; JSON-RPC `trace_query` with a filter returns the same rows as the UI |
+| TR-027 | Display filter expression: a filter bar above the Trace accepts an expression over row fields (`proto`, `src`, `dst`, `sport`, `dport`, `port`, `vlan`, `len`, `dir`, `name`, `info`, `someip.service`, `someip.method`, `someip.type`, `someip.rc`, `doip.type`, `doip.sa`, `doip.ta`, `uds.sid`, `uds.nrc`) with `==`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `matches` (regex), `in {…}`, `&&`, `\|\|`, `!`, parentheses, decimal and hex literals and IP/CIDR and MAC literals; a parse error is shown in place with its position and the previous filter keeps applying; the filter is ANDed with the column filters and runs on the ring and, in the core, over a whole file (TR-025) (plan v0.1.59; `someip.rc` is refused for now: Trace rows carry no SOME/IP return code, §2a) | Must | Implemented | Unit: one shared grammar corpus passes in the TS and Rust parsers (valid, invalid with position, precedence); 50,000-row ring filtered within one frame budget; file mode filter over the 200,000-frame file |
+| TR-028 | Filter history and agents: the last 20 applied expressions and named saved filters are `ui` settings (autosave); `trace_query` takes `filter: <expression>` and refuses an invalid one naming the position (plan v0.1.59) | Should | Verified | Unit: history order and cap; JSON-RPC `trace_query` with a filter returns the same rows as the UI |
+
+## 2a. Display filter expressions (TR-027, TR-028)
+
+As built (v0.1.59). The bar above the Trace takes a Wireshark-flavoured
+expression. Two parsers read it: `src/runtime/filterExpr.ts` filters the UI
+ring (inside the frame budget: 50,000 rows in about 9 ms in the unit test)
+and `crates/radeau-engine/src/filter_expr.rs` filters a listed file in the
+core (TR-025) and answers `trace_query {filter}`. Both pass the same corpus,
+`fixtures/filter-corpus.json`, which holds 12 rows, 81 valid expressions with
+the rows each one matches and 37 invalid ones with the exact message and
+position. A change to the grammar changes both parsers and the corpus.
+
+- **Grammar.** From loosest to tightest: `||` / `or`, `&&` / `and`, `!` /
+  `not`, parentheses. A test is `field op value`, `field in {v1 v2 …}`
+  (commas optional) or a bare name. The operators are `==`, `!=`, `<`, `<=`,
+  `>`, `>=` (or `eq` … `ge`), `contains` and `matches`. `matches` takes a
+  regular expression with no look-around and no back-references, and both
+  parsers refuse those.
+- **Values.** Values can be decimal or `0x` hex numbers up to 2^32−1, `"text"`
+  with `\` escapes, bare words (`rx`, `someip`, `Response`), IPv4 addresses,
+  CIDR prefixes (`10.42.0.0/24`), and MAC addresses (`:` or `-`).
+- **Fields (aliases).**
+  - `proto` (`protocol`): the Protocol column. `SOME/IP` and `someip` compare
+    equal.
+  - `dir`: `rx`, `tx` or `unknown`.
+  - `len` (`frame.len`): the length on the wire.
+  - `name` and `info`: the Name and Type columns.
+  - `src` (`ip.src`): the source IPv4 address and MAC, as text the address
+    when there is one.
+  - `dst` (`ip.dst`): the destination IPv4 address.
+  - `addr` (`ip.addr`): either address.
+  - `sport`, `dport` and `port` (`udp.*port`, `tcp.*port`): set for UDP, TCP
+    and the application classes over them. They are not set for SOME/IP and
+    DoIP, whose rows carry service or addresses there.
+  - `vlan` (`vlan.id`).
+  - `someip.service`, `someip.method` and `someip.session`: set for SOME/IP
+    and SD.
+  - `someip.type`: the message type byte on the wire (`0x80`) or its name
+    (`response`).
+  - `doip.type`: the ISO 13400 payload type (`0x8001`).
+  - `doip.sa` and `doip.ta`.
+  - `uds.sid`: the first UDS byte.
+  - `uds.nrc`: the NRC of a `7F` reply.
+- **Bare names.** A protocol name (`someip`, `sd`, `doip`, `arp`, `udp`, …)
+  tests the Protocol column's class. The classes are exclusive, so `udp` does
+  not match SOME/IP over UDP. `ip` means the row has an IPv4 source, `uds`
+  means a DoIP diagnostic message with UDS data, and any other field means
+  the row has that field.
+- **Semantics.** A comparison on a field the row lacks is false, and that
+  includes `!=`, as in Wireshark. Text comparisons and regular expressions
+  ignore case. Positions count characters from 0, and the message shows
+  column = position + 1.
+- **Not carried.** `someip.rc` is refused with "'someip.rc' is not carried by
+  Trace rows". The core's row and the `frames:batch` columns do not include
+  the SOME/IP return code. Adding it means a new batch column.
+- **Name and info in the core.** `trace_query` and the file-mode filter read
+  `name`/`info` from the core's row texts. These are the `name`/`type` of
+  `trace_query` rows, for example `Service 0x1234.0x8001`. The UI ring
+  reads its own Name and Type columns, which show catalog names. An
+  expression over the other fields lists the same frames in both places.
+- **UI.**
+  - The bar shows its state as it is typed: green when applied, accent
+    when valid but not yet applied, red when invalid.
+  - An invalid expression shows a second line with the bad character
+    underlined and `<message> at column N`, and the applied filter does not
+    change.
+  - Enter or Apply applies, Escape restores the applied text, and × clears.
+  - The applied expression is saved with the column filters
+    (`ui.trace.filter.expr`).
+  - The history (`ui.trace.filterHistory`) keeps the last 20 applied
+    expressions, newest first.
+  - Named filters (`ui.trace.savedFilters`) save the applied expression.
+  - In file mode the core runs the filter over the whole file, and the file
+    strip shows `filtering the whole file… N %`.
 
 ## 3. File mode (TR-025, TR-026)
 

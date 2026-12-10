@@ -47,6 +47,8 @@ pub struct TraceQuery {
     pub limit: Option<u32>,
     /// AU-029: `{kind:"file", path}` reads a capture file instead of the ring.
     pub from: Option<TraceFrom>,
+    /// TR-028: a display filter expression (TR-027), ANDed with the rest.
+    pub filter: Option<String>,
 }
 
 /// AU-029: where `trace_query` / `trace_frame` read.
@@ -62,6 +64,7 @@ pub(crate) struct QueryFilters {
     protocols: Option<Vec<String>>,
     name_contains: Option<String>,
     dir: Option<String>,
+    expr: Option<crate::filter_expr::FilterExpr>,
 }
 
 impl QueryFilters {
@@ -70,7 +73,16 @@ impl QueryFilters {
             Some("rx" | "tx" | "unknown") | None => q.dir.clone(),
             Some(_) => return Err("dir must be rx, tx, or unknown".into()),
         };
+        // TR-028: an invalid expression is refused naming its position.
+        let expr = q
+            .filter
+            .as_deref()
+            .filter(|f| !f.trim().is_empty())
+            .map(crate::filter_expr::parse)
+            .transpose()
+            .map_err(|e| format!("filter: {e}"))?;
         Ok(Self {
+            expr,
             protocols: q
                 .protocols
                 .as_ref()
@@ -80,14 +92,22 @@ impl QueryFilters {
         })
     }
 
-    pub(crate) fn matches(&self, row: &FrameRow, q: &TraceQuery) -> bool {
+    pub(crate) fn matches(&self, row: &FrameRow, frame: &GenFrame, q: &TraceQuery) -> bool {
         matches_query(
             row,
             q,
             self.protocols.as_deref(),
             self.name_contains.as_deref(),
             self.dir.as_deref(),
-        )
+        ) && self.expr.as_ref().is_none_or(|e| {
+            e.matches(
+                frame,
+                &crate::filter_expr::RowText {
+                    name: &row.name,
+                    info: &row.r#type,
+                },
+            )
+        })
     }
 }
 
@@ -157,27 +177,14 @@ pub fn trace_query(state: &CaptureState, q: &TraceQuery) -> Result<TraceQueryRes
     let frames = state.frame_ring_snapshot()?;
     let axis_zero_ns = state.axis_zero_ns();
     let ring = ring_span(frames.iter().map(|retained| &retained.frame));
-    let protocols = q.protocols.as_ref().map(|values| {
-        values
-            .iter()
-            .map(|value| value.to_ascii_lowercase())
-            .collect::<Vec<_>>()
-    });
-    let name_contains = q
-        .name_contains
-        .as_ref()
-        .map(|value| value.to_ascii_lowercase());
-    let dir = match q.dir.as_deref() {
-        Some("rx" | "tx" | "unknown") | None => q.dir.as_deref(),
-        Some(_) => return Err("dir must be rx, tx, or unknown".into()),
-    };
+    let filters = QueryFilters::new(q)?;
 
     let mut rows = Vec::new();
     let mut total = 0u64;
     let mut next_idx = None;
     for retained in &frames {
         let row = frame_row(&retained.frame, None);
-        if !matches_query(&row, q, protocols.as_deref(), name_contains.as_deref(), dir) {
+        if !filters.matches(&row, &retained.frame, q) {
             continue;
         }
         total += 1;
@@ -581,6 +588,43 @@ mod tests {
         .unwrap();
         assert_eq!(result.total, 1);
         assert_eq!(result.rows[0].idx, 0);
+    }
+
+    #[test]
+    fn tr_028_trace_query_filter_expression_and_its_refusal() {
+        // TR-028: `trace_query {filter}` takes a TR-027 expression, ANDed
+        // with the other filters; a bad one is refused naming its position.
+        let state = state_with_frames(vec![
+            frame(0, PROTO_SOMEIP, 0.001, DIR_RX, 0x1000),
+            frame(1, PROTO_SOMEIP, 0.002, DIR_TX, 0x2000),
+            frame(2, PROTO_TCP, 0.003, DIR_RX, 0x1000),
+            frame(3, PROTO_SD, 0.004, DIR_RX, 0x1000),
+        ]);
+        let query = |filter: &str, dir: Option<&str>| {
+            trace_query(
+                &state,
+                &TraceQuery {
+                    filter: Some(filter.into()),
+                    dir: dir.map(Into::into),
+                    ..TraceQuery::default()
+                },
+            )
+        };
+        let idx = |r: TraceQueryResult| r.rows.iter().map(|row| row.idx).collect::<Vec<_>>();
+        assert_eq!(idx(query("someip || tcp", None).unwrap()), vec![0, 1, 2]);
+        assert_eq!(idx(query("someip || tcp", Some("rx")).unwrap()), vec![0, 2]);
+        assert_eq!(
+            idx(query("name contains \"0x2000\" || !dir == rx", None).unwrap()),
+            vec![1]
+        );
+        assert_eq!(idx(query("  ", None).unwrap()), vec![0, 1, 2, 3]);
+        assert_eq!(
+            query("someip && len >", None).unwrap_err(),
+            "filter: expected a value after '>' at column 16"
+        );
+        let parsed: Result<TraceQuery, _> =
+            serde_json::from_value(serde_json::json!({ "filter": "sd" }));
+        assert_eq!(trace_query(&state, &parsed.unwrap()).unwrap().total, 1);
     }
 
     #[test]

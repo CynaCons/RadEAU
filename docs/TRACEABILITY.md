@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 68 · Planned 12 · Superseded 13 · Verified 282
+**375 requirements** — Implemented 69 · Planned 10 · Superseded 13 · Verified 283
 
 ## SRS_analysis.md
 
@@ -388,8 +388,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-024 | Implemented | Jump to frame: the Trace scrolls to a frame index given by another view (DoIP console, DoIP history), selec… | `src/runtime/traceJump.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/SdStatePanel.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/traceJump.test.ts`<br>`src/views/DoipPage.render.test.tsx`<br>`src/views/SdStatePanel.render.test.tsx` |
 | TR-025 | Verified | File mode: a pcap/pcapng file opened and not playing is listed whole in the Trace, frames numbered from 1 a… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameModel.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/runtime/traceFilter.ts`<br>`src/runtime/traceJump.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts`<br>`src/runtime/traceJump.test.ts` |
 | TR-026 | Implemented | File mode scale: first rows of a 2,000,000-frame file in under 2 s, the index costs at most 16 bytes per fr… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.ts`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/traceFileStore.test.ts` |
-| TR-027 | Planned | Display filter expression: a filter bar above the Trace accepts an expression over row fields (`proto`, `sr… | — | — |
-| TR-028 | Planned | Filter history and agents: the last 20 applied expressions and named saved filters are `ui` settings (autos… | — | — |
+| TR-027 | Implemented | Display filter expression: a filter bar above the Trace accepts an expression over row fields (`proto`, `sr… | `crates/radeau-engine/src/filter_expr.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/components/TraceFilterBar.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/filterExpr.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/runtime/traceFilter.ts`<br>`src/runtime/traceSettings.ts`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/filter_expr.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/components/TraceFilterBar.render.test.tsx`<br>`src/runtime/filterExpr.test.ts`<br>`src/runtime/traceFileStore.test.ts` |
+| TR-028 | Verified | Filter history and agents: the last 20 applied expressions and named saved filters are `ui` settings (autos… | `crates/radeau-engine/src/rows.rs`<br>`src/components/TraceFilterBar.tsx`<br>`src/runtime/traceSettings.ts` | `crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/components/TraceFilterBar.render.test.tsx`<br>`src/runtime/filterExpr.test.ts` |
 
 ## SRS_visual_ui.md
 

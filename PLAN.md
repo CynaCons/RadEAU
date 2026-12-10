@@ -414,10 +414,11 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.59 — Trace display filter expressions
 **Goal:** A Wireshark-style expression filter over the Trace, on the ring and over a whole file, with history and the same filter for agents (backlog "Wireshark-grade expression display filter"). IDs: TR-027, TR-028 (new).
-- [ ] Grammar and evaluator in Rust (core: file mode and `trace_query`) and TypeScript (UI ring), one shared corpus of valid/invalid expressions with positions in `fixtures/filter-corpus.json` (TR-027) [agent: claude] *veto: two parsers on one corpus, like the old dual decoder, to keep ring filtering in the UI frame budget*
-- [ ] Filter bar above the Trace: inline error with position, previous filter kept, ANDed with column filters; file-mode filter runs in the core with progress (TR-027) [agent: claude]
-- [ ] History (20) and named saved filters as `ui` settings; `trace_query {filter}` refuses invalid expressions with the position (TR-028) [agent: claude]
-- [ ] Tests: corpus in both parsers, 50,000-row ring within one frame budget, 200,000-frame file [agent: claude]
+- [x] Grammar and evaluator in Rust (core: file mode and `trace_query`) and TypeScript (UI ring), one shared corpus of valid/invalid expressions with positions in `fixtures/filter-corpus.json` (TR-027) [agent: claude] *veto: two parsers on one corpus, like the old dual decoder, to keep ring filtering in the UI frame budget*
+- [x] Filter bar above the Trace: inline error with position, previous filter kept, ANDed with column filters; file-mode filter runs in the core with progress (TR-027) [agent: claude]
+- [x] History (20) and named saved filters as `ui` settings; `trace_query {filter}` refuses invalid expressions with the position (TR-028) [agent: claude]
+- [x] Tests: corpus in both parsers, 50,000-row ring within one frame budget, 200,000-frame file [agent: claude]
+- Done (v0.1.59): both parsers pass the corpus (81 valid, 37 invalid). The UI filters 50,000 ring rows in 8.6–9 ms. The core filters a 200,406-frame file in 0.52 s (debug). In the running app, three expressions listed the same frames in the UI and in `trace_query`: 254, 219 and 143 frames, counted over the frames the UI ring holds. `someip.rc` is refused because rows carry no return code. In the core, `name` and `info` are the core row texts. TR-027 is Implemented and TR-028 Verified.
 
 ### v0.1.60 — A rotated recording plays as one
 **Goal:** A recording rotated into several files (CP-018) opens, replays, lists and plots as one; v0.1.46 found the parts only replay one by one. ID: CP-043 (new).
