@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 69 · Planned 8 · Superseded 13 · Verified 285
+**375 requirements** — Implemented 42 · Planned 8 · Superseded 13 · Verified 312
 
 ## SRS_analysis.md
 
@@ -246,37 +246,37 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
-| GR-001 | Implemented | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | `src/graph/engine/canvas2d.ts` | `src/graph/engine/pack.test.ts` |
-| GR-002 | Implemented | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | `src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
-| GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx`<br>`src/views/PtpChart.tsx` | — |
-| GR-004 | Implemented | Clip-space projection from a bounds uniform; clip to plot rect | `src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
-| GR-005 | Implemented | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
-| GR-006 | Verified | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/contextLossHotkey.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/graphStats.ts` | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.test.ts` |
-| GR-007 | Implemented | Strokes wider than 1 px via triangle geometry | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
-| GR-008 | Implemented | Error boundary with retry / switch / log export | `src/graph/ChartPane.tsx` | — |
-| ZM-001 | Implemented | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| ZM-002 | Implemented | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| ZM-003 | Implemented | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | — |
-| AS-001 | Implemented | manual_locked and window_auto modes; explicit Y set switches to locked | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| AS-002 | Implemented | Window-auto scans only in-window samples via binary search, skipping hidden series | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| AS-003 | Implemented | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| AS-004 | Implemented | Deadband max(0.05, 1% of span) per bound | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
-| LM-001 | Implemented | One rAF loop per plot; engines draw only in handle calls | `src/graph/ChartPane.tsx`<br>`src/graph/engine/base.ts` | — |
-| LM-002 | Implemented | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | — |
-| LM-003 | Verified | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts`<br>`src/graph/feed.ts` | `src/graph/engine/webgl2.test.ts`<br>`src/graph/feed.test.ts` |
-| LM-004 | Implemented | Loop inputs via refs; start effect independent of viewport | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | — |
-| LM-005 | Implemented | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 f… | `crates/radeau-engine/src/ui.rs`<br>`src/graph/ChartPane.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameLimit.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameLimit.test.ts`<br>`src/runtime/frameRate.test.ts` |
-| MG-001 | Implemented | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts` | `src/graph/plotState.test.ts` |
-| MG-002 | Implemented | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
-| MG-003 | Implemented | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | — |
+| GR-001 | Verified | Plot every sample in the visible window with no decimation, bucketing, stride sampling, or envelope reduction | `src/graph/engine/canvas2d.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts` |
+| GR-002 | Verified | Data ownership, viewport policy, autoscale above the engine layer; one identical handle across engines | `src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/layout.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/layout.test.ts` |
+| GR-003 | Verified | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx`<br>`src/views/PtpChart.tsx` | `src/graph/ChartPane.verify.test.tsx` |
+| GR-004 | Verified | Clip-space projection from a bounds uniform; clip to plot rect | `src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/layout.test.ts` |
+| GR-005 | Verified | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts` |
+| GR-006 | Verified | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `crates/radeau-engine/src/ui.rs`<br>`src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/contextLossHotkey.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/graphStats.ts` | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.test.ts` |
+| GR-007 | Verified | Strokes wider than 1 px via triangle geometry | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts` |
+| GR-008 | Verified | Error boundary with retry / switch / log export | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts` | `src/graph/ChartPane.verify.test.tsx` |
+| ZM-001 | Verified | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
+| ZM-002 | Verified | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
+| ZM-003 | Verified | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | `src/graph/ChartPane.tsx`<br>`src/graph/hover.ts`<br>`src/graph/measure.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/hover.test.ts` |
+| AS-001 | Verified | manual_locked and window_auto modes; explicit Y set switches to locked | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
+| AS-002 | Verified | Window-auto scans only in-window samples via binary search, skipping hidden series | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
+| AS-003 | Verified | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
+| AS-004 | Verified | Deadband max(0.05, 1% of span) per bound | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
+| LM-001 | Verified | One rAF loop per plot; engines draw only in handle calls | `src/graph/ChartPane.tsx`<br>`src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/engine/webgl2.test.ts` |
+| LM-002 | Verified | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | `src/graph/ChartPane.verify.test.tsx` |
+| LM-003 | Verified | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/webgl2.test.ts`<br>`src/graph/feed.test.ts` |
+| LM-004 | Verified | Loop inputs via refs; start effect independent of viewport | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts` | `src/graph/ChartPane.verify.test.tsx` |
+| LM-005 | Verified | A user setting caps the frame rate of every render loop (plots and the frame-rate clock) at 30, 60 or 120 f… | `crates/radeau-engine/src/ui.rs`<br>`src/graph/ChartPane.tsx`<br>`src/graph/hover.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameLimit.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameLimit.test.ts`<br>`src/runtime/frameRate.test.ts` |
+| MG-001 | Verified | ≤ 2 stacked panes, drag-and-drop assignment, one shared X range | `src/graph/ChartPane.tsx`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/plotState.test.ts` |
+| MG-002 | Verified | Cursor sync via external store without echo | `src/graph/plotState.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/plotState.test.ts` |
+| MG-003 | Verified | Cursor motion re-renders only chip and cells; one shared buffer per signal | `src/graph/MeasureReadout.tsx`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `src/graph/ChartPane.verify.test.tsx`<br>`src/views/SignalsView.verify.test.tsx` |
 | MG-004 | Verified | Per-pane CSV export of the visible window with units: the Export button (Session cluster; split, a menu pic… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src-tauri/src/commands.rs`<br>`src/App.tsx`<br>`src/graph/plotExport.ts`<br>`src/graph/plotState.ts`<br>`src/graph/viewport.ts`<br>`src/runtime/desktop.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`src/graph/plotExport.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
-| MG-005 | Implemented | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the … | `src/graph/ChartPane.tsx`<br>`src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
+| MG-005 | Verified | With two panes, dragging a row of the plotted signals list onto the other pane moves the signal there (the … | `src/graph/ChartPane.tsx`<br>`src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
 | MG-006 | Verified | In split view the 2 px rule between the panes is a resize grip (4 px hit area, `row-resize` cursor): draggi… | `src/graph/signalsSettings.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalsSettings.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
-| GR-009 | Implemented | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
-| GR-010 | Implemented | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–72… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
-| GR-011 | Implemented | A search box above the signal list: a signal matches when its name contains every typed word, in any order,… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
-| GR-012 | Implemented | The plotted signals list accepts a signal dragged from the signal list, highlights while the drag is over i… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx` |
-| GR-013 | Implemented | Signal list rows never wrap: id, event count and unit cells keep their width and the name is shortened with… | `src/views/SignalsView.tsx` | `src/views/SignalsView.lists.test.tsx` |
+| GR-009 | Verified | Plot decoded catalog signals: the core decodes the requested signals of every retained SOME/IP message (all… | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts` |
+| GR-010 | Verified | The signal list and the plotted signals list each have a drag handle on their right edge, limited to 220–72… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx`<br>`src/views/SignalsView.verify.test.tsx` |
+| GR-011 | Verified | A search box above the signal list: a signal matches when its name contains every typed word, in any order,… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx`<br>`src/views/SignalsView.verify.test.tsx` |
+| GR-012 | Verified | The plotted signals list accepts a signal dragged from the signal list, highlights while the drag is over i… | `src/graph/signalLists.ts`<br>`src/views/SignalsView.tsx` | `src/graph/signalLists.test.ts`<br>`src/views/SignalsView.lists.test.tsx`<br>`src/views/SignalsView.verify.test.tsx` |
+| GR-013 | Verified | Signal list rows never wrap: id, event count and unit cells keep their width and the name is shortened with… | `src/views/SignalsView.tsx` | `src/views/SignalsView.lists.test.tsx`<br>`src/views/SignalsView.verify.test.tsx` |
 | GR-014 | Verified | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/ChartPane.tsx`<br>`src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotExport.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
 | GR-015 | Verified | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
@@ -441,7 +441,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (21): DG-016, DG-036, DG-049, DG-051, DG-053, NS-004, GR-003, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023, VU-040, VU-041.
+Implemented requirements with no test trace yet (14): DG-016, DG-036, DG-049, DG-051, DG-053, NS-004, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023, VU-040, VU-041.
 
 ## Untraced source files
 
