@@ -106,8 +106,22 @@ impl CapFile {
 
 impl Read for CapFile {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let last = self.parts.len().saturating_sub(1);
         while let Some((file, part_len)) = self.parts.get_mut(self.current) {
-            let n = file.read(buf)?;
+            // A part before the last ends at the length it had when the set
+            // opened, where the next part's stream offsets start; only the
+            // last part (a recording still being written) may run on.
+            let n = if self.current < last {
+                let left = (self.starts[self.current] + *part_len).saturating_sub(self.pos);
+                let take = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+                if take == 0 && !buf.is_empty() {
+                    0
+                } else {
+                    file.read(&mut buf[..take])?
+                }
+            } else {
+                file.read(buf)?
+            };
             if n > 0 || buf.is_empty() {
                 self.pos += n as u64;
                 return Ok(n);
@@ -157,6 +171,11 @@ fn part_name(name: &str) -> Option<PartName> {
         .strip_suffix(".pcapng.gz")
         .or_else(|| name.strip_suffix(".pcapng"))?;
     let rest = base.strip_prefix("radeau-")?;
+    // Byte positions below: a non-ASCII name (any file in the folder) is
+    // not a part, never a split inside a character.
+    if !rest.is_ascii() {
+        return None;
+    }
     let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
     let (stamp, part) = match rest.len() {
         15 => (rest, 0),
@@ -219,9 +238,41 @@ fn is_single(path: &str) -> bool {
     SINGLE.lock().is_ok_and(|list| list.contains(&path))
 }
 
+type CommentKey = (PathBuf, u64, Option<std::time::SystemTime>);
+type Comment = Result<Option<String>, String>;
+
+/// Section comments read, by path, size and modification time: every open
+/// of a set (each Trace page, seek or Signals read) checks all its parts.
+static COMMENTS: Mutex<Vec<(CommentKey, Comment)>> = Mutex::new(Vec::new());
+/// Comments kept, at most (the oldest go first).
+const COMMENTS_KEPT: usize = 1_024;
+
 /// The section comment of a capture file (RadEAU writes the session in it),
-/// `Err` when the file does not read as pcapng.
-fn session_comment(path: &Path) -> Result<Option<String>, String> {
+/// `Err` when the file does not read as pcapng; cached while the file is
+/// unchanged.
+fn session_comment(path: &Path) -> Comment {
+    let key = std::fs::metadata(path)
+        .ok()
+        .map(|m| (path.to_path_buf(), m.len(), m.modified().ok()));
+    if let Some(key) = &key {
+        if let Ok(cache) = COMMENTS.lock() {
+            if let Some((_, c)) = cache.iter().find(|(k, _)| k == key) {
+                return c.clone();
+            }
+        }
+    }
+    let comment = read_session_comment(path);
+    if let (Some(key), Ok(mut cache)) = (key, COMMENTS.lock()) {
+        if cache.len() >= COMMENTS_KEPT {
+            drop(cache.remove(0));
+        }
+        cache.retain(|(k, _)| k.0 != key.0);
+        cache.push((key, comment.clone()));
+    }
+    comment
+}
+
+fn read_session_comment(path: &Path) -> Comment {
     let plain = resolve(&path.to_string_lossy())?;
     let mut file = File::open(&plain).map_err(|e| e.to_string())?;
     let mut reader = radeau_pcap::PcapReader::new();
@@ -332,8 +383,15 @@ pub fn rotated_set(path: &str) -> Option<RotatedSet> {
 /// Opens `path` for reading, inflating a gzip file first (CP-040); a part of
 /// a rotated recording opens as its whole set (CP-043).
 pub fn open(path: &str) -> Result<CapFile, String> {
-    let paths = match rotated_set(path) {
-        Some(set) => set.parts,
+    open_with_set(path).map(|(file, _)| file)
+}
+
+/// [`open`], with the set it opened: the parts the stream chains are the
+/// ones listed, even when the recorder rotates in between.
+pub fn open_with_set(path: &str) -> Result<(CapFile, Option<RotatedSet>), String> {
+    let set = rotated_set(path);
+    let paths = match &set {
+        Some(set) => set.parts.clone(),
         None => vec![PathBuf::from(path)],
     };
     let mut parts = Vec::with_capacity(paths.len());
@@ -347,7 +405,7 @@ pub fn open(path: &str) -> Result<CapFile, String> {
             .len();
         parts.push((file, len));
     }
-    Ok(CapFile::new(parts))
+    Ok((CapFile::new(parts), set))
 }
 
 /// CP-043 tests: the 5 s simulator fixture looped 12 times (about 2.5 MiB),
@@ -438,6 +496,9 @@ mod tests {
             Some(("radeau-20261210-101500".into(), 2))
         );
         for other in [
+            // Non-ASCII: byte 15 falls inside 'é' (split_at panicked).
+            "radeau-20261210-10150\u{e9}001.pcapng",
+            "radeau-20261210-1015\u{e9}00.pcapng",
             "radeau-20261210-101500.pcap",
             "radeau-20261210-1015.pcapng",
             "radeau-20261210-101500-2.pcapng",
@@ -483,6 +544,71 @@ mod tests {
             file.read_exact(&mut buf).unwrap();
             assert_eq!(&buf[..], &chained[at as usize..at as usize + 4], "at {at}");
         }
+    }
+
+    #[test]
+    fn cp_043_gzip_parts_chain_and_seek_like_plain_ones() {
+        // CP-043 with CP-040: compressed parts inflate one by one and chain at
+        // the same boundaries; a part that grows after the set opened (the
+        // recorder still writing) does not shift the parts after it.
+        let (_, parts) = test_rotated_recording();
+        let dir = std::env::temp_dir().join(format!("radeau-cp043-gz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let chained: Vec<u8> = parts
+            .iter()
+            .flat_map(|p| std::fs::read(p).unwrap())
+            .collect();
+        let mut copies = Vec::new();
+        for (n, p) in parts.iter().enumerate() {
+            let name = p.file_name().unwrap().to_str().unwrap();
+            let bytes = std::fs::read(p).unwrap();
+            let to = if n == 0 {
+                dir.join(name)
+            } else {
+                dir.join(format!("{name}.gz"))
+            };
+            if n == 0 {
+                std::fs::write(&to, &bytes).unwrap();
+            } else {
+                let mut enc =
+                    flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+                enc.write_all(&bytes).unwrap();
+                std::fs::write(&to, enc.finish().unwrap()).unwrap();
+            }
+            copies.push(to);
+        }
+        for from in &copies {
+            let set = rotated_set(s(from)).unwrap();
+            assert_eq!(&set.parts, &copies, "{from:?}");
+            let mut file = open(s(from)).unwrap();
+            assert_eq!(file.len(), chained.len() as u64);
+            let mut read = Vec::new();
+            file.read_to_end(&mut read).unwrap();
+            assert!(read == chained, "{from:?}");
+        }
+        let mut file = open(s(&copies[2])).unwrap();
+        let b1 = std::fs::metadata(&parts[0]).unwrap().len();
+        let b2 = b1 + std::fs::metadata(&parts[1]).unwrap().len();
+        for at in [b1 - 1, b1, b2 - 2, b2, b2 + 1] {
+            file.seek(SeekFrom::Start(at)).unwrap();
+            let mut buf = [0u8; 2];
+            file.read_exact(&mut buf).unwrap();
+            assert_eq!(&buf[..], &chained[at as usize..at as usize + 2], "at {at}");
+        }
+        // Part 0 grows after the open: the stream still runs on into part 1
+        // at the offset the set was opened with.
+        let mut file = open(s(&copies[0])).unwrap();
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&copies[0])
+            .unwrap()
+            .write_all(&[0xAA; 100])
+            .unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert!(read == chained);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

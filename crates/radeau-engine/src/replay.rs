@@ -597,8 +597,7 @@ pub fn reader_at(
 /// memory (a 64 KiB read buffer plus one checkpoint per 5,000 frames),
 /// progress at most every 250 ms for files above 16 MiB.
 pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIndex), String> {
-    let set = crate::capfile::rotated_set(path);
-    let mut file = crate::capfile::open(path)?;
+    let (mut file, set) = crate::capfile::open_with_set(path)?;
     let total = file.len();
     // CP-043: every part of a set is one pcapng section; the frame index at
     // which each section starts splits the frames by part.
