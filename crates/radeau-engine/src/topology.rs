@@ -291,7 +291,7 @@ impl Topology {
         match frame.proto {
             PROTO_SOMEIP => {
                 let svc = frame.svc;
-                match frame.msg_type {
+                match crate::codes::someip_base_ty(frame.msg_type) {
                     SOMEIP_TY_NOTIFICATION | SOMEIP_TY_RESPONSE | SOMEIP_TY_ERROR => {
                         if !node.offers.iter().any(|(s, _)| *s == svc)
                             && node.offers.len() < MAX_SERVICES

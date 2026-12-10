@@ -187,6 +187,43 @@ impl FrameRing {
         last
     }
 
+    /// Session time of retained frame `idx`.
+    pub(crate) fn frame_t_s(&self, idx: u64) -> Option<f64> {
+        let front = self.frames.front()?.idx;
+        let pos = idx.checked_sub(front)? as usize;
+        self.frames
+            .get(pos)
+            .filter(|f| f.idx == idx)
+            .or_else(|| self.frames.iter().find(|f| f.idx == idx))
+            .map(|f| f.t_s)
+    }
+
+    /// SP-033, SP-034: the retained frames before `idx` that a SOME/IP
+    /// message completed at `idx` can span (the last
+    /// [`crate::someip_stream::LOOKBACK_S`], bounded), oldest first. Only
+    /// the frames that can matter (TP segments, TCP) are returned.
+    pub(crate) fn lookback(&self, idx: u64, t_s: f64) -> Vec<&BufferedFrame> {
+        let Some(front) = self.frames.front() else {
+            return Vec::new();
+        };
+        let end = idx
+            .checked_sub(front.idx)
+            .map(|p| p as usize)
+            .filter(|&p| self.frames.get(p).is_some_and(|f| f.idx == idx))
+            .unwrap_or_else(|| self.frames.partition_point(|f| f.idx < idx));
+        let from = t_s - crate::someip_stream::LOOKBACK_S;
+        let mut out: Vec<&BufferedFrame> = self
+            .frames
+            .range(..end)
+            .rev()
+            .take(crate::someip_stream::LOOKBACK_FRAMES)
+            .take_while(|f| f.t_s >= from)
+            .filter(|f| crate::someip_stream::SomeIpStreams::wants(&f.frame))
+            .collect();
+        out.reverse();
+        out
+    }
+
     /// Appends a full frame and evicts oldest frames for either hard bound.
     pub fn push(&mut self, frame: GenFrame, wire: Vec<u8>) {
         self.greatest_seen = Some(
@@ -223,13 +260,25 @@ impl FrameRing {
         });
         let found = by_position.or_else(|| self.frames.iter().find(|frame| frame.idx == idx));
         if let Some(frame) = found {
-            return Ok(dissect_captured(
+            let mut detail = dissect_captured(
                 frame.idx,
                 frame.t_s,
                 &frame.wire,
                 frame.frame.wire_len as usize,
                 catalog,
-            ));
+            );
+            if crate::someip_stream::SomeIpStreams::wants(&frame.frame) {
+                // SP-033, SP-034: what this frame does to the messages in
+                // flight needs the frames before it.
+                let prior = self.lookback(frame.idx, frame.t_s);
+                crate::someip_stream::annotate(
+                    &mut detail,
+                    prior.iter().map(|f| (f.idx, f.t_s, f.wire.as_slice())),
+                    &frame.wire,
+                    catalog,
+                );
+            }
+            return Ok(detail);
         }
         match self.greatest_seen {
             Some(seen) if idx <= seen => Err("frame no longer buffered".into()),
@@ -531,6 +580,7 @@ fn dissect_layers(
     });
     let l4_offset = l3_offset + ihl;
     if ip_packet.protocol == ipv4::PROTOCOL_TCP {
+        let mut decoded = None;
         match tcp::TcpSegment::parse(ip_packet.payload) {
             Ok(s) => {
                 let names = [
@@ -581,12 +631,15 @@ fn dissect_layers(
                         payload_offset,
                     )
                 {
-                    data_layer(&mut layers, s.payload.len());
+                    match dissect_someip_tcp(&mut layers, s.payload, payload_offset, catalog) {
+                        Some(found) => decoded = found,
+                        None => data_layer(&mut layers, s.payload.len()),
+                    }
                 }
             }
             Err(e) => layers.push(malformed("TCP", e)),
         }
-        return detail(idx, t_s, wire, payload_offset, layers);
+        return detail_with_decoded(idx, t_s, wire, payload_offset, layers, decoded);
     }
     if ip_packet.protocol == ipv4::PROTOCOL_ICMP {
         add_icmp(&mut layers, ip_packet.payload, l4_offset, "ICMP");
@@ -730,12 +783,10 @@ fn dissect_layers(
     let (header, payload) = someip::parse_cut(datagram.payload).expect("plausibility checked");
     payload_offset = someip_offset + someip::HEADER_LEN;
     add_someip_layer(&mut layers, &header, someip_offset, 1);
-    if header.service_id == someip::SD_SERVICE_ID && header.method_id == someip::SD_METHOD_ID {
-        layers.push(crate::dissect_auto::sd_layer(payload, payload_offset));
-    } else {
-        crate::dissect_auto::someip_secoc(&mut layers, hints, &header, payload, payload_offset);
-    }
+    let whole = someip_body(&mut layers, hints, &header, payload, payload_offset);
+    // SP-033: a TP segment's signals decode from the reassembled message.
     let decoded = catalog
+        .filter(|_| whole)
         .and_then(|c| c.event(header.service_id, header.method_id))
         .map(|event| radeau_catalog::decode(&event.signals, payload));
     let first_len = 8usize.saturating_add(header.length as usize);
@@ -1168,11 +1219,148 @@ fn add_someip_layer(
             format!("SOME/IP ({number})")
         },
         summary: format!(
-            "0x{:04X}:0x{:04X} · session 0x{:04X}",
-            h.service_id, h.method_id, h.session_id
+            "0x{:04X}:0x{:04X} · session 0x{:04X}{}",
+            h.service_id,
+            h.method_id,
+            h.session_id,
+            if someip::type_mismatch(h) {
+                " · ⚑ type/method-id mismatch"
+            } else {
+                ""
+            }
         ),
-        fields: crate::dissect_auto::someip_fields(h, offset),
+        fields: {
+            let mut fields = crate::dissect_auto::someip_fields(h, offset);
+            // SP-020: flagged, never dropped.
+            if someip::type_mismatch(h) {
+                fields.push(field(
+                    "⚑ Mismatch",
+                    if h.method_id & 0x8000 == 0 {
+                        "event type, but the method id lacks the event bit (0x8000)".into()
+                    } else {
+                        "request type, but the method id has the event bit (0x8000)".into()
+                    },
+                    offset + 2,
+                    2,
+                ));
+            }
+            fields
+        },
     });
+}
+
+/// The layers after a SOME/IP header: SD, a TP segment's header (SP-033),
+/// or SecOC. False when the payload is a TP segment, not the whole message.
+fn someip_body(
+    layers: &mut Vec<FrameLayer>,
+    hints: Option<&radeau_restbus::DecodeHints>,
+    h: &someip::SomeIpHeader,
+    payload: &[u8],
+    offset: usize,
+) -> bool {
+    if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID {
+        layers.push(crate::dissect_auto::sd_layer(payload, offset));
+        return true;
+    }
+    if someip::is_tp(h.message_type) {
+        match someip::parse_tp(payload) {
+            Ok((tp, data)) => layers.push(FrameLayer {
+                protocol: "SOME/IP-TP".into(),
+                summary: format!(
+                    "offset {} · {} · {} bytes",
+                    tp.offset,
+                    if tp.more {
+                        "more segments follow"
+                    } else {
+                        "last segment"
+                    },
+                    data.len()
+                ),
+                fields: vec![
+                    field(
+                        "Offset",
+                        format!("{} ({} × 16)", tp.offset, tp.offset / 16),
+                        offset,
+                        4,
+                    ),
+                    field(
+                        "More segments",
+                        if tp.more { "1" } else { "0" }.into(),
+                        offset + 3,
+                        1,
+                    ),
+                    field(
+                        "Segment data",
+                        format!("{} bytes", data.len()),
+                        offset + someip::TP_HEADER_LEN,
+                        data.len(),
+                    ),
+                ],
+            }),
+            Err(e) => layers.push(malformed("SOME/IP-TP", e)),
+        }
+        return false;
+    }
+    crate::dissect_auto::someip_secoc(layers, hints, h, payload, offset);
+    true
+}
+
+/// SP-034: the SOME/IP messages of a TCP segment that starts on a message
+/// boundary: magic cookies named, a message that goes on in the next
+/// segment marked. `None` when the segment does not start on a message.
+/// The decoded signals are the first whole message's.
+fn dissect_someip_tcp(
+    layers: &mut Vec<FrameLayer>,
+    payload: &[u8],
+    offset: usize,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> Option<Option<Vec<radeau_catalog::DecodedSignal>>> {
+    crate::someip_stream::tcp_first_message(payload)?;
+    let mut decoded = None;
+    let mut pos = 0usize;
+    let mut number = 1;
+    while let Some(total) = crate::someip_stream::someip_message_len(&payload[pos..]) {
+        let (h, p) = someip::parse_cut(&payload[pos..]).expect("framing checked the header");
+        if someip::is_magic_cookie(&h) {
+            layers.push(FrameLayer {
+                protocol: "SOME/IP magic cookie".into(),
+                summary: format!(
+                    "{} · skipped",
+                    if h.method_id == 0 {
+                        "client → server"
+                    } else {
+                        "server → client"
+                    }
+                ),
+                fields: crate::dissect_auto::someip_fields(&h, offset + pos),
+            });
+        } else {
+            add_someip_layer(layers, &h, offset + pos, number);
+            number += 1;
+            if pos + total > payload.len() {
+                let last = layers.last_mut().expect("just pushed");
+                last.summary.push_str(&format!(
+                    " · {} of {} bytes here, continues in the next segment",
+                    payload.len() - pos,
+                    total
+                ));
+                break;
+            }
+            if decoded.is_none() {
+                decoded = catalog
+                    .and_then(|c| c.event(h.service_id, h.method_id))
+                    .map(|event| radeau_catalog::decode(&event.signals, p));
+            }
+        }
+        pos += total;
+        if pos >= payload.len() {
+            break;
+        }
+    }
+    if pos < payload.len() && crate::someip_stream::someip_message_len(&payload[pos..]).is_none() {
+        data_layer(layers, payload.len() - pos);
+    }
+    Some(decoded)
 }
 fn add_icmp(layers: &mut Vec<FrameLayer>, bytes: &[u8], offset: usize, name: &str) {
     match icmp::IcmpPacket::parse(bytes) {
@@ -1332,12 +1520,7 @@ fn dissect_ip_transport(
                     let (h, p) = someip::parse_cut(u.payload).expect("plausible");
                     add_someip_layer(layers, &h, app, 1);
                     let body = app + someip::HEADER_LEN;
-                    if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID
-                    {
-                        layers.push(crate::dissect_auto::sd_layer(p, body));
-                    } else {
-                        crate::dissect_auto::someip_secoc(layers, hints, &h, p, body);
-                    }
+                    someip_body(layers, hints, &h, p, body);
                     return body;
                 }
                 if !add_udp_application(layers, u.src_port, u.dst_port, u.payload, app) {
@@ -1367,6 +1550,7 @@ fn dissect_ip_transport(
                 } else {
                     if !t.payload.is_empty()
                         && !add_tcp_application(layers, t.src_port, t.dst_port, t.payload, app)
+                        && dissect_someip_tcp(layers, t.payload, app, None).is_none()
                     {
                         data_layer(layers, t.payload.len());
                     }

@@ -504,7 +504,9 @@ SRS_protocols §7 (`ICMPv6`, `IGMP`, `DHCP`, `DNS`, `NTP`, `SSDP`, `PTP`,
 class code renders `Unknown (n)`, never a default protocol. Per class, Name
 and Type read:
 SOME/IP — catalog name, Type Notification / Request / Request-no-return /
-Response / Error; SD — the first entry kind (Offer, Find, StopOffer,
+Response / Error, followed by ` · TP @<offset> more|last` for a SOME/IP-TP
+segment (SP-033), ` · TCP` for a message carried over TCP (SP-034) and
+` · ⚑ type/method-id mismatch` (SP-020); SD — the first entry kind (Offer, Find, StopOffer,
 Subscribe, StopSubscribe, SubscribeAck, SubscribeNack), Name
 `<kind> · <source>`; gPTP — Type Sync / Follow_Up / Pdelay_Req / Pdelay_Resp /
 Pdelay_Resp_Follow_Up / Announce / Signaling, Name `<Type> · <source>`;

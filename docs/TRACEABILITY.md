@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 68 · Planned 32 · Superseded 13 · Verified 262
+**375 requirements** — Implemented 68 · Planned 29 · Superseded 13 · Verified 265
 
 ## SRS_analysis.md
 
@@ -108,7 +108,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-039 | Verified | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blo… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-040 | Verified | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
 | CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
-| CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
+| CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-engine/src/tcp_stream.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
 | CP-043 | Planned | A rotated recording plays as one: opening any part of a set (`radeau-<start>.pcapng`, `…-001.pcapng`, `…-00… | — | — |
 
 ## SRS_diagnostics.md
@@ -159,7 +159,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-046 | Verified | `diag_db_import` / `diag_db_status`; a failed import keeps the previous database | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/diagdb.rs` | `crates/radeau-engine/src/diagdb.rs` |
 | DG-047 | Verified | `diag_services` word search and `diag_service` detail | `crates/radeau-diagdb/src/query.rs`<br>`crates/radeau-engine/src/diagdb.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`crates/radeau-engine/src/diagdb.rs` |
 | DG-048 | Verified | Loaded database supplies per-target P2/P2\* defaults | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs` | `crates/radeau-diagdb/src/tests/mod.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip.rs` |
-| DG-049 | Implemented | DoIP messages are extracted from captured frames on TCP and UDP 13400 (IPv4, IPv6, VLAN): per connection an… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-mcp/src/lib.rs` | — |
+| DG-049 | Implemented | DoIP messages are extracted from captured frames on TCP and UDP 13400 (IPv4, IPv6, VLAN): per connection an… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/tcp_stream.rs`<br>`crates/radeau-mcp/src/lib.rs` | — |
 | DG-050 | Implemented | Diagnostic messages are paired into requests: tester→ECU request with ACK/NACK, every 0x78 and the final re… | `crates/radeau-diagdb/src/lib.rs`<br>`crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` | `crates/radeau-diagdb/src/tests/mod.rs` |
 | DG-051 | Implemented | The console source is the frame ring while live or replaying (incremental, new rows as frames arrive) or a … | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/doipConsole.ts`<br>`src/views/DoipPage.tsx` | — |
 | DG-052 | Implemented | DoIP page › Console lists the requests (time, tester, ECU, service name from the database else SID name, re… | `src/views/DoipPage.tsx` | `src/runtime/doipConsole.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
@@ -192,7 +192,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-017 | Verified | L2 classes (LLDP, AVTP, MACsec, EAPOL) classified by EtherType and dissected (TLVs, AVTP subtypes, SecTAG, … | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs` | `crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs` |
 | SP-018 | Verified | TCP application classes (HTTP request/status lines + headers, TLS record/handshake with SNI and ALPN, SSH b… | `crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs` | `crates/ecu-netsim/src/standard_traffic.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs` |
 | SP-019 | Verified | Message-type semantics as shipped: 0x00/0x01/0x02/0x80/0x81 are preserved in the Trace type columns; simula… | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-proto/src/someip.rs` | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-proto/src/someip.rs` |
-| SP-020 | Planned | Type/method-id inconsistencies (an event type without the method high bit, or a request type with it) are f… | — | — |
+| SP-020 | Verified | Type/method-id inconsistencies (an event type without the method high bit, or a request type with it) are f… | `crates/ecu-netsim/src/someip_transport.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/wireCodes.ts` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.test.ts` |
 | SP-021 | Verified | Whole-byte payload decode against the catalog: big-endian base types at fixed offsets; physical = raw × fac… | `crates/radeau-catalog/src/lib.rs` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/dissect.rs` |
 | SP-022 | Planned | Per-service byte-order override and MSB0 bit slices in payload decode, core and UI decoders bit-identical | — | — |
 | SP-023 | Verified | AUTOSAR UdpNm on the UDP ports a loaded rest-bus config names: source node id, control bit vector with name… | `crates/radeau-engine/src/dissect_auto.rs`<br>`crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-restbus/src/hints.rs` | `crates/radeau-engine/src/dissect_auto.rs`<br>`crates/radeau-restbus/src/lib.rs` |
@@ -205,8 +205,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | SP-030 | Verified | Per-event E2E protection (profile P04–P07, data id, transformer offset, header offset/length) kept in the c… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-restbus/src/lib.rs` |
 | SP-031 | Verified | Catalog decode honours each signal's byte order and labels bitfield values | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
 | SP-032 | Verified | A C++ fixed-width type (`uint8_t`…`uint64_t`, `int8_t`…`int64_t`, optionally `std::`; also `bool`, `float`,… | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/lib.rs` |
-| SP-033 | Planned | SOME/IP-TP (message type with the TP flag 0x20): segments are reassembled per (addresses, ports, service, m… | — | — |
-| SP-034 | Planned | SOME/IP over TCP: messages are read from each TCP connection's reassembled byte stream (the bounded reassem… | — | — |
+| SP-033 | Verified | SOME/IP-TP (message type with the TP flag 0x20): segments are reassembled per (addresses, ports, service, m… | `crates/ecu-netsim/src/someip_transport.rs`<br>`crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/wireCodes.ts` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.test.ts` |
+| SP-034 | Verified | SOME/IP over TCP: messages are read from each TCP connection's reassembled byte stream (the bounded reassem… | `crates/ecu-netsim/src/someip_transport.rs`<br>`crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/tcp_stream.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/wireCodes.ts` | `crates/ecu-netsim/src/main.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-proto/src/someip.rs`<br>`src/runtime/frameModel.test.ts` |
 | SP-035 | Planned | Variable-size members no longer end the layout: a `VECTOR` / variable `ARRAY` with its array length field, … | — | — |
 | SP-036 | Planned | Classic-platform System Description ingest: SOME/IP service instances (`PROVIDED-SOMEIP-SERVICE-INSTANCE` /… | — | — |
 | SD-001 | Superseded | Server lifecycle: initial delay → doubling repetition → cyclic main phase; StopOffer via TTL 0 | — | — |
@@ -445,7 +445,7 @@ Implemented requirements with no test trace yet (21): DG-016, DG-036, DG-049, DG
 
 ## Untraced source files
 
-Implementation files that reference no requirement (50). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (49). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/lib.rs`
 - `crates/doip-ecu-sim/src/main.rs`
@@ -492,7 +492,6 @@ Implementation files that reference no requirement (50). Each is either covered 
 - `src/runtime/recorderDisplay.ts`
 - `src/runtime/topologyFixture.ts`
 - `src/runtime/useStoreSelector.ts`
-- `src/runtime/wireCodes.ts`
 - `src/shell/AboutDialog.tsx`
 - `src/shell/ViewHost.tsx`
 - `src/views/AutomationView.tsx`

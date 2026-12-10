@@ -2107,9 +2107,10 @@ mod tests {
             snapshot(&c),
             "CameraObjects#1101@1|ObjectList#8001[ObjectCount@0:U8:1:0:,FrameCounter@1:U16:1:0:,ExposureTime@3:U16:0.01:0:ms]|\n\
 RadarTargets#1102@1|TargetList#8001[TargetCount@0:U8:1:0:,NearestRange@1:U16:0.01:0:m,NearestSpeed@3:S16:0.01:0:m/s]|\n\
-LidarClusters#1103@1|ClusterList#8001[ClusterCount@0:U8:1:0:,PointCount@1:U32:1:0:,MeanIntensity@5:U8:1:0:%]|\n\
+LidarClusters#1103@1|ClusterList#8001[ClusterCount@0:U8:1:0:,PointCount@1:U32:1:0:,MeanIntensity@5:U8:1:0:%];PointCloud#8002[ScanCounter@0:U16:1:0:,PointCount@2:U32:1:0:,MaxRange@6:U16:0.01:0:m]|\n\
 VehicleDynamics#1104@1|DynamicsState#8001[VehicleSpeed@0:U16:0.01:0:m/s,YawRate@2:S16:0.001:0:rad/s,AccelX@4:S16:0.001:0:m/s^2]|\n\
-FusedObjects#1201@1|FusedTrackList#8001[TrackCount@0:U8:1:0:,QualityMean@1:U8:1:0:%,LeadRange@2:U16:0.01:0:m,LeadSpeed@4:S16:0.01:0:m/s];FusionStats#8002[InputLatencyCam@0:U16:0.1:0:ms,MatchedTracks@2:U16:1:0:,UnmatchedTracks@4:U16:1:0:]|SetFusionMode#0001"
+FusedObjects#1201@1|FusedTrackList#8001[TrackCount@0:U8:1:0:,QualityMean@1:U8:1:0:%,LeadRange@2:U16:0.01:0:m,LeadSpeed@4:S16:0.01:0:m/s];FusionStats#8002[InputLatencyCam@0:U16:0.1:0:ms,MatchedTracks@2:U16:1:0:,UnmatchedTracks@4:U16:1:0:]|SetFusionMode#0001\n\
+MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:km/h,Curvature@3:S16:0.0001:0:1/m,Gradient@5:S16:0.01:0:%];HorizonGeometry#8002[ShapePoints@0:U16:1:0:,HorizonLength@2:U16:0.1:0:m]|"
         );
     }
 
@@ -2197,7 +2198,7 @@ FusedObjects#1201@1|FusedTrackList#8001[TrackCount@0:U8:1:0:,QualityMean@1:U8:1:
         assert_eq!(xml.len(), 10 * 1024 * 1024);
         let started = Instant::now();
         let (catalog, diagnostics) = from_arxml(&xml).unwrap();
-        assert_eq!(catalog.services.len(), 5);
+        assert_eq!(catalog.services.len(), 6);
         assert!(diagnostics.iter().all(|d| d.severity == Severity::Info));
         assert!(
             started.elapsed() < Duration::from_secs(3),

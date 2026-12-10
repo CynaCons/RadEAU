@@ -11,6 +11,7 @@ import {
   resolveSomeIpName,
   setCatalogNames,
   setSessionEndpoints,
+  someIpTypeLabelWithFlags,
   udsTypeLabel,
   type FrameBatchRaw,
 } from "./frameModel";
@@ -106,6 +107,20 @@ function oneRowBatch(s: number): FrameBatchRaw {
     po: [42],
   });
 }
+
+describe("SOME/IP type flags (SP-020, SP-033, SP-034)", () => {
+  it("names a TP segment's offset and More flag from its preview", () => {
+    // SP-033: pb starts at the TP header; 1392 | More = 0x00000571.
+    expect(someIpTypeLabelWithFlags(0 | 32 | 16, [0, 0, 5, 0x71])).toBe("Notification · TP @1392 more");
+    expect(someIpTypeLabelWithFlags(0 | 32, [0, 0, 0x15, 0xc0])).toBe("Notification · TP @5568 last");
+  });
+  it("flags a type/method-id mismatch and TCP transport", () => {
+    // SP-020, SP-034
+    expect(someIpTypeLabelWithFlags(0 | 64, [])).toBe("Notification · ⚑ type/method-id mismatch");
+    expect(someIpTypeLabelWithFlags(1 | 128, [])).toBe("Request · TCP");
+    expect(someIpTypeLabelWithFlags(255, [])).toBe("Type 255");
+  });
+});
 
 describe("ipv4String / macString", () => {
   it("formats network-order IPv4", () => {

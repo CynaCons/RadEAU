@@ -85,8 +85,14 @@ import {
   SD_TY_SUBSCRIBE,
   SD_TY_SUBSCRIBE_ACK,
   SD_TY_SUBSCRIBE_NACK,
+  SOMEIP_TY_BASE_MASK,
   SOMEIP_TY_ERROR,
+  SOMEIP_TY_FLAG_MISMATCH,
+  SOMEIP_TY_FLAG_MORE,
+  SOMEIP_TY_FLAG_TCP,
+  SOMEIP_TY_FLAG_TP,
   SOMEIP_TY_NOTIFICATION,
+  SOMEIP_TY_OTHER,
   SOMEIP_TY_REQUEST,
   SOMEIP_TY_REQUEST_NO_RETURN,
   SOMEIP_TY_RESPONSE,
@@ -764,6 +770,23 @@ export function frameKey(batch: FrameBatchRaw, k: number): string {
   }
 }
 
+/**
+ * Type column of a SOME/IP row with its flags: SP-033 `TP @offset more|last`
+ * (a segment's preview starts at its TP header), SP-034 `TCP`, SP-020
+ * `⚑ type/method-id mismatch`.
+ */
+export function someIpTypeLabelWithFlags(ty: number, pb: readonly number[]): string {
+  if (ty === SOMEIP_TY_OTHER) return someIpTypeLabel(ty);
+  let out = someIpTypeLabel(ty & SOMEIP_TY_BASE_MASK);
+  if ((ty & SOMEIP_TY_FLAG_TP) !== 0) {
+    const word = ((pb[0] ?? 0) * 0x1000000 + ((pb[1] ?? 0) << 16) + ((pb[2] ?? 0) << 8) + (pb[3] ?? 0)) & ~0xf;
+    out += ` · TP @${word >>> 0} ${(ty & SOMEIP_TY_FLAG_MORE) !== 0 ? "more" : "last"}`;
+  }
+  if ((ty & SOMEIP_TY_FLAG_TCP) !== 0) out += " · TCP";
+  if ((ty & SOMEIP_TY_FLAG_MISMATCH) !== 0) out += " · ⚑ type/method-id mismatch";
+  return out;
+}
+
 function someIpTypeLabel(ty: number): string {
   switch (ty) {
     case SOMEIP_TY_NOTIFICATION:
@@ -868,6 +891,7 @@ function classDisplay(
   da: number,
   len: number,
   source: string,
+  pb: readonly number[],
 ): { protocol: string; serviceMethod: string; name: string; type: string } {
   const protocol = protoLabel(proto);
   switch (proto) {
@@ -876,7 +900,7 @@ function classDisplay(
         protocol,
         serviceMethod: `${hex4(sv)}:${hex4(m)}`,
         name: resolveSomeIpName(sv, m),
-        type: someIpTypeLabel(ty),
+        type: someIpTypeLabelWithFlags(ty, pb),
       };
     }
     case PROTO_SD: {
@@ -1177,6 +1201,7 @@ export function projectRow(
     da,
     len,
     source,
+    batch.pb[k]!,
   );
 
   return {

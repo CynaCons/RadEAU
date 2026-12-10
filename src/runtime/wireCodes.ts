@@ -68,6 +68,13 @@ export const SOMEIP_TY_REQUEST_NO_RETURN = 2;
 export const SOMEIP_TY_RESPONSE = 3;
 export const SOMEIP_TY_ERROR = 4;
 export const SOMEIP_TY_OTHER = 255;
+// Flags over a known type (SP-033 TP segment + More, SP-020 type/method-id
+// mismatch, SP-034 over TCP); the type is `ty & SOMEIP_TY_BASE_MASK`.
+export const SOMEIP_TY_BASE_MASK = 15;
+export const SOMEIP_TY_FLAG_MORE = 16;
+export const SOMEIP_TY_FLAG_TP = 32;
+export const SOMEIP_TY_FLAG_MISMATCH = 64;
+export const SOMEIP_TY_FLAG_TCP = 128;
 
 // SOME/IP-SD message types (`ty` when `p === PROTO_SD`).
 export const SD_TY_OFFER = 0;

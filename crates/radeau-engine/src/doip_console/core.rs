@@ -4,16 +4,13 @@
 //! only time is the capture's, so a file read whole and the same traffic
 //! followed live give the same rows.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::net::IpAddr;
+use std::collections::{HashMap, VecDeque};
 
 use radeau_proto::doip::{self, DoipPayload, DOIP_PORT, HEADER_LEN, MAX_PAYLOAD_LEN};
-use radeau_proto::ethernet::EthernetFrame;
-use radeau_proto::ipv4::Ipv4Packet;
-use radeau_proto::ipv6::{walk_extensions, Ipv6Packet};
 use radeau_proto::tcp::TcpSegment;
-use radeau_proto::udp::UdpDatagram;
 use serde::Serialize;
+
+use crate::tcp_stream::{fmt_endpoint, Direction, Endpoint, Framing, StreamCounters, L4};
 
 /// Bytes held per direction: the message in progress plus data that arrived
 /// ahead of a hole (§16: 64 KiB window).
@@ -28,11 +25,6 @@ pub const ROW_HEX_BYTES: usize = 64;
 pub const MESSAGE_HEX_BYTES: usize = 4096;
 /// The `noResponse` verdict without a database timing (§16).
 pub const DEFAULT_P2_STAR_NS: u64 = 5_000_000_000;
-
-const ETHERTYPE_IPV4: u16 = 0x0800;
-const ETHERTYPE_IPV6: u16 = 0x86dd;
-const PROTO_TCP: u8 = 6;
-const PROTO_UDP: u8 = 17;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,12 +120,9 @@ pub struct Row {
 pub struct Counters {
     pub frames: u64,
     pub doip_frames: u64,
-    pub messages: u64,
-    /// Holes in a TCP stream that were skipped (data never seen).
-    pub gaps: u64,
-    /// Times the parser looked for the next valid header.
-    pub resyncs: u64,
-    pub retransmitted_bytes: u64,
+    /// Messages, gaps, resyncs, retransmitted bytes (DG-049).
+    #[serde(flatten)]
+    pub stream: StreamCounters,
     pub evicted_conns: u64,
     pub dropped_rows: u64,
     /// Answers that matched no request (joined mid-conversation, or late).
@@ -141,43 +130,6 @@ pub struct Counters {
 }
 
 // ------------------------------------------------------------------ streams
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-struct Endpoint {
-    ip: IpAddr,
-    port: u16,
-}
-
-fn fmt_endpoint(e: &Endpoint) -> String {
-    match e.ip {
-        IpAddr::V4(ip) => format!("{ip}:{}", e.port),
-        IpAddr::V6(ip) => format!("[{ip}]:{}", e.port),
-    }
-}
-
-/// A frame's index and capture time.
-type Stamp = (u64, u64);
-
-#[derive(Default)]
-struct Direction {
-    /// Sequence number of the next byte expected; `None` until known.
-    next: Option<u32>,
-    /// Contiguous bytes from the start of the message in progress.
-    buf: Vec<u8>,
-    /// Data that arrived ahead of a hole, by sequence number, with the
-    /// frame that carried it.
-    ahead: BTreeMap<u32, (Vec<u8>, Stamp)>,
-    /// The frame that carried each run of `buf`: (end offset in `buf`,
-    /// stamp). A message keeps the time it became whole in the capture even
-    /// when a hole held it back (CP-042).
-    stamps: VecDeque<(usize, Stamp)>,
-    ahead_bytes: usize,
-    /// Joined mid-stream or after a hole: look for a header first.
-    resync: bool,
-    /// The last segment was cut by the capture: once its whole messages
-    /// are out, drop the rest and look for a header.
-    hole_after: bool,
-}
 
 struct Conn {
     client: Endpoint,
@@ -190,194 +142,13 @@ struct Conn {
     tester: Option<u16>,
 }
 
-/// Sequence-space comparison: `a - b` as a signed distance.
-fn seq_diff(a: u32, b: u32) -> i64 {
-    i64::from(a.wrapping_sub(b) as i32)
-}
-
-impl Direction {
-    /// Places a segment's payload. `cut` is the number of payload bytes on
-    /// the wire that the capture did not keep: a hole that never fills.
-    fn accept(&mut self, seq: u32, data: &[u8], cut: usize, stamp: Stamp, c: &mut Counters) {
-        let next = match self.next {
-            Some(n) => n,
-            None => {
-                // Joined mid-stream: start here and look for a header.
-                self.resync = true;
-                seq
-            }
-        };
-        let total = data.len() + cut;
-        let off = seq_diff(seq, next);
-        if off <= 0 {
-            let skip = (-off) as usize;
-            if skip >= total {
-                c.retransmitted_bytes += total as u64;
-                self.next = Some(next);
-                return;
-            }
-            c.retransmitted_bytes += skip as u64;
-            if skip < data.len() {
-                self.append(&data[skip..], stamp);
-            }
-            self.next = Some(seq.wrapping_add(total as u32));
-            if cut > 0 {
-                self.hole_after = true;
-            }
-            self.drain_ahead(c);
-            return;
+/// DoIP framing: the generic header's payload length (§16).
+fn doip_message_len(buf: &[u8]) -> Option<usize> {
+    match doip::parse_header_prefix(buf) {
+        Ok(h) if doip::ty_code(h.payload_type) != 255 => {
+            Some(HEADER_LEN + h.payload_length as usize)
         }
-        // Ahead of a hole: hold it within the window, else give up on the
-        // hole and continue from the earliest data held.
-        if self.ahead_bytes + data.len() > WINDOW {
-            if self.ahead.is_empty() {
-                self.hole(c);
-                self.next = Some(seq);
-            } else {
-                self.skip_hole(c);
-            }
-            self.accept(seq, data, cut, stamp, c);
-            return;
-        }
-        self.next = Some(next);
-        self.ahead_bytes += data.len();
-        if let Some((p, _)) = self.ahead.insert(seq, (data.to_vec(), stamp)) {
-            self.ahead_bytes -= p.len();
-        }
-    }
-
-    fn append(&mut self, data: &[u8], stamp: Stamp) {
-        self.buf.extend_from_slice(data);
-        self.stamps.push_back((self.buf.len(), stamp));
-    }
-
-    /// The latest frame among those that carried bytes `start..end` of the
-    /// buffer: when the message was whole in the capture.
-    fn completed_at(&self, start: usize, end: usize) -> Option<Stamp> {
-        let mut run_start = 0;
-        let mut best: Option<Stamp> = None;
-        for &(run_end, stamp) in &self.stamps {
-            if run_end > start && run_start < end && best.is_none_or(|b| stamp.1 >= b.1) {
-                best = Some(stamp);
-            }
-            run_start = run_end;
-            if run_start >= end {
-                break;
-            }
-        }
-        best
-    }
-
-    fn hole(&mut self, c: &mut Counters) {
-        c.gaps += 1;
-        self.buf.clear();
-        self.stamps.clear();
-        self.resync = true;
-    }
-
-    /// CP-042 (DG-049): the peer acknowledged bytes past the hole, so they
-    /// reached it and the capture lost them; no retransmission will fill the
-    /// hole. Without this a single lost segment held every later message of
-    /// the connection until 64 KiB had piled up, which a diagnostic session
-    /// never reaches.
-    fn acked_past_hole(&mut self, ack: u32, c: &mut Counters) -> bool {
-        let Some(next) = self.next else { return false };
-        if self.ahead.is_empty() || seq_diff(ack, next) <= 0 {
-            return false;
-        }
-        self.skip_hole(c);
-        true
-    }
-
-    /// Gives up on the hole before the earliest held segment.
-    fn skip_hole(&mut self, c: &mut Counters) {
-        let Some((&first, _)) = self.ahead.iter().next() else {
-            return;
-        };
-        self.hole(c);
-        self.next = Some(first);
-        self.drain_ahead(c);
-    }
-
-    fn drain_ahead(&mut self, c: &mut Counters) {
-        loop {
-            let Some(next) = self.next else { return };
-            let Some((&seq, _)) = self.ahead.iter().next() else {
-                return;
-            };
-            let off = seq_diff(seq, next);
-            if off > 0 {
-                return;
-            }
-            let (data, stamp) = self.ahead.remove(&seq).expect("present");
-            self.ahead_bytes -= data.len();
-            let skip = (-off) as usize;
-            if skip >= data.len() {
-                c.retransmitted_bytes += data.len() as u64;
-                continue;
-            }
-            c.retransmitted_bytes += skip as u64;
-            self.append(&data[skip..], stamp);
-            self.next = Some(next.wrapping_add((data.len() - skip) as u32));
-        }
-    }
-
-    /// Whole messages from the front of the buffer.
-    fn take_messages(&mut self, c: &mut Counters, out: &mut Vec<(Vec<u8>, Option<Stamp>)>) {
-        let mut pos = 0usize;
-        loop {
-            let rest = &self.buf[pos..];
-            if rest.len() < HEADER_LEN {
-                break;
-            }
-            if self.resync {
-                match find_header(rest) {
-                    Some(i) => {
-                        pos += i;
-                        self.resync = false;
-                        continue;
-                    }
-                    None => {
-                        // Keep the last bytes: a header may straddle segments.
-                        pos += rest.len() - (HEADER_LEN - 1);
-                        break;
-                    }
-                }
-            }
-            match doip::parse_header_prefix(rest) {
-                Ok(h) if doip::ty_code(h.payload_type) != 255 => {
-                    let total = HEADER_LEN + h.payload_length as usize;
-                    if rest.len() < total {
-                        break;
-                    }
-                    let end = pos + total;
-                    let stamp = self.completed_at(pos, end);
-                    out.push((rest[..total].to_vec(), stamp));
-                    c.messages += 1;
-                    pos += total;
-                }
-                _ => {
-                    c.resyncs += 1;
-                    self.resync = true;
-                    pos += 1;
-                }
-            }
-        }
-        self.buf.drain(..pos);
-        while self.stamps.front().is_some_and(|(e, _)| *e <= pos) {
-            self.stamps.pop_front();
-        }
-        for (e, _) in &mut self.stamps {
-            *e -= pos;
-        }
-        if self.hole_after {
-            self.hole_after = false;
-            self.hole(c);
-        }
-        if self.buf.len() > WINDOW {
-            // Cannot happen with a valid header (bounded length); belt and braces.
-            self.hole(c);
-        }
+        _ => None,
     }
 }
 
@@ -396,97 +167,18 @@ fn find_header(buf: &[u8]) -> Option<usize> {
     })
 }
 
-// ------------------------------------------------------------------ frames
+static DOIP_FRAMING: Framing = Framing {
+    header_len: HEADER_LEN,
+    window: WINDOW,
+    message_len: doip_message_len,
+    find_header,
+};
 
-struct L4<'a> {
-    src: Endpoint,
-    dst: Endpoint,
-    tcp: Option<TcpSegment<'a>>,
-    payload: &'a [u8],
-    /// Payload bytes on the wire that the capture did not keep.
-    cut: usize,
-}
+// ------------------------------------------------------------------ frames
 
 /// TCP or UDP on port 13400 inside Ethernet / VLAN / IPv4 / IPv6.
 fn l4(wire: &[u8]) -> Option<L4<'_>> {
-    let eth = EthernetFrame::parse(wire).ok()?;
-    let (src_ip, dst_ip, proto, body, declared): (IpAddr, IpAddr, u8, &[u8], usize) =
-        match eth.ethertype {
-            ETHERTYPE_IPV4 => {
-                let ip = Ipv4Packet::parse_cut(eth.payload).ok()?;
-                let ihl = usize::from(eth.payload[0] & 0x0f) * 4;
-                let total = usize::from(u16::from_be_bytes([eth.payload[2], eth.payload[3]]));
-                // A fragment other than the first carries no L4 header.
-                let frag = u16::from_be_bytes([eth.payload[6], eth.payload[7]]) & 0x1fff;
-                if frag != 0 {
-                    return None;
-                }
-                (
-                    IpAddr::from(ip.src),
-                    IpAddr::from(ip.dst),
-                    ip.protocol,
-                    ip.payload,
-                    total.saturating_sub(ihl),
-                )
-            }
-            ETHERTYPE_IPV6 => {
-                let ip = Ipv6Packet::parse_cut(eth.payload).ok()?;
-                let walk = walk_extensions(ip.next_header, ip.payload).ok()?;
-                if walk.headers.iter().any(|h| h.fragment.is_some()) {
-                    return None;
-                }
-                (
-                    IpAddr::from(ip.src),
-                    IpAddr::from(ip.dst),
-                    walk.final_next_header,
-                    walk.payload,
-                    usize::from(ip.payload_length).saturating_sub(walk.payload_offset),
-                )
-            }
-            _ => return None,
-        };
-    let missing = declared.saturating_sub(body.len());
-    match proto {
-        PROTO_TCP => {
-            let seg = TcpSegment::parse(body).ok()?;
-            if seg.src_port != DOIP_PORT && seg.dst_port != DOIP_PORT {
-                return None;
-            }
-            Some(L4 {
-                src: Endpoint {
-                    ip: src_ip,
-                    port: seg.src_port,
-                },
-                dst: Endpoint {
-                    ip: dst_ip,
-                    port: seg.dst_port,
-                },
-                payload: seg.payload,
-                tcp: Some(seg),
-                cut: missing,
-            })
-        }
-        PROTO_UDP => {
-            let udp = UdpDatagram::parse_cut(body).ok()?;
-            if udp.src_port != DOIP_PORT && udp.dst_port != DOIP_PORT {
-                return None;
-            }
-            Some(L4 {
-                src: Endpoint {
-                    ip: src_ip,
-                    port: udp.src_port,
-                },
-                dst: Endpoint {
-                    ip: dst_ip,
-                    port: udp.dst_port,
-                },
-                payload: udp.payload,
-                tcp: None,
-                cut: missing,
-            })
-        }
-        _ => None,
-    }
+    crate::tcp_stream::l4(wire).filter(|l| l.src.port == DOIP_PORT || l.dst.port == DOIP_PORT)
 }
 
 /// Cheap test for the frame follower: does this frame belong to the console?
@@ -615,7 +307,7 @@ impl Console {
                 client,
                 server,
                 label,
-                dirs: Default::default(),
+                dirs: [Direction::new(&DOIP_FRAMING), Direction::new(&DOIP_FRAMING)],
                 last_used: self.tick,
                 tester: None,
             },
@@ -660,13 +352,7 @@ impl Console {
         let dir = usize::from(!to_server);
         if seg.syn() {
             let c = self.conn_data.get_mut(&id).expect("conn");
-            let d = &mut c.dirs[dir];
-            d.next = Some(seg.seq.wrapping_add(1));
-            d.buf.clear();
-            d.stamps.clear();
-            d.ahead.clear();
-            d.ahead_bytes = 0;
-            d.resync = false;
+            c.dirs[dir].reset_at(seg.seq.wrapping_add(1));
             if to_server && !seg.ack_flag() {
                 let label = c.label.clone();
                 self.event_row(
@@ -695,31 +381,38 @@ impl Console {
             // The peer's data waiting behind a hole this segment acknowledges past.
             let closing = seg.fin() || seg.rst();
             let peer = &mut c.dirs[1 - dir];
-            let skipped = seg.ack_flag() && peer.acked_past_hole(seg.ack, &mut self.counters);
+            let skipped =
+                seg.ack_flag() && peer.acked_past_hole(seg.ack, &mut self.counters.stream);
             if skipped || closing {
                 if closing {
-                    peer.skip_hole(&mut self.counters);
+                    peer.skip_hole(&mut self.counters.stream);
                 }
-                peer.take_messages(&mut self.counters, &mut peer_msgs);
+                peer.take_messages(&mut self.counters.stream, &mut peer_msgs);
             }
             let d = &mut c.dirs[dir];
             if !l4.payload.is_empty() || l4.cut > 0 {
-                d.accept(seg.seq, l4.payload, l4.cut, (idx, t_ns), &mut self.counters);
-                d.take_messages(&mut self.counters, &mut msgs);
+                d.accept(
+                    seg.seq,
+                    l4.payload,
+                    l4.cut,
+                    (idx, t_ns),
+                    &mut self.counters.stream,
+                );
+                d.take_messages(&mut self.counters.stream, &mut msgs);
             }
             if closing {
                 // Nothing will fill a hole after the connection ends.
-                d.skip_hole(&mut self.counters);
-                d.take_messages(&mut self.counters, &mut msgs);
+                d.skip_hole(&mut self.counters.stream);
+                d.take_messages(&mut self.counters.stream, &mut msgs);
             }
         }
-        for (m, stamp) in peer_msgs {
-            let (i, t) = stamp.unwrap_or((idx, t_ns));
-            self.message(id, !to_server, i, t, &m, "tcp");
+        for m in peer_msgs {
+            let (i, t) = m.completed.unwrap_or((idx, t_ns));
+            self.message(id, !to_server, i, t, &m.bytes, "tcp");
         }
-        for (m, stamp) in msgs {
-            let (i, t) = stamp.unwrap_or((idx, t_ns));
-            self.message(id, to_server, i, t, &m, "tcp");
+        for m in msgs {
+            let (i, t) = m.completed.unwrap_or((idx, t_ns));
+            self.message(id, to_server, i, t, &m.bytes, "tcp");
         }
         if seg.rst() {
             self.close_conn(id, Some((idx, t_ns, "reset")));
@@ -743,7 +436,7 @@ impl Console {
         while let Ok((h, _)) = doip::parse_header(&l4.payload[pos..]) {
             let end = pos + HEADER_LEN + h.payload_length as usize;
             let m = l4.payload[pos..end].to_vec();
-            self.counters.messages += 1;
+            self.counters.stream.messages += 1;
             self.message(id, to_server, idx, t_ns, &m, "udp");
             pos = end;
         }

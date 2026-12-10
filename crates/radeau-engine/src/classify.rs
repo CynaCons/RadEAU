@@ -83,7 +83,7 @@ fn gptp_ty(t: u8) -> u8 {
         _ => GPTP_TY_OTHER,
     }
 }
-fn someip_ty(t: u8) -> u8 {
+pub(crate) fn someip_ty(t: u8) -> u8 {
     // SP-019
     match t {
         someip::MSG_NOTIFICATION => SOMEIP_TY_NOTIFICATION,
@@ -138,7 +138,27 @@ pub fn someip_plausible_cut(payload: &[u8], cut: bool) -> bool {
     payload[12] == 1
         && length >= 8
         && (cut || length <= payload.len() - 8)
-        && matches!(payload[14], 0x00 | 0x01 | 0x02 | 0x80 | 0x81)
+        && (matches!(payload[14], 0x00 | 0x01 | 0x02 | 0x80 | 0x81) || someip::is_tp(payload[14]))
+}
+
+/// The `ty` column of a SOME/IP message: its type, plus the TP / More flags
+/// of a segment (SP-033) and the type/method-id mismatch flag (SP-020).
+fn someip_columns_ty(h: &SomeIpHeader, payload: &[u8]) -> u8 {
+    let base = someip_ty(h.message_type & !someip::TP_FLAG);
+    if base == SOMEIP_TY_OTHER {
+        return base;
+    }
+    let mut ty = base;
+    if someip::type_mismatch(h) {
+        ty |= SOMEIP_TY_FLAG_MISMATCH;
+    }
+    if someip::is_tp(h.message_type) {
+        ty |= SOMEIP_TY_FLAG_TP;
+        if someip::parse_tp(payload).is_ok_and(|(tp, _)| tp.more) {
+            ty |= SOMEIP_TY_FLAG_MORE;
+        }
+    }
+    ty
 }
 pub fn sim_direction(_record_direction: u8) -> u8 {
     // SP-009: monitor-port direction is switch-relative; simulator frames are observed Rx.
@@ -496,12 +516,16 @@ fn classify_udp(
         base.svc = h.service_id;
         base.method = h.method_id;
         base.session = h.session_id as i32;
-        base.msg_type = someip_ty(h.message_type);
+        base.msg_type = someip_columns_ty(&h, p);
         if h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID {
             base.proto = PROTO_SD;
             base.msg_type = sd_ty(p);
         } else {
             base.proto = PROTO_SOMEIP;
+            if someip::is_tp(h.message_type) {
+                // SP-033: the preview starts at the TP header (offset, More).
+                base.snap = snap(frame, payload_off + someip::HEADER_LEN);
+            }
         }
     } else if ports_match(src, dst, &[doip::DOIP_PORT]) {
         // SP-012: UDP 13400 DoIP classification projects logical addresses into columns.
@@ -640,6 +664,20 @@ fn classify_tcp(
                 ssh::SshMessage::Packet { .. } => SSH_TY_PACKET,
             };
         }
+    } else if let Some(at) = crate::someip_stream::tcp_first_message(payload) {
+        // SP-034: a segment that starts on a SOME/IP message (after a magic
+        // cookie, if one leads) is SOME/IP; a mid-message one stays TCP.
+        let (h, p) = someip::parse_cut(&payload[at..]).expect("framing checked the header");
+        base.proto = PROTO_SOMEIP;
+        base.svc = h.service_id;
+        base.method = h.method_id;
+        base.session = i32::from(h.session_id);
+        base.msg_type = someip_columns_ty(&h, p);
+        if base.msg_type != SOMEIP_TY_OTHER {
+            base.msg_type |= SOMEIP_TY_FLAG_TCP;
+        }
+        base.payload_off = (payload_off + at) as u16;
+        base.snap = snap(frame, payload_off + at);
     }
 }
 

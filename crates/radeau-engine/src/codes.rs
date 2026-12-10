@@ -127,6 +127,24 @@ pub const SOMEIP_TY_REQUEST_NO_RETURN: u8 = 2;
 pub const SOMEIP_TY_RESPONSE: u8 = 3;
 pub const SOMEIP_TY_ERROR: u8 = 4;
 pub const SOMEIP_TY_OTHER: u8 = 255;
+/// Flags over a known type (never on `SOMEIP_TY_OTHER`); the type is
+/// `ty & SOMEIP_TY_BASE_MASK`. SP-033: a TP segment (`pb` then starts at the
+/// TP header, `po + 16`), MORE when another segment follows. SP-020: the
+/// type and the method id's event bit disagree. SP-034: carried over TCP.
+pub const SOMEIP_TY_BASE_MASK: u8 = 15;
+pub const SOMEIP_TY_FLAG_MORE: u8 = 16;
+pub const SOMEIP_TY_FLAG_TP: u8 = 32;
+pub const SOMEIP_TY_FLAG_MISMATCH: u8 = 64;
+pub const SOMEIP_TY_FLAG_TCP: u8 = 128;
+
+/// The message type without its flags.
+pub fn someip_base_ty(ty: u8) -> u8 {
+    if ty == SOMEIP_TY_OTHER {
+        ty
+    } else {
+        ty & SOMEIP_TY_BASE_MASK
+    }
+}
 
 /// SOME/IP-SD message types (`ty` when `p == PROTO_SD`), from the first
 /// entry; TTL 0 turns Offer into StopOffer, Subscribe into StopSubscribe,
