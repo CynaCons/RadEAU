@@ -23,8 +23,11 @@ use crate::settings::SettingsState;
 
 pub const DEFAULT_CONN: &str = "default";
 /// `uds_request` with `wait` returns by this, under radeau-mcp's 30 s (DG-016).
-const MAX_WAIT_MS: u64 = 20_000;
-const MAX_RESULT_WAIT_MS: u64 = 25_000;
+/// Half a second short of the 20 s (and 25 s for `uds_result`) the client is
+/// promised, so the answer is on the client's side within them: measured
+/// through radeau-mcp, the round trip around the wait adds about 0.1 s.
+const MAX_WAIT_MS: u64 = 19_500;
+const MAX_RESULT_WAIT_MS: u64 = 24_500;
 const MATCH_WINDOW_NS: u64 = 1_000_000_000;
 const WIRE_HITS_CAP: usize = 50_000;
 const WIRE_PAYLOAD_CAP: usize = 2048;
