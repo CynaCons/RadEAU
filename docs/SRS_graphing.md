@@ -72,7 +72,10 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
 - **Thick lines are triangle strips from day one** (native line width clamps to
   1.0 on essentially every desktop driver): ~5 floats/vertex (position, offset
   normal, side sign), pixel-space half-width offset after projection, miters
-  capped near 4× half-width, degenerates at gaps. Never ship a line renderer
+  capped near 4× half-width, degenerates at gaps. *As built (v0.1.50):*
+  instanced, 3 floats per sample (x, y, valid); each instance reads the four
+  points P, A, B, C and draws the quad of A→B plus a bevel triangle at A that
+  collapses to nothing under a miter (GR-020). Never ship a line renderer
   whose visual weight depends on a driver hint.
 
 ## 3. Fallback engine
@@ -204,11 +207,25 @@ the core frame ring (65,536 frames).
 
 **Engines.** `src/graph/engine/webgl2.ts` and `canvas2d.ts` implement one
 handle over shared state in `base.ts`; layout is `src/graph/layout.ts`.
-Departures: thick-line segments are independent quads without miter joins
-(invisible at the 2 px stroke; joins are a follow-up); when a lost context
-is not restored within 10 s the pane falls back to Canvas2D instead of
-re-initializing WebGL2; the poisoned-canvas replacement and the 3-attempt
-init retry are not built. The Canvas2D engine is hand-written (no uPlot).
+Thick lines are drawn instanced from 3 floats per sample, with mitred joins
+capped at 4 × half-width and bevelled beyond (GR-020, v0.1.50; before, each
+segment was its own quad and corners notched). Context loss (GR-006, v0.1.50):
+a restored context re-initialises on the same canvas; with no restore after
+10 s the engine re-initialises on a new canvas inserted in the poisoned one's
+place (the host's canvas is hidden, not removed, since React owns it); a
+failed attempt is retried one frame later on a fresh canvas, three attempts
+in all; the fourth loss within the budget (one forgiven per stable minute),
+or three failed attempts, hands the pane to Canvas2D. Each step is in the
+engine diagnostics, and `ui_stats.graph` counts engines, losses, recoveries
+and fallbacks. A debug build loses every chart's context on Ctrl+Alt+Shift+L.
+The Canvas2D engine is hand-written (no uPlot).
+
+**Replay playhead (GR-021, v0.1.50).** `src/graph/playhead.ts`: while the
+plot reads the recording that the replay has open (same path) and the replay
+is playing or paused, each time pane draws a 1.5 px `accent-primary` line at
+`replay:position` (seconds from the file's first frame, the plot's own X) on
+its cursor layer, under the measurement and hover cursors; every position
+event redraws it. Hidden when ended, outside the window, live or closed.
 
 **Loop and policy.** `src/graph/ChartPane.tsx` runs the single rAF loop per
 pane, reading refs and stores; the effect depends on the engine identity
@@ -266,7 +283,7 @@ series store keeps polling when another view shows.
 | GR-003 | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | Must | Implemented | With WebGL2 disabled, a chart renders within 1 s of mount, no modal error, active-renderer event reports fallback |
 | GR-004 | Clip-space projection from a bounds uniform; clip to plot rect | Must | Implemented | Viewport change with unchanged data → zero buffer uploads; no series pixel outside the rect at DPR 1.0/1.25/1.5/2.0 |
 | GR-005 | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | Must | Implemented | Over 1 h at 60 Hz, post-warm-up reallocations equal capacity changes and memory grows < 10%; above-cap requests refused with a logged error, no crash |
-| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Implemented | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
+| GR-006 | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | Must | Verified | Three forced losses each recover within 10 s; the fourth falls back; a silent loss detected within 30 s |
 | GR-007 | Strokes wider than 1 px via triangle geometry | Must | Implemented | A 3 px stroke measures 3 device px ± 1 on a driver clamping native width to 1.0 |
 | GR-008 | Error boundary with retry / switch / log export | Must | Implemented | Engine exception shows the panel, app stays interactive, export yields the last 500 entries including the fatal stack |
 | ZM-001 | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | Must | Implemented | One notch changes span within 0.1%; after 10 notches the value under the pointer stays within 1 px |
@@ -298,8 +315,8 @@ series store keeps polling when another view shows.
 | GR-017 | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the Signals view (and `signal_samples`) decodes the plotted signals from the file itself, start to end, in pages, without playing it and whatever the frame ring retains; times are seconds since the file's first frame, as in the replay. Re-opening the same file keeps the plot; another file or a capture from any other source resets it (the ring is used again). The Signals view names the source (`Recording <file> · whole file`, `Reading <file>…`, `Capture`) | Must | Verified | Unit: a 70,001-frame file (more than the 65,536-frame ring) gives every row in two pages, first at 0 s, last at its true time; polling at the end returns nothing; same file keeps, other file resets, live source falls back to the ring; a cursor mid-file resumes there. Running app: a 225.44 s, 71,010-frame recording opened and not played plots VehicleSpeed over 0–225 s (22,545 samples read in 0.34 s) |
 | GR-018 | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 px stroke) in the series colour around a hole of plot background, drawn over the line, so the line breaks at each sample; diameter 9 px sparse down to 6 px dense, in both engines. Before, a filled dot of the line's own colour only thickened the line, so samples could not be told apart (reported 2026-12-06) | Must | Verified | Unit: diameter bounds; a hole wider than the 2 px stroke at every size, the densest included. Running app: a flat signal and a sine over a whole 5 s file, zoomed in, and a 45 s dense live view show every sample as a separate ring on WebGL2 and Canvas2D; none with the option off |
 | GR-019 | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfaces, nanosecond, gzip; CP-038..040) opened and not played shows its catalog signals in the Signals view and through `signal_samples` | Must | Verified | Wireshark fixtures of ecu-netsim traffic: the samples of one signal equal those from the Ethernet original |
-| GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Planned | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
-| GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Planned | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
+| GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Verified | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
+| GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Verified | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Verified | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Verified | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |

@@ -11,6 +11,7 @@ import { createFrameGate } from "../runtime/frameLimit";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
+import { replayStore } from "../runtime/replayStore";
 import { signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { Canvas2DEngine } from "./engine/canvas2d";
 import { DEFAULT_MARKER_FILL } from "./engine/pack";
@@ -20,7 +21,9 @@ import { probeWebGL2, WebGL2Engine } from "./engine/webgl2";
 import { MIN_OVERLAY_PX, TICK_FONT_PX, type ChartLayout, type Range } from "./layout";
 import { MEASURE_DRAG_PX, measureReadout, measureStore } from "./measure";
 import { MeasureReadout } from "./MeasureReadout";
+import { PLAYHEAD_WIDTH_PX, playheadTime, playheadX } from "./playhead";
 import { cursorStore, plotStore } from "./plotState";
+import { lineWidthSetting } from "./signalsSettings";
 import { dropEffectFor } from "./signalLists";
 import {
   clampRange,
@@ -235,6 +238,16 @@ export function ChartPane(props: Props) {
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.w, rect.h);
     ctx.clip();
+    // GR-021: the replay playhead, under the measurement and hover cursors.
+    const head = playheadX(playheadTime(signalSeries.sourceFile, replayStore.getSnapshot()), layout.xRange, rect);
+    if (head !== null) {
+      ctx.lineWidth = PLAYHEAD_WIDTH_PX;
+      ctx.strokeStyle = css.getPropertyValue("--accent-primary");
+      ctx.beginPath();
+      ctx.moveTo(head, rect.y);
+      ctx.lineTo(head, rect.y + rect.h);
+      ctx.stroke();
+    }
     drawMeasure(ctx, engine, layout, css);
     const { t, origin } = cursorStore.getSnapshot();
     const snap = plotStore.getSnapshot();
@@ -349,6 +362,8 @@ export function ChartPane(props: Props) {
   };
   useEffect(() => cursorStore.subscribe(() => drawCursorRef.current()), []);
   useEffect(() => measureStore.subscribe(() => drawCursorRef.current()), []);
+  // GR-021: a replay:position (playing or a seek) redraws the playhead at once.
+  useEffect(() => replayStore.subscribe(() => drawCursorRef.current()), []);
 
   // ── The render loop. Depends on the engine identity only, never on the
   // viewport (LM-004): every input is read from a ref or a store each frame.
@@ -437,7 +452,7 @@ export function ChartPane(props: Props) {
           isLive: snap.live,
         };
         if (markerFill === null && containerRef.current) markerFill = plotBackground(containerRef.current);
-        engine.setOptions({ lineWidth: 2, markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
+        engine.setOptions({ lineWidth: lineWidthSetting.getSnapshot(), markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
         engine.update(newData || structural ? data : null, viewport);
         const layout = engine.getLayout();
         const visiblePoints = len * Math.max(1, sigs.length);

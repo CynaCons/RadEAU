@@ -24,6 +24,7 @@ import {
 import { FrameBatchRaw, setSessionEndpoints, type SessionEndpoint } from "./frameModel";
 import type { CaptureSettings, RestbusPreset, SavedSettings } from "./savedSettings";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
+import { graphStats, type GraphStats } from "./graphStats";
 import type {
   CatalogAddResult,
   RestbusMessageSignals,
@@ -143,12 +144,14 @@ export interface UiFrameStats {
   displayHz: number;
   /** Maximum frame rate in force; 0 = unlimited (LM-005). */
   maxFps: number;
+  /** Chart engines and WebGL2 context-loss counters (GR-006), added on report. */
+  graph?: GraphStats;
 }
 
 export function reportUiStats(stats: UiFrameStats): void {
   if (!isDesktop()) return;
   void invoke<void>("ui_stats_report", {
-    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)) },
+    stats: { ...stats, longFrames: Math.max(0, Math.round(stats.longFrames)), graph: graphStats() },
   }).catch(() => undefined);
 }
 

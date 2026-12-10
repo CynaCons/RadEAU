@@ -3,49 +3,111 @@
  * bounds uniform, so pan and zoom are one uniform write (GR-004); per-series
  * persistent buffers refilled only when the sampled signature changes or the
  * window leaves the cached ±15% slice; size-guarded uploads (GR-005); thick
- * lines as triangles (GR-007); sampled error checks and context-loss
- * recovery with a loss budget (GR-006).
+ * lines as instanced triangles with mitred joins (GR-007, GR-020); sampled
+ * error checks and context-loss recovery (GR-006): a restored context or, after
+ * 10 s, a new canvas in place of the poisoned one, three init attempts a frame
+ * apart, and Canvas2D only once the loss budget is spent.
  */
 import { deviceRect } from "../layout";
 import { windowSlice, lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
 import {
+  noteContextLoss,
+  noteContextRecovery,
+  noteFallback,
+} from "../../runtime/graphStats";
+import {
   DEFAULT_MARKER_FILL,
-  FLOATS_PER_SEGMENT,
-  FLOATS_PER_VERTEX,
+  FLOATS_PER_POINT,
   GUARD_BAND,
+  LINE_TEMPLATE,
   markerDiameter,
   markerHoleRatio,
   MARKER_RING_PX,
+  MIN_SEGMENT_PX,
+  MITER_LIMIT,
   nextCapacity,
+  packLine,
   packMarkers,
-  packSegments,
   sampledSignature,
+  segmentCount,
+  VERTS_PER_SEGMENT,
 } from "./pack";
 import type { EngineCallbacks } from "./types";
 
+// Instanced thick line (GR-007) with mitred joins (GR-020). Each instance
+// reads four consecutive packed points P, A, B, C (x, y, valid) and draws the
+// quad of segment A→B plus the join triangle at A from the 9-vertex template
+// (pack.ts LINE_TEMPLATE). Corners are computed in screen pixels, so a miter
+// stays a miter at any zoom. pack.ts segmentVertex mirrors this; keep both in
+// step. In point mode (GR-014) aA is one marker point per vertex.
 const VERT = `#version 300 es
 uniform vec4 uBounds;
 uniform vec2 uSize;
 uniform float uHalf;
 uniform float uPointSize;
-in vec2 aPos;
-in vec2 aOther;
-in float aSide;
+uniform bool uPoint;
+in vec3 aP;
+in vec3 aA;
+in vec3 aB;
+in vec3 aC;
+in vec3 aCorner;
+const float MITER_LIMIT = ${MITER_LIMIT.toFixed(1)};
+const float MIN_SEGMENT_PX = ${MIN_SEGMENT_PX};
 vec2 ndc(vec2 p) {
   vec2 span = max(vec2(1e-9), uBounds.zw - uBounds.xy);
   return ((p - uBounds.xy) / span) * 2.0 - 1.0;
 }
+vec2 perp(vec2 v) { return vec2(-v.y, v.x); }
+vec2 unit(vec2 v) {
+  float l = length(v);
+  return l > MIN_SEGMENT_PX ? v / l : vec2(0.0);
+}
+vec2 corner(vec2 n, vec2 m, bool joined) {
+  if (!joined) return n * uHalf;
+  vec2 s = n + m;
+  float ls = length(s);
+  if (ls < 1e-6) return n * uHalf;
+  vec2 mit = s / ls;
+  float k = dot(mit, n);
+  if (k < 1.0 / MITER_LIMIT) return n * uHalf;
+  return mit * (uHalf / k);
+}
 void main() {
-  vec2 half_size = uSize * 0.5;
-  vec2 a = ndc(aPos) * half_size;
-  vec2 b = ndc(aOther) * half_size;
-  vec2 d = b - a;
-  float l = length(d);
-  vec2 dir = l > 1e-6 ? d / l : vec2(1.0, 0.0);
-  vec2 n = vec2(-dir.y, dir.x) * aSide * uHalf;
-  gl_Position = vec4((a + n) / half_size, 0.0, 1.0);
   gl_PointSize = uPointSize;
+  if (uPoint) {
+    gl_Position = vec4(ndc(aA.xy), 0.0, 1.0);
+    return;
+  }
+  if (aA.z < 0.5 || aB.z < 0.5) {
+    gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
+    return;
+  }
+  vec2 hs = uSize * 0.5;
+  vec2 a = ndc(aA.xy) * hs;
+  vec2 b = ndc(aB.xy) * hs;
+  vec2 t1 = unit(b - a);
+  if (t1 == vec2(0.0)) {
+    gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
+    return;
+  }
+  vec2 n1 = perp(t1);
+  bool atB = aCorner.x > 0.5;
+  vec2 e = atB ? b : a;
+  vec2 tn = atB ? unit(ndc(aC.xy) * hs - b) : unit(a - ndc(aP.xy) * hs);
+  bool joined = (atB ? aC.z > 0.5 : aP.z > 0.5) && tn != vec2(0.0);
+  vec2 nn = perp(tn);
+  vec2 off;
+  if (aCorner.z < 0.5) {
+    off = corner(n1, nn, joined) * aCorner.y;
+  } else if (!joined) {
+    off = vec2(0.0);
+  } else {
+    float turn = tn.x * t1.y - tn.y * t1.x;
+    float outer = (turn > 0.0 ? -1.0 : 1.0) * abs(aCorner.y);
+    off = (aCorner.z < 1.5 ? corner(nn, n1, true) : corner(n1, nn, true)) * outer;
+  }
+  gl_Position = vec4((e + off) / hs, 0.0, 1.0);
 }`;
 
 const FRAG = `#version 300 es
@@ -72,10 +134,17 @@ void main() {
 const ERROR_SAMPLE_EVERY = 300;
 const MAX_SAMPLED_ERRORS = 50;
 const MAX_DRAW_EXCEPTIONS = 3;
-const LOSS_BUDGET = 3;
-const FORCED_REINIT_MS = 10_000;
-const WATCHDOG_MS = 30_000;
+/** Losses recovered before the chart gives up on WebGL2 (GR-006). */
+export const LOSS_BUDGET = 3;
+/** A lost context not restored by then is re-created on a new canvas (GR-006). */
+export const FORCED_REINIT_MS = 10_000;
+/** Silent-loss poll (GR-006: detected within 30 s). */
+export const WATCHDOG_MS = 30_000;
+/** Re-init attempts, one animation frame apart, before falling back (GR-006). */
+export const INIT_ATTEMPTS = 3;
 const LOSS_DECAY_MS = 60_000;
+const CONTEXT_ATTRS: WebGLContextAttributes = { antialias: true, premultipliedAlpha: false };
+const POINT_ATTRS = ["aP", "aA", "aB", "aC"] as const;
 
 interface SeriesGpu {
   buffer: WebGLBuffer | null;
@@ -94,6 +163,11 @@ interface SeriesGpu {
   markerFloats: number;
   /** The slice above was packed with markers on. */
   markersPacked: boolean;
+}
+
+export interface WebGL2EngineOptions {
+  /** Makes the replacement canvas for a poisoned one (tests inject a fake). */
+  readonly createCanvas?: () => HTMLCanvasElement;
 }
 
 /** Throwaway-context probe (§2.2). */
@@ -118,34 +192,64 @@ function parseColor(css: string): [number, number, number, number] {
   return [0.345, 0.651, 1, 1];
 }
 
+/** One animation frame later; a 16 ms timer where there are no frames. */
+function nextFrame(cb: () => void): () => void {
+  if (typeof requestAnimationFrame === "function") {
+    const id = requestAnimationFrame(() => cb());
+    return () => cancelAnimationFrame(id);
+  }
+  const id = setTimeout(cb, 16);
+  return () => clearTimeout(id);
+}
+
 export class WebGL2Engine extends EngineBase {
   readonly kind = "webgl2" as const;
   private gl: WebGL2RenderingContext;
+  /** The canvas drawn into: the host's, or the replacement of a poisoned one. */
+  private canvas: HTMLCanvasElement;
+  private readonly hostCanvas: HTMLCanvasElement;
+  /** Replacement canvases this engine inserted, removed on dispose. */
+  private replacements: HTMLCanvasElement[] = [];
   private program: WebGLProgram | null = null;
   private vao: WebGLVertexArrayObject | null = null;
+  private template: WebGLBuffer | null = null;
   private loc: Record<string, WebGLUniformLocation | null> = {};
-  private attr = { pos: -1, other: -1, side: -1 };
+  private attr: Record<string, number> = {};
   private series: SeriesGpu[] = [];
   private available = true;
+  private gaveUp = false;
   private draws = 0;
   private sampledErrors = 0;
   private drawExceptions = 0;
   private losses = 0;
   private reinitTimer: ReturnType<typeof setTimeout> | null = null;
+  private cancelAttempt: (() => void) | null = null;
   private watchdog: ReturnType<typeof setInterval> | null = null;
   private decayTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly createCanvas: () => HTMLCanvasElement;
 
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     private readonly callbacks: EngineCallbacks,
+    options: WebGL2EngineOptions = {},
   ) {
     super("webgl2");
-    const gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: false });
-    if (!gl || gl.isContextLost()) throw new Error("WebGL2 context unavailable");
+    this.hostCanvas = canvas;
+    this.canvas = canvas;
+    this.createCanvas = options.createCanvas ?? (() => this.hostCanvas.ownerDocument.createElement("canvas"));
+    const gl = canvas.getContext("webgl2", CONTEXT_ATTRS);
+    if (!gl || gl.isContextLost()) {
+      super.dispose();
+      throw new Error("WebGL2 context unavailable");
+    }
     this.gl = gl;
-    this.init();
-    canvas.addEventListener("webglcontextlost", this.onLost);
-    canvas.addEventListener("webglcontextrestored", this.onRestored);
+    try {
+      this.init();
+    } catch (err) {
+      super.dispose();
+      throw err;
+    }
+    this.listen(canvas);
     // Some drivers lose a context without dispatching the event (§3.6).
     this.watchdog = setInterval(() => {
       if (this.available && this.gl.isContextLost()) {
@@ -157,6 +261,16 @@ export class WebGL2Engine extends EngineBase {
     this.decayTimer = setInterval(() => {
       if (this.available && this.losses > 0) this.losses -= 1;
     }, LOSS_DECAY_MS);
+  }
+
+  private listen(canvas: HTMLCanvasElement): void {
+    canvas.addEventListener("webglcontextlost", this.onLost);
+    canvas.addEventListener("webglcontextrestored", this.onRestored);
+  }
+
+  private unlisten(canvas: HTMLCanvasElement): void {
+    canvas.removeEventListener("webglcontextlost", this.onLost);
+    canvas.removeEventListener("webglcontextrestored", this.onRestored);
   }
 
   private init(): void {
@@ -183,12 +297,13 @@ export class WebGL2Engine extends EngineBase {
     for (const u of ["uBounds", "uSize", "uHalf", "uPointSize", "uColor", "uPoint", "uFill", "uHole"]) {
       this.loc[u] = gl.getUniformLocation(prog, u);
     }
-    this.attr = {
-      pos: gl.getAttribLocation(prog, "aPos"),
-      other: gl.getAttribLocation(prog, "aOther"),
-      side: gl.getAttribLocation(prog, "aSide"),
-    };
+    for (const a of [...POINT_ATTRS, "aCorner"]) this.attr[a] = gl.getAttribLocation(prog, a);
     this.vao = gl.createVertexArray();
+    const template = gl.createBuffer();
+    if (!template) throw new Error("createBuffer failed");
+    gl.bindBuffer(gl.ARRAY_BUFFER, template);
+    gl.bufferData(gl.ARRAY_BUFFER, LINE_TEMPLATE, gl.STATIC_DRAW);
+    this.template = template;
     this.series = [];
     this.dataChanged = true;
     this.diag.log("info", "init", "webgl2 engine ready");
@@ -200,9 +315,10 @@ export class WebGL2Engine extends EngineBase {
   };
 
   private handleLoss(): void {
-    if (!this.available) return;
+    if (!this.available || this.gaveUp) return;
     this.available = false;
     this.losses += 1;
+    noteContextLoss();
     // Drop handles and zero recorded sizes so the next sync allocates afresh
     // instead of writing a subrange into a dead buffer.
     for (const s of this.series) {
@@ -215,32 +331,106 @@ export class WebGL2Engine extends EngineBase {
     }
     this.program = null;
     this.vao = null;
+    this.template = null;
     this.sampledErrors = 0;
     this.drawExceptions = 0;
     this.diag.log("warn", "context", `context lost (${this.losses}/${LOSS_BUDGET})`);
     if (this.losses > LOSS_BUDGET) {
-      this.callbacks.onUnavailable("context lost more than three times");
+      this.fallBack(`context lost more than ${LOSS_BUDGET} times`);
       return;
     }
     this.reinitTimer = setTimeout(() => {
-      this.diag.log("error", "context", "no restore within 10 s");
-      this.callbacks.onUnavailable("context not restored within 10 s");
+      this.reinitTimer = null;
+      this.diag.log("warn", "context", "no restore within 10 s: forced re-init on a new canvas");
+      this.recover("replace", 1);
     }, FORCED_REINIT_MS);
   }
 
   private onRestored = (): void => {
+    if (this.available || this.gaveUp) return;
     if (this.reinitTimer !== null) clearTimeout(this.reinitTimer);
     this.reinitTimer = null;
+    this.diag.log("info", "context", "context restored");
+    this.recover("restored", 1);
+  };
+
+  /**
+   * GR-006: re-initialises WebGL2, on the restored context or on a fresh
+   * canvas that replaces the poisoned one; a failed attempt is retried one
+   * animation frame later on a fresh canvas, up to INIT_ATTEMPTS, then the
+   * chart falls back to Canvas2D.
+   */
+  private recover(mode: "restored" | "replace", attempt: number): void {
+    this.cancelAttempt = null;
+    if (this.gaveUp) return;
     try {
+      if (mode === "replace" || this.gl.isContextLost()) this.replaceCanvas();
       this.init();
       this.available = true;
-      this.diag.log("info", "context", "context restored");
+      noteContextRecovery();
+      this.diag.count("contextRecoveries");
+      this.diag.log(
+        "info",
+        "context",
+        `webgl2 re-initialised (${mode === "replace" ? "new canvas" : "restored context"}, attempt ${attempt}/${INIT_ATTEMPTS})`,
+      );
       this.draw();
     } catch (err) {
-      this.diag.log("fatal", "context", "re-init failed", err);
-      this.callbacks.onUnavailable("re-init after restore failed");
+      this.diag.log("error", "context", `re-init attempt ${attempt}/${INIT_ATTEMPTS} failed`, err);
+      if (attempt >= INIT_ATTEMPTS) {
+        this.fallBack(`re-init failed ${INIT_ATTEMPTS} times`);
+        return;
+      }
+      this.cancelAttempt = nextFrame(() => this.recover("replace", attempt + 1));
     }
-  };
+  }
+
+  /** Poisoned-canvas replacement (§3.6): a new canvas in the old one's place. */
+  private replaceCanvas(): void {
+    const old = this.canvas;
+    const next = this.createCanvas();
+    next.width = old.width;
+    next.height = old.height;
+    const gl = next.getContext("webgl2", CONTEXT_ATTRS);
+    if (!gl || gl.isContextLost()) throw new Error("no WebGL2 context on the replacement canvas");
+    next.style.cssText = old.style.cssText;
+    next.className = old.className;
+    const testId = old.getAttribute("data-testid");
+    if (testId !== null) next.setAttribute("data-testid", testId);
+    old.parentNode?.insertBefore(next, old.nextSibling);
+    this.unlisten(old);
+    if (old === this.hostCanvas) {
+      old.style.display = "none";
+      old.removeAttribute("data-testid");
+    } else {
+      old.remove();
+      this.replacements = this.replacements.filter((c) => c !== old);
+    }
+    this.replacements.push(next);
+    this.canvas = next;
+    this.gl = gl;
+    this.listen(next);
+    this.diag.count("canvasReplacements");
+    this.diag.log("info", "context", "replaced the poisoned canvas");
+  }
+
+  private fallBack(reason: string): void {
+    if (this.gaveUp) return;
+    this.gaveUp = true;
+    this.available = false;
+    noteFallback();
+    this.diag.log("error", "context", `falling back to canvas2d: ${reason}`);
+    this.callbacks.onUnavailable(reason);
+  }
+
+  /** Debug hook (WEBGL_lose_context): forces a context loss. */
+  forceContextLoss(): boolean {
+    if (!this.available) return false;
+    const ext = this.gl.getExtension("WEBGL_lose_context");
+    if (!ext) return false;
+    ext.loseContext();
+    return true;
+  }
 
   protected override onResize(): void {
     const dpr = this.dpr;
@@ -256,10 +446,7 @@ export class WebGL2Engine extends EngineBase {
     } catch (err) {
       this.drawExceptions += 1;
       this.diag.log("error", "draw", "draw threw", err);
-      if (this.drawExceptions >= MAX_DRAW_EXCEPTIONS) {
-        this.available = false;
-        this.callbacks.onUnavailable("three consecutive draw exceptions");
-      }
+      if (this.drawExceptions >= MAX_DRAW_EXCEPTIONS) this.fallBack("three consecutive draw exceptions");
     }
   }
 
@@ -319,7 +506,7 @@ export class WebGL2Engine extends EngineBase {
     }
     const t0 = performance.now();
     const { start, end } = windowSlice(x, length, xRange, GUARD_BAND);
-    const need = Math.max(0, end - start - 1) * FLOATS_PER_SEGMENT;
+    const need = end - start >= 2 ? (end - start + 2) * FLOATS_PER_POINT : 0;
     const cap = nextCapacity(s.staging.length, need);
     if (cap === null) {
       this.diag.log("error", "alloc", `series ${index} needs ${need} floats, above the 50M cap`);
@@ -327,7 +514,7 @@ export class WebGL2Engine extends EngineBase {
     }
     if (cap !== s.staging.length) s.staging = new Float32Array(cap);
     const origin = start < length ? (x[start] as number) : 0;
-    s.floats = packSegments(x, y, start, end, origin, s.staging);
+    s.floats = packLine(x, y, start, end, origin, s.staging);
     s.origin = origin;
     const pad = (xRange.max - xRange.min) * GUARD_BAND;
     s.sliceMin = start > 0 ? xRange.min - pad : -Infinity;
@@ -336,7 +523,7 @@ export class WebGL2Engine extends EngineBase {
     s.markersPacked = false;
     s.markerFloats = 0;
     if (markers) {
-      const mcap = nextCapacity(s.markerStaging.length, Math.max(0, end - start) * FLOATS_PER_VERTEX);
+      const mcap = nextCapacity(s.markerStaging.length, Math.max(0, end - start) * FLOATS_PER_POINT);
       if (mcap !== null) {
         if (mcap !== s.markerStaging.length) s.markerStaging = new Float32Array(mcap);
         s.markerFloats = packMarkers(x, y, mask, start, end, origin, s.markerStaging);
@@ -358,6 +545,42 @@ export class WebGL2Engine extends EngineBase {
     }
     this.diag.time("upload", performance.now() - t1);
     return s;
+  }
+
+  /** Points the line attributes at a series buffer: P, A, B, C one point apart, per instance. */
+  private bindLine(buffer: WebGLBuffer | null): void {
+    const { gl } = this;
+    const stride = FLOATS_PER_POINT * 4;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    POINT_ATTRS.forEach((name, k) => {
+      const loc = this.attr[name] ?? -1;
+      if (loc < 0) return;
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, stride, k * stride);
+      gl.vertexAttribDivisor(loc, 1);
+    });
+    const corner = this.attr["aCorner"] ?? -1;
+    if (corner >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.template);
+      gl.enableVertexAttribArray(corner);
+      gl.vertexAttribPointer(corner, 3, gl.FLOAT, false, 12, 0);
+      gl.vertexAttribDivisor(corner, 0);
+    }
+  }
+
+  /** Points aA at a marker buffer, one point per vertex; the rest off. */
+  private bindPoints(buffer: WebGLBuffer | null): void {
+    const { gl } = this;
+    for (const name of ["aP", "aB", "aC", "aCorner"]) {
+      const loc = this.attr[name] ?? -1;
+      if (loc >= 0) gl.disableVertexAttribArray(loc);
+    }
+    const loc = this.attr["aA"] ?? -1;
+    if (loc < 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, FLOATS_PER_POINT * 4, 0);
+    gl.vertexAttribDivisor(loc, 0);
   }
 
   private drawInner(): void {
@@ -394,7 +617,6 @@ export class WebGL2Engine extends EngineBase {
     const exactStart = lowerBound(x, length, xRange.min);
     const exactEnd = upperBound(x, length, xRange.max);
     const diameter = this.options.markers ? markerDiameter(this.samplesPerPx(exactStart, exactEnd)) : 0;
-    const stride = FLOATS_PER_VERTEX * 4;
     let vertices = 0;
     let dots = 0;
     for (let i = 0; i < ys.length; i++) {
@@ -403,7 +625,6 @@ export class WebGL2Engine extends EngineBase {
       if (!y || !style || !style.visible) continue;
       const s = this.syncSeries(i, y, marks?.[i] ?? null, signature);
       if (s === null || (s.floats === 0 && s.markerFloats === 0)) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, s.buffer);
       gl.uniform4f(
         this.loc["uBounds"] ?? null,
         xRange.min - s.origin,
@@ -412,35 +633,24 @@ export class WebGL2Engine extends EngineBase {
         yRange.max,
       );
       gl.uniform4fv(this.loc["uColor"] ?? null, parseColor(style.color));
-      gl.enableVertexAttribArray(this.attr.pos);
-      gl.enableVertexAttribArray(this.attr.other);
-      gl.vertexAttribPointer(this.attr.pos, 2, gl.FLOAT, false, stride, 0);
-      gl.vertexAttribPointer(this.attr.other, 2, gl.FLOAT, false, stride, 8);
-      if (this.attr.side >= 0) {
-        gl.enableVertexAttribArray(this.attr.side);
-        gl.vertexAttribPointer(this.attr.side, 1, gl.FLOAT, false, stride, 16);
-      }
       gl.uniform1i(this.loc["uPoint"] ?? null, 0);
-      const count = s.floats / FLOATS_PER_VERTEX;
-      gl.drawArrays(gl.TRIANGLES, 0, count);
-      vertices += count;
+      const instances = segmentCount(s.floats);
+      if (instances > 0) {
+        this.bindLine(s.buffer);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, VERTS_PER_SEGMENT, instances);
+        vertices += instances * VERTS_PER_SEGMENT;
+      }
       if (diameter > 0 && s.markersPacked && s.markerFloats > 0 && s.markerBuffer !== null) {
         // GR-014: one point per captured sample, from the series' own point
-        // buffer (the line buffer has no vertex for an isolated sample and
-        // cannot tell a captured row from a held one).
-        gl.bindBuffer(gl.ARRAY_BUFFER, s.markerBuffer);
-        gl.vertexAttribPointer(this.attr.pos, 2, gl.FLOAT, false, stride, 0);
-        gl.vertexAttribPointer(this.attr.other, 2, gl.FLOAT, false, stride, 8);
-        if (this.attr.side >= 0) gl.vertexAttribPointer(this.attr.side, 1, gl.FLOAT, false, stride, 16);
+        // buffer (the line buffer cannot tell a captured row from a held one).
+        this.bindPoints(s.markerBuffer);
         gl.uniform1i(this.loc["uPoint"] ?? null, 1);
-        gl.uniform1f(this.loc["uHalf"] ?? null, 0);
         gl.uniform1f(this.loc["uPointSize"] ?? null, diameter * dpr);
         gl.uniform4fv(this.loc["uFill"] ?? null, parseColor(this.options.markerFill ?? DEFAULT_MARKER_FILL));
         gl.uniform1f(this.loc["uHole"] ?? null, markerHoleRatio(diameter, MARKER_RING_PX));
-        const points = s.markerFloats / FLOATS_PER_VERTEX;
+        const points = s.markerFloats / FLOATS_PER_POINT;
         gl.drawArrays(gl.POINTS, 0, points);
         dots += points;
-        gl.uniform1f(this.loc["uHalf"] ?? null, (this.options.lineWidth * dpr) / 2);
       }
     }
     gl.disable(gl.SCISSOR_TEST);
@@ -462,16 +672,13 @@ export class WebGL2Engine extends EngineBase {
     }
     this.sampledErrors += 1;
     this.diag.log("warn", "gl", `sampled GL error 0x${err.toString(16)}`);
-    if (this.sampledErrors >= MAX_SAMPLED_ERRORS) {
-      this.available = false;
-      this.callbacks.onUnavailable("persistent GL errors");
-    }
+    if (this.sampledErrors >= MAX_SAMPLED_ERRORS) this.fallBack("persistent GL errors");
   }
 
   override dispose(): void {
-    this.canvas.removeEventListener("webglcontextlost", this.onLost);
-    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+    this.unlisten(this.canvas);
     if (this.reinitTimer !== null) clearTimeout(this.reinitTimer);
+    this.cancelAttempt?.();
     if (this.watchdog !== null) clearInterval(this.watchdog);
     if (this.decayTimer !== null) clearInterval(this.decayTimer);
     if (this.available) {
@@ -479,8 +686,13 @@ export class WebGL2Engine extends EngineBase {
         if (s.buffer) this.gl.deleteBuffer(s.buffer);
         if (s.markerBuffer) this.gl.deleteBuffer(s.markerBuffer);
       }
+      if (this.template) this.gl.deleteBuffer(this.template);
       if (this.program) this.gl.deleteProgram(this.program);
     }
+    for (const c of this.replacements) c.remove();
+    this.replacements = [];
+    this.hostCanvas.style.display = "";
     this.series = [];
+    super.dispose();
   }
 }

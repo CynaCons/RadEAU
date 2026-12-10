@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 69 · Planned 40 · Superseded 13 · Verified 253
+**375 requirements** — Implemented 68 · Planned 38 · Superseded 13 · Verified 256
 
 ## SRS_analysis.md
 
@@ -37,7 +37,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-008 | Verified | `radeau-mcp` speaks MCP over stdio (protocol `2025-06-18`: `initialize`, `tools/list`, `tools/call`, `ping`… | `crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/main.rs` | `scripts/e2e-smoke.mjs` |
 | AU-009 | Verified | Agent visibility: while at least one automation client is connected the app bar shows an `Agent` chip (tool… | `crates/radeau-engine/src/automation/mod.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/automationClientsStore.ts`<br>`src/views/NetworkView.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/automationClientsStore.test.ts`<br>`src/runtime/desktop.browser.test.ts`<br>`src/shell/AppTopBar.agent.test.tsx` |
 | AU-010 | Verified | `radeau-mcp` ships in the portable Windows zip and the Linux tarball next to `radeau`; the README documents… | `crates/radeau-mcp/src/main.rs` | `scripts/e2e-release.mjs` |
-| AU-011 | Implemented | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, … | `crates/radeau-engine/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts` | `src/runtime/frameRate.test.ts` |
+| AU-011 | Implemented | `ui_stats` returns the renderer's own report (VU-029): `active`, `fps`, `longFrames`, `medianMs`, `maxMs`, … | `crates/radeau-engine/src/ui.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameRate.ts`<br>`src/runtime/graphStats.ts` | `src/runtime/frameRate.test.ts` |
 | AU-012 | Verified | The network description is reachable without the UI: `catalog_import` (`{path}` or inline `{text}`), `catal… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/catalog.rs` | `crates/radeau-engine/src/catalog.rs` |
 | AU-015 | Verified | A remote capture is reachable without the UI: `capture_start` takes `{kind:"remote", address, interface, fi… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-mcp/src/lib.rs` | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-mcp/src/lib.rs` |
 | AU-013 | Verified | A failed `catalog_import` returns `-32000` naming the first error diagnostics and keeps the active catalog;… | `crates/radeau-engine/src/catalog.rs` | `crates/radeau-engine/src/catalog.rs` |
@@ -251,7 +251,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-003 | Implemented | Default to GPU, fall back automatically when WebGL2 is unavailable or fails | `src/graph/ChartPane.tsx`<br>`src/graph/SpectrumChart.tsx` | — |
 | GR-004 | Implemented | Clip-space projection from a bounds uniform; clip to plot rect | `src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts` | `src/graph/layout.test.ts` |
 | GR-005 | Implemented | Reallocate only on size change; 50M-float cap/series; hysteresis shrink | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
-| GR-006 | Implemented | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `src/graph/engine/webgl2.ts` | — |
+| GR-006 | Verified | Context-loss recovery ×3 then permanent fallback; 10 s forced re-init; 30 s watchdog | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.ts`<br>`src/runtime/contextLossHotkey.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/graphStats.ts` | `crates/radeau-engine/src/ui.rs`<br>`src/graph/engine/webgl2.test.ts` |
 | GR-007 | Implemented | Strokes wider than 1 px via triangle geometry | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/pack.test.ts` |
 | GR-008 | Implemented | Error boundary with retry / switch / log export | `src/graph/ChartPane.tsx` | — |
 | ZM-001 | Implemented | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
@@ -280,11 +280,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-014 | Verified | Sample markers: when the option is on, a dot at every captured sample in the window, in both engines, at ev… | `src/graph/ChartPane.tsx`<br>`src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotExport.ts`<br>`src/runtime/signalSeries.ts` | `src/graph/engine/pack.test.ts`<br>`src/runtime/signalSeries.test.ts` |
 | GR-015 | Verified | Measurement cursors: a left press sets cursor 1, a drag sets cursor 2 at the release point, both snapped to… | `src/graph/ChartPane.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
 | GR-016 | Verified | Measurement readout per pane: time of both cursors, Δt, and each visible signal's value at both cursors wit… | `src/graph/ChartPane.tsx`<br>`src/graph/MeasureReadout.tsx`<br>`src/graph/measure.ts` | `src/graph/measure.test.ts` |
-| GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/graph/plotExport.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
+| GR-017 | Verified | A recording is analysed whole: once a pcap/pcapng file is opened for replay (`replay_open`) or replays, the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/graph/playhead.ts`<br>`src/graph/plotExport.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/signalSeries.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/signals.rs`<br>`src/runtime/signalSeries.test.ts`<br>`src/views/SignalsView.source.test.ts` |
 | GR-018 | Verified | Sample markers stand out from their own line and from each other at every density: a marker is a ring (1.5 … | `src/graph/engine/pack.ts` | `src/graph/engine/pack.test.ts` |
-| GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs` | `crates/radeau-engine/src/signals.rs` |
-| GR-020 | Planned | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | — | — |
-| GR-021 | Planned | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | — | — |
+| GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs`<br>`src/graph/playhead.ts` | `crates/radeau-engine/src/signals.rs` |
+| GR-020 | Verified | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/pack.test.ts` |
+| GR-021 | Verified | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | `src/graph/ChartPane.tsx`<br>`src/graph/playhead.ts` | `src/graph/playhead.test.ts` |
 | FF-001 | Verified | Reuse the chart stack; 100 ms recompute gated on visibility | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/plotState.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts`<br>`src/graph/plotState.test.ts` |
 | FF-002 | Verified | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | `src/graph/fft.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/fft.test.ts` |
 | FF-003 | Verified | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | `src/graph/fft.ts` | `src/graph/fft.test.ts` |
@@ -441,7 +441,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (22): DG-016, DG-036, DG-049, DG-051, DG-053, NS-004, GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023, VU-040, VU-041.
+Implemented requirements with no test trace yet (21): DG-016, DG-036, DG-049, DG-051, DG-053, NS-004, GR-003, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003, HL-007, RB-016, RB-033, VU-007, VU-012, VU-023, VU-040, VU-041.
 
 ## Untraced source files
 

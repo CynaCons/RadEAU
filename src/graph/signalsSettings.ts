@@ -47,6 +47,12 @@ export const legendVisibleSetting = uiSetting("signals.legendVisible", true, par
 
 export const cursorValuesSetting = uiSetting("signals.cursorValues", true, parseBool(true), { sample: false });
 
+/** Plot stroke width in CSS px (VU §6.1: 2). No control: a test setting for the GR-020 joins check. */
+export const DEFAULT_LINE_WIDTH = 2;
+export const lineWidthSetting = uiSetting("signals.lineWidth", DEFAULT_LINE_WIDTH, parseNumber(DEFAULT_LINE_WIDTH, 1, 8), {
+  sample: 6,
+});
+
 export const signalsTabSetting = uiSetting<"time" | "fft">(
   "signals.tab",
   "time",

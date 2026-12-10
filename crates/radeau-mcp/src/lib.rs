@@ -1570,7 +1570,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "ui_stats",
-        description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
+        description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI), graph (charts per engine webgl2/canvas2d and WebGL2 contextLosses, contextRecoveries, fallbacks) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
     },
 ];

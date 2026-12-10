@@ -5,11 +5,35 @@
  */
 import tokensJson from "../../theme/tokens.json";
 
-/** Floats per vertex: position (2), other endpoint (2), side sign (1). */
-export const FLOATS_PER_VERTEX = 5;
-/** Two triangles per segment (GR-007: thick lines are triangles). */
-export const VERTS_PER_SEGMENT = 6;
-export const FLOATS_PER_SEGMENT = FLOATS_PER_VERTEX * VERTS_PER_SEGMENT;
+/**
+ * Floats per packed point: x relative to the slice origin, y, and a valid
+ * flag (1 = finite sample, 0 = gap). The line is drawn instanced: instance i
+ * reads four consecutive points P, A, B, C as per-instance attributes (stride
+ * one point), draws segment A→B and the join at A (GR-007, GR-020). Markers
+ * use the same point layout (GR-014).
+ */
+export const FLOATS_PER_POINT = 3;
+/**
+ * Vertices of one segment instance: the quad (two triangles, GR-007) and the
+ * join triangle at its start A, degenerate under a miter (GR-020).
+ */
+export const VERTS_PER_SEGMENT = 9;
+/** Miter cap in half-widths (GR-020; Canvas2D `miterLimit = 4`). */
+export const MITER_LIMIT = 4;
+/**
+ * The 9-vertex template every segment instance is drawn from, three floats
+ * per vertex: end (0 = at A, 1 = at B), side (+1 left of travel, -1 right,
+ * 0 centre), role (0 quad, 1 join corner of the previous segment at A, 2 join
+ * corner of this segment at A). The join triangle takes the outer side of the
+ * turn in the shader; its side value only says centre (0) or corner (1).
+ */
+export const LINE_TEMPLATE: Float32Array = Float32Array.from([
+  // Quad: [A+, A-, B+] and [B+, A-, B-].
+  0, 1, 0, 0, -1, 0, 1, 1, 0,
+  1, 1, 0, 0, -1, 0, 1, -1, 0,
+  // Join at A: centre, previous segment's corner, this segment's corner.
+  0, 0, 1, 0, 1, 1, 0, 1, 2,
+]);
 /** ±15% of the window span on each side (§3.2). */
 export const GUARD_BAND = 0.15;
 /** About 200 MB of float32 per series (GR-005). */
@@ -57,13 +81,16 @@ export function sampledSignature(
 }
 
 /**
- * Writes the triangle geometry for samples [start, end) of one series into
- * `out`, X relative to `xOrigin` (keeps float32 precision over long
- * sessions). Segments with a non-finite endpoint are skipped: a gap breaks
- * the line. Returns the number of floats written. `out` must hold
- * (end - start) × FLOATS_PER_SEGMENT floats.
+ * Writes the line points for samples [start, end) of one series into `out`
+ * (FLOATS_PER_POINT each), X relative to `xOrigin` (keeps float32 precision
+ * over long sessions), framed by the neighbour sample on each side, or a gap
+ * point at the array's ends, so the first and last segment join correctly
+ * (GR-020). A non-finite sample is written as a gap point: segments touching
+ * it are not drawn and no join crosses it. Returns the number of floats
+ * written; `out` must hold (end - start + 2) × FLOATS_PER_POINT floats.
+ * Draw max(0, end - start - 1) instances (`segmentCount`).
  */
-export function packSegments(
+export function packLine(
   x: ArrayLike<number>,
   y: ArrayLike<number>,
   start: number,
@@ -71,42 +98,125 @@ export function packSegments(
   xOrigin: number,
   out: Float32Array,
 ): number {
+  if (end - start < 2) return 0;
+  const len = Math.min(x.length, y.length);
   let o = 0;
-  for (let i = start; i + 1 < end; i++) {
-    const ax = (x[i] as number) - xOrigin;
-    const ay = y[i] as number;
-    const bx = (x[i + 1] as number) - xOrigin;
-    const by = y[i + 1] as number;
-    if (!Number.isFinite(ay) || !Number.isFinite(by) || !Number.isFinite(ax) || !Number.isFinite(bx)) {
-      continue;
-    }
-    // Triangles [A+, A-, B+] and [B+, A-, B-]. The side sign of a B vertex is
-    // stored negated because its "other" endpoint points the opposite way.
-    o = vert(out, o, ax, ay, bx, by, 1);
-    o = vert(out, o, ax, ay, bx, by, -1);
-    o = vert(out, o, bx, by, ax, ay, -1);
-    o = vert(out, o, bx, by, ax, ay, -1);
-    o = vert(out, o, ax, ay, bx, by, -1);
-    o = vert(out, o, bx, by, ax, ay, 1);
+  let lastX = NaN;
+  let lastY = NaN;
+  for (let i = start - 1; i <= end; i++) {
+    const inside = i >= 0 && i < len;
+    const px = inside ? (x[i] as number) - xOrigin : NaN;
+    const py = inside ? (y[i] as number) : NaN;
+    // A repeat of the previous point (rows of other signals at the same
+    // instant, held values) is a zero-length segment: on the GPU its
+    // direction is rounding noise and would twist the neighbours' joins.
+    if (px === lastX && py === lastY) continue;
+    lastX = px;
+    lastY = py;
+    o = point(out, o, px, py);
   }
-  return o;
+  return segmentCount(o) > 0 ? o : 0;
 }
 
-function vert(
-  out: Float32Array,
-  o: number,
-  px: number,
-  py: number,
-  qx: number,
-  qy: number,
-  side: number,
-): number {
-  out[o] = px;
-  out[o + 1] = py;
-  out[o + 2] = qx;
-  out[o + 3] = qy;
-  out[o + 4] = side;
-  return o + FLOATS_PER_VERTEX;
+/** Segment instances drawn for the floats `packLine` wrote. */
+export function segmentCount(floats: number): number {
+  return Math.max(0, floats / FLOATS_PER_POINT - 3);
+}
+
+function point(out: Float32Array, o: number, px: number, py: number): number {
+  const ok = Number.isFinite(px) && Number.isFinite(py);
+  out[o] = ok ? px : 0;
+  out[o + 1] = ok ? py : 0;
+  out[o + 2] = ok ? 1 : 0;
+  return o + FLOATS_PER_POINT;
+}
+
+// ── CPU mirror of the line vertex shader (webgl2.ts VERT). The shader works
+// in screen pixels; these functions take screen-pixel points so the join
+// geometry is unit-tested without a GL context. Keep both in step.
+
+export interface Vec2 {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A packed point as the shader sees it, already in screen pixels. */
+export interface LinePoint extends Vec2 {
+  readonly valid: boolean;
+}
+
+/**
+ * Screen segments shorter than this (px) have no reliable direction on the
+ * GPU (rounding of the projection): such a segment is not drawn and a
+ * neighbour that short is no join.
+ */
+export const MIN_SEGMENT_PX = 0.01;
+
+const ZERO: Vec2 = { x: 0, y: 0 };
+const perp = (v: Vec2): Vec2 => ({ x: -v.y, y: v.x });
+const unit = (v: Vec2): Vec2 => {
+  const l = Math.hypot(v.x, v.y);
+  return l > MIN_SEGMENT_PX ? { x: v.x / l, y: v.y / l } : ZERO;
+};
+const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
+const isZero = (v: Vec2): boolean => v.x === 0 && v.y === 0;
+
+/**
+ * Left-side corner offset where a segment with left normal `n` meets its
+ * neighbour with left normal `m` (GR-020): along the miter (the bisector of
+ * the normals) at half/cos, or the segment's own normal (a bevel corner)
+ * when that would exceed MITER_LIMIT half-widths or there is no join.
+ */
+export function cornerOffset(n: Vec2, m: Vec2, joined: boolean, half: number): Vec2 {
+  if (!joined) return { x: n.x * half, y: n.y * half };
+  const s = { x: n.x + m.x, y: n.y + m.y };
+  const ls = Math.hypot(s.x, s.y);
+  if (ls < 1e-6) return { x: n.x * half, y: n.y * half };
+  const mit = { x: s.x / ls, y: s.y / ls };
+  const k = mit.x * n.x + mit.y * n.y;
+  if (k < 1 / MITER_LIMIT) return { x: n.x * half, y: n.y * half };
+  return { x: (mit.x * half) / k, y: (mit.y * half) / k };
+}
+
+/**
+ * Screen position of template vertex `v` (0..8) of the segment instance
+ * (P, A, B, C) at half-width `half` px, or null when the instance is not
+ * drawn (A or B is a gap, or A→B is shorter than MIN_SEGMENT_PX). Mirrors
+ * the shader exactly.
+ */
+export function segmentVertex(
+  p: LinePoint,
+  a: LinePoint,
+  b: LinePoint,
+  c: LinePoint,
+  v: number,
+  half: number,
+): Vec2 | null {
+  if (!a.valid || !b.valid) return null;
+  const atB = (LINE_TEMPLATE[v * 3] as number) > 0.5;
+  const side = LINE_TEMPLATE[v * 3 + 1] as number;
+  const role = LINE_TEMPLATE[v * 3 + 2] as number;
+  const t1 = unit(sub(b, a));
+  if (isZero(t1)) return null;
+  const n1 = perp(t1);
+  const e = atB ? b : a;
+  const tn = atB ? unit(sub(c, b)) : unit(sub(a, p));
+  const joined = (atB ? c.valid : p.valid) && !isZero(tn);
+  const nn = perp(tn);
+  let off: Vec2;
+  if (role < 0.5) {
+    const k = cornerOffset(n1, nn, joined, half);
+    off = { x: k.x * side, y: k.y * side };
+  } else if (!joined) {
+    off = ZERO;
+  } else {
+    // tn is the previous segment's direction t0 here (role > 0 is at A).
+    const turn = tn.x * t1.y - tn.y * t1.x;
+    const outer = (turn > 0 ? -1 : 1) * Math.abs(side);
+    const k = role < 1.5 ? cornerOffset(nn, n1, true, half) : cornerOffset(n1, nn, true, half);
+    off = { x: k.x * outer, y: k.y * outer };
+  }
+  return { x: e.x + off.x, y: e.y + off.y };
 }
 
 /**
@@ -145,11 +255,10 @@ export function isSample(y: ArrayLike<number>, mask: ArrayLike<number> | null | 
 }
 
 /**
- * Writes one point vertex per captured sample in [start, end) into `out`
- * (GR-014), in the line vertex layout with the point as its own "other"
- * endpoint and a zero side, so the line shader projects it unchanged. Held
- * rows (mask 0) and gaps get no point. Returns the number of floats written;
- * `out` must hold (end - start) × FLOATS_PER_VERTEX floats.
+ * Writes one point per captured sample in [start, end) into `out` (GR-014),
+ * in the line point layout (x, y, valid = 1). Held rows (mask 0) and gaps get
+ * no point. Returns the number of floats written; `out` must hold
+ * (end - start) × FLOATS_PER_POINT floats.
  */
 export function packMarkers(
   x: ArrayLike<number>,
@@ -165,7 +274,7 @@ export function packMarkers(
     if (!isSample(y, mask, i)) continue;
     const px = (x[i] as number) - xOrigin;
     if (!Number.isFinite(px)) continue;
-    o = vert(out, o, px, y[i] as number, px, y[i] as number, 0);
+    o = point(out, o, px, y[i] as number);
   }
   return o;
 }
