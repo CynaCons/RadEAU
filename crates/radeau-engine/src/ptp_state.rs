@@ -421,7 +421,11 @@ impl PtpModel {
             (Some(&(cap0, gm0)), 2) if cap > cap0 => (gm - gm0) as f64 / (cap - cap0) as f64,
             _ => 1.0,
         };
-        Some(gm + (((c - cap) as f64) * rate).round() as i128)
+        // Clamped: a hostile Follow_Up pair can make `rate` huge; within
+        // ±2^100 ns the offset and rate sums below cannot overflow.
+        const LIMIT: i128 = 1 << 100;
+        let step = (((c - cap) as f64) * rate).round() as i128;
+        Some(gm.saturating_add(step).clamp(-LIMIT, LIMIT))
     }
 
     /// One complete exchange; `t2w` / `t3w` are the responder's timestamps
@@ -846,6 +850,29 @@ mod tests {
         exchange(&mut model, 3, 1, 300_000_000, 0, 9_000.0, 0.0, 500);
         assert_eq!(node_row(&model.snapshot(1.0, |_| None)).state, "converging");
         assert_eq!(node_row(&model.snapshot(3.5, |_| None)).state, "silent");
+    }
+
+    #[test]
+    fn hostile_follow_up_times_do_not_overflow_nv_003() {
+        // NV-003: two Syncs 1 ns apart whose Follow_Ups jump 2^47 s make the
+        // rate ~10^23; an exchange days later must not overflow (it used to
+        // panic in `gm_at`, and the offset sum after it).
+        let mut model = PtpModel::default();
+        feed(
+            &mut model,
+            1_000,
+            BRIDGE_MAC,
+            id(BRIDGE_MAC, 5),
+            1,
+            0,
+            PtpBody::PdelayReq,
+        );
+        sync(&mut model, 1, 0, 0);
+        sync(&mut model, 2, 1, (1i128 << 47) * 1_000_000_000);
+        exchange(&mut model, 3, 1, 2_000_000_000_000_000, 0, 0.0, 0.0, 500);
+        let snapshot = model.snapshot(2e6, |_| None);
+        assert_eq!(snapshot.links.len(), 1);
+        assert!(node_row(&snapshot).offset_ns.is_some_and(f64::is_finite));
     }
 
     #[test]
