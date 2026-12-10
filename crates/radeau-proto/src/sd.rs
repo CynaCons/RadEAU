@@ -18,6 +18,11 @@ pub const ENTRY_OFFER_SERVICE: u8 = 0x01;
 pub const ENTRY_SUBSCRIBE_EVENTGROUP: u8 = 0x06;
 pub const ENTRY_SUBSCRIBE_EVENTGROUP_ACK: u8 = 0x07;
 
+/// SD header flags (SD-004): reboot (set from start-up until the SD session
+/// id wraps) and unicast (the sender can receive unicast SD).
+pub const FLAG_REBOOT: u8 = 0x80;
+pub const FLAG_UNICAST: u8 = 0x40;
+
 /// One service/eventgroup SD entry. SD-006: TTL 0 on an Offer means StopOffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SdEntry {
@@ -28,6 +33,39 @@ pub struct SdEntry {
     /// 24-bit on the wire.
     pub ttl: u32,
     pub minor_version: u32,
+}
+
+impl SdEntry {
+    /// SD-003: an eventgroup entry (Subscribe / SubscribeAck, TTL 0 = Stop /
+    /// Nack). The eventgroup id is the low 16 bits of the last word (the
+    /// counter nibble stays 0).
+    pub fn eventgroup(
+        entry_type: u8,
+        service_id: u16,
+        instance_id: u16,
+        major_version: u8,
+        ttl: u32,
+        eventgroup_id: u16,
+    ) -> Self {
+        Self {
+            entry_type,
+            service_id,
+            instance_id,
+            major_version,
+            ttl,
+            minor_version: u32::from(eventgroup_id),
+        }
+    }
+
+    /// The eventgroup id of a Subscribe / SubscribeAck entry.
+    pub fn eventgroup_id(&self) -> u16 {
+        self.minor_version as u16
+    }
+
+    /// SD-003: a SubscribeAck with TTL 0 is a SubscribeNack.
+    pub fn is_nack(&self) -> bool {
+        self.entry_type == ENTRY_SUBSCRIBE_EVENTGROUP_ACK && self.ttl == 0
+    }
 }
 
 /// Parsed SD message: flags byte plus the service entries, options skipped.
@@ -185,6 +223,24 @@ mod tests {
         let mut wire = Vec::new();
         build(&msg, &mut wire);
         assert_eq!(parse(&wire).unwrap(), msg);
+    }
+
+    #[test]
+    fn eventgroup_entries_carry_the_eventgroup_id_sd_003() {
+        // SD-003: Subscribe / Ack / Nack round-trip with the eventgroup id.
+        let subscribe = SdEntry::eventgroup(ENTRY_SUBSCRIBE_EVENTGROUP, 0x1103, 1, 1, 3, 2);
+        let nack = SdEntry::eventgroup(ENTRY_SUBSCRIBE_EVENTGROUP_ACK, 0x1103, 1, 1, 0, 2);
+        let msg = SdMessage {
+            flags: FLAG_REBOOT | FLAG_UNICAST,
+            entries: vec![subscribe, nack],
+        };
+        let mut wire = Vec::new();
+        build(&msg, &mut wire);
+        let parsed = parse(&wire).unwrap();
+        assert_eq!(parsed, msg);
+        assert_eq!(parsed.entries[0].eventgroup_id(), 2);
+        assert!(!parsed.entries[0].is_nack());
+        assert!(parsed.entries[1].is_nack());
     }
 
     #[test]

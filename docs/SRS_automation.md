@@ -79,6 +79,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `diag_services` | `{ecu?, query?, sid?, limit?}` (DG-047; limit 1..2000, default 50) | `{total, truncated, services: [{ecu, name, longName, sid, subfunction, did, rid, requestTemplate, addressing, sessions, security, matchedDids?}]}` | `DiagDbState::services` |
 | `diag_service` | `{ecu?, name}` (DG-047) | `{ecu, service, dids}` | `DiagDbState::service` |
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
+| `sd_state` | `{path?}` (SRS_ecu_netsim NV-002; a whole capture file instead of the session) | `SdSnapshot`: `{source, path, live, nowS, messages, reboots, services, subscriptions, transitions, droppedTransitions, droppedKeys}` | `CaptureState::sd_state` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |

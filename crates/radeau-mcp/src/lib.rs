@@ -392,6 +392,16 @@ fn empty_object_schema() -> Value {
     })
 }
 
+fn sd_state_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "Build the SD state from this whole pcap/pcapng file (gzip allowed) instead of the current session; frame indices then count the file's frames from 0."}
+        },
+        "additionalProperties": false
+    })
+}
+
 fn capture_start_schema() -> Value {
     json!({
         "type": "object",
@@ -1429,6 +1439,11 @@ const METHODS: &[MethodSpec] = &[
         schema: empty_object_schema,
     },
     MethodSpec {
+        name: "sd_state",
+        description: "The SOME/IP-SD state machine RadEAU derived passively from observed SD traffic of the current (or last) session, or of a whole capture file with `path`: service instances (service, instance, server IPv4 and name, state up/down with the reason Offer / StopOffer / TTL expired, TTL and seconds remaining, last offer time, frame index of the last offer), subscriptions (service, instance, eventgroup, client and server, state requested/acked/nacked/expired/stopped, TTL remaining), reboots detected from the reboot flag and session-id regression (which discard what the sender had learnt), and the transitions list (time, frame index to open in the Trace, from, to, reason). A live session's clock runs on past its last frame, so a silent service goes down when its TTL runs out.",
+        schema: sd_state_schema,
+    },
+    MethodSpec {
         name: "restbus_load",
         description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
         schema: restbus_load_schema,
@@ -1623,6 +1638,8 @@ mod tests {
         "diag_service",
         // NV-008: the topology canvas's snapshot for agents.
         "topology_snapshot",
+        // NV-002: the SD state machine.
+        "sd_state",
         "restbus_load",
         "restbus_start",
         "restbus_stop",

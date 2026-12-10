@@ -1670,6 +1670,79 @@ export function topologySnapshot(): Promise<TopologySnapshot> {
   return invoke<TopologySnapshot>("topology_snapshot");
 }
 
+/** NV-002: one SOME/IP-SD service instance as RadEAU's passive model sees it. */
+export interface SdServiceRow {
+  readonly service: number;
+  readonly instance: number;
+  readonly name: string | null;
+  readonly server: string;
+  readonly serverName: string | null;
+  readonly major: number;
+  readonly minor: number;
+  readonly state: "up" | "down";
+  readonly reason: string;
+  readonly ttlS: number;
+  readonly ttlRemainingS: number | null;
+  readonly sinceS: number;
+  readonly lastOfferS: number;
+  readonly offers: number;
+  readonly frameIdx: number;
+}
+
+export type SdSubscriptionStateName = "requested" | "acked" | "nacked" | "expired" | "stopped";
+
+export interface SdSubscriptionRow {
+  readonly service: number;
+  readonly instance: number;
+  readonly eventgroup: number;
+  readonly name: string | null;
+  readonly client: string;
+  readonly clientName: string | null;
+  readonly server: string;
+  readonly serverName: string | null;
+  readonly state: SdSubscriptionStateName;
+  readonly reason: string;
+  readonly ttlRemainingS: number | null;
+  readonly sinceS: number;
+  readonly frameIdx: number;
+}
+
+export interface SdTransition {
+  readonly tS: number;
+  readonly frameIdx: number;
+  readonly service: number;
+  readonly instance: number;
+  readonly eventgroup: number | null;
+  readonly name: string | null;
+  readonly server: string;
+  readonly client: string | null;
+  readonly from: string | null;
+  readonly to: string;
+  readonly reason: string;
+}
+
+export interface SdSnapshot {
+  readonly source: "ring" | "file";
+  readonly path: string | null;
+  readonly live: boolean;
+  readonly nowS: number;
+  readonly messages: number;
+  readonly reboots: number;
+  readonly services: readonly SdServiceRow[];
+  readonly subscriptions: readonly SdSubscriptionRow[];
+  readonly transitions: readonly SdTransition[];
+  readonly droppedTransitions: number;
+  readonly droppedKeys: number;
+}
+
+/** NV-002: the core's SD state machine of the current (or last) session. */
+export function sdState(): Promise<SdSnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the SD state is derived by the desktop core"));
+  }
+  return invoke<SdSnapshot>("sd_state", { path: null });
+}
+
 // AU-026..AU-028: the plotted signals, shared with the core so agents can set them.
 export interface PlotSyncSignal {
   id: string;

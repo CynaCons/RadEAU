@@ -733,6 +733,35 @@ impl CaptureState {
             .map(|guard| guard.snapshot(catalog))
     }
 
+    /// NV-002: the SD state machine of the current (or last) session, or
+    /// one built from a whole file. A running live session's clock runs on
+    /// past its last frame, so a silent service still counts down.
+    pub(crate) fn sd_state(
+        &self,
+        params: &crate::sd_state::SdStateParams,
+        catalog: Option<&radeau_catalog::Catalog>,
+    ) -> Result<crate::sd_state::SdSnapshot, String> {
+        let topology = self
+            .topology
+            .lock()
+            .map_err(|_| "SD state unavailable".to_string())?;
+        if let Some(path) = &params.path {
+            let names = topology.ip_names().clone();
+            drop(topology);
+            return crate::sd_state::from_file(path, catalog, &names);
+        }
+        let live = self.is_running()
+            && !matches!(self.current_source(), None | Some(SourceSpec::Pcap { .. }));
+        let extra = if live {
+            topology.sd.wall_since_last().unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let mut snapshot = topology.sd_snapshot(topology.sd.last_t_s() + extra, catalog);
+        snapshot.live = live;
+        Ok(snapshot)
+    }
+
     #[cfg(test)]
     pub(crate) fn retain_frame_for_test(&self, frame: GenFrame, wire: Vec<u8>) {
         retain_frame(&self.frame_ring, &frame, wire);

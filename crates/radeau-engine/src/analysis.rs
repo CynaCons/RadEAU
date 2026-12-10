@@ -894,6 +894,23 @@ fn analyze_file(
     mut analyzer: Analyzer,
     catalog: Option<&Catalog>,
 ) -> Result<AnalysisReport, String> {
+    for_each_file_frame(path, |frame, wire| analyzer.process(frame, wire))?;
+    Ok(analyzer.finish(
+        AnalysisSource {
+            kind: "file".into(),
+            path: Some(path.to_string()),
+        },
+        catalog,
+    ))
+}
+
+/// AN-001 / NV-002: streams a capture file through the shared reader and
+/// classifier, handing every frame (indices from 0, time from the first
+/// frame) to `visit`.
+pub(crate) fn for_each_file_frame(
+    path: &str,
+    mut visit: impl FnMut(&GenFrame, &[u8]),
+) -> Result<(), String> {
     let mut input = crate::capfile::open(path)?;
     let mut reader = radeau_pcap::PcapReader::new();
     let mut endpoints = EndpointTable::default();
@@ -913,7 +930,7 @@ fn analyze_file(
                     record.dir,
                     &mut endpoints,
                 );
-                analyzer.process(&frame, &record.wire);
+                visit(&frame, &record.wire);
                 idx += 1;
             }
             Ok(None) => {
@@ -930,13 +947,7 @@ fn analyze_file(
                 if cut {
                     return Err("capture ended (truncated)".into());
                 }
-                return Ok(analyzer.finish(
-                    AnalysisSource {
-                        kind: "file".into(),
-                        path: Some(path.to_string()),
-                    },
-                    catalog,
-                ));
+                return Ok(());
             }
             Err(error) => return Err(format!("{path}: {error}")),
         }

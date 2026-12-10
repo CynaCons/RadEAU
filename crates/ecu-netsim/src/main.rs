@@ -1,10 +1,12 @@
 //! Minimal wall-clock-paced sensor-fusion simulator for RadEAU's monitor link.
 //!
-//! Event traffic is deliberately unconditional in this cut: SD subscribe/Ack
-//! routing belongs to the later v0.4 runtime. Pseudo-data derives from the
-//! supplied seed; monitor clients use bounded, independent writer queues.
+//! SOME/IP-SD runs the full server/client lifecycle (`sd_lifecycle`): events
+//! of a service flow only after a subscriber's SubscribeAck. Pseudo-data
+//! derives from the supplied seed; monitor clients use bounded, independent
+//! writer queues.
 
 mod diagnostic;
+mod sd_lifecycle;
 mod someip_transport;
 mod standard_traffic;
 
@@ -16,7 +18,7 @@ use radeau_proto::{
     icmp::IcmpPacket,
     ipv4::{self, Ipv4Packet},
     ipv6::Ipv6Packet,
-    sd, someip,
+    someip,
     udp::UdpDatagram,
 };
 use std::{
@@ -37,7 +39,7 @@ const QUEUE: usize = 4096;
 const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 // NS-001: generated traffic uses serialized Ethernet II / IPv4 / UDP builders with checksums.
 // NS-004: wall-clock runtime uses scheduled event deadlines and a millisecond pacing loop.
-const USAGE: &str = "usage: ecu-netsim [--monitor-port 5560] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS]\n\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.";
+const USAGE: &str = "usage: ecu-netsim [--monitor-port 5560] [--udp-target IP] [--seed N] [--write-pcap PATH --duration SECONDS] [--fault VERB:NODE@SECONDS]...\n\n--udp-target sends SOME/IP, SD, and DoIP discovery UDP payloads to IP in addition to the monitor link. The frame's UDP destination port is preserved. Raw-Ethernet traffic and DoIP TCP traffic remain monitor-only.\n--fault schedules an SD fault (repeatable): VERB is stop_offer, pause_node or reboot_node, NODE is camera, radar, lidar, dynamics or fusion, SECONDS counts from the start.";
 const HANDSHAKE: &str = "{\"link\":\"ecu-netsim-monitor\",\"version\":1,\"scenario\":\"sensor-fusion\",\"ports\":[{\"id\":1,\"name\":\"camera\",\"ip\":\"10.42.0.11\"},{\"id\":2,\"name\":\"radar\",\"ip\":\"10.42.0.12\"},{\"id\":3,\"name\":\"lidar\",\"ip\":\"10.42.0.13\"},{\"id\":4,\"name\":\"dynamics\",\"ip\":\"10.42.0.14\"},{\"id\":5,\"name\":\"fusion\",\"ip\":\"10.42.0.20\"},{\"id\":6,\"name\":\"tester\",\"ip\":\"10.42.0.99\"}]}\n";
 
 #[derive(Clone)]
@@ -104,6 +106,7 @@ struct Args {
     seed: u64,
     write_pcap: Option<PathBuf>,
     duration_seconds: Option<u64>,
+    faults: Vec<sd_lifecycle::Fault>,
 }
 
 fn main() {
@@ -124,7 +127,7 @@ fn main() {
         };
     if let Some(path) = args.write_pcap {
         let duration = args.duration_seconds.expect("validated by args");
-        match write_pcap(&path, duration, args.seed, &catalog) {
+        match write_pcap(&path, duration, args.seed, &catalog, &args.faults) {
             Ok(frames) => {
                 println!("wrote {frames} frames to {}", path.display());
                 return;
@@ -157,6 +160,7 @@ fn main() {
         Arc::new(AtomicBool::new(true)),
         &catalog,
         udp,
+        args.faults,
     );
 }
 
@@ -166,6 +170,7 @@ fn args() -> Result<Args, String> {
     let mut seed = 1;
     let mut write_pcap = None;
     let mut duration_seconds = None;
+    let mut faults = Vec::new();
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         if flag == "--help" || flag == "-h" {
@@ -202,6 +207,7 @@ fn args() -> Result<Args, String> {
                     .map_err(|_| format!("invalid seed: {value}"))?
             }
             "--write-pcap" => write_pcap = Some(PathBuf::from(value)),
+            "--fault" => faults.push(sd_lifecycle::parse_fault(&value)?),
             "--duration" => {
                 duration_seconds = Some(
                     value
@@ -221,6 +227,7 @@ fn args() -> Result<Args, String> {
         seed,
         write_pcap,
         duration_seconds,
+        faults,
     })
 }
 
@@ -229,10 +236,11 @@ fn write_pcap(
     duration_seconds: u64,
     seed: u64,
     catalog: &Catalog,
+    faults: &[sd_lifecycle::Fault],
 ) -> io::Result<u64> {
     let file = File::create(path)?;
     let mut writer = radeau_pcap::PcapWriter::new(BufWriter::new(file))?;
-    let frames = generate_accelerated(duration_seconds, seed, catalog, |record| {
+    let frames = generate_accelerated(duration_seconds, seed, catalog, faults, |record| {
         writer.write_record(PCAP_EPOCH_NS.saturating_add(record.time), &record.frame)
     })?;
     writer.flush()?;
@@ -243,6 +251,7 @@ fn generate_accelerated<F>(
     duration_seconds: u64,
     seed: u64,
     catalog: &Catalog,
+    faults: &[sd_lifecycle::Fault],
     mut emit: F,
 ) -> io::Result<u64>
 where
@@ -262,6 +271,7 @@ where
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
     let mut transport = someip_transport::SomeIpTransport::new(seed);
+    let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.to_vec());
     let mut send = |record: Record| -> io::Result<()> {
         emit(record)?;
         frames += 1;
@@ -286,7 +296,17 @@ where
                 frame: scheduled.frame,
             })?;
         }
-        for scheduled in transport.frames_at(time_ms, &mut ident, catalog) {
+        // SD-002/SD-003/SD-007: discovery first, so an Ack precedes the
+        // events of the same millisecond.
+        for scheduled in lifecycle.frames_at(time_ms, &mut ident) {
+            send(Record {
+                time,
+                port: scheduled.port,
+                frame: scheduled.frame,
+            })?;
+        }
+        let allowed = |node: usize| lifecycle.events_allowed(node, time_ms);
+        for scheduled in transport.frames_at(time_ms, &mut ident, catalog, allowed) {
             send(Record {
                 time,
                 port: scheduled.port,
@@ -294,7 +314,7 @@ where
             })?;
         }
         for (i, node) in NODES.iter().enumerate() {
-            if time_ms % node.cycle == 0 {
+            if time_ms % node.cycle == 0 && lifecycle.events_allowed(i, time_ms) {
                 let session = sessions[i];
                 send(Record {
                     time,
@@ -304,7 +324,7 @@ where
                 sessions[i] = next_id(session);
             }
         }
-        if time_ms % 1000 == 0 {
+        if time_ms % 1000 == 0 && lifecycle.events_allowed(4, time_ms) {
             let session = sessions[4];
             send(Record {
                 time,
@@ -312,16 +332,6 @@ where
                 frame: event(NODES[4], 0x8002, session, &mut rng, &mut ident, catalog),
             })?;
             sessions[4] = next_id(session);
-            // SD-006: shipped simulator behavior is cyclic OfferService with TTL 3.
-            for (i, node) in NODES.iter().enumerate() {
-                let session = sessions[i];
-                send(Record {
-                    time,
-                    port: node.port,
-                    frame: offer(*node, session, &mut ident),
-                })?;
-                sessions[i] = next_id(session);
-            }
         }
         if time_ms % 125 == 0 {
             // PT-005: two-step direct-Ethernet gPTP Sync/Follow_Up cadence.
@@ -505,6 +515,7 @@ fn run(
     running: Arc<AtomicBool>,
     catalog: &Catalog,
     mut udp: Option<UdpEmitter>,
+    faults: Vec<sd_lifecycle::Fault>,
 ) {
     if listener.set_nonblocking(true).is_err() {
         return;
@@ -512,7 +523,6 @@ fn run(
     let start = Instant::now();
     let mut clients = Vec::new();
     let mut next = NODES.map(|_| start);
-    let mut sd_at = start;
     let mut ptp_at = start;
     let mut fusion_stats_at = start;
     let mut arp_at = start + Duration::from_secs(2);
@@ -526,6 +536,7 @@ fn run(
     let mut diagnostic = diagnostic::DiagnosticSession::default();
     let mut standard = standard_traffic::StandardTraffic::default();
     let mut transport = someip_transport::SomeIpTransport::new(seed);
+    let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults);
     let mut diagnostic_ms = 0u64;
     while running.load(Ordering::Relaxed) {
         accept(&listener, &mut clients);
@@ -554,7 +565,19 @@ fn run(
                     },
                 );
             }
-            for scheduled in transport.frames_at(diagnostic_ms, &mut ident, catalog) {
+            for scheduled in lifecycle.frames_at(diagnostic_ms, &mut ident) {
+                emit(
+                    &mut clients,
+                    &mut udp,
+                    Record {
+                        time: diagnostic_ms.saturating_mul(1_000_000),
+                        port: scheduled.port,
+                        frame: scheduled.frame,
+                    },
+                );
+            }
+            let allowed = |node: usize| lifecycle.events_allowed(node, diagnostic_ms);
+            for scheduled in transport.frames_at(diagnostic_ms, &mut ident, catalog, allowed) {
                 emit(
                     &mut clients,
                     &mut udp,
@@ -567,8 +590,12 @@ fn run(
             }
             diagnostic_ms = diagnostic_ms.saturating_add(1);
         }
+        let now_ms = diagnostic_ms.saturating_sub(1);
         for (i, node) in NODES.iter().enumerate() {
-            if now >= next[i] {
+            if now >= next[i] && !lifecycle.events_allowed(i, now_ms) {
+                // SD-003: no subscriber holds an Ack, the cycle passes silently.
+                next[i] += Duration::from_millis(node.cycle);
+            } else if now >= next[i] {
                 let session = sessions[i];
                 emit(
                     &mut clients,
@@ -583,7 +610,9 @@ fn run(
                 next[i] += Duration::from_millis(node.cycle);
             }
         }
-        if now >= fusion_stats_at {
+        if now >= fusion_stats_at && !lifecycle.events_allowed(4, now_ms) {
+            fusion_stats_at += Duration::from_secs(1);
+        } else if now >= fusion_stats_at {
             let session = sessions[4];
             emit(
                 &mut clients,
@@ -596,23 +625,6 @@ fn run(
             );
             sessions[4] = next_id(sessions[4]);
             fusion_stats_at += Duration::from_secs(1);
-        }
-        if now >= sd_at {
-            // SD-006: wall-clock path mirrors the accelerated cyclic offers.
-            for (i, node) in NODES.iter().enumerate() {
-                let session = sessions[i];
-                emit(
-                    &mut clients,
-                    &mut udp,
-                    Record {
-                        time: ns(start),
-                        port: node.port,
-                        frame: offer(*node, session, &mut ident),
-                    },
-                );
-                sessions[i] = next_id(sessions[i]);
-            }
-            sd_at += Duration::from_secs(1);
         }
         if now >= ptp_at {
             // PT-005: wall-clock path mirrors the accelerated two-step cadence.
@@ -878,42 +890,18 @@ fn encode_signal(signal: &Signal, physical: f64, payload: &mut [u8]) {
         BaseType::Bool => out.copy_from_slice(&[u8::from(raw != 0.0)]),
     }
 }
-fn offer(node: Node, session: u16, ident: &mut u16) -> Vec<u8> {
-    // SD-006: cyclic OfferService payload; TTL 3 keeps the service alive.
-    let mut body = Vec::new();
-    sd::build(
-        &sd::SdMessage {
-            flags: 0xc0,
-            entries: vec![sd::SdEntry {
-                entry_type: sd::ENTRY_OFFER_SERVICE,
-                service_id: node.service,
-                instance_id: 1,
-                major_version: 1,
-                ttl: 3,
-                minor_version: 0,
-            }],
-        },
-        &mut body,
-    );
-    let mut message = Vec::new();
-    someip::build(
-        &someip::SomeIpHeader {
-            service_id: someip::SD_SERVICE_ID,
-            method_id: someip::SD_METHOD_ID,
-            length: 0,
-            client_id: node.port,
-            session_id: session,
-            protocol_version: 1,
-            interface_version: 1,
-            message_type: someip::MSG_NOTIFICATION,
-            return_code: 0,
-        },
-        &body,
-        &mut message,
-    );
-    ip_frame(node, [224, 244, 224, 245], &message, ident)
-}
 fn ip_frame(node: Node, dst: [u8; 4], message: &[u8], ident: &mut u16) -> Vec<u8> {
+    let dmac = [1, 0, 0x5e, dst[1] & 0x7f, dst[2], dst[3]];
+    ip_frame_to(node, dst, dmac, message, ident)
+}
+/// SD-003: a unicast SD message (Subscribe / Ack) goes to the peer's MAC.
+fn ip_frame_to(
+    node: Node,
+    dst: [u8; 4],
+    dmac: [u8; 6],
+    message: &[u8],
+    ident: &mut u16,
+) -> Vec<u8> {
     let mut udp = Vec::new();
     let port = if node.port == 3 && message.get(..2) != Some(&someip::SD_SERVICE_ID.to_be_bytes()) {
         30501
@@ -934,7 +922,6 @@ fn ip_frame(node: Node, dst: [u8; 4], message: &[u8], ident: &mut u16) -> Vec<u8
     );
     *ident = next_id(*ident);
     let mut out = Vec::new();
-    let dmac = [1, 0, 0x5e, dst[1] & 0x7f, dst[2], dst[3]];
     let smac = node_mac(node);
     if node.port == 3 {
         EthernetFrame::build_tagged(
@@ -1099,7 +1086,7 @@ mod tests {
 
     fn accelerated_pcap(duration_seconds: u64, seed: u64, catalog: &Catalog) -> Vec<u8> {
         let mut writer = radeau_pcap::PcapWriter::new(Vec::new()).unwrap();
-        generate_accelerated(duration_seconds, seed, catalog, |record| {
+        generate_accelerated(duration_seconds, seed, catalog, &[], |record| {
             writer.write_record(PCAP_EPOCH_NS + record.time, &record.frame)
         })
         .unwrap();
@@ -1127,7 +1114,7 @@ mod tests {
         );
 
         let mut records = Vec::new();
-        let count = generate_accelerated(10, 7, &catalog, |record| {
+        let count = generate_accelerated(10, 7, &catalog, &[], |record| {
             records.push(record);
             Ok(())
         })
@@ -1136,8 +1123,10 @@ mod tests {
         // 5 s land at 0, 5 and 10 s; NS/NA + mDNS at 0.1 s; DHCP at 0.2 s).
         // SP-033/SP-034/SP-020 demo traffic: 3 handshake segments, 50 TP
         // events of 5 segments, 101 TCP flushes (234 frames with their
-        // ACKs) and one type/method-id mismatch.
-        assert_eq!(count, 12_116 - 9_000 + 3 + 250 + 234 + 1);
+        // ACKs) and one type/method-id mismatch. SD-007/SD-003: the 55
+        // fixed offers became 195 lifecycle SD messages (offers, finds,
+        // subscribes, acks) and 17 events fall before their first Ack.
+        assert_eq!(count, 12_116 - 9_000 + 3 + 250 + 234 + 1 - 55 + 195 - 17);
         assert_eq!(records.len() as u64, count);
         assert!(records.windows(2).all(|pair| pair[0].time <= pair[1].time));
         assert_eq!(records.first().unwrap().time, 0);
@@ -1274,20 +1263,19 @@ mod tests {
     }
 
     #[test]
-    fn accelerated_sd_gptp_and_switch_timestamps_match_shipped_cadence_sd_001_pt_001_pt_004() {
-        // SD-006 PT-005 PT-007
+    fn accelerated_gptp_and_switch_timestamps_match_shipped_cadence_pt_001_pt_004() {
+        // PT-005 PT-007 (the SD cadence moved to sd_tests, SD-006/SD-007)
         let catalog =
             radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
                 .map(|(catalog, _)| catalog)
                 .expect("checked-in extract");
         let mut records = Vec::new();
-        generate_accelerated(1, 7, &catalog, |record| {
+        generate_accelerated(1, 7, &catalog, &[], |record| {
             records.push(record);
             Ok(())
         })
         .unwrap();
 
-        let mut offer_times = Vec::new();
         let mut sync_times = Vec::new();
         let mut follow_up_times = Vec::new();
         for record in &records {
@@ -1297,42 +1285,14 @@ mod tests {
                 continue;
             }
             let ethernet = EthernetFrame::parse(&record.frame).unwrap();
-            match ethernet.ethertype {
-                radeau_proto::ethernet::ETHERTYPE_IPV4 => {
-                    let ip = Ipv4Packet::parse(ethernet.payload).unwrap();
-                    if ip.protocol != ipv4::PROTOCOL_UDP {
-                        continue;
-                    }
-                    let udp = UdpDatagram::parse(ip.payload).unwrap();
-                    let Ok((someip, payload)) = someip::parse(udp.payload) else {
-                        continue;
-                    };
-                    if someip.service_id == someip::SD_SERVICE_ID {
-                        let message = sd::parse(payload).unwrap();
-                        assert_eq!(message.flags, 0xc0);
-                        assert_eq!(message.entries.len(), 1);
-                        assert_eq!(message.entries[0].entry_type, sd::ENTRY_OFFER_SERVICE);
-                        assert_eq!(message.entries[0].ttl, 3);
-                        offer_times.push(record.time);
-                    }
-                }
-                gptp::ETHERTYPE_GPTP => match gptp::parse(ethernet.payload).unwrap().msg_type {
+            if ethernet.ethertype == gptp::ETHERTYPE_GPTP {
+                match gptp::parse(ethernet.payload).unwrap().msg_type {
                     gptp::MSG_SYNC => sync_times.push(record.time),
                     gptp::MSG_FOLLOW_UP => follow_up_times.push(record.time),
                     other => panic!("unexpected gPTP message type {other}"),
-                },
-                _ => {}
+                }
             }
         }
-
-        assert_eq!(offer_times.iter().filter(|time| **time == 0).count(), 5);
-        assert_eq!(
-            offer_times
-                .iter()
-                .filter(|time| **time == 1_000_000_000)
-                .count(),
-            5
-        );
         assert_eq!(
             sync_times,
             (0..=8).map(|tick| tick * 125_000_000).collect::<Vec<_>>()
@@ -1352,7 +1312,7 @@ mod tests {
                 radeau_catalog::from_arxml(include_str!("../../../catalog/sensor-fusion.arxml"))
                     .map(|(catalog, _)| catalog)
                     .expect("checked-in extract");
-            run(listener, 7, stop, &catalog, None)
+            run(listener, 7, stop, &catalog, None, Vec::new())
         });
         let stream = TcpStream::connect(address).unwrap();
         stream
@@ -1447,7 +1407,7 @@ mod tests {
                     if someip.service_id == someip::SD_SERVICE_ID {
                         assert_eq!((udp.src_port, udp.dst_port), (30490, 30490));
                         assert_eq!(someip.method_id, someip::SD_METHOD_ID);
-                        assert_eq!(sd::parse(payload).unwrap().entries[0].ttl, 3);
+                        assert_eq!(radeau_proto::sd::parse(payload).unwrap().entries[0].ttl, 3);
                         saw_offer = true;
                     } else {
                         let expected = if someip.service_id == 0x1103 {
@@ -1583,7 +1543,12 @@ mod tests {
         assert_eq!(port, 30501);
         assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1103);
 
-        let lidar_offer = offer(NODES[2], 2, &mut ident);
+        let mut lifecycle = sd_lifecycle::SdLifecycle::new(7, Vec::new());
+        let lidar_offer = (0..200)
+            .flat_map(|ms| lifecycle.frames_at(ms, &mut ident))
+            .find(|scheduled| scheduled.port == 3)
+            .expect("lidar SD offer")
+            .frame;
         let (port, payload) = udp_destination_and_payload(&lidar_offer).expect("lidar SD UDP");
         assert_eq!(port, 30490);
         assert_eq!(
@@ -1657,3 +1622,8 @@ mod tests {
         assert_eq!(icmpv6_checksum(src, dst, &message), 0x3c9c);
     }
 }
+
+// SD-002..SD-007 lifecycle tests (kept last: code after a test attribute counts as test code).
+#[cfg(test)]
+#[path = "tests/sd_lifecycle.rs"]
+mod sd_tests;

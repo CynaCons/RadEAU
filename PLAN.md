@@ -376,10 +376,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.53 — SOME/IP-SD: subscribe handshake and the SD monitor
 **Goal:** The simulator runs the full SD server/client lifecycle and RadEAU follows each service passively with a TTL state machine on the SOME/IP-SD page, correlated to the Trace. IDs: SD-002, SD-003, SD-004, SD-005, SD-007, NV-002.
-- [ ] ecu-netsim SD: initial wait (10–100 ms, seeded), repetition phase (30 ms doubling × 3), then cyclic offers; clients subscribe on offer, renew before TTL, Ack before any event to the subscriber, Nack on a configured bad eventgroup (SD-003, SD-007) [agent: claude]
-- [ ] Engine SD model, passive only: per service instance offer state with TTL countdown (down on expiry, down on StopOffer), per subscription state (requested / acked / nacked / expired), reboot detection by flag + session-id regression discarding learned state; built incrementally from the ring and from a whole file (SD-002, SD-004, SD-005) [agent: claude]
-- [ ] SOME/IP-SD page: state table with TTL countdown and transitions list; clicking a transition opens its frame in the Trace (TR-024 jump); `sd_state` on automation/MCP (NV-002) [agent: claude]
-- [ ] Tests: cadence against configured phases, no event before Ack on the monitor stream, killing a node → down within TTL + one cycle, same state attached before or after scenario start (within one TTL) [agent: claude]
+- [x] ecu-netsim SD: initial wait (10–100 ms, seeded), repetition phase (30 ms doubling × 3), then cyclic offers; clients subscribe on offer, renew before TTL, Ack before any event to the subscriber, Nack on a configured bad eventgroup (SD-003, SD-007) [agent: claude]
+- [x] Engine SD model, passive only: per service instance offer state with TTL countdown (down on expiry, down on StopOffer), per subscription state (requested / acked / nacked / expired), reboot detection by flag + session-id regression discarding learned state; built incrementally from the ring and from a whole file (SD-002, SD-004, SD-005) [agent: claude]
+- [x] SOME/IP-SD page: state table with TTL countdown and transitions list; clicking a transition opens its frame in the Trace (TR-024 jump); `sd_state` on automation/MCP (NV-002) [agent: claude]
+- [x] Tests: cadence against configured phases, no event before Ack on the monitor stream, killing a node → down within TTL + one cycle, same state attached before or after scenario start (within one TTL) [agent: claude]
 
 ### v0.1.54 — gPTP: clock model, Pdelay and Announce, PTP status
 **Goal:** The simulator's nodes have drifting clocks disciplined by gPTP, emit Pdelay and Announce, stamp sensor payloads with PTP time, and the PTP page shows the sync tree with per-node offset and rate charts. IDs: PT-002, PT-003, PT-006, NV-003.

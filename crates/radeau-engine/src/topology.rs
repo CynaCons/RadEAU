@@ -75,6 +75,8 @@ pub struct Topology {
     ip_names: HashMap<u32, String>,
     frames: u64,
     last_s: f64,
+    /// SD-005 / NV-002: the passive SD state machine, fed the same frames.
+    pub(crate) sd: crate::sd_state::SdModel,
     /// Bumped whenever a node, edge, address, name or role appears — the UI
     /// relayouts only when this changes; counters alone do not bump it.
     revision: u64,
@@ -152,6 +154,20 @@ impl Topology {
         self.revision = revision;
     }
 
+    /// NV-002: the SD state at `now_s`, endpoints named like the topology's.
+    pub fn sd_snapshot(
+        &self,
+        now_s: f64,
+        catalog: Option<&Catalog>,
+    ) -> crate::sd_state::SdSnapshot {
+        self.sd.snapshot(now_s, catalog, &self.ip_names)
+    }
+
+    /// The scenario's endpoint names by IPv4.
+    pub(crate) fn ip_names(&self) -> &HashMap<u32, String> {
+        &self.ip_names
+    }
+
     /// Scenario / catalog endpoint names keyed by IPv4 (the same hints the
     /// trace's endpoint table receives).
     pub fn set_ip_name(&mut self, ip: u32, name: String) {
@@ -162,6 +178,7 @@ impl Topology {
     }
 
     pub fn observe(&mut self, frame: &GenFrame, wire: &[u8]) {
+        self.sd.observe(frame, wire);
         let Ok(eth) = EthernetFrame::parse(wire) else {
             return;
         };

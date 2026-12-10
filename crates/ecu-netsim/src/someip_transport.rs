@@ -59,18 +59,21 @@ impl SomeIpTransport {
     }
 
     /// Called once per simulated millisecond in both accelerated and
-    /// wall-clock paths.
+    /// wall-clock paths. `events_allowed(node)` is the SD gate (SD-003): the
+    /// SD-offered lidar and fusion events are sent only while a subscriber
+    /// holds an Ack; MapHorizon over TCP is not offered through SD.
     pub fn frames_at(
         &mut self,
         ms: u64,
         ident: &mut u16,
         catalog: &Catalog,
+        events_allowed: impl Fn(usize) -> bool,
     ) -> Vec<ScheduledFrame> {
         let mut frames = Vec::new();
         if ms == 0 {
             self.handshake(ident, &mut frames);
         }
-        if ms % 200 == 150 {
+        if ms % 200 == 150 && events_allowed(LIDAR) {
             self.point_cloud(ident, catalog, &mut frames);
         }
         if ms.is_multiple_of(50) {
@@ -82,7 +85,7 @@ impl SomeIpTransport {
         if ms.is_multiple_of(100) && !self.pending.is_empty() {
             self.flush(ms.is_multiple_of(1000), ident, &mut frames);
         }
-        if ms % 10_000 == 5_000 {
+        if ms % 10_000 == 5_000 && events_allowed(FUSION) {
             frames.push(self.mismatch(ident));
         }
         frames

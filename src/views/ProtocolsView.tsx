@@ -8,6 +8,7 @@
  * SOME/IP, SOME/IP-SD and PTP (VU-035) carry the panels that were in the
  * Network view, unchanged in content and test ids, under a source strip:
  * session state and the "Analyze buffered trace" action that fills them.
+ * The SOME/IP-SD page adds the live SD state machine above them (NV-002).
  */
 
 import {
@@ -57,6 +58,7 @@ import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import { DoipPage } from "./DoipPage";
+import { SdStatePanel } from "./SdStatePanel";
 import {
   EmptyAnalysisTable,
   ptpColumns,
@@ -219,8 +221,8 @@ function SdPanel({ tables }: { tables: NetworkAnalysisTables | null }) {
   return (
     <RaisedPanel
       icon={<CellTowerIcon sx={{ color: "var(--accent-secondary)" }} />}
-      title="SD monitor"
-      subtitle="Per-service discovery state with TTL countdowns; transitions will link to Trace."
+      title="SD offer statistics"
+      subtitle="Per instance and sender: offers, stop offers, offer period, TTL and reboots from the last analysis snapshot."
       testId="network-sd-panel"
     >
       {tables ? (
@@ -311,7 +313,10 @@ export function ProtocolsView() {
             {activePage === "someip" ? (
               <SomeIpPanel tables={tables} />
             ) : activePage === "sd" ? (
-              <SdPanel tables={tables} />
+              <>
+                <SdStatePanel active={active} running={running} />
+                <SdPanel tables={tables} />
+              </>
             ) : (
               <PtpPanel tables={tables} />
             )}

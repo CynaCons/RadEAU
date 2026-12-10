@@ -842,9 +842,19 @@ scrolling — the same panel language as Settings/Recorder. Composition:
   and the PTP panel live in Protocols (§5.6). One `text-secondary` line
   between the Connection and Topology panels names them, each name a link
   that opens its Protocols page.
-- **SD monitor panel** (in Protocols since v0.1.36): per-service state
-  machine rows with TTL countdowns; selecting a state transition selects its
-  frame in Trace.
+- **SD monitor panel** (in Protocols since v0.1.36; live since v0.1.53,
+  SRS_ecu_netsim NV-002): the core's passive SD state machine, polled once a
+  second while a session runs and the SOME/IP-SD page is visible. A caption
+  (services up of total, subscriptions, SD messages, model time, reboots),
+  the service-instance table (service.instance with catalog name, server
+  with scenario name, state dot and word in `success` for up / `error` for
+  down with the reason Offer, StopOffer, TTL expired, TTL left of the offered
+  TTL, since, offers), the subscription table (eventgroup, client, state
+  requested `warning` / acked `success` / nacked, expired `error` / stopped,
+  TTL left) and the transitions list, newest first (time, subject, from →
+  to, reason, `#frame` in `info`). Selecting a transition (click, Enter or
+  Space) opens its frame in the Trace (TR-024). The analysis snapshot's SD
+  table follows as "SD offer statistics" (AN-008).
 - **PTP panel** (in Protocols since v0.1.36): sync tree plus per-node
   offset/rate charts through the standard chart stack
   ([SRS_graphing.md](SRS_graphing.md)).

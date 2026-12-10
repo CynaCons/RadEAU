@@ -34,6 +34,7 @@ pub mod recording;
 pub mod replay;
 pub mod restbus;
 pub mod rows;
+pub mod sd_state;
 pub mod settings;
 pub mod signals;
 pub mod simlink;

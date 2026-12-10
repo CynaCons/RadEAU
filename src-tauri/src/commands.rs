@@ -481,6 +481,19 @@ pub fn topology_snapshot(
     radeau_engine::topology::topology_snapshot(engine.state(), engine.state())
 }
 
+/// NV-002: the SOME/IP-SD page's state machine.
+#[tauri::command]
+pub fn sd_state(
+    engine: tauri::State<'_, Engine>,
+    path: Option<String>,
+) -> Result<radeau_engine::sd_state::SdSnapshot, String> {
+    radeau_engine::sd_state::sd_state(
+        engine.state(),
+        engine.state(),
+        radeau_engine::sd_state::SdStateParams { path },
+    )
+}
+
 /// AU-027: the Signals view reports its plotted signals after every change.
 #[tauri::command]
 pub fn plot_report(engine: tauri::State<'_, Engine>, report: radeau_engine::plot::PlotReport) {
