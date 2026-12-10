@@ -29,6 +29,9 @@ pub const DEFAULT_P2_STAR_NS: u64 = 5_000_000_000;
 pub const TRANSFER_MAX_MESSAGES: usize = 1024;
 /// DG-056: bytes of each 0x36 message kept on a transfer row.
 pub const BLOCK_HEX_BYTES: usize = 16;
+/// DG-056: problems and exits listed on a transfer row past
+/// [`TRANSFER_MAX_MESSAGES`] (the rest are counted).
+pub const TRANSFER_MAX_EXTRA: usize = 256;
 /// DG-056: counter repeats and skips listed (the rest are counted).
 pub const TRANSFER_MAX_ISSUES: usize = 32;
 
@@ -927,7 +930,12 @@ impl Console {
             // Problems and the exit are always listed; blocks up to the cap.
             let block = m.kind == "request" || m.kind == "positive";
             let exit = m.hex.starts_with("37") || m.hex.starts_with("77");
-            if row.messages.len() < TRANSFER_MAX_MESSAGES || !block || exit {
+            // Problems and exits are listed past the block cap, but within a
+            // hard one: an ECU answering 0x78 forever must not grow the row.
+            let listed = row.messages.len();
+            if listed < TRANSFER_MAX_MESSAGES
+                || ((!block || exit) && listed < TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA)
+            {
                 row.messages.push(m);
             } else if let Some(t) = row.transfer.as_mut() {
                 t.messages_not_listed += 1;

@@ -2,7 +2,10 @@
 //! conversations on the wire, split, coalesced, retransmitted, reordered and
 //! cut, then paired.
 
-use super::core::{Console, Outcome, Row, BLOCK_HEX_BYTES, DEFAULT_P2_STAR_NS};
+use super::core::{
+    Console, Outcome, Row, BLOCK_HEX_BYTES, DEFAULT_P2_STAR_NS, TRANSFER_MAX_EXTRA,
+    TRANSFER_MAX_MESSAGES,
+};
 use super::*;
 use radeau_proto::ethernet::EthernetFrame;
 use radeau_proto::ipv4::Ipv4Packet;
@@ -756,6 +759,21 @@ fn dg_056_skipped_and_repeated_blocks_are_flagged() {
     // The repeat is not counted twice: 5 × 100 of 600 announced.
     assert_eq!(t.bytes, 500);
     assert_eq!(t.size_matches, Some(false));
+}
+
+#[test]
+fn dg_056_pending_flood_on_a_transfer_row_is_bounded() {
+    // An ECU answering 0x78 to a block forever: the row lists a bounded
+    // number of messages and counts the rest.
+    let mut w = Wire::new();
+    download(&mut w, &[1], 8, false);
+    w.send(100, true, &diag(0x0e80, 0x1001, &[0x36, 0x02, 0xaa]));
+    for i in 0..(TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA + 100) as u64 {
+        w.send(101 + i, false, &diag(0x1001, 0x0e80, &[0x7f, 0x36, 0x78]));
+    }
+    let r = w.rows()[0].clone();
+    assert_eq!(r.messages.len(), TRANSFER_MAX_MESSAGES + TRANSFER_MAX_EXTRA);
+    assert!(r.transfer.unwrap().messages_not_listed >= 100);
 }
 
 #[test]
