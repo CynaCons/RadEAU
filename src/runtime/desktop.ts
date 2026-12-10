@@ -460,6 +460,21 @@ export function onCaptureState(cb: (state: CaptureStateEvent) => void): () => vo
   return listenEvent<CaptureStateEvent>(CAPTURE_STATE_EVENT, cb);
 }
 
+/** AU-003: the core's run state now (`capture:state` is not replayed). */
+export interface CaptureStatusSnapshot extends CaptureStateEvent {
+  stats: CaptureStats | null;
+}
+
+/**
+ * AU-003: asks the core whether a capture runs, for a window that loaded
+ * after an agent or a script started one. Browser mode: null (the mirror
+ * capture lives in this page).
+ */
+export function captureStatus(): Promise<CaptureStatusSnapshot | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<CaptureStatusSnapshot>("capture_status");
+}
+
 // ---------------------------------------------------------------------------
 // Frame dissection (cold path). Desktop invokes `frame_detail`; browser mode
 // rejects so the UI can show an honest empty state (SRS_visual_ui.md §5.2).

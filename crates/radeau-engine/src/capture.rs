@@ -55,7 +55,7 @@ fn capture_log(level: crate::log::Level, area: &str, msg: &str, extra: serde_jso
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CaptureStatusDto {
+pub struct CaptureStatusDto {
     running: bool,
     source: Option<SourceSpec>,
     session_info: serde_json::Value,
@@ -1366,6 +1366,12 @@ pub fn capture_start(
         ),
     }
     result
+}
+
+/// AU-003: whether a capture runs and on what, for a WebView that loaded
+/// after the `capture:state` event of a capture an agent started.
+pub fn capture_status(state: State<CaptureState>) -> CaptureStatusDto {
+    state.automation_status()
 }
 
 pub fn capture_stop(state: State<CaptureState>, app: Engine) -> Result<(), String> {

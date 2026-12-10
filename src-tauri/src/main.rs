@@ -77,6 +77,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::capture_start,
             commands::capture_stop,
+            commands::capture_status,
             commands::capture_list_interfaces,
             commands::ack_frames,
             commands::export_ring,
