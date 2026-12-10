@@ -33,7 +33,11 @@ import {
   toggleMaximizeWindow,
   type CloseBusyWork,
 } from "../runtime/desktop";
+import { autosaveStore } from "../runtime/autosaveStore";
 import { formatFps, frameRateMonitor, frameRateTooltip } from "../runtime/frameRate";
+import { flushUiSettings } from "../runtime/uiSettings";
+import { useUiSetting } from "../runtime/useUiSetting";
+import { sessionTitleSetting } from "../runtime/viewSettings";
 import {
   recordIndicatorColor,
   recordIndicatorTooltip,
@@ -144,7 +148,7 @@ function CloseConfirmDialog() {
           color="error"
           onClick={() => {
             setBusy(null);
-            confirmCloseWindow();
+            void flushUiSettings().finally(confirmCloseWindow);
           }}
           data-testid="close-confirm-ok"
         >
@@ -202,14 +206,22 @@ function RecordingControls(props: { disabled: boolean }) {
   );
 }
 
+/** VU-038: the tooltip says what is true now and what a click does. */
+export function autosaveTooltip(on: boolean): string {
+  return on
+    ? "Autosave on: every setting is saved and comes back at the next start. Click to stop saving."
+    : "Autosave off: changes are not saved; the next start restores the settings last saved. Click to save again.";
+}
+
 /**
  * App bar (SRS_visual_ui.md §4.3): 48 px, surface-raised, 1 px bottom border,
  * a window drag region with the specified nine-control inventory. The run
  * control owns the capture session via sessionStore.
  */
 export function AppTopBar(props: { onToggleRail: () => void }) {
-  const [autosave, setAutosave] = useState(true);
-  const [sessionTitle, setSessionTitle] = useState("");
+  // VU-038: the toggle is saved and governs every setting write.
+  const autosave = useStoreSelector(autosaveStore, (s) => s.on);
+  const [sessionTitle, setSessionTitle] = useUiSetting(sessionTitleSetting);
   const [maximized, setMaximized] = useState(false);
   const { running, sourceKind } = useStoreSelector(
     sessionStore,
@@ -264,13 +276,13 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
         RadEAU
       </Typography>
 
-      <Tooltip title={autosave ? "Disable session autosave" : "Enable session autosave"}>
+      <Tooltip title={autosaveTooltip(autosave)}>
         <IconButton
           {...noDrag}
           size="small"
           aria-label={autosave ? "Disable session autosave" : "Enable session autosave"}
           aria-pressed={autosave}
-          onClick={() => setAutosave((v) => !v)}
+          onClick={() => void autosaveStore.set(!autosave)}
           data-testid="appbar-autosave-toggle"
           sx={{ color: autosave ? "var(--accent-primary)" : "var(--text-secondary)" }}
         >
@@ -342,7 +354,7 @@ export function AppTopBar(props: { onToggleRail: () => void }) {
           <IconButton
             {...noDrag}
             aria-label="Close window"
-            onClick={closeWindow}
+            onClick={() => void flushUiSettings().finally(closeWindow)}
             data-testid="appbar-close-btn"
             sx={{
               ...WINDOW_BUTTON_SX,

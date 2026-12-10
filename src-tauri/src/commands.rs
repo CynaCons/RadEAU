@@ -369,6 +369,29 @@ pub fn settings_get(engine: tauri::State<'_, Engine>) -> radeau_engine::settings
 }
 
 #[tauri::command]
+pub fn settings_set_ui(
+    engine: tauri::State<'_, Engine>,
+    patch: std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<(), String> {
+    radeau_engine::settings::settings_set_ui(engine.state(), patch)
+}
+
+#[tauri::command]
+pub fn settings_set_autosave(
+    engine: tauri::State<'_, Engine>,
+    on: bool,
+) -> Result<radeau_engine::settings::SettingsView, String> {
+    radeau_engine::settings::settings_set_autosave(engine.state(), engine.state(), on)
+}
+
+#[tauri::command]
+pub fn settings_reset(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::settings::SettingsView, String> {
+    radeau_engine::settings::settings_reset(engine.state())
+}
+
+#[tauri::command]
 pub fn settings_set_capture(
     engine: tauri::State<'_, Engine>,
     capture: serde_json::Value,
@@ -433,7 +456,7 @@ pub fn topology_snapshot(
 /// AU-027: the Signals view reports its plotted signals after every change.
 #[tauri::command]
 pub fn plot_report(engine: tauri::State<'_, Engine>, report: radeau_engine::plot::PlotReport) {
-    radeau_engine::plot::plot_report(engine.state(), report)
+    radeau_engine::plot::plot_report(engine.state(), engine.state(), report)
 }
 
 /// AU-027: the Signals view reads an agent's layout when it starts.

@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Autosave keeps every setting.** The save button at the top left now works: while it is on, every setting you choose is saved and comes back when RadEAU starts again: the ARXML and diagnostic database, the rest-bus, the capture source, the plotted signals with their panes and colours, the Trace mode, filters, pinned rows and column widths, the Signals view's options, the DoIP page's fields, the open view and page, the session title. Turn it off to try things without changing what is saved: the next start comes back as it was last saved, with autosave still off. All of it is in one file, `settings.json` in the settings folder; Settings › Saved settings shows where it is, when it was last saved, and resets everything to defaults. The settings the app kept in the WebView before are moved into the file at the first start (VU-038..VU-041).
+
 ## v0.1.41 — 2026-12-10
 
 On top of v0.1.39. Nothing since v0.1.16 was published as a build, so this is

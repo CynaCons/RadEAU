@@ -12,6 +12,7 @@ import {
   TRACE_COLUMN_WIDTHS_KEY,
   traceColumnWidths,
 } from "./traceColumns";
+import { uiSnapshot } from "./uiSettings";
 
 describe("trace column widths (TR-022)", () => {
   beforeEach(() => {
@@ -36,9 +37,9 @@ describe("trace column widths (TR-022)", () => {
   it("stores a width so the next start restores it, and resets to the default", () => {
     setColumnWidth("name", 640);
     expect(traceColumnWidths.getSnapshot()).toEqual({ name: 640 });
-    expect(localStorage.getItem(TRACE_COLUMN_WIDTHS_KEY)).toBe('{"name":640}');
-    // A fresh start parses what the last one stored.
-    expect(parseColumnWidths(localStorage.getItem(TRACE_COLUMN_WIDTHS_KEY))).toEqual({ name: 640 });
+    // Saved in settings.json `ui` (VU-039); a fresh start parses it back.
+    expect(uiSnapshot()[TRACE_COLUMN_WIDTHS_KEY]).toEqual({ name: 640 });
+    expect(parseColumnWidths(uiSnapshot()[TRACE_COLUMN_WIDTHS_KEY])).toEqual({ name: 640 });
     resetColumnWidth("name");
     expect(traceColumnWidths.getSnapshot()).toEqual({});
   });

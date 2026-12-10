@@ -12,31 +12,26 @@
  * then nothing runs until the session starts again (§4.3).
  */
 
-import { PersistedValue } from "./persistedValue";
+import { parseBool, parseOneOf, uiSetting } from "./uiSettings";
 
-export const AUTO_REFRESH_KEY = "radeau.protocols.autoRefresh";
-export const REFRESH_PERIOD_KEY = "radeau.protocols.refreshPeriodMs";
+export const AUTO_REFRESH_KEY = "protocols.autoRefresh";
+export const REFRESH_PERIOD_KEY = "protocols.refreshPeriodMs";
 
 export const REFRESH_PERIODS_MS = [1000, 2000, 5000, 10000] as const;
 export type RefreshPeriodMs = (typeof REFRESH_PERIODS_MS)[number];
 export const DEFAULT_REFRESH_PERIOD_MS: RefreshPeriodMs = 2000;
 export const MAX_STRETCHED_PERIOD_MS = 30_000;
 
-export function parseAutoRefresh(raw: string | null): boolean {
-  return raw === "true";
-}
+export const parseAutoRefresh = parseBool(false);
+export const parseRefreshPeriod = parseOneOf<RefreshPeriodMs>(REFRESH_PERIODS_MS, DEFAULT_REFRESH_PERIOD_MS);
 
-export function parseRefreshPeriod(raw: string | null): RefreshPeriodMs {
-  const n = raw === null ? NaN : Number(raw);
-  return (REFRESH_PERIODS_MS as readonly number[]).includes(n)
-    ? (n as RefreshPeriodMs)
-    : DEFAULT_REFRESH_PERIOD_MS;
-}
-
-export const autoRefreshStore = new PersistedValue<boolean>(AUTO_REFRESH_KEY, parseAutoRefresh);
-export const refreshPeriodStore = new PersistedValue<RefreshPeriodMs>(
+// Saved in settings.json `ui` (VU-039).
+export const autoRefreshStore = uiSetting<boolean>(AUTO_REFRESH_KEY, false, parseAutoRefresh, { sample: true });
+export const refreshPeriodStore = uiSetting<RefreshPeriodMs>(
   REFRESH_PERIOD_KEY,
+  DEFAULT_REFRESH_PERIOD_MS,
   parseRefreshPeriod,
+  { sample: 5000 },
 );
 
 /** The period after a run of `runMs`: the chosen one, doubled while the run takes over half of it (≤ 30 s). */

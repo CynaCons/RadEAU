@@ -31,6 +31,14 @@ export interface LastRestbus {
 }
 
 export interface SavedSettings {
+  /** VU-038: the app-bar autosave toggle (absent in a file older than v0.1.42: on). */
+  autosave?: boolean;
+  /** VU-039: the WebView's settings, key -> value (uiSettings.ts). */
+  ui?: Record<string, unknown>;
+  /** VU-040: the plotted signals as last reported. */
+  plot?: unknown;
+  /** VU-041: when settings.json was last written, ms since the epoch. */
+  savedAtMs?: number | null;
   capture: unknown;
   restbus: { target: RestbusTarget | null; last: LastRestbus | null };
   catalogPath: string | null;
