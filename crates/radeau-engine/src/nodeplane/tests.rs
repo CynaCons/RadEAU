@@ -683,3 +683,15 @@ fn au_035_nodes_list_over_json_rpc_while_a_node_is_attached() {
     let err = crate::automation::call(&app, "nodes_list", Some(json!({ "x": 1 }))).unwrap_err();
     assert_eq!(err.0, -32602);
 }
+
+#[test]
+fn au_034_a_frame_that_was_not_sent_is_not_taken_for_the_node() {
+    // A refused injection leaves no signature behind: the same bytes from
+    // the channel within the window are nobody's and reach every node.
+    let hub = NodeHub::new();
+    hub.set_session(7, "sim", Some(Injector::Sim(Arc::default())));
+    let f = frame("a", 1);
+    assert_eq!(hub.inject(1, &f).unwrap_err(), "the simulator link is down");
+    assert_eq!(hub.take_origin(&f), None);
+    hub.end_session(7);
+}

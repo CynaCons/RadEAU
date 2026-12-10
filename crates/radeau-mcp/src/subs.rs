@@ -152,8 +152,12 @@ fn poll(args: &Value) -> Result<Value, String> {
         .as_ref()
         .map(|c| Arc::clone(&c.shared))
         .ok_or_else(|| format!("no subscription {sub}: call signal_subscribe first"))?;
+    poll_shared(&shared, sub, wait)
+}
+
+fn poll_shared(shared: &SharedRef, sub: u64, wait: Duration) -> Result<Value, String> {
     let started = Instant::now();
-    let (lock, ready) = &*shared;
+    let (lock, ready) = &**shared;
     let mut state = lock.lock().map_err(|_| "poisoned".to_string())?;
     loop {
         let closed = state.closed.clone();
@@ -164,7 +168,14 @@ fn poll(args: &Value) -> Result<Value, String> {
             });
         };
         let elapsed = started.elapsed();
-        if !buffer.latest.is_empty() || elapsed >= wait || closed.is_some() {
+        if let (Some(why), true) = (&closed, buffer.latest.is_empty()) {
+            // Values that arrived before the end were handed over by the
+            // previous poll; from now on a poll says the subscription ended
+            // instead of answering an empty list forever.
+            state.buffers.remove(&sub);
+            return Err(format!("subscription {sub} ended: {why}; subscribe again"));
+        }
+        if !buffer.latest.is_empty() || elapsed >= wait {
             return Ok(buffer.take(sub, elapsed));
         }
         state = ready
@@ -361,5 +372,26 @@ mod tests {
         assert_eq!(gone["unsubscribed"], true);
         assert!(call("signal_poll", &json!({ "sub": 7 }), port).is_err());
         server.join().unwrap();
+    }
+
+    // AU-031: when the app goes away, a poll says the subscription ended
+    // (after handing over what arrived before), not an empty answer forever.
+    #[test]
+    fn au_031_a_poll_after_the_app_went_away_says_the_subscription_ended() {
+        let shared: SharedRef = Arc::default();
+        {
+            let mut state = shared.0.lock().unwrap();
+            let mut buffer = Buffer::default();
+            buffer.merge(&json!({ "sub": 3, "dropped": 0, "values": [
+                { "signal": "S.E.speed", "t": 0.1, "value": 1.0, "unit": "" }
+            ] }));
+            state.buffers.insert(3, buffer);
+            state.closed = Some("the automation connection closed".into());
+        }
+        let last = poll_shared(&shared, 3, Duration::ZERO).unwrap();
+        assert_eq!(last["values"][0]["value"], 1.0);
+        let ended = poll_shared(&shared, 3, Duration::from_secs(5)).unwrap_err();
+        assert!(ended.contains("subscription 3 ended"), "{ended}");
+        assert!(poll_shared(&shared, 3, Duration::ZERO).is_err());
     }
 }

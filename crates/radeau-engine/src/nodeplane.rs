@@ -469,7 +469,21 @@ impl NodeHub {
             window.push_back((Instant::now() + SIGNATURE_WINDOW, signature(frame), serial));
             self.pending.store(window.len(), Ordering::Release);
         }
-        injector.send(frame)
+        injector.send(frame).inspect_err(|_| {
+            // Not sent, so it will not come back: an identical frame from
+            // the channel must not be taken for this node's (and withheld
+            // from it as an echo).
+            let sig = signature(frame);
+            if let Ok(mut window) = self.signatures.lock() {
+                if let Some(pos) = window
+                    .iter()
+                    .rposition(|(_, s, n)| *s == sig && *n == serial)
+                {
+                    window.remove(pos);
+                }
+                self.pending.store(window.len(), Ordering::Release);
+            }
+        })
     }
 
     /// AU-035: attached nodes first, then the recently ended ones.
@@ -944,6 +958,12 @@ fn spawn_writer(out: Arc<Out>, rx: Receiver<Vec<u8>>, stop: Arc<AtomicBool>) {
                 match rx.recv_timeout(POLL) {
                     Ok(bytes) => {
                         if out.bytes(&bytes).is_err() {
+                            // A node that did not read for WRITE_TIMEOUT has a
+                            // record cut in half: close it, so its session
+                            // ends instead of staying ACTIVE with no writer.
+                            if let Ok(s) = out.0.lock() {
+                                let _ = s.shutdown(std::net::Shutdown::Both);
+                            }
                             return;
                         }
                     }
