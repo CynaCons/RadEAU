@@ -7,6 +7,7 @@ portable) and `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+- **DoIP console fits at 1440 px (DG-052).** Long requests wrap at their byte spaces instead of pushing the Latency column and the expanded rows' **frame N** links off to the right.
 - **Rest-bus edits on Enter (RB-017).** A cycle or payload typed into the Rest-bus table applies when Enter is pressed, not only when the field loses focus.
 - **Run control after a late window load (AU-003).** A capture started through automation or a script before the window had loaded left the run control on Start while the capture ran; the window now asks the core for the run state when it loads.
 - **Node plane and MCP subscription fixes (review of v0.1.65–v0.1.66).** A node injection the channel refused no longer tags an identical frame from the channel as that node's for 2 s (it was withheld from the node as an echo); a node that stops reading for 5 s is closed instead of staying ACTIVE with nothing delivered (AU-034). `signal_poll` after RadEAU went away says the subscription ended instead of answering an empty list on every call (AU-031).
