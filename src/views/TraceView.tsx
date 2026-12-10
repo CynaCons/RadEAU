@@ -824,6 +824,11 @@ function FilteredChip(props: ProjectionProps) {
   );
 }
 
+/** TR-024: how long after a jump the rows may still move under it. */
+const JUMP_SETTLE_MS = 1_000;
+/** TR-024: scroll attempts after the first, ms after the jump. */
+const JUMP_RETRY_MS = [50, 150, 400, 800] as const;
+
 /** The only part of the Trace view that re-renders per flush (TR-015). */
 function TraceTableRegion(
   props: ProjectionProps & {
@@ -837,18 +842,36 @@ function TraceTableRegion(
 ) {
   const { rows: displayRows } = useProjectedRows(props);
   const virtuosoRef = useRef<TableVirtuosoHandle | null>(null);
-  const scrolledNonce = useRef(0);
   const { scrollTarget } = props;
+  // TR-024: the jump switches mode, filter and history window and, on the
+  // Trace's first showing, the rows catch up from empty, so the rows change
+  // several times right after it. The scroll is retried against the latest
+  // rows for a short settle window: a single attempt (or a retry cancelled
+  // by the next rows change) left the first jump of a session at the top.
+  const rowsRef = useRef(displayRows);
+  const settle = useRef<{ idx: number; until: number } | null>(null);
   useEffect(() => {
-    if (!scrollTarget || scrolledNonce.current === scrollTarget.nonce) return;
-    const index = findFrameIndex(displayRows, scrollTarget.idx);
-    if (index < 0) return;
-    scrolledNonce.current = scrollTarget.nonce;
-    virtuosoRef.current?.scrollToIndex({ index, align: "center" });
+    rowsRef.current = displayRows;
+    const s = settle.current;
+    if (s === null || performance.now() > s.until) return;
+    const index = findFrameIndex(displayRows, s.idx);
+    if (index >= 0) virtuosoRef.current?.scrollToIndex({ index, align: "center" });
+  }, [displayRows]);
+  useEffect(() => {
+    if (!scrollTarget) return undefined;
+    const idx = scrollTarget.idx;
+    settle.current = { idx, until: performance.now() + JUMP_SETTLE_MS };
+    const attempt = (): void => {
+      const index = findFrameIndex(rowsRef.current, idx);
+      if (index >= 0) virtuosoRef.current?.scrollToIndex({ index, align: "center" });
+    };
+    attempt();
     // Again once the rows around it are measured (an open detail is tall).
-    const t = setTimeout(() => virtuosoRef.current?.scrollToIndex({ index, align: "center" }), 150);
-    return () => clearTimeout(t);
-  }, [scrollTarget, displayRows]);
+    const timers = JUMP_RETRY_MS.map((ms) => setTimeout(attempt, ms));
+    return () => {
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [scrollTarget]);
   const { filterActive, mode, tableBase, tableComponents, fixedHeaderContent } = props;
   // TR-022: stored widths reach the table as custom properties; a commit
   // here changes only this wrapper's style, never the row components.
