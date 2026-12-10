@@ -363,13 +363,13 @@ impl SdModel {
                     reason: "StopOffer",
                 });
             }
+            // Only this instance's subscriptions (a key range, not a scan of
+            // all 1,024 per StopOffer entry).
             let ended: Vec<SubscriptionKey> = self
                 .subscriptions
-                .iter()
-                .filter(|(k, sub)| {
-                    k.0 == key.0
-                        && k.1 == key.1
-                        && sub.server == server
+                .range((key.0, key.1, 0, 0)..=(key.0, key.1, u16::MAX, u32::MAX))
+                .filter(|(_, sub)| {
+                    sub.server == server
                         && matches!(
                             sub.state,
                             SubscriptionState::Requested | SubscriptionState::Acked
