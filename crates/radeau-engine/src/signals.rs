@@ -565,6 +565,7 @@ mod tests {
             src_mac: 0,
             vlan: -1,
             payload_off: 42,
+            rc: -1,
         };
         ring.push(frame, wire);
     }

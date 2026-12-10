@@ -67,6 +67,7 @@ enum Field {
     SomeipMethod,
     SomeipSession,
     SomeipType,
+    SomeipRc,
     DoipType,
     DoipSa,
     DoipTa,
@@ -103,7 +104,6 @@ enum Lookup {
     Proto(u8),
     Ip,
     Uds,
-    Unavailable,
 }
 
 /// Field names (with their Wireshark-style aliases) and protocol names.
@@ -131,7 +131,7 @@ fn lookup(word: &str) -> Option<Lookup> {
         "doip.ta" | "doip.target_address" => DoipTa,
         "uds.sid" => UdsSid,
         "uds.nrc" => UdsNrc,
-        "someip.rc" | "someip.returncode" => return Some(Lookup::Unavailable),
+        "someip.rc" | "someip.returncode" => SomeipRc,
         "ip" => return Some(Lookup::Ip),
         "uds" => return Some(Lookup::Uds),
         other => {
@@ -499,9 +499,6 @@ impl Parser {
             return err("expected a field, protocol or '('", pos);
         }
         let found = match lookup(&lower) {
-            Some(Lookup::Unavailable) => {
-                return err(format!("'{word}' is not carried by Trace rows"), pos)
-            }
             Some(found) => found,
             None => return err(format!("unknown field or protocol '{word}'"), pos),
         };
@@ -721,6 +718,7 @@ fn nums(field: Field, f: &GenFrame) -> Vec<u64> {
                 .map(|(n, _)| vec![n])
                 .unwrap_or_default()
         }
+        Field::SomeipRc => one(someip && f.rc >= 0, f.rc as u64),
         Field::DoipType if doip => doip_payload_type(f.msg_type).into_iter().collect(),
         Field::DoipSa => one(
             doip && matches!(
@@ -929,6 +927,7 @@ mod tests {
             src_mac: parse_mac(r["sm"].as_str().unwrap()).unwrap(),
             vlan: r["vl"].as_i64().unwrap() as i16,
             payload_off: r["po"].as_u64().unwrap() as u16,
+            rc: r["rc"].as_i64().unwrap_or(-1) as i16,
         };
         (
             frame.idx,
@@ -997,6 +996,7 @@ mod tests {
             src_mac: 0,
             vlan: -1,
             payload_off: 42,
+            rc: -1,
         };
         let t = RowText { name: "", info: "" };
         let m = |s: &str| parse(s).unwrap().matches(&f, &t);

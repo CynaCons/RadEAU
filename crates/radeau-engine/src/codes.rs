@@ -33,6 +33,8 @@
 //! - `po: u16` offset of the preview/payload start: L4 payload for UDP/TCP
 //!   (the SOME/IP message for SOME/IP and SD), L2 payload for gPTP/ARP/other,
 //!   0 for Malformed
+//! - `rc: i16` TR-027: SOME/IP header return code for SOME/IP and SD rows
+//!   (UDP or TCP), -1 for every other class
 //!
 //! `capture:stats` (SP-010), 1 Hz while running and once at stop:
 //! `{seq, elapsedS, received, emitted, accumulatorDropped, gapRecords,

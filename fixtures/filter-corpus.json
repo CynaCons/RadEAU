@@ -1,5 +1,5 @@
 {
- "about": "TR-027 shared display-filter corpus: run by crates/radeau-engine/src/filter_expr.rs and src/runtime/filterExpr.test.ts. Rows are the primitive Trace row columns (p proto class, sv/m, ty, se, sa/da IPv4, sm source MAC, vl VLAN or -1, len wire length, po/pb payload offset and preview bytes) plus the Name and Type texts. pos counts characters from 0.",
+ "about": "TR-027 shared display-filter corpus: run by crates/radeau-engine/src/filter_expr.rs and src/runtime/filterExpr.test.ts. Rows are the primitive Trace row columns (p proto class, sv/m, ty, se, sa/da IPv4, sm source MAC, vl VLAN or -1, rc SOME/IP return code (absent = -1), len wire length, po/pb payload offset and preview bytes) plus the Name and Type texts. pos counts characters from 0.",
  "rows": [
   {
    "id": 1,
@@ -14,6 +14,7 @@
    "da": "10.42.0.20",
    "sm": "02:00:00:00:00:11",
    "vl": -1,
+   "rc": 0,
    "po": 58,
    "pb": [
     0,
@@ -35,6 +36,7 @@
    "da": "10.42.0.11",
    "sm": "02:00:00:00:00:12",
    "vl": 10,
+   "rc": 0,
    "po": 62,
    "pb": [
     1,
@@ -57,6 +59,7 @@
    "da": "224.224.224.245",
    "sm": "02:00:00:00:00:13",
    "vl": -1,
+   "rc": 0,
    "po": 58,
    "pb": [],
    "name": "Offer · 10.42.0.13",
@@ -252,6 +255,7 @@
    "da": "10.42.0.12",
    "sm": "02:00:00:00:00:13",
    "vl": 10,
+   "rc": 2,
    "po": 58,
    "pb": [],
    "name": "Service 0x5678",
@@ -403,6 +407,54 @@
    "match": [
     2,
     12
+   ]
+  },
+  {
+   "expr": "someip.rc == 0",
+   "match": [
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "expr": "someip.rc != 0",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.returncode == 0x02 && someip.type == error",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.rc in {1 2 3}",
+   "match": [
+    12
+   ]
+  },
+  {
+   "expr": "someip.rc",
+   "match": [
+    1,
+    2,
+    3,
+    12
+   ]
+  },
+  {
+   "expr": "!someip.rc",
+   "match": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
    ]
   },
   {
@@ -1022,11 +1074,6 @@
    "pos": 4
   },
   {
-   "expr": "someip.rc == 0",
-   "message": "'someip.rc' is not carried by Trace rows",
-   "pos": 0
-  },
-  {
    "expr": "port in 80",
    "message": "expected '{' after 'in'",
    "pos": 8
@@ -1080,6 +1127,11 @@
    "expr": "name contains \"🚗\" && foo",
    "message": "unknown field or protocol 'foo'",
    "pos": 21
+  },
+  {
+   "expr": "someip.rc ==",
+   "message": "expected a value after '=='",
+   "pos": 12
   }
  ]
 }

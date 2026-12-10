@@ -114,6 +114,7 @@ describe("projectMirrorBatch", () => {
       "sm",
       "vl",
       "po",
+      "rc",
     ] as const) {
       expect(batch[key]).toHaveLength(50);
     }

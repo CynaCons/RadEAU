@@ -439,9 +439,12 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.62 — Verify the UI, Trace and automation requirements
 **Goal:** Same for the UI side. IDs: VU-007, VU-010, VU-012, VU-021, VU-023, VU-029, VU-030, VU-038..041, VU-043, TR-019, TR-020, TR-022..024, TR-026, AU-011, AU-026..029.
-- [ ] Unit/render tests where missing (VU-007 tabular width over 1,000 updates, VU-012 no measurement during a 10,000-row scroll, VU-023 grayscale states, VU-040 plot restore, VU-041 Saved settings panel) [agent: claude]
-- [ ] Running-app checks over JSON-RPC 127.0.0.1:5555 under Xvfb for AU-011, AU-026..029, VU-029, VU-030, VU-038, VU-043 (including the max-speed replay v0.1.43 left open) [agent: claude]
-- [ ] TR-026 release-build bench with a generated 2 M-frame pcapng (first rows < 2 s, index ≤ 16 B/frame); flip statuses with numbers in the plan [agent: claude]
+- [x] Unit/render tests where missing (VU-007 tabular width over 1,000 updates, VU-012 no measurement during a 10,000-row scroll, VU-023 grayscale states, VU-040 plot restore, VU-041 Saved settings panel) [agent: claude]
+- [x] Running-app checks over JSON-RPC 127.0.0.1:5555 under Xvfb for AU-011, AU-026..029, VU-029, VU-030, VU-038, VU-043 (including the max-speed replay v0.1.43 left open) [agent: claude]
+- [x] TR-026 release-build bench with a generated 2 M-frame pcapng (first rows < 2 s, index ≤ 16 B/frame); flip statuses with numbers in the plan [agent: claude]
+- [x] TR-027 `someip.rc`: batch column `rc`, both parsers, the shared corpus [agent: claude]
+
+> As built: 21 IDs Verified — VU-007, VU-010, VU-021 (new `scripts/e2e-ui-sweep.mjs`: headless Chrome over the Vite dev server), VU-029, VU-030, VU-038..041, VU-043, TR-019, TR-020, TR-022..024, TR-027, AU-011, AU-026..029 (running app under Xvfb over JSON-RPC 5555 and radeau-mcp; numbers in the SRS rows; screenshots in `v0162-verify/`). Still Implemented: VU-012 (its acceptance contradicts TR-020's measured rows), VU-023 (review partial; the autosave button failed it and was fixed), TR-026 (first rows 0.18 s / 1.12 s and 0.125 B/frame met; scrollbar drag holds 34 fps on Xvfb software GL, as does the live ring). Fixed on the way: `someip.rc` carried (TR-027); a second capture session left the previous session's rows in the Trace so Show in Trace failed (TR-024: the core emits `trace:cleared` at session start); reduced motion now stops MUI's transitions too (VU-021); autosave on/off differ in shape (VU-023). Found, not fixed: VU-020 is marked Verified but the sweep finds 303 elements with non-zero transitions (MUI hover/switch/menu motion) without reduced motion. *Veto points:* clearing the Trace at each new session; VU-043 read as "auto refresh costs no frame rate" (max-speed ingest alone holds this machine near 30 fps); TR-023 shown on a 600 px drag (screen limit), node identity by unit test only.
 
 ### v0.1.63 — Verify the engine, diagnostics, rest-bus and capture requirements
 **Goal:** Same for the core. IDs: DG-016, DG-032, DG-036, DG-049..DG-054, RB-015, RB-016, RB-017, RB-019, RB-023, RB-033, CP-025, NS-004, HL-007.

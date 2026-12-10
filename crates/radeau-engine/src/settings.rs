@@ -1567,6 +1567,7 @@ mod tests {
 
     #[test]
     fn reset_forgets_everything_but_presets_vu_041() {
+        // VU-041: Reset to defaults forgets every setting and keeps presets.
         let _bus = crate::restbus::test_bus_lock();
         let dir = tmp("reset");
         let settings = SettingsState::default();

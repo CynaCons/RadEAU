@@ -19,4 +19,6 @@ pub struct GenFrame {
     pub src_mac: u64,
     pub vlan: i16,
     pub payload_off: u16,
+    /// TR-027: SOME/IP (and SD) header return code, -1 for other classes.
+    pub rc: i16,
 }

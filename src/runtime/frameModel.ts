@@ -139,6 +139,8 @@ export interface TraceFrame {
   da: number;
   sm: number;
   vl: number;
+  /** TR-027: SOME/IP return code, -1 when the row has none. */
+  rc: number;
 }
 
 /** The one batched frame event shape — arrays of primitives, never row objects. */
@@ -174,6 +176,8 @@ export interface FrameBatchRaw {
   vl: number[];
   /** Offset of the preview/payload start. */
   po: number[];
+  /** TR-027: SOME/IP header return code, -1 when absent (older cores send none). */
+  rc?: number[];
 }
 
 /** Fallback endpoint table shared with the generator (10.42.0.11..15). */
@@ -1188,6 +1192,7 @@ export function projectRow(
   const da = batch.da[k]!;
   const sm = batch.sm[k]!;
   const vl = batch.vl[k]!;
+  const rc = batch.rc?.[k] ?? -1;
   const po = batch.po[k]!;
   const key = frameKey(batch, k);
 
@@ -1233,5 +1238,6 @@ export function projectRow(
     da,
     sm,
     vl,
+    rc,
   };
 }

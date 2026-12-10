@@ -81,6 +81,20 @@ describe("AppTopBar", () => {
     expect(q("appbar-autosave-toggle")?.getAttribute("aria-label")).toBe("Enable session autosave");
   });
 
+  it("VU-023: autosave on and off differ in shape, not only in colour", async () => {
+    // The running app's grayscale review (v0.1.62) could not tell the two
+    // states apart: the same filled icon in accent-primary or text-secondary.
+    const iconOf = () => q("appbar-autosave-toggle")?.querySelector("svg")?.getAttribute("data-testid");
+    const shown = () => [q("appbar-autosave-toggle")?.getAttribute("aria-pressed"), iconOf()];
+    const first = shown();
+    await act(async () => q("appbar-autosave-toggle")?.click());
+    const second = shown();
+    expect([first, second].sort()).toEqual([
+      ["false", "SaveOutlinedIcon"],
+      ["true", "SaveIcon"],
+    ]);
+  });
+
   it("disables recording while a pcap replay is the source (§4.3 row 7)", async () => {
     await act(async () => sessionStore.setPcapSource("C:/tmp/replay.pcap"));
     const input = q("appbar-record-switch")?.querySelector("input");

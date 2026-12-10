@@ -61,7 +61,7 @@ export interface FilterError {
 /** The fields a filter reads: a Trace row. */
 export type FilterRow = Pick<
   TraceFrame,
-  "proto" | "dir" | "length" | "sv" | "m" | "ty" | "se" | "sa" | "da" | "sm" | "vl" | "name" | "type" | "payload"
+  "proto" | "dir" | "length" | "sv" | "m" | "ty" | "se" | "sa" | "da" | "sm" | "vl" | "rc" | "name" | "type" | "payload"
 >;
 
 export type FilterPredicate = (row: FilterRow) => boolean;
@@ -101,6 +101,7 @@ type Field =
   | "someip.method"
   | "someip.session"
   | "someip.type"
+  | "someip.rc"
   | "doip.type"
   | "doip.sa"
   | "doip.ta"
@@ -126,6 +127,7 @@ const KIND: Readonly<Record<Field, Kind>> = {
   "someip.method": "num",
   "someip.session": "num",
   "someip.type": "numEnum",
+  "someip.rc": "num",
   "doip.type": "num",
   "doip.sa": "num",
   "doip.ta": "num",
@@ -171,6 +173,8 @@ const FIELD_NAMES: Readonly<Record<string, Field>> = {
   "someip.sessionid": "someip.session",
   "someip.type": "someip.type",
   "someip.messagetype": "someip.type",
+  "someip.rc": "someip.rc",
+  "someip.returncode": "someip.rc",
   "doip.type": "doip.type",
   "doip.payload_type": "doip.type",
   "doip.sa": "doip.sa",
@@ -180,8 +184,6 @@ const FIELD_NAMES: Readonly<Record<string, Field>> = {
   "uds.sid": "uds.sid",
   "uds.nrc": "uds.nrc",
 };
-
-const UNAVAILABLE = new Set(["someip.rc", "someip.returncode"]);
 
 /** `SOME/IP` → `someip`, `gPTP` → `gptp`: how protocol names compare. */
 function normalizeProto(s: string): string {
@@ -194,13 +196,11 @@ type Lookup =
   | { kind: "field"; field: Field }
   | { kind: "proto"; proto: number }
   | { kind: "ip" }
-  | { kind: "uds" }
-  | { kind: "unavailable" };
+  | { kind: "uds" };
 
 function lookup(word: string): Lookup | null {
   const f = FIELD_NAMES[word];
   if (f !== undefined && Object.prototype.hasOwnProperty.call(FIELD_NAMES, word)) return { kind: "field", field: f };
-  if (UNAVAILABLE.has(word)) return { kind: "unavailable" };
   if (word === "ip") return { kind: "ip" };
   if (word === "uds") return { kind: "uds" };
   const p = PROTO_BY_NAME.get(word);
@@ -486,6 +486,9 @@ function num1(field: Field, r: FilterRow): number | null {
       return (r.proto === PROTO_SOMEIP || r.proto === PROTO_SD) && r.se >= 0 ? r.se : null;
     case "someip.type":
       return someipWire(r)?.[0] ?? null;
+    case "someip.rc":
+      // TR-027: the header return code the core carries in the batch `rc` column.
+      return (r.proto === PROTO_SOMEIP || r.proto === PROTO_SD) && r.rc >= 0 ? r.rc : null;
     case "doip.type":
       return r.proto === PROTO_DOIP ? doipPayloadType(r.ty) : null;
     case "doip.sa":
@@ -578,6 +581,7 @@ function texts(field: Field, r: FilterRow): readonly string[] {
     case "someip.service":
     case "someip.method":
     case "someip.session":
+    case "someip.rc":
     case "doip.type":
     case "doip.sa":
     case "doip.ta":
@@ -667,7 +671,6 @@ class Parser {
     if (KEYWORDS.has(lower)) throw new ParseError("expected a field, protocol or '('", pos);
     const found = lookup(lower);
     if (found === null) throw new ParseError(`unknown field or protocol '${word}'`, pos);
-    if (found.kind === "unavailable") throw new ParseError(`'${word}' is not carried by Trace rows`, pos);
     const next = this.peek();
     const isIn = next.tok.t === "word" && next.tok.w.toLowerCase() === "in";
     const op = next.tok.t === "op" ? next.tok.op : null;

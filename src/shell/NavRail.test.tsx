@@ -47,6 +47,27 @@ describe("NavRail", () => {
     });
     expect(getComputedStyle(rail).width).toBe("240px");
     expect(getComputedStyle(label).opacity).toBe("1");
+    // VU-010: every rail entry keeps its accessible name in both states, and
+    // the collapsed label stays in the tree (opacity 0, not removed).
+    const names = () =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="nav-"]'))
+        .filter((el) => el.getAttribute("aria-label") !== null)
+        .map((el) => el.getAttribute("aria-label"));
+    const expandedNames = names();
+    expect(expandedNames.length).toBeGreaterThanOrEqual(8);
+    expect(expandedNames.every((n) => n !== null && n.length > 0)).toBe(true);
+    await act(async () => {
+      root.render(
+        createElement(NavRail, {
+          expanded: false,
+          activeViewId: "trace",
+          onNavigate: () => undefined,
+          onAbout: () => undefined,
+        }),
+      );
+    });
+    expect(names()).toEqual(expandedNames);
+    expect(trace.querySelector("p")?.textContent).toBe("Trace");
     await act(async () => root.unmount());
   });
 

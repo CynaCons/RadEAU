@@ -2708,6 +2708,7 @@ mod tests {
             src_mac: 0,
             vlan: -1,
             payload_off: 0,
+            rc: -1,
         }
     }
 

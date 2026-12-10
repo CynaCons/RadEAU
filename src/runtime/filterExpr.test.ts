@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compiledFilterExpr, formatFilterError, parseFilterExpr, type FilterRow } from "./filterExpr";
-import type { TraceFrame } from "./frameModel";
+import { DevGenMirror, projectMirrorBatch } from "./devGenMirror";
+import { projectRow, type FrameBatchRaw, type TraceFrame } from "./frameModel";
 import { applyFilter, EMPTY_FILTER, isFilterActive, matches, type TraceFilter } from "./traceFilter";
 import { windowSequentialFiltered } from "./traceFilter";
 import {
@@ -33,6 +34,8 @@ interface CorpusRow {
   da: string;
   sm: string;
   vl: number;
+  /** SOME/IP return code; absent (-1) on rows without one. */
+  rc?: number;
   po: number;
   pb: number[];
   name: string;
@@ -89,6 +92,7 @@ function traceRow(r: CorpusRow): TraceFrame {
     da: ipNum(r.da),
     sm: macNum(r.sm),
     vl: r.vl,
+    rc: r.rc ?? -1,
   };
 }
 
@@ -192,6 +196,27 @@ describe("filterExpr — on the ring (TR-027)", () => {
     expect(median).toBeLessThan(16.7);
     // The Sequential tail scan uses the same test.
     expect(windowSequentialFiltered(r, 10_000, f).length).toBe(Math.min(10_000, kept));
+  });
+});
+
+describe("someip.rc on the ring (TR-027)", () => {
+  it("TR-027: the batch rc column reaches the row and someip.rc filters on it; a batch without the column reads as absent", () => {
+    const batch = projectMirrorBatch(1, new DevGenMirror().genFrames(8, 1000));
+    const n = batch.i.length;
+    expect(batch.rc?.length).toBe(n);
+    // An error response with E_UNKNOWN_SERVICE (0x02) on row 0, a plain row on the others.
+    const withRc: FrameBatchRaw = { ...batch, p: batch.p.map(() => PROTO_SOMEIP), rc: batch.i.map((_, k) => (k === 0 ? 2 : 0)) };
+    const lastByKey = new Map<string, number>();
+    const projected = batch.i.map((_, k) => projectRow(withRc, k, null, lastByKey));
+    expect(projected.map((r) => r.rc)).toEqual(withRc.rc);
+    const p = parseFilterExpr("someip.rc == 0x02");
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(projected.filter(p.test).map((r) => r.id)).toEqual([withRc.i[0]]);
+    const { rc: _dropped, ...older } = withRc;
+    const fromOlderCore = projectRow(older, 0, null, new Map());
+    expect(fromOlderCore.rc).toBe(-1);
+    expect(p.test(fromOlderCore)).toBe(false);
   });
 });
 
