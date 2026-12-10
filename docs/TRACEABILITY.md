@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**328 requirements** — Implemented 52 · Planned 28 · Superseded 11 · Verified 237
+**329 requirements** — Implemented 52 · Planned 28 · Superseded 11 · Verified 238
 
 ## SRS_analysis.md
 
@@ -391,6 +391,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-034 | Verified | DoIP page: connection strip, TesterPresent and Silent switches, request console with history and expandable… | `src/runtime/desktop.ts`<br>`src/runtime/doipDisplay.ts`<br>`src/runtime/doipStore.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/ProtocolsView.tsx` | `src/runtime/doipDisplay.test.ts`<br>`src/views/DoipPage.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-035 | Verified | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Netwo… | `src/runtime/protocolsDisplay.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/AnalysisTables.tsx`<br>`src/views/NetworkView.tsx`<br>`src/views/ProtocolsView.tsx`<br>`src/views/protocolsNavigation.ts` | `src/views/NetworkView.render.test.tsx`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-036 | Verified | Picking a database service on the DoIP page fills the request input with its template | `src/runtime/doipDisplay.ts`<br>`src/views/DoipPage.tsx` | `src/runtime/doipDisplay.test.ts`<br>`src/views/DoipPage.render.test.tsx` |
+| VU-037 | Verified | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db… | `crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/DoipPage.render.test.tsx` |
 
 ## Verification gap
 

@@ -34,6 +34,8 @@ export interface SavedSettings {
   capture: unknown;
   restbus: { target: RestbusTarget | null; last: LastRestbus | null };
   catalogPath: string | null;
+  /** VU-037: last diagnostic database imported from a file. */
+  diagDbPath?: string | null;
   /** DG-007, DG-008: saved DoIP connections and the remote-client gate. */
   doip?: { connections: Record<string, unknown>; allowRemoteClients: boolean };
   dir: string | null;
