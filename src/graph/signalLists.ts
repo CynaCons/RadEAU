@@ -83,8 +83,6 @@ export const PANEL_LIMITS: Readonly<Record<PanelKey, PanelLimits>> = {
   legend: { min: 180, max: 560, def: 240 },
 };
 
-const WIDTH_KEY = "radeau.signals.panelWidths";
-
 export function clampWidth(key: PanelKey, w: number): number {
   const { min, max, def } = PANEL_LIMITS[key];
   if (!Number.isFinite(w)) return def;
@@ -97,36 +95,28 @@ export function defaultWidths(): PanelWidths {
   return { explorer: PANEL_LIMITS.explorer.def, legend: PANEL_LIMITS.legend.def };
 }
 
-/** Stored widths, clamped to today's limits; defaults for anything unreadable. */
-export function loadWidths(storage: Pick<Storage, "getItem"> | null = safeStorage()): PanelWidths {
+/**
+ * Stored widths (settings.json `ui`, signals.panelWidths), clamped to
+ * today's limits; defaults for anything unreadable. Accepts the object or
+ * its JSON text (the localStorage form before v0.1.42).
+ */
+export function parsePanelWidths(stored: unknown): PanelWidths {
   const out = defaultWidths();
-  try {
-    const raw = storage?.getItem(WIDTH_KEY);
-    if (!raw) return out;
-    const v = JSON.parse(raw) as Partial<Record<PanelKey, unknown>>;
-    for (const k of ["explorer", "legend"] as const) {
-      if (typeof v[k] === "number") out[k] = clampWidth(k, v[k]);
+  let v: unknown = stored;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return out;
     }
-  } catch {
-    // Corrupt entry: defaults.
+  }
+  if (typeof v !== "object" || v === null) return out;
+  const o = v as Partial<Record<PanelKey, unknown>>;
+  for (const k of ["explorer", "legend"] as const) {
+    const w = o[k];
+    if (typeof w === "number") out[k] = clampWidth(k, w);
   }
   return out;
-}
-
-export function saveWidths(w: PanelWidths, storage: Pick<Storage, "setItem"> | null = safeStorage()): void {
-  try {
-    storage?.setItem(WIDTH_KEY, JSON.stringify(w));
-  } catch {
-    // Private window or full quota: the widths last for this session.
-  }
-}
-
-function safeStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
 }
 
 // ── Drag payloads (GR-012, MG-005) ───────────────────────────────────────────

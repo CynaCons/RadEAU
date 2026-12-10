@@ -98,12 +98,15 @@ export class PlotStore extends Emitter {
   }
 
   /**
-   * Replaces every pane at once (AU-026: an agent's layout). Signals keep
-   * their colour when already plotted; new ones take the next free one.
+   * Replaces every pane at once (AU-026: an agent's layout; VU-040: the
+   * layout saved at the last run). A colour given in `given` wins (a saved
+   * plot comes back in its colours); otherwise signals keep their colour
+   * when already plotted and new ones take the next free one.
    */
-  replace(panes: readonly PaneState[], hidden: ReadonlySet<string>): void {
+  replace(panes: readonly PaneState[], hidden: ReadonlySet<string>, given?: ReadonlyMap<string, string>): void {
     const keep = new Set(panes.flatMap((p) => p.signals.map((s) => s.id)));
     const colors = new Map([...this.snap.colors].filter(([id]) => keep.has(id)));
+    if (given) for (const [id, c] of given) if (keep.has(id) && SERIES_PALETTE.includes(c)) colors.set(id, c);
     for (const p of panes) for (const s of p.signals) colors.set(s.id, this.colorFor(s.id, colors));
     const first = panes[0] ?? { id: "pane-1", signals: [] };
     this.set({

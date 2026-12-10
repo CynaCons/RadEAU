@@ -70,8 +70,6 @@ import { recordingStore } from "../runtime/recordingStore";
 import { runExportRing } from "../runtime/ringExport";
 import { sessionStore } from "../runtime/sessionStore";
 import {
-  DEFAULT_HISTORY_WINDOW,
-  DEFAULT_TRACE_MODE,
   fixedDisplayKey,
   HISTORY_WINDOW_OPTIONS,
   IncrementalTraceProjection,
@@ -81,7 +79,6 @@ import {
 } from "../runtime/traceDisplay";
 import {
   distinctValues,
-  EMPTY_FILTER,
   isColumnFilterActive,
   isFilterActive,
   type TraceFilter,
@@ -90,7 +87,6 @@ import {
   type TraceFilterOption,
 } from "../runtime/traceFilter";
 import {
-  DEFAULT_TRACE_TIME_MODE,
   formatTraceTime,
   wallTimeDisabledReason,
   type TraceTimeMode,
@@ -105,6 +101,14 @@ import {
   TABLE_MIN_WIDTH_VAR,
   traceColumnWidths,
 } from "../runtime/traceColumns";
+import {
+  traceFilterSetting,
+  traceHistoryWindowSetting,
+  traceModeSetting,
+  tracePinnedSetting,
+  traceTimeModeSetting,
+} from "../runtime/traceSettings";
+import { useUiSetting } from "../runtime/useUiSetting";
 import { countRender } from "../runtime/perfProbe";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import type { TraceFrame } from "../runtime/frameModel";
@@ -906,11 +910,12 @@ function ActiveTraceView({ active }: { active: boolean }) {
   const catalogLoaded = catalog.loaded;
 
   const [paused, setPaused] = useState(false);
-  const [mode, setMode] = useState<TraceDisplayMode>(DEFAULT_TRACE_MODE);
-  const [timeMode, setTimeMode] = useState<TraceTimeMode>(DEFAULT_TRACE_TIME_MODE);
-  const [historyWindow, setHistoryWindow] = useState<HistoryWindow>(DEFAULT_HISTORY_WINDOW);
-  const [pinned, setPinned] = useState<ReadonlySet<string>>(() => new Set());
-  const [filter, setFilter] = useState<TraceFilter>(EMPTY_FILTER);
+  // VU-039: the view's choices come back at start (traceSettings.ts).
+  const [mode, setMode] = useUiSetting(traceModeSetting);
+  const [timeMode, setTimeMode] = useUiSetting(traceTimeModeSetting);
+  const [historyWindow, setHistoryWindow] = useUiSetting(traceHistoryWindowSetting);
+  const [pinned, setPinned] = useUiSetting(tracePinnedSetting);
+  const [filter, setFilter] = useUiSetting(traceFilterSetting);
   const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
   const [catalogAnchor, setCatalogAnchor] = useState<HTMLElement | null>(null);
   const [expansion, setExpansion] = useState<TraceExpansion | null>(null);
@@ -947,7 +952,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
       else next.add(key);
       return next;
     });
-  }, []);
+  }, [setPinned]);
   const toggleExpand = useCallback((frame: TraceFrame) => {
     setExpansion((prev) => {
       const next = captureTraceExpansion(mode, frame);

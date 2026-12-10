@@ -26,6 +26,8 @@ import {
   type Viewport,
 } from "../runtime/topologyLayout";
 import { EmptyState } from "./EmptyState";
+import { useUiSetting } from "../runtime/useUiSetting";
+import { topologyGroupsSetting } from "../runtime/viewSettings";
 
 const STATION_W = 184;
 const STATION_H = 48;
@@ -64,7 +66,7 @@ type Drag =
 
 export function TopologyCanvas(props: { snapshot: TopologySnapshot | null; live: boolean; emptyText: string }) {
   const { snapshot, live, emptyText } = props;
-  const [showGroups, setShowGroups] = useState(true);
+  const [showGroups, setShowGroups] = useUiSetting(topologyGroupsSetting);
   const [selected, setSelected] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: CANVAS_HEIGHT });
   const [view, setView] = useState<Viewport>({ k: 1, tx: 0, ty: 0 });

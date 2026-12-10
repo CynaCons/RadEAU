@@ -1455,6 +1455,24 @@ export function doipSetAllowRemote(allow: boolean): Promise<boolean> {
   return invoke<boolean>("doip_set_allow_remote", { allow });
 }
 
+/** VU-039: the changed `ui` keys (null = back to default). */
+export function settingsSetUi(patch: Record<string, unknown>): Promise<void> {
+  if (!isDesktop()) return Promise.resolve();
+  return invoke<void>("settings_set_ui", { patch });
+}
+
+/** VU-038: the app-bar autosave toggle; answers the settings as now saved. */
+export function settingsSetAutosave(on: boolean): Promise<SavedSettings | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<SavedSettings>("settings_set_autosave", { on });
+}
+
+/** VU-041: forgets every saved setting. */
+export function settingsReset(): Promise<SavedSettings | null> {
+  if (!isDesktop()) return Promise.resolve(null);
+  return invoke<SavedSettings>("settings_reset");
+}
+
 export function settingsSetCapture(capture: CaptureSettings): Promise<void> {
   if (!isDesktop()) return Promise.resolve();
   return invoke<void>("settings_set_capture", { capture });

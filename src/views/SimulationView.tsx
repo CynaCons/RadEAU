@@ -3,7 +3,8 @@ import BookmarksIcon from "@mui/icons-material/Bookmarks";
 import DnsIcon from "@mui/icons-material/Dns";
 import HubIcon from "@mui/icons-material/Hub";
 import TuneIcon from "@mui/icons-material/Tune";
-import { useState } from "react";
+import { useUiSetting } from "../runtime/useUiSetting";
+import { simulationPageSetting } from "../runtime/viewSettings";
 import { EmptyState } from "../components/EmptyState";
 import { SecondaryRail, type RailPage } from "../components/SecondaryRail";
 import { simulationRailStore } from "../runtime/protocolsDisplay";
@@ -24,7 +25,7 @@ const SIM_PAGES: readonly RailPage<SimPageId>[] = [
 export function SimulationView() {
   useViewLifecycle("simulation", {});
   const railExpanded = useStoreSelector(simulationRailStore, (v) => v, Object.is, true);
-  const [activePage, setActivePage] = useState<SimPageId>("restbus");
+  const [activePage, setActivePage] = useUiSetting(simulationPageSetting);
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row" }}>

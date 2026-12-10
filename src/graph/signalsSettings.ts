@@ -1,0 +1,122 @@
+/**
+ * The Signals view's saved choices (SRS_visual_ui §4.3a, VU-039): side
+ * panel widths, renderer, the panel toggles, and the plot options held by
+ * the plot store (zoom mode, autoscale, markers, shared cursor, live
+ * window). The plotted signals themselves are saved by the core from the
+ * plot reports (VU-040), not here.
+ */
+
+import type { RendererPref } from "./ChartPane";
+import { DEFAULT_LIVE_WINDOW_S, MIN_LIVE_WINDOW_S, plotStore, type PlotSnapshot, type ZoomMode } from "./plotState";
+import { defaultWidths, parsePanelWidths, type PanelWidths } from "./signalLists";
+import { parseBool, parseNumber, parseOneOf, uiSetting } from "../runtime/uiSettings";
+import { shallowEqual } from "../runtime/useStoreSelector";
+
+export const panelWidthsSetting = uiSetting<PanelWidths>("signals.panelWidths", defaultWidths(), parsePanelWidths, {
+  sample: { explorer: 512, legend: 400 },
+  equals: shallowEqual,
+});
+
+export const rendererSetting = uiSetting<RendererPref>(
+  "signals.renderer",
+  "auto",
+  parseOneOf<RendererPref>(["auto", "webgl", "canvas"], "auto"),
+  { sample: "canvas" },
+);
+
+export const explorerCollapsedSetting = uiSetting("signals.explorerCollapsed", false, parseBool(false), {
+  sample: true,
+});
+
+export const idFormatSetting = uiSetting<"hex" | "dec">(
+  "signals.idFormat",
+  "hex",
+  parseOneOf<"hex" | "dec">(["hex", "dec"], "hex"),
+  { sample: "dec" },
+);
+
+export const legendVisibleSetting = uiSetting("signals.legendVisible", true, parseBool(true), { sample: false });
+
+export const cursorValuesSetting = uiSetting("signals.cursorValues", true, parseBool(true), { sample: false });
+
+export const signalsTabSetting = uiSetting<"time" | "fft">(
+  "signals.tab",
+  "time",
+  parseOneOf<"time" | "fft">(["time", "fft"], "time"),
+  { sample: "fft" },
+);
+
+export interface PlotOptions {
+  readonly zoomMode: ZoomMode;
+  readonly autoscale: boolean;
+  readonly markers: boolean;
+  readonly sharedCursor: boolean;
+  readonly windowS: number;
+}
+
+export const DEFAULT_PLOT_OPTIONS: PlotOptions = {
+  zoomMode: "x",
+  autoscale: true,
+  markers: false,
+  sharedCursor: true,
+  windowS: DEFAULT_LIVE_WINDOW_S,
+};
+
+export function parsePlotOptions(v: unknown): PlotOptions {
+  if (typeof v !== "object" || v === null) return DEFAULT_PLOT_OPTIONS;
+  const o = v as Partial<Record<keyof PlotOptions, unknown>>;
+  return {
+    zoomMode: parseOneOf<ZoomMode>(["x", "y", "xy"], "x")(o.zoomMode),
+    autoscale: parseBool(true)(o.autoscale),
+    markers: parseBool(false)(o.markers),
+    sharedCursor: parseBool(true)(o.sharedCursor),
+    windowS: parseNumber(DEFAULT_LIVE_WINDOW_S, MIN_LIVE_WINDOW_S, 86_400)(o.windowS),
+  };
+}
+
+export const plotOptionsSetting = uiSetting<PlotOptions>("signals.plotOptions", DEFAULT_PLOT_OPTIONS, parsePlotOptions, {
+  sample: { zoomMode: "xy", autoscale: false, markers: true, sharedCursor: false, windowS: 60 },
+  equals: shallowEqual,
+});
+
+function optionsOf(s: PlotSnapshot): PlotOptions {
+  return {
+    zoomMode: s.zoomMode,
+    autoscale: s.autoscale,
+    markers: s.markers,
+    sharedCursor: s.sharedCursor,
+    windowS: s.windowS,
+  };
+}
+
+/**
+ * Two-way link between the saved options and the plot store: a loaded value
+ * (start, reset) goes into the store, a user change in the store is saved.
+ */
+export function linkPlotOptions(): () => void {
+  let applying = false;
+  const apply = () => {
+    const o = plotOptionsSetting.getSnapshot();
+    const cur = optionsOf(plotStore.getSnapshot());
+    if (shallowEqual(o, cur)) return;
+    applying = true;
+    try {
+      if (o.zoomMode !== cur.zoomMode) plotStore.setZoomMode(o.zoomMode);
+      if (o.autoscale !== cur.autoscale) plotStore.setAutoscale(o.autoscale);
+      if (o.markers !== cur.markers) plotStore.setMarkers(o.markers);
+      if (o.sharedCursor !== cur.sharedCursor) plotStore.setSharedCursor(o.sharedCursor);
+      if (o.windowS !== cur.windowS) plotStore.setWindow(o.windowS);
+    } finally {
+      applying = false;
+    }
+  };
+  apply();
+  const offSetting = plotOptionsSetting.subscribe(apply);
+  const offStore = plotStore.subscribe(() => {
+    if (!applying) plotOptionsSetting.set(optionsOf(plotStore.getSnapshot()));
+  });
+  return () => {
+    offSetting();
+    offStore();
+  };
+}

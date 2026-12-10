@@ -13,6 +13,8 @@ export interface PlotSyncDeps {
   fetchState: () => Promise<PlotApply | null>;
   report: (panes: PlotSyncPane[], applied: number) => void;
   onApply: (cb: (apply: PlotApply) => void) => () => void;
+  /** Extra state reads after start, in ms (none by default). */
+  refetchMs?: readonly number[];
 }
 
 /** The store's panes in the core's shape. */
@@ -37,10 +39,12 @@ export function toSyncPanes(snap: PlotSnapshot): PlotSyncPane[] {
 /** Applies an agent's layout to the store. */
 export function applyLayout(store: PlotStore, apply: PlotApply): void {
   const hidden = new Set<string>();
+  const colors = new Map<string, string>();
   const panes: PaneState[] = apply.panes.map((p) => ({
     id: p.id,
     signals: p.signals.map((s): PlotSignal => {
       if (!s.visible) hidden.add(s.id);
+      if (s.color) colors.set(s.id, s.color);
       return {
         id: s.id,
         service: s.service,
@@ -53,7 +57,7 @@ export function applyLayout(store: PlotStore, apply: PlotApply): void {
       };
     }),
   }));
-  store.replace(panes, hidden);
+  store.replace(panes, hidden, colors);
 }
 
 /** Starts the two-way sync; returns a stop function. */
@@ -85,8 +89,20 @@ export function startPlotSync(store: PlotStore, deps: PlotSyncDeps): () => void 
     if (state && state.revision > applied) take(state);
     else schedule();
   });
+  // VU-040: the core restores the saved plot after the network description,
+  // which can land while this window was still subscribing; ask again a few
+  // times until something was applied.
+  const timers = (deps.refetchMs ?? []).map((ms) =>
+    setTimeout(() => {
+      if (stopped || applied > 0) return;
+      void deps.fetchState().then((state) => {
+        if (!stopped && state && state.revision > applied) take(state);
+      });
+    }, ms),
+  );
   return () => {
     stopped = true;
+    for (const t of timers) clearTimeout(t);
     unsubscribe();
     unlisten();
   };

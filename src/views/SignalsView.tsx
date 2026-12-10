@@ -41,6 +41,16 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import type { DragEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { ChartPane, SIGNAL_DRAG_TYPE, type RendererPref } from "../graph/ChartPane";
+import {
+  cursorValuesSetting,
+  explorerCollapsedSetting,
+  idFormatSetting,
+  legendVisibleSetting,
+  panelWidthsSetting,
+  rendererSetting,
+  signalsTabSetting,
+} from "../graph/signalsSettings";
+import { useUiSetting } from "../runtime/useUiSetting";
 import type { RendererKind } from "../graph/engine/types";
 import { cursorStore, plotStore } from "../graph/plotState";
 import {
@@ -50,9 +60,7 @@ import {
   capSignals,
   clampWidth,
   filterServices,
-  loadWidths,
   queryWords,
-  saveWidths,
   type PanelKey,
   type PanelWidths,
 } from "../graph/signalLists";
@@ -66,17 +74,6 @@ import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 const hex4 = (v: number) => `0x${v.toString(16).toUpperCase().padStart(4, "0")}`;
 const hexKey = (v: number) => v.toString(16).padStart(4, "0");
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-
-const RENDERER_PREF_KEY = "radeau.graph.renderer";
-
-function loadRendererPref(): RendererPref {
-  try {
-    const v = localStorage.getItem(RENDERER_PREF_KEY);
-    return v === "webgl" || v === "canvas" ? v : "auto";
-  } catch {
-    return "auto";
-  }
-}
 
 function formatValue(v: number | null): string {
   if (v === null || !Number.isFinite(v)) return "--";
@@ -600,20 +597,22 @@ export function SignalsView() {
   const catalog = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
   const plot = useSyncExternalStore(plotStore.subscribe, plotStore.getSnapshot);
 
-  const [explorerCollapsed, setExplorerCollapsed] = useState(false);
-  const [format, setFormat] = useState<"hex" | "dec">("hex");
-  const [legendVisible, setLegendVisible] = useState(true);
-  const [cursorValues, setCursorValues] = useState(true);
-  const [tab, setTab] = useState<"time" | "fft">("time");
+  // VU-039: the view's choices come back at start (signalsSettings.ts).
+  const [explorerCollapsed, setExplorerCollapsed] = useUiSetting(explorerCollapsedSetting);
+  const [format, setFormat] = useUiSetting(idFormatSetting);
+  const [legendVisible, setLegendVisible] = useUiSetting(legendVisibleSetting);
+  const [cursorValues, setCursorValues] = useUiSetting(cursorValuesSetting);
+  const [tab, setTab] = useUiSetting(signalsTabSetting);
   const [configAnchor, setConfigAnchor] = useState<HTMLElement | null>(null);
-  const [rendererPref, setRendererPref] = useState<RendererPref>(loadRendererPref);
+  const [rendererPref, setRendererPref] = useUiSetting(rendererSetting);
   const [resetToken, setResetToken] = useState(0);
   const [renderers, setRenderers] = useState<Record<string, RendererKind>>({});
   const [windowText, setWindowText] = useState(String(plot.windowS));
   const [query, setQuery] = useState("");
   const [legendDragOver, setLegendDragOver] = useState(false);
   // GR-010: side panel widths, restored from the last start.
-  const [widths, setWidths] = useState<PanelWidths>(loadWidths);
+  const [widths, setWidths] = useState<PanelWidths>(() => panelWidthsSetting.getSnapshot());
+  useEffect(() => panelWidthsSetting.subscribe(() => setWidths(panelWidthsSetting.getSnapshot())), []);
   const widthsRef = useRef(widths);
   widthsRef.current = widths;
   const setPanelWidth = useCallback(
@@ -621,7 +620,7 @@ export function SignalsView() {
     [],
   );
   const commitWidths = useCallback(
-    (panel: PanelKey, w: number) => saveWidths({ ...widthsRef.current, [panel]: w }),
+    (panel: PanelKey, w: number) => panelWidthsSetting.set({ ...widthsRef.current, [panel]: w }),
     [],
   );
 
@@ -913,7 +912,7 @@ export function SignalsView() {
               testId="signals-legend-cursor-toggle"
               pressed={cursorValues}
               iconSize={14}
-              onClick={() => setCursorValues((v) => !v)}
+              onClick={() => setCursorValues(!cursorValues)}
             >
               <MyLocationIcon />
             </ToolIconButton>
@@ -1172,11 +1171,6 @@ export function SignalsView() {
               onChange={(_, v: RendererPref | null) => {
                 if (!v) return;
                 setRendererPref(v);
-                try {
-                  localStorage.setItem(RENDERER_PREF_KEY, v);
-                } catch {
-                  // Private window: the preference lasts for this session.
-                }
               }}
               aria-label="Renderer preference"
               sx={{ flexShrink: 0 }}
@@ -1198,7 +1192,7 @@ export function SignalsView() {
               title={legendVisible ? "Hide legend panel" : "Show legend panel"}
               testId="plotter-legend-toggle"
               pressed={legendVisible}
-              onClick={() => setLegendVisible((v) => !v)}
+              onClick={() => setLegendVisible(!legendVisible)}
             >
               <ViewSidebarIcon />
             </ToolIconButton>

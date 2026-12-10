@@ -1,5 +1,8 @@
 import { Box, CssBaseline, ThemeProvider } from "@mui/material";
 import { useState } from "react";
+import { linkPlotOptions } from "./graph/signalsSettings";
+import { useUiSetting } from "./runtime/useUiSetting";
+import { navRailExpandedSetting } from "./runtime/viewSettings";
 import { muiTheme } from "./theme/muiTheme";
 import { AppTopBar } from "./shell/AppTopBar";
 import { NavRail } from "./shell/NavRail";
@@ -15,11 +18,18 @@ import { startPlotSync } from "./graph/plotSync";
 
 // AU-026..AU-028: agents read and set the plotted signals through the core.
 if (isDesktop()) {
-  startPlotSync(plotStore, { fetchState: fetchPlotState, report: reportPlot, onApply: onPlotApply });
+  startPlotSync(plotStore, {
+    fetchState: fetchPlotState,
+    report: reportPlot,
+    onApply: onPlotApply,
+    refetchMs: [2_000, 6_000, 15_000, 40_000],
+  });
 }
+// VU-039: the plot options (zoom mode, autoscale, markers, cursor, window) are saved.
+linkPlotOptions();
 
 export function App() {
-  const [railExpanded, setRailExpanded] = useState(false);
+  const [railExpanded, setRailExpanded] = useUiSetting(navRailExpandedSetting);
   const activeViewId = useStoreSelector(navigationStore, (v) => v);
   const [aboutOpen, setAboutOpen] = useState(false);
 
