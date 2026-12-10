@@ -657,6 +657,9 @@ pub async fn doip_call(
     params: Option<Value>,
 ) -> Result<Value, String> {
     crate::host::spawn_blocking(move || {
+        if method == "doip_trace_history" {
+            return crate::doip_console::trace_history(&app, params.unwrap_or(Value::Null));
+        }
         let state = app.state::<DoipState>();
         let settings = app.state::<SettingsState>();
         let capture = app.state::<CaptureState>();

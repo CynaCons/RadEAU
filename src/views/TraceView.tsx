@@ -69,8 +69,10 @@ import { recordingChipLabel } from "../runtime/recorderDisplay";
 import { recordingStore } from "../runtime/recordingStore";
 import { runExportRing } from "../runtime/ringExport";
 import { sessionStore } from "../runtime/sessionStore";
+import { findFrameIndex, missingFrameNote, planJump, traceJumpStore, type TraceJump } from "../runtime/traceJump";
 import {
   fixedDisplayKey,
+  DEFAULT_HISTORY_WINDOW,
   HISTORY_WINDOW_OPTIONS,
   IncrementalTraceProjection,
   type DisplayRows,
@@ -78,6 +80,7 @@ import {
   type TraceDisplayMode,
 } from "../runtime/traceDisplay";
 import {
+  EMPTY_FILTER,
   distinctValues,
   isColumnFilterActive,
   isFilterActive,
@@ -829,9 +832,24 @@ function TraceTableRegion(
     tableBase: Omit<TraceTableContext, "rows">;
     tableComponents: TableComponents<TraceFrame, TraceTableContext>;
     fixedHeaderContent: () => ReactNode;
+    /** TR-024: the frame to scroll to once the rows show it. */
+    scrollTarget: TraceJump | null;
   },
 ) {
   const { rows: displayRows } = useProjectedRows(props);
+  const virtuosoRef = useRef<TableVirtuosoHandle | null>(null);
+  const scrolledNonce = useRef(0);
+  const { scrollTarget } = props;
+  useEffect(() => {
+    if (!scrollTarget || scrolledNonce.current === scrollTarget.nonce) return;
+    const index = findFrameIndex(displayRows, scrollTarget.idx);
+    if (index < 0) return;
+    scrolledNonce.current = scrollTarget.nonce;
+    virtuosoRef.current?.scrollToIndex({ index, align: "center" });
+    // Again once the rows around it are measured (an open detail is tall).
+    const t = setTimeout(() => virtuosoRef.current?.scrollToIndex({ index, align: "center" }), 150);
+    return () => clearTimeout(t);
+  }, [scrollTarget, displayRows]);
   const { filterActive, mode, tableBase, tableComponents, fixedHeaderContent } = props;
   // TR-022: stored widths reach the table as custom properties; a commit
   // here changes only this wrapper's style, never the row components.
@@ -881,6 +899,7 @@ function TraceTableRegion(
                 data-row-total={displayRows.length}
               >
                 <TableVirtuoso
+                  ref={virtuosoRef}
                   totalCount={displayRows.length}
                   context={tableContext}
                   // Rows are 32 px (VU-012) but stay measured: Virtuoso ignores
@@ -1192,6 +1211,11 @@ function ActiveTraceView({ active }: { active: boolean }) {
   const [filterColumn, setFilterColumn] = useState<TraceFilterColumn | null>(null);
   const [filterOptions, setFilterOptions] = useState<readonly TraceFilterOption[]>([]);
   const [exportBusy, setExportBusy] = useState(false);
+  // TR-024: jump to a frame asked for by another view.
+  const jump = useStoreSelector(traceJumpStore, (j) => j, Object.is, active);
+  const [jumpNote, setJumpNote] = useState<string | null>(null);
+  const [scrollTarget, setScrollTarget] = useState<TraceJump | null>(null);
+  const handledJump = useRef(0);
   const [exportResult, setExportResult] = useState<{
     ok: boolean;
     message: string;
@@ -1258,6 +1282,49 @@ function ActiveTraceView({ active }: { active: boolean }) {
     }),
     [columns, viewMode, fileMode, pinned, expansion, timeMode, sessionEpochMs, togglePin, toggleExpand],
   );
+
+  useEffect(() => {
+    if (!active || !jump || handledJump.current === jump.nonce) return;
+    handledJump.current = jump.nonce;
+    // TR-025: while a file is listed, a frame of that file is shown there.
+    const plan = planJump(jump, traceFileStore.getSnapshot().path);
+    if (plan.kind === "note") {
+      setJumpNote(plan.note);
+      return;
+    }
+    if (plan.kind === "file") {
+      setFilter(EMPTY_FILTER);
+      traceFileStore.setFilter(EMPTY_FILTER);
+      setJumpNote(
+        traceFileStore.goToFrame(plan.frame) ? null : `Frame No. ${plan.frame} is not in the listed file.`,
+      );
+      return;
+    }
+    const ring = traceStore.getSnapshot().rows;
+    const at = findFrameIndex(ring, jump.idx);
+    if (at < 0) {
+      setJumpNote(missingFrameNote(jump.idx, ring));
+      return;
+    }
+    // One row per frame, every frame shown: Sequential, no filter, a
+    // window that reaches back to it.
+    // Paused, so new frames do not scroll it away (Resume follows again).
+    setJumpNote(null);
+    setPaused(true);
+    traceStore.setPaused(true);
+    setMode("sequential");
+    setFilter(EMPTY_FILTER);
+    const back = ring.length - at;
+    setHistoryWindow((w) => (w >= back ? w : (HISTORY_WINDOW_OPTIONS.find((n) => n >= back) ?? DEFAULT_HISTORY_WINDOW)));
+    setExpansion(captureTraceExpansion("sequential", ring.get(at)));
+    setScrollTarget(jump);
+  }, [active, jump, setFilter, setHistoryWindow, setMode]);
+
+  useEffect(() => {
+    if (!jumpNote) return;
+    const t = setTimeout(() => setJumpNote(null), 10_000);
+    return () => clearTimeout(t);
+  }, [jumpNote]);
 
   // Auto-dismiss the export result chip.
   useEffect(() => {
@@ -1356,7 +1423,8 @@ function ActiveTraceView({ active }: { active: boolean }) {
     showRecordingChip ||
     capturing ||
     filterActive ||
-    exportResult !== null;
+    exportResult !== null ||
+    jumpNote !== null;
 
   const onExport = (): void => {
     if (exportBusy || traceSummary.empty) return;
@@ -1824,6 +1892,25 @@ function ActiveTraceView({ active }: { active: boolean }) {
                   />
                 </Tooltip>
               ) : null}
+              {jumpNote ? (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={jumpNote}
+                  title={jumpNote}
+                  onDelete={() => setJumpNote(null)}
+                  data-testid="trace-jump-note"
+                  sx={{
+                    height: 22,
+                    fontSize: 12,
+                    color: "var(--warning)",
+                    borderColor: "var(--warning)",
+                    backgroundColor: "var(--surface-raised-2)",
+                    maxWidth: 520,
+                    "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
+                  }}
+                />
+              ) : null}
               {exportResult ? (
                 <Chip
                   size="small"
@@ -1871,6 +1958,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
               tableBase={tableBase}
               tableComponents={tableComponents}
               fixedHeaderContent={fixedHeaderContent}
+              scrollTarget={scrollTarget}
             />
           )}
           {filterColumn !== null ? (

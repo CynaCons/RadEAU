@@ -22,6 +22,7 @@ pub mod diagdb;
 pub mod dissect;
 pub mod dissect_auto;
 pub mod doip;
+pub mod doip_console;
 pub mod endpoints;
 pub mod export;
 pub mod frame;

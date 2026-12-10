@@ -103,6 +103,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `doip_tester_present` | `{conn?, enabled, periodMs?, addressing?, target?, suppressResponse?}` (DG-020, DG-021, DG-024) | `{conn, testerPresent}` (null when off) | `Tester::set_tester_present` |
 | `doip_silent` | `{conn?, silent}` (DG-022) | connection status | `Tester::set_silent` |
 | `doip_recovery_arm` | `{conn?, target?, probe?}` (DG-030) | `{conn, target, recovering}` | `Tester::recovery_arm` |
+| `doip_trace_history` | `{from?: {kind:"ring"} \| {kind:"file", path}, ecu?, tester?, sid?, outcome?, text?, events?, afterSeq?, changedSince?, limit?, wait?, brief?}` (SRS_diagnostics DG-049..054) | `{rows, matched, more, nextSeq, rev, total, counters, source, generation, progress?}`; read-only, not behind DG-007 | `DoipConsoleState::history` |
 | `app_shutdown` | — (AU-025) | `{shuttingDown: true}` | `Engine::stop_all` + the host's shutdown hook |
 | `ui_stats` | — | AU-011 (radeau-headless: `-32004` not supported, SRS_headless HL-005) | WebView frame-rate report |
 

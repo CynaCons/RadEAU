@@ -1086,6 +1086,8 @@ pub(crate) fn start_session(
     if state.starting.swap(true, Ordering::AcqRel) {
         return Err("capture is starting".into());
     }
+    // DG-051: the DoIP console follows every session's frames.
+    crate::doip_console::DoipConsoleState::ensure_follower(&app);
     let recording_source_detail = recording_source_detail(&source);
     let replay = match &source {
         SourceSpec::Pcap { path, pace } => app
