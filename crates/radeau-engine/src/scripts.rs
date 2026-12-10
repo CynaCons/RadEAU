@@ -26,6 +26,9 @@ pub const MAX_RUNNING: usize = 4;
 pub const LINES_PER_SECOND: u32 = 50;
 /// Lines kept per script (the oldest go first).
 const KEPT_LINES: usize = 5_000;
+/// Text kept per script (the oldest lines go first): 5,000 lines of 8 KiB
+/// over 20 kept scripts would otherwise hold 800 MB.
+const KEPT_BYTES: usize = 2 * 1024 * 1024;
 /// Finished scripts kept for `script_status`.
 const KEPT_FINISHED: usize = 16;
 /// Longest line kept; a longer one is cut.
@@ -122,6 +125,7 @@ pub struct ScriptList {
 
 struct Output {
     lines: VecDeque<ScriptLine>,
+    kept_bytes: usize,
     next_line: u64,
     dropped: [u64; 2],
     window: [(Instant, u32); 2],
@@ -169,10 +173,14 @@ impl Script {
             t_ms: now.duration_since(self.started).as_millis() as u64,
             text,
         };
-        if out.lines.len() >= KEPT_LINES {
-            out.lines.pop_front();
-        }
+        out.kept_bytes += line.text.len();
         out.lines.push_back(line);
+        while out.lines.len() > KEPT_LINES || out.kept_bytes > KEPT_BYTES {
+            let Some(old) = out.lines.pop_front() else {
+                break;
+            };
+            out.kept_bytes -= old.text.len();
+        }
     }
 
     fn summary(&self) -> ScriptSummary {
@@ -339,6 +347,7 @@ impl ScriptState {
             started_ms: chrono::Utc::now().timestamp_millis().max(0) as u64,
             out: Mutex::new(Output {
                 lines: VecDeque::new(),
+                kept_bytes: 0,
                 next_line: 0,
                 dropped: [0; 2],
                 window: [(now, 0); 2],
@@ -451,16 +460,34 @@ impl ScriptState {
         })
     }
 
-    /// Ends every running script (app shutdown).
+    /// Ends every running script (app exit): SIGTERM to each process
+    /// group, SIGKILL to the ones still there after [`STOP_GRACE`], and
+    /// returns once they are reaped (or shortly after). It blocks, because
+    /// the process may end right after it: the delayed SIGKILL of
+    /// `script_stop` runs on a thread that would die with it, and a script
+    /// leads its own process group, so nothing else ends it.
     pub fn stop_all(&self) {
         let running: Vec<Arc<Script>> = self
             .scripts
             .lock()
             .map(|s| s.iter().filter(|s| s.running()).cloned().collect())
             .unwrap_or_default();
-        for script in running {
-            stop_script(&script);
+        if running.is_empty() {
+            return;
         }
+        for script in &running {
+            stop_script(script);
+        }
+        let wait = |until: Instant| {
+            while running.iter().any(|s| s.running()) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait(Instant::now() + STOP_GRACE);
+        for script in running.iter().filter(|s| s.running()) {
+            script.signal(true);
+        }
+        wait(Instant::now() + Duration::from_millis(500));
     }
 }
 
@@ -745,6 +772,38 @@ mod tests {
         assert!(!b_end.running && b_end.stopped);
         assert_eq!(b_end.signal, Some(libc::SIGKILL));
         assert!(t.elapsed() >= STOP_GRACE);
+    }
+
+    // AU-032: at app exit `stop_all` returns only once every script is
+    // gone, one that ignores SIGTERM included (killed with its group).
+    #[test]
+    fn au_032_stop_all_at_exit_ends_even_a_script_that_ignores_sigterm() {
+        let Some(py) = python() else {
+            eprintln!("python3 not available; skipped");
+            return;
+        };
+        let state = ScriptState::default();
+        let (_dir, stubborn) = script(
+            "import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('up', flush=True)\ntime.sleep(60)\n",
+        );
+        let run = state
+            .run_with(
+                RunParams {
+                    path: stubborn,
+                    args: vec![],
+                },
+                5599,
+                &py,
+            )
+            .unwrap();
+        let up = Instant::now() + Duration::from_secs(10);
+        while state.detail(run.id, None).unwrap().lines.is_empty() && Instant::now() < up {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        state.stop_all();
+        let end = state.detail(run.id, None).unwrap().script;
+        assert!(!end.running, "stop_all returned with the script running");
+        assert_eq!(end.signal, Some(libc::SIGKILL));
     }
 
     // AU-032: a fifth concurrent script is refused; bad paths are refused.

@@ -1,6 +1,6 @@
 //! TCP JSON-RPC 2.0 transport for AU-001/AU-002/AU-009.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -213,7 +213,12 @@ impl Out {
             .0
             .lock()
             .map_err(|_| std::io::Error::other("writer poisoned"))?;
-        stream.write_all(text.as_bytes())
+        // A line that could not be written whole (a client that stopped
+        // reading for WRITE_TIMEOUT) leaves the stream mid-line: end the
+        // connection, so its reader and its subscriptions end too.
+        stream.write_all(text.as_bytes()).inspect_err(|_| {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        })
     }
 
     fn result(&self, id: Value, result: Value) -> std::io::Result<()> {
@@ -279,6 +284,16 @@ fn serve_requests(
                 let _ = out.error(Value::Null, -32600, &message);
                 return;
             }
+        }
+        // AU-032: a web page can make the browser POST to this port and
+        // put a JSON-RPC line in the body (no CORS preflight for text/plain),
+        // and the header lines before it are only parse errors. An HTTP
+        // request line ends the connection before any body is read, so no
+        // page can reach a method, `script_run` above all.
+        if looks_like_http(&raw) {
+            let _ = out.error(Value::Null, -32600, HTTP_REFUSED);
+            handler.record_call("(http request)", peer, false, Duration::ZERO);
+            return;
         }
         let request: RpcRequest = match serde_json::from_slice(&raw) {
             Ok(request) => request,
@@ -497,26 +512,34 @@ fn runs_local_program(method: &str) -> bool {
     matches!(method, "script_run" | "script_status" | "script_stop")
 }
 
+/// Reads one line of at most [`MAX_LINE_BYTES`]; a longer one is refused
+/// after `MAX_LINE_BYTES + 1` bytes, not buffered whole.
 fn read_capped_line(reader: &mut BufReader<TcpStream>, out: &mut Vec<u8>) -> Result<usize, String> {
-    let mut total = 0;
-    loop {
-        let mut part = Vec::new();
-        let count = reader
-            .read_until(b'\n', &mut part)
-            .map_err(|error| format!("read request: {error}"))?;
-        if count == 0 {
-            return Ok(total);
-        }
-        total += count;
-        if total > MAX_LINE_BYTES {
-            return Err("request line exceeds 1 MiB".into());
-        }
-        let done = part.ends_with(b"\n");
-        out.extend(part);
-        if done {
-            return Ok(total);
-        }
+    let count = reader
+        .by_ref()
+        .take(MAX_LINE_BYTES as u64 + 1)
+        .read_until(b'\n', out)
+        .map_err(|error| format!("read request: {error}"))?;
+    if count > MAX_LINE_BYTES {
+        return Err("request line exceeds 1 MiB".into());
     }
+    Ok(count)
+}
+
+const HTTP_REFUSED: &str =
+    "this port speaks newline-delimited JSON-RPC 2.0, not HTTP: the connection is closed";
+
+/// An HTTP/1.x request line (`METHOD target HTTP/1.1`): what a browser sends
+/// first when a page posts to this port.
+fn looks_like_http(line: &[u8]) -> bool {
+    let line = line.trim_ascii();
+    let Some(space) = line.iter().position(|&b| b == b' ') else {
+        return false;
+    };
+    let method = &line[..space];
+    (1..=16).contains(&method.len())
+        && method.iter().all(u8::is_ascii_uppercase)
+        && line.windows(6).any(|w| w == b" HTTP/")
 }
 
 fn write_error(stream: &mut TcpStream, id: Value, code: i64, message: &str) -> std::io::Result<()> {
@@ -529,7 +552,7 @@ fn write_error(stream: &mut TcpStream, id: Value, code: i64, message: &str) -> s
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -1015,6 +1038,42 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read().unwrap()["error"]["code"], -32602);
+    }
+
+    // AU-032: a browser POST whose body is a JSON-RPC line (what a web page
+    // can send to 127.0.0.1 without a preflight) is refused at its request
+    // line and the connection closed: the body never reaches a method.
+    #[test]
+    fn au_032_an_http_request_is_refused_before_its_body_is_read() {
+        let handler = Arc::new(TestHandler::default());
+        let addr = spawn(Arc::clone(&handler));
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "script_run",
+                          "params": {"path": "/tmp/x.py"}})
+        .to_string();
+        write!(
+            stream,
+            "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.invalid\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{body}\n",
+            body.len() + 1
+        )
+        .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut first = String::new();
+        reader.read_line(&mut first).unwrap();
+        let first: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first["error"]["code"], -32600);
+        assert!(first["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("not HTTP"));
+        let mut rest = String::new();
+        reader.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "", "closed after the request line");
+        assert!(super::looks_like_http(b"GET /ws HTTP/1.1\r\n"));
+        assert!(!super::looks_like_http(br#"{"method":"GET / HTTP/1.1"}"#));
     }
 
     #[test]

@@ -100,7 +100,9 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
 }
 
 /// CP-025: exit requested / exit reach the log before the event returns.
-pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, event: tauri::RunEvent) {
+/// AU-032: scripts started from the app end with it (they lead their own
+/// process groups, so nothing else would end them).
+pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: tauri::RunEvent) {
     match &event {
         tauri::RunEvent::ExitRequested { code, .. } => {
             log::log_now(
@@ -111,6 +113,11 @@ pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, event: tauri::RunEvent) {
             );
         }
         tauri::RunEvent::Exit => {
+            if let Some(engine) = app.try_state::<Engine>() {
+                engine
+                    .state::<radeau_engine::scripts::ScriptState>()
+                    .stop_all();
+            }
             log::log_now(Level::Info, "session", "exit", serde_json::Value::Null);
         }
         _ => {}
