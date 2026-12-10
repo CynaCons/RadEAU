@@ -123,6 +123,7 @@ fn main() {
             commands::restbus_export,
             commands::doip_call,
             commands::doip_set_allow_remote,
+            commands::script_call,
             commands::settings_get,
             commands::settings_set_capture,
             commands::settings_set_ui,

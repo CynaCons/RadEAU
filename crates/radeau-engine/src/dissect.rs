@@ -143,6 +143,11 @@ impl FrameRing {
         self.frames.len()
     }
 
+    /// Index of the newest retained frame (AU-030: a subscription starts there).
+    pub(crate) fn last_idx(&self) -> Option<u64> {
+        self.frames.back().map(|f| f.idx)
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }

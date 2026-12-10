@@ -9,6 +9,10 @@ use crate::export::ExportFrom;
 
 type RpcResult = Result<Value, (i64, String)>;
 
+/// AU-032: refused for clients that are not on this machine.
+pub(crate) const SCRIPTS_LOCAL_ONLY: &str =
+    "running scripts is only allowed for clients on this machine";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CaptureStartParams {
@@ -462,6 +466,17 @@ pub fn dispatch(
             )
             .map_err(encode)
         }
+        // AU-030: subscriptions belong to a TCP connection (server.rs
+        // serves them); an in-process call has nowhere to push updates.
+        "signal_subscribe" | "signal_unsubscribe" => Err((
+            -32000,
+            format!("{method} needs an automation connection: updates are pushed on it as signal_update notifications"),
+        )),
+        // AU-031: radeau-mcp answers signal_poll itself.
+        "signal_poll" => Err((
+            -32601,
+            "signal_poll is served by radeau-mcp; on a JSON-RPC connection updates arrive as signal_update notifications".into(),
+        )),
         "catalog_signals" => {
             let query: crate::catalog::SignalQuery = parse(params)?;
             serde_json::to_value(
@@ -658,6 +673,25 @@ pub fn dispatch(
                 ));
             }
             serde_json::to_value(app.state::<crate::ui::UiState>().snapshot()).map_err(encode)
+        }
+        // AU-032: the script runner, for clients on this machine only.
+        "script_run" | "script_status" | "script_stop" => {
+            if !client_loopback {
+                return Err((-32003, SCRIPTS_LOCAL_ONLY.into()));
+            }
+            let scripts = app.state::<crate::scripts::ScriptState>();
+            match method {
+                "script_run" => {
+                    let p: crate::scripts::RunParams = parse(params)?;
+                    let port = app.state::<super::AutomationState>().port();
+                    serde_json::to_value(scripts.run(p, port)?).map_err(encode)
+                }
+                "script_stop" => {
+                    let p: crate::scripts::StopParams = parse(params)?;
+                    serde_json::to_value(scripts.stop(p.id)?).map_err(encode)
+                }
+                _ => scripts.status(parse(params)?),
+            }
         }
         _ => Err((-32601, "unknown method".into())),
     }
@@ -978,5 +1012,41 @@ mod tests {
         assert_eq!(armed["nextPath"], json!(path.display().to_string()));
         dispatch(&engine, "recording_stop", None, true).unwrap();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // AU-032: the runner is refused to clients not on this machine and
+    // needs the automation port open; AU-030/031: subscriptions need a
+    // connection, signal_poll is radeau-mcp's.
+    #[test]
+    fn au_032_scripts_are_local_only_and_need_the_port() {
+        let engine = Engine::new(Paths::default(), None);
+        for method in ["script_run", "script_status", "script_stop"] {
+            let err = dispatch(&engine, method, Some(json!({})), false).unwrap_err();
+            assert_eq!(err.0, -32003, "{method}");
+        }
+        let list = dispatch(&engine, "script_status", None, true).unwrap();
+        assert_eq!(list, json!({ "scripts": [], "running": 0, "max": 4 }));
+        let me = std::env::current_exe().unwrap();
+        let no_port = dispatch(
+            &engine,
+            "script_run",
+            Some(json!({ "path": me.display().to_string() })),
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(no_port.0, -32000);
+        assert!(no_port.1.contains("automation port"));
+        assert_eq!(
+            dispatch(&engine, "signal_subscribe", Some(json!({})), true)
+                .unwrap_err()
+                .0,
+            -32000
+        );
+        assert_eq!(
+            dispatch(&engine, "signal_poll", Some(json!({})), true)
+                .unwrap_err()
+                .0,
+            -32601
+        );
     }
 }

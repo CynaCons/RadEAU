@@ -658,9 +658,19 @@ title and a clear button; output is `font-mono` at 14 px, 1.5 line height,
 16 px right margin, then the message in `text-primary`, or `error` for the
 error stream. Lines wrap, long tokens break, the view follows the tail.
 
-Until the automation surface lands (v0.7.1) the script list is the empty
-state "no scripts — automation surface arrives v0.7" and the console carries
-no fabricated output; the run/stop/delete actions do not appear.
+Since v0.1.65 the list is the engine's script runner (SRS_automation
+AU-032): a path field with a file picker and a Run button (`success`) above
+the scripts started this session, newest first, each with its state (running,
+stopping…, `exit N`, `stopped (SIGTERM)`; a non-zero exit in `error`) and a
+stop action (`error`) while it runs. Selecting a script shows its output in
+the console, timestamps in seconds since the script started; the header names
+the script and its state, and in `warning` how many lines were over the
+50 lines/s limit and not shown. The view reads the runner every 300 ms while
+it is shown. Finished scripts roll off after 16 (no delete action). With no
+script run yet the list is the empty state "no scripts run yet — pick a Python
+script and run it; it reaches RadEAU on the automation port"; in a browser the
+Run button is disabled and the panel says the runner is desktop-only. Nothing
+is fabricated.
 
 ### 5.6 Protocols
 

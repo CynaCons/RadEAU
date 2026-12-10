@@ -461,10 +461,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.65 — Pushed signal updates and the script runner
 **Goal:** PRD §8.1 subscriptions (pushed, coalesced, rate-limited decoded values) and §8.4 script runner, both specified since the PRD and never built. IDs: AU-030, AU-031, AU-032 (new).
-- [ ] `signal_subscribe` / `signal_unsubscribe` and `signal_update` notifications on the automation connection, coalesced latest-wins per signal, drop counts, zero-subscriber short-circuit (AU-030) [agent: claude]
-- [ ] `signal_poll` for MCP clients in `radeau-mcp` (AU-031) [agent: claude]
-- [ ] Script runner in the engine (no shell, `python3 -u`, `RADEAU_PORT`, rate-limited lines, stop and reap, max 4) and Automation view › Scripts (AU-032) [agent: claude] *veto: any local automation client may start a script — same trust as the rest of the loopback port*
-- [ ] Integration on 127.0.0.1:5555 against the simulator; unit tests per criterion [agent: claude]
+- [x] `signal_subscribe` / `signal_unsubscribe` and `signal_update` notifications on the automation connection, coalesced latest-wins per signal, drop counts, zero-subscriber short-circuit (AU-030) [agent: claude]
+- [x] `signal_poll` for MCP clients in `radeau-mcp` (AU-031) [agent: claude]
+- [x] Script runner in the engine (no shell, `python3 -u`, `RADEAU_PORT`, rate-limited lines, stop and reap, max 4) and Automation view › Scripts (AU-032) [agent: claude] *veto: any local automation client may start a script — same trust as the rest of the loopback port*
+- [x] Integration on 127.0.0.1:5555 against the simulator; unit tests per criterion [agent: claude]
 
 ### v0.1.66 — Node plane (TCP 5562)
 **Goal:** External processes attach as nodes through RadEAU's core (PRD §8.3): handshake and state machine, fan-out without echo, injection into the pipeline and onto the virtual bus or simulator link. Physical NIC transmit is left out. IDs: AU-033, AU-034, AU-035 (new).

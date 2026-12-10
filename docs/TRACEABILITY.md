@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**375 requirements** — Implemented 21 · Planned 8 · Superseded 13 · Verified 333
+**375 requirements** — Implemented 21 · Planned 5 · Superseded 13 · Verified 336
 
 ## SRS_analysis.md
 
@@ -56,9 +56,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-027 | Verified | A change answers once the window shows it (`applied: true`, colours filled) or after 1.5 s with `applied: f… | `src-tauri/src/commands.rs` | `src/graph/plotSync.test.ts` |
 | AU-028 | Verified | `radeau-headless` keeps the four `plot_*` methods and answers `-32004` not supported (no Signals view), as … | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/plot.rs`<br>`src/App.tsx`<br>`src/graph/plotSync.ts`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/automation/methods.rs` |
 | AU-029 | Verified | `trace_query` and `trace_frame` take `from: {kind:"file", path}` (same rows and detail as file mode, TR-025… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-mcp/src/lib.rs` | `crates/radeau-engine/src/tracefile.rs` |
-| AU-030 | Planned | Pushed signal updates: `signal_subscribe {signals, minIntervalMs?}` (catalog paths or ids, interval default… | — | — |
-| AU-031 | Planned | MCP has no push: `radeau-mcp` exposes `signal_subscribe` / `signal_unsubscribe` and `signal_poll {sub, wait… | — | — |
-| AU-032 | Planned | Script runner: `script_run {path, args?}` spawns `python3 -u` (or the interpreter set in Settings) with `RA… | — | — |
+| AU-030 | Verified | Pushed signal updates: `signal_subscribe {signals, minIntervalMs?}` (catalog paths or ids, interval default… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/subs.rs` | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/signals.rs` |
+| AU-031 | Verified | MCP has no push: `radeau-mcp` exposes `signal_subscribe` / `signal_unsubscribe` and `signal_poll {sub, wait… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`crates/radeau-mcp/src/subs.rs` | `crates/radeau-mcp/src/subs.rs` |
+| AU-032 | Verified | Script runner: `script_run {path, args?}` spawns `python3 -u` (or the interpreter set in Settings) with `RA… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/automation/mod.rs`<br>`crates/radeau-engine/src/automation/server.rs`<br>`crates/radeau-engine/src/host.rs`<br>`crates/radeau-engine/src/scripts.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/automationDisplay.ts`<br>`src/runtime/desktop.ts`<br>`src/views/AutomationView.tsx` | `crates/radeau-engine/src/automation/methods.rs`<br>`src/runtime/automationDisplay.test.ts`<br>`src/views/honestyViews.test.tsx` |
 | AU-033 | Planned | Node plane server (TCP 5562, loopback unless the §8.1 token and allowlist are set): JSON control messages `… | — | — |
 | AU-034 | Planned | Node fan-out and injection: an ACTIVE node receives every frame of the session except its own; a node's inj… | — | — |
 | AU-035 | Planned | Node visibility: the Trace shows the originating node of an injected frame (source column `node:<id>`), the… | — | — |
@@ -445,7 +445,7 @@ Implemented requirements with no test trace yet (10): DG-016, DG-036, DG-049, DG
 
 ## Untraced source files
 
-Implementation files that reference no requirement (46). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (44). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/radeau-diagdb/src/common.rs`
@@ -481,7 +481,6 @@ Implementation files that reference no requirement (46). Each is either covered 
 - `src/devPerfTracks.ts`
 - `src/graph/engine/diagnostics.ts`
 - `src/runtime/appInfoStore.ts`
-- `src/runtime/automationDisplay.ts`
 - `src/runtime/catalogDisplay.ts`
 - `src/runtime/catalogStore.ts`
 - `src/runtime/frameDetail.ts`
@@ -491,5 +490,4 @@ Implementation files that reference no requirement (46). Each is either covered 
 - `src/runtime/useStoreSelector.ts`
 - `src/shell/AboutDialog.tsx`
 - `src/shell/ViewHost.tsx`
-- `src/views/AutomationView.tsx`
 - `src/views/SimulationView.tsx`

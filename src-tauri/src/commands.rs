@@ -384,6 +384,16 @@ pub async fn doip_call(
     radeau_engine::doip::doip_call(engine.inner().clone(), method, params).await
 }
 
+/// AU-032: the Automation view's script runner.
+#[tauri::command]
+pub async fn script_call(
+    engine: tauri::State<'_, Engine>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    radeau_engine::scripts::script_call(engine.inner().clone(), method, params).await
+}
+
 #[tauri::command]
 pub fn doip_set_allow_remote(
     engine: tauri::State<'_, Engine>,

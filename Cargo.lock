@@ -2660,6 +2660,7 @@ version = "0.1.47"
 dependencies = [
  "chrono",
  "flate2",
+ "libc",
  "open",
  "radeau-catalog",
  "radeau-diagdb",

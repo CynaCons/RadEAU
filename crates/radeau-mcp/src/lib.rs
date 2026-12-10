@@ -5,6 +5,8 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
+mod subs;
+
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "radeau-mcp";
 const DEFAULT_PORT: u16 = 5555;
@@ -117,7 +119,12 @@ fn handle_tools_call(id: &Value, params: Value) -> Value {
     }
     let port = automation_port();
     let arguments = params.arguments.unwrap_or_else(|| json!({}));
-    let result = call_automation(&params.name, &arguments, port);
+    // AU-031: subscriptions keep their own connection; signal_poll is local.
+    let result = if subs::is_subscription_tool(&params.name) {
+        subs::call(&params.name, &arguments, port)
+    } else {
+        call_automation(&params.name, &arguments, port)
+    };
     success_response(id, &tool_result(result))
 }
 
@@ -317,15 +324,22 @@ fn send_request(
         .flush()
         .map_err(|error| format!("failed to flush automation request: {error}"))?;
 
-    let mut line = String::new();
-    let bytes = reader
-        .read_line(&mut line)
-        .map_err(|error| format!("failed to read automation response: {error}"))?;
-    if bytes == 0 {
-        return Err("automation server closed the connection".to_string());
+    loop {
+        let mut line = String::new();
+        let bytes = reader
+            .read_line(&mut line)
+            .map_err(|error| format!("failed to read automation response: {error}"))?;
+        if bytes == 0 {
+            return Err("automation server closed the connection".to_string());
+        }
+        let message: Value = serde_json::from_str(&line)
+            .map_err(|error| format!("failed to decode automation response: {error}"))?;
+        // AU-030: a notification is not the answer; skip it.
+        if message.get("id").is_none() && message.get("method").is_some() {
+            continue;
+        }
+        return Ok(message);
     }
-    serde_json::from_str(&line)
-        .map_err(|error| format!("failed to decode automation response: {error}"))
 }
 
 fn rpc_error_message(response: &Value) -> Option<String> {
@@ -699,6 +713,84 @@ fn signal_samples_schema() -> Value {
             "generation": { "type": ["integer", "null"], "description": "`generation` of the previous answer" }
         }
     })
+}
+
+/// AU-030, AU-031: subscribe to catalog signals by path or ids.
+fn signal_subscribe_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["signals"],
+        "properties": {
+            "signals": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": plot_signal_ref_schema()
+            },
+            "minIntervalMs": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 60000,
+                "description": "Shortest time between two updates of this subscription (default 100, floor 10)"
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn signal_unsubscribe_schema() -> Value {
+    object_schema(&[(
+        "sub",
+        json!({ "type": "integer", "minimum": 1, "description": "The id signal_subscribe returned" }),
+    )])
+}
+
+fn signal_poll_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["sub"],
+        "properties": {
+            "sub": { "type": "integer", "minimum": 1, "description": "The id signal_subscribe returned" },
+            "waitMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": subs::MAX_WAIT_MS,
+                "description": "Wait up to this long for the first update when none is pending (default 0)"
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
+/// AU-032: the script runner.
+fn script_run_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": { "type": "string", "description": "Absolute path of a Python script on the machine running RadEAU" },
+            "args": { "type": "array", "maxItems": 32, "items": { "type": "string" }, "description": "Command-line arguments (no shell)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn script_status_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "id": { "type": "integer", "minimum": 1, "description": "A script id; omit to list the scripts" },
+            "afterLine": { "type": "integer", "minimum": 0, "description": "Only lines numbered above this (nextLine - 1 of the previous answer)" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn script_stop_schema() -> Value {
+    object_schema(&[(
+        "id",
+        json!({ "type": "integer", "minimum": 1, "description": "The id script_run returned" }),
+    )])
 }
 
 /// AU-026: a signal named by `Service.Event.Signal` or by its ids.
@@ -1405,6 +1497,21 @@ const METHODS: &[MethodSpec] = &[
         schema: signal_samples_schema,
     },
     MethodSpec {
+        name: "signal_subscribe",
+        description: "Subscribe to up to 64 catalog signals (paths Service.Event.Signal or {service, event, signal}) of the live capture or replay: RadEAU then pushes their newly decoded values, at most one update per minIntervalMs (default 100 ms), keeping the latest value per signal. Returns the subscription id `sub`, intervalMs and the resolved signals with units. Read the updates with signal_poll; end with signal_unsubscribe. Values are the same as signal_samples on the retained frames; only frames arriving after the call are reported.",
+        schema: signal_subscribe_schema,
+    },
+    MethodSpec {
+        name: "signal_unsubscribe",
+        description: "End a subscription made with signal_subscribe; values not yet polled are discarded. Subscriptions also end when this MCP server or RadEAU stops.",
+        schema: signal_unsubscribe_schema,
+    },
+    MethodSpec {
+        name: "signal_poll",
+        description: "The values pushed for a subscription since the last poll: the latest value per signal ({signal, t (seconds since the first frame), value, unit}), `dropped` (values overwritten before you read them), `updates` (pushes received). With waitMs (up to 25000) it waits for the first update when none is pending; an empty `values` means nothing new arrived.",
+        schema: signal_poll_schema,
+    },
+    MethodSpec {
         name: "plot_get",
         description: "The signals plotted in the app's Signals view (the graph): per pane (1, or 1 and 2 when split) each signal's path Service.Event.Signal, service, event, signal, unit, series color and visible flag, plus split, signalCount and reportAgeMs (age of the view's last report; null if the view never reported). The plotted values themselves come from signal_samples.",
         schema: empty_object_schema,
@@ -1609,6 +1716,21 @@ const METHODS: &[MethodSpec] = &[
         description: "Renderer health while a capture or replay runs: WebView animation frames per second (fps), long frames in the last 1 s window (interval > 1.5 x the window median), median and max frame interval ms, frame batches received per second, batchAgeMs (ms since the last batch reached the UI), graph (charts per engine webgl2/canvas2d and WebGL2 contextLosses, contextRecoveries, fallbacks) and reportAgeMs (age of this report; large means the UI stopped reporting). active is false while no session runs.",
         schema: empty_object_schema,
     },
+    MethodSpec {
+        name: "script_run",
+        description: "Run a Python script on the machine running RadEAU (python3 -u, or the interpreter in RADEAU_PYTHON; no shell), with RADEAU_PORT and RADEAU_HOST in its environment so it can call this automation port. Returns the script's id, pid and state. At most 4 run at once. stdout and stderr are captured line by line (50 lines/s per stream kept, the rest counted) and shown in the app's Automation view. Only for clients on the same machine.",
+        schema: script_run_schema,
+    },
+    MethodSpec {
+        name: "script_status",
+        description: "Without id: the scripts (running and the last finished) with their state, exit code and line counts. With id: one script and its output lines {n, stream, tMs, text} numbered above afterLine (up to 1000 per call; page with afterLine = nextLine - 1), plus droppedStdout/droppedStderr for lines over the rate limit.",
+        schema: script_status_schema,
+    },
+    MethodSpec {
+        name: "script_stop",
+        description: "Stop a running script: SIGTERM, then SIGKILL after 2 s, and reap it. Answers once it has ended with its exit code (or the signal that ended it) and stopped: true.",
+        schema: script_stop_schema,
+    },
 ];
 
 #[cfg(test)]
@@ -1648,6 +1770,9 @@ mod tests {
         "catalog_status",
         "catalog_signals",
         "signal_samples",
+        "signal_subscribe",
+        "signal_unsubscribe",
+        "signal_poll",
         "plot_get",
         "plot_set",
         "plot_add",
@@ -1693,6 +1818,9 @@ mod tests {
         "doip_trace_history",
         "app_shutdown",
         "ui_stats",
+        "script_run",
+        "script_status",
+        "script_stop",
     ];
 
     fn env_lock() -> &'static Mutex<()> {

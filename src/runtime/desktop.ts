@@ -1923,3 +1923,70 @@ export function writePlotCsv(csv: PlotCsv): Promise<PlotExportDone> {
 export function onPlotExport(cb: (req: PlotExportRequest) => void): () => void {
   return listenEvent<PlotExportRequest>("plot:export", cb);
 }
+
+// Script runner (SRS_automation AU-032), for the Automation view.
+
+export interface ScriptSummary {
+  readonly id: number;
+  readonly path: string;
+  readonly name: string;
+  readonly args: readonly string[];
+  readonly interpreter: string;
+  readonly pid: number;
+  readonly running: boolean;
+  readonly stopping: boolean;
+  readonly stopped: boolean;
+  readonly exitCode: number | null;
+  readonly signal: number | null;
+  readonly error: string | null;
+  readonly startedMs: number;
+  readonly elapsedMs: number;
+  readonly lines: number;
+  readonly droppedStdout: number;
+  readonly droppedStderr: number;
+}
+
+export interface ScriptLine {
+  readonly n: number;
+  readonly stream: "stdout" | "stderr";
+  readonly tMs: number;
+  readonly text: string;
+}
+
+export interface ScriptList {
+  readonly scripts: readonly ScriptSummary[];
+  readonly running: number;
+  readonly max: number;
+}
+
+export interface ScriptDetail {
+  readonly script: ScriptSummary;
+  readonly lines: readonly ScriptLine[];
+  readonly firstLine: number;
+  readonly nextLine: number;
+  readonly more: boolean;
+}
+
+/** AU-032: the engine's script methods. Browser mode rejects honestly. */
+export function scriptCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  if (!isDesktop()) return Promise.reject(new Error("scripts run in the desktop app only"));
+  return invoke<T>("script_call", { method, params });
+}
+
+/** Native open dialog for a Python script; null on cancel or without a dialog. */
+export async function pickScriptFile(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({
+      multiple: false,
+      filters: [
+        { name: "Python scripts", extensions: ["py"] },
+        { name: "All files", extensions: ["*"] },
+      ],
+    });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
+  }
+}
