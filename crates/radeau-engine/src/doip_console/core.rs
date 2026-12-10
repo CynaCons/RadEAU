@@ -155,14 +155,22 @@ fn fmt_endpoint(e: &Endpoint) -> String {
     }
 }
 
+/// A frame's index and capture time.
+type Stamp = (u64, u64);
+
 #[derive(Default)]
 struct Direction {
     /// Sequence number of the next byte expected; `None` until known.
     next: Option<u32>,
     /// Contiguous bytes from the start of the message in progress.
     buf: Vec<u8>,
-    /// Data that arrived ahead of a hole, by sequence number.
-    ahead: BTreeMap<u32, Vec<u8>>,
+    /// Data that arrived ahead of a hole, by sequence number, with the
+    /// frame that carried it.
+    ahead: BTreeMap<u32, (Vec<u8>, Stamp)>,
+    /// The frame that carried each run of `buf`: (end offset in `buf`,
+    /// stamp). A message keeps the time it became whole in the capture even
+    /// when a hole held it back (CP-042).
+    stamps: VecDeque<(usize, Stamp)>,
     ahead_bytes: usize,
     /// Joined mid-stream or after a hole: look for a header first.
     resync: bool,
@@ -190,7 +198,7 @@ fn seq_diff(a: u32, b: u32) -> i64 {
 impl Direction {
     /// Places a segment's payload. `cut` is the number of payload bytes on
     /// the wire that the capture did not keep: a hole that never fills.
-    fn accept(&mut self, seq: u32, data: &[u8], cut: usize, c: &mut Counters) {
+    fn accept(&mut self, seq: u32, data: &[u8], cut: usize, stamp: Stamp, c: &mut Counters) {
         let next = match self.next {
             Some(n) => n,
             None => {
@@ -210,7 +218,7 @@ impl Direction {
             }
             c.retransmitted_bytes += skip as u64;
             if skip < data.len() {
-                self.buf.extend_from_slice(&data[skip..]);
+                self.append(&data[skip..], stamp);
             }
             self.next = Some(seq.wrapping_add(total as u32));
             if cut > 0 {
@@ -228,20 +236,57 @@ impl Direction {
             } else {
                 self.skip_hole(c);
             }
-            self.accept(seq, data, cut, c);
+            self.accept(seq, data, cut, stamp, c);
             return;
         }
         self.next = Some(next);
         self.ahead_bytes += data.len();
-        if let Some(p) = self.ahead.insert(seq, data.to_vec()) {
+        if let Some((p, _)) = self.ahead.insert(seq, (data.to_vec(), stamp)) {
             self.ahead_bytes -= p.len();
         }
+    }
+
+    fn append(&mut self, data: &[u8], stamp: Stamp) {
+        self.buf.extend_from_slice(data);
+        self.stamps.push_back((self.buf.len(), stamp));
+    }
+
+    /// The latest frame among those that carried bytes `start..end` of the
+    /// buffer: when the message was whole in the capture.
+    fn completed_at(&self, start: usize, end: usize) -> Option<Stamp> {
+        let mut run_start = 0;
+        let mut best: Option<Stamp> = None;
+        for &(run_end, stamp) in &self.stamps {
+            if run_end > start && run_start < end && best.is_none_or(|b| stamp.1 >= b.1) {
+                best = Some(stamp);
+            }
+            run_start = run_end;
+            if run_start >= end {
+                break;
+            }
+        }
+        best
     }
 
     fn hole(&mut self, c: &mut Counters) {
         c.gaps += 1;
         self.buf.clear();
+        self.stamps.clear();
         self.resync = true;
+    }
+
+    /// CP-042 (DG-049): the peer acknowledged bytes past the hole, so they
+    /// reached it and the capture lost them; no retransmission will fill the
+    /// hole. Without this a single lost segment held every later message of
+    /// the connection until 64 KiB had piled up, which a diagnostic session
+    /// never reaches.
+    fn acked_past_hole(&mut self, ack: u32, c: &mut Counters) -> bool {
+        let Some(next) = self.next else { return false };
+        if self.ahead.is_empty() || seq_diff(ack, next) <= 0 {
+            return false;
+        }
+        self.skip_hole(c);
+        true
     }
 
     /// Gives up on the hole before the earliest held segment.
@@ -264,7 +309,7 @@ impl Direction {
             if off > 0 {
                 return;
             }
-            let data = self.ahead.remove(&seq).expect("present");
+            let (data, stamp) = self.ahead.remove(&seq).expect("present");
             self.ahead_bytes -= data.len();
             let skip = (-off) as usize;
             if skip >= data.len() {
@@ -272,13 +317,13 @@ impl Direction {
                 continue;
             }
             c.retransmitted_bytes += skip as u64;
-            self.buf.extend_from_slice(&data[skip..]);
+            self.append(&data[skip..], stamp);
             self.next = Some(next.wrapping_add((data.len() - skip) as u32));
         }
     }
 
     /// Whole messages from the front of the buffer.
-    fn take_messages(&mut self, c: &mut Counters, out: &mut Vec<Vec<u8>>) {
+    fn take_messages(&mut self, c: &mut Counters, out: &mut Vec<(Vec<u8>, Option<Stamp>)>) {
         let mut pos = 0usize;
         loop {
             let rest = &self.buf[pos..];
@@ -305,7 +350,9 @@ impl Direction {
                     if rest.len() < total {
                         break;
                     }
-                    out.push(rest[..total].to_vec());
+                    let end = pos + total;
+                    let stamp = self.completed_at(pos, end);
+                    out.push((rest[..total].to_vec(), stamp));
                     c.messages += 1;
                     pos += total;
                 }
@@ -317,6 +364,12 @@ impl Direction {
             }
         }
         self.buf.drain(..pos);
+        while self.stamps.front().is_some_and(|(e, _)| *e <= pos) {
+            self.stamps.pop_front();
+        }
+        for (e, _) in &mut self.stamps {
+            *e -= pos;
+        }
         if self.hole_after {
             self.hole_after = false;
             self.hole(c);
@@ -610,6 +663,7 @@ impl Console {
             let d = &mut c.dirs[dir];
             d.next = Some(seg.seq.wrapping_add(1));
             d.buf.clear();
+            d.stamps.clear();
             d.ahead.clear();
             d.ahead_bytes = 0;
             d.resync = false;
@@ -635,16 +689,37 @@ impl Console {
             return;
         }
         let mut msgs = Vec::new();
+        let mut peer_msgs = Vec::new();
         {
             let c = self.conn_data.get_mut(&id).expect("conn");
+            // The peer's data waiting behind a hole this segment acknowledges past.
+            let closing = seg.fin() || seg.rst();
+            let peer = &mut c.dirs[1 - dir];
+            let skipped = seg.ack_flag() && peer.acked_past_hole(seg.ack, &mut self.counters);
+            if skipped || closing {
+                if closing {
+                    peer.skip_hole(&mut self.counters);
+                }
+                peer.take_messages(&mut self.counters, &mut peer_msgs);
+            }
             let d = &mut c.dirs[dir];
             if !l4.payload.is_empty() || l4.cut > 0 {
-                d.accept(seg.seq, l4.payload, l4.cut, &mut self.counters);
+                d.accept(seg.seq, l4.payload, l4.cut, (idx, t_ns), &mut self.counters);
+                d.take_messages(&mut self.counters, &mut msgs);
+            }
+            if closing {
+                // Nothing will fill a hole after the connection ends.
+                d.skip_hole(&mut self.counters);
                 d.take_messages(&mut self.counters, &mut msgs);
             }
         }
-        for m in msgs {
-            self.message(id, to_server, idx, t_ns, &m, "tcp");
+        for (m, stamp) in peer_msgs {
+            let (i, t) = stamp.unwrap_or((idx, t_ns));
+            self.message(id, !to_server, i, t, &m, "tcp");
+        }
+        for (m, stamp) in msgs {
+            let (i, t) = stamp.unwrap_or((idx, t_ns));
+            self.message(id, to_server, i, t, &m, "tcp");
         }
         if seg.rst() {
             self.close_conn(id, Some((idx, t_ns, "reset")));

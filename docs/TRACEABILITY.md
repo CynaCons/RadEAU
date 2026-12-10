@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**354 requirements** — Implemented 69 · Planned 29 · Superseded 11 · Verified 245
+**354 requirements** — Implemented 69 · Planned 28 · Superseded 11 · Verified 246
 
 ## SRS_analysis.md
 
@@ -100,9 +100,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-037 | Superseded | Replay onto the network over MCP (`replay_tx_start {path, target, speed?, loop?, rules?}`, `replay_tx_stop`… | — | — |
 | CP-038 | Verified | Link types Ethernet (1), Linux SLL (113), SLL2 (276), raw IP (101, 228, 229) and BSD loopback (0, 108) are … | `crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-039 | Verified | pcapng with several sections and IDBs, `if_tsresol` and `if_tsoffset` per interface, NRB/ISB/DSB/custom blo… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
-| CP-040 | Verified | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | `crates/radeau-engine/src/capfile.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
+| CP-040 | Verified | gzip-compressed pcap/pcapng read by magic; seek works; the open dialog lists `*.pcap *.pcapng *.cap *.gz` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`src/runtime/desktop.ts` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
 | CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
-| CP-042 | Planned | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | — | — |
+| CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/doip_console/core.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
 
 ## SRS_diagnostics.md
 

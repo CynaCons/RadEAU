@@ -19,13 +19,17 @@ const FIN: u16 = 0x001;
 const MS: u64 = 1_000_000;
 
 fn tcp_frame(to_entity: bool, seq: u32, flags: u16, payload: &[u8]) -> Vec<u8> {
+    tcp_frame_ack(to_entity, seq, 1, flags, payload)
+}
+
+fn tcp_frame_ack(to_entity: bool, seq: u32, ack: u32, flags: u16, payload: &[u8]) -> Vec<u8> {
     let (sip, dip, sp, dp) = if to_entity {
         (TESTER, ENTITY, TPORT, 13_400)
     } else {
         (ENTITY, TESTER, 13_400, TPORT)
     };
     let mut seg = Vec::new();
-    TcpSegment::build(sp, dp, seq, 1, flags, 65_535, payload, &mut seg);
+    TcpSegment::build(sp, dp, seq, ack, flags, 65_535, payload, &mut seg);
     let mut ip = Vec::new();
     Ipv4Packet::build(sip, dip, 6, 1, 64, 0, &seg, &mut ip);
     let mut eth = Vec::new();
@@ -181,6 +185,58 @@ fn dg_049_cut_frame_hole_resynchronises() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].sid, Some(0x3e));
     assert_eq!(rows[0].outcome, Some(Outcome::Positive));
+}
+
+/// CP-042 (DG-049): a live capture on loopback lost the tester's first request; every
+/// later request of that connection waited behind the hole and the console
+/// showed none of them.
+#[test]
+fn cp_042_segment_lost_by_the_capture_is_skipped_once_the_peer_acks_past_it() {
+    let mut w = Wire::new();
+    // Request 1 went out on the wire but the capture lost it.
+    let lost = diag(0x0e80, 0x1001, &[0x22, 0xf1, 0x90]);
+    w.seq[0] += lost.len() as u32;
+    // The entity answered it (captured), acknowledging only up to the hole.
+    let a = w.seq[1];
+    let mut ans = diag_ack(0x1001, 0x0e80);
+    ans.extend_from_slice(&diag(0x1001, 0x0e80, &[0x62, 0xf1, 0x90, 0x41]));
+    w.seq[1] += ans.len() as u32;
+    w.raw(2, tcp_frame_ack(false, a, 1000, ACK | PSH, &ans));
+    // Request 2 is captured, but sits behind the hole.
+    let req2 = diag(0x0e80, 0x1001, &[0x10, 0x03]);
+    let r2 = w.seq[0];
+    w.seq[0] += req2.len() as u32;
+    w.raw(3, tcp_frame_ack(true, r2, w.seq[1], ACK | PSH, &req2));
+    assert!(w.rows().is_empty());
+    // The entity's answer acknowledges past the hole: request 2 comes out first.
+    let b = w.seq[1];
+    let mut resp = diag_ack(0x1001, 0x0e80);
+    resp.extend_from_slice(&diag(0x1001, 0x0e80, &[0x50, 0x03, 0x00, 0x32, 0x01, 0xf4]));
+    w.seq[1] += resp.len() as u32;
+    w.raw(4, tcp_frame_ack(false, b, w.seq[0], ACK | PSH, &resp));
+    let rows = w.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].sid, Some(0x10));
+    assert_eq!(rows[0].outcome, Some(Outcome::Positive));
+    assert_eq!(rows[0].latency_ms, Some(1.0));
+    assert_eq!(w.console.counters.gaps, 1);
+}
+
+#[test]
+fn cp_042_held_messages_come_out_when_the_connection_closes() {
+    let mut w = Wire::new();
+    w.seq[0] += 15; // lost by the capture
+    let req = diag(0x0e80, 0x1001, &[0x3e, 0x00]);
+    let r = w.seq[0];
+    w.seq[0] += req.len() as u32;
+    // Acknowledgements that prove nothing (ack field below the hole).
+    w.raw(1, tcp_frame(true, r, ACK | PSH, &req));
+    assert!(w.rows().is_empty());
+    let f = w.seq[0];
+    w.raw(2, tcp_frame(true, f, ACK | FIN, &[]));
+    let rows = w.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].sid, Some(0x3e));
 }
 
 #[test]

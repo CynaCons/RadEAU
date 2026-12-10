@@ -159,10 +159,18 @@ pub struct LiveCapture {
     pub warnings: Vec<String>,
 }
 
+/// CP-042: kernel buffer of a live capture. libpcap's default (2 MiB) holds
+/// about 30 frames on loopback, whose 64 KiB MTU gives each frame a 64 KiB
+/// slot in immediate mode: one burst of large segments (an agent's
+/// `trace_query` answer on the same host) overflowed it and the capture lost
+/// DoIP segments around it. 16 MiB holds about 250 such frames, and thousands
+/// on a 1500-byte NIC.
+pub const LIVE_BUFFER_BYTES: u32 = 16 * 1024 * 1024;
+
 impl LiveCapture {
     pub fn open(id: &str, filter: Option<&str>) -> Result<Self, OpenError> {
         // CP-010 and CP-012: open the runtime-loaded capture library with live-session settings.
-        Self::open_bulk(id, filter, None, true)
+        Self::open_bulk(id, filter, Some(LIVE_BUFFER_BYTES), true)
     }
 
     /// Like [`open`](Self::open), for throughput rather than latency (CP-030):
@@ -250,6 +258,15 @@ pub fn null_loopback_to_ethernet(data: Vec<u8>) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// CP-042: the live buffer holds at least 250 loopback-sized slots (64 KiB
+    /// MTU), where libpcap's 2 MiB default held about 30 and dropped frames.
+    #[test]
+    fn cp_042_live_buffer_holds_a_loopback_burst() {
+        const LOOPBACK_SLOT: u32 = 65_536;
+        const { assert!(LIVE_BUFFER_BYTES / LOOPBACK_SLOT >= 250) };
+        const { assert!(LIVE_BUFFER_BYTES / (2 * 1024 * 1024) >= 8) };
+    }
 
     #[test]
     fn cp_033_default_filter_keeps_tcp_and_avtp() {

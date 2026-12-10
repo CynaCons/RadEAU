@@ -17,6 +17,21 @@ frame every 200 frames, to exercise cut frames) onto that interface, e.g. the
 peer of a veth pair:  ip link add vrec0 type veth peer name vrec1;
 ip link set vrec0 up; ip link set vrec1 up.
 
+CP-042 (second pass, 2026-12-10) adds three modes:
+
+  sudo scripts/recorder-check.py doip [--entity 127.0.0.1:13400] [--iface lo]
+      # doip-ecu-sim running; RadEAU's tester and a raw second tester (0x0E81)
+      # talk to ECU 0x1001 while a live capture records; the recording replays
+      # equal to the recorded part of the live trace, and the DoIP console of
+      # the ring equals the console of the file read whole
+  scripts/recorder-check.py rotated --seconds 50
+      # settings.json "recording": {"rotateMib": 1} before the app starts; the
+      # simulator recording rotates, every part replays alone and the parts in
+      # order equal the live trace
+  scripts/recorder-check.py reopen --file DOIP.pcapng --signals-file SIM.pcapng
+      # after a restart: the Trace file list, the DoIP console and a signal read
+      # from files without playing them
+
 Recordings are read from the paths the app reports; relative paths (older
 builds) are resolved against --app-cwd.
 """
@@ -207,10 +222,146 @@ def first_difference(a, b):
     return None
 
 
+def row_key(r, fields=FIELDS):
+    return tuple(r.get(k) for k in fields)
+
+
+def console_brief(h):
+    return [(r.get("tester"), r.get("target"), r.get("service") or r.get("sid"),
+             r.get("outcome"), r.get("pendings"))
+            for r in h["rows"] if r.get("kind", "request") == "request"]
+
+
+def second_tester(entity, tester=0x0E81, target=0x1001):
+    """CP-042: another tester on its own TCP connection, raw DoIP, so the
+    console has to find requests RadEAU did not send."""
+    host, port = entity.rsplit(":", 1)
+    s = socket.create_connection((host, int(port)), timeout=3)
+
+    def send(pt, body):
+        s.sendall(struct.pack(">BBHI", 2, 0xFD, pt, len(body)) + body)
+
+    def recv():
+        h = b""
+        while len(h) < 8:
+            h += s.recv(8 - len(h))
+        n = struct.unpack(">I", h[4:])[0]
+        b = b""
+        while len(b) < n:
+            b += s.recv(n - len(b))
+        return struct.unpack(">H", h[2:4])[0], b
+
+    send(0x0005, struct.pack(">HB", tester, 0) + b"\0\0\0\0")
+    recv()
+    for req in (b"\x22\xF1\x90", b"\x10\x03", b"\x31\x01\xFF\x00"):
+        send(0x8001, struct.pack(">HH", tester, target) + req)
+        try:
+            while True:
+                pt, b = recv()
+                if pt == 0x8001 and not (b[4] == 0x7F and len(b) > 6 and b[6] == 0x78):
+                    break
+        except socket.timeout:
+            pass
+    s.close()
+
+
+def check_doip(rpc, args):
+    before = {f["path"] for f in rpc("recording_list")}
+    rpc("recording_start")
+    rpc("capture_start", {"source": {"kind": "live", "interfaceId": args.iface or "lo"}})
+    time.sleep(1)
+    rpc("doip_connect", {"entity": args.entity, "testerAddress": 0x0E80,
+                         "targets": [{"address": 0x1001}]})
+    tester = []
+    for hexs in ("22 F1 90", "10 03", "3E 00", "22 12 34", "11 01"):
+        r = rpc("uds_request", {"hex": hexs, "wait": True})
+        tester.append([hexs, r.get("outcome")])
+        time.sleep(0.3)
+    time.sleep(3)
+    second_tester(args.entity)
+    time.sleep(1)
+    rpc("doip_disconnect", {})
+    time.sleep(1)
+    rpc("recording_stop")
+    stop_capture(rpc)
+    ring = rpc("doip_trace_history", {"limit": 500})
+    path = resolve(newest_recording(rpc, before), args.app_cwd)
+    live = trace_rows(rpc)
+    from_file = rpc("doip_trace_history",
+                    {"from": {"kind": "file", "path": path}, "limit": 500, "wait": True})
+    got, _ = replay(rpc, path, None)
+    epbs = read_pcapng(path)
+    # Rows after recording_stop (the check's own JSON-RPC on lo) are not in the file.
+    equal = [row_key(r) for r in live[:len(got)]] == [row_key(r) for r in got]
+    result = {
+        "source": "doip", "file": path, "tester": tester, "liveRows": len(live),
+        "epbs": len(epbs), "replayRows": len(got), "recordedPartEqual": equal,
+        "doipRows": sum(1 for r in got if r.get("protocol") == "DoIP"),
+        "consoleRequests": len(console_brief(from_file)),
+        "consoleTesters": sorted({r[0] for r in console_brief(from_file)}),
+        "consoleRingEqualsFile": console_brief(ring) == console_brief(from_file),
+        "counters": from_file.get("counters"),
+    }
+    result["ok"] = (equal and len(epbs) == len(got) and result["consoleRingEqualsFile"]
+                    and len(result["consoleTesters"]) == 2)
+    return result
+
+
+def check_rotated(rpc, args):
+    status = rpc("recording_status")
+    before = {f["path"] for f in rpc("recording_list")}
+    rpc("recording_start")
+    rpc("capture_start", {"source": {"kind": "sim", "addr": args.addr}})
+    time.sleep(args.seconds)
+    rpc("recording_stop")
+    stop_capture(rpc)
+    live = trace_rows(rpc)
+    files = sorted((resolve(f["path"], args.app_cwd) for f in rpc("recording_list")
+                    if f["path"] not in before), key=lambda p: (len(p), p))
+    parts, rows = [], []
+    for p in files:
+        got, _ = replay(rpc, p, None)
+        parts.append({"file": os.path.basename(p), "epbs": len(read_pcapng(p)),
+                      "replayRows": len(got), "bytes": os.path.getsize(p)})
+        rows += got
+    # Each part replays on its own time axis: compare everything but the time.
+    fields = tuple(f for f in FIELDS if f != "tNs")
+    in_order = [row_key(r, fields) for r in rows] == [row_key(r, fields) for r in live[:len(rows)]]
+    result = {"source": "rotated", "rotateMib": status.get("rotateMib"), "liveRows": len(live),
+              "parts": parts, "partsInOrderEqualLive": in_order,
+              "liveRowsAfterStop": len(live) - len(rows)}
+    result["ok"] = len(parts) > 1 and in_order and all(
+        p["epbs"] == p["replayRows"] for p in parts)
+    return result
+
+
+def check_reopen(rpc, args):
+    path = resolve(args.file, args.app_cwd)
+    info = rpc("replay_open", {"path": path})
+    q = rpc("trace_query", {"from": {"kind": "file", "path": path}, "limit": 500})
+    doip = rpc("trace_query", {"from": {"kind": "file", "path": path},
+                               "protocols": ["DoIP"], "limit": 500})
+    console = rpc("doip_trace_history",
+                  {"from": {"kind": "file", "path": path}, "limit": 500, "wait": True})
+    result = {"source": "reopen", "file": path, "frames": info.get("frames"),
+              "traceFileRows": q.get("total"), "firstNo": q["rows"][0].get("idx") if q["rows"] else None,
+              "traceFileDoip": doip.get("total"), "consoleRequests": len(console_brief(console)),
+              "playing": rpc("replay_status").get("state")}
+    if args.signals_file:
+        sp = resolve(args.signals_file, args.app_cwd)
+        rpc("replay_open", {"path": sp})
+        s = rpc("signal_samples", {"keys": [{"service": 0x1104, "event": 0x8001,
+                                             "signal": "VehicleSpeed"}]})
+        result["signal"] = {"file": s.get("file"), "samples": len(s["t"]), "unknown": s.get("unknown")}
+    result["ok"] = bool(result["frames"]) and result["traceFileRows"] == result["frames"] and (
+        not args.signals_file or result["signal"]["samples"] > 0)
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", choices=["sim", "live", "remote", "virtual"])
+    ap.add_argument("source", choices=["sim", "live", "remote", "virtual", "doip", "rotated", "reopen"])
     ap.add_argument("--seconds", type=float, default=5)
     ap.add_argument("--port", type=int, default=5555)
     ap.add_argument("--addr", default="127.0.0.1:5560", help="sim monitor address")
@@ -220,8 +371,16 @@ def main():
     ap.add_argument("--rule", action="append", default=[], help="remote reduction rule")
     ap.add_argument("--send", help="interface to send the fixture on")
     ap.add_argument("--app-cwd", default=ROOT)
+    ap.add_argument("--entity", default="127.0.0.1:13400", help="doip: doip-ecu-sim address")
+    ap.add_argument("--file", help="reopen: a recording with DoIP traffic")
+    ap.add_argument("--signals-file", help="reopen: a simulator recording (VehicleSpeed)")
     args = ap.parse_args()
     rpc = Rpc(args.port)
+    extra = {"doip": check_doip, "rotated": check_rotated, "reopen": check_reopen}
+    if args.source in extra:
+        result = extra[args.source](rpc, args)
+        print(json.dumps(result, indent=1))
+        raise SystemExit(0 if result["ok"] else 1)
 
     before = {f["path"] for f in rpc("recording_list")}
     live, stats = record(rpc, args)
