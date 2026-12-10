@@ -557,3 +557,48 @@ fn dg_051_ring_follower_keeps_rows_after_the_ring_moves_on() {
     let all = state.history(json!({}), &capture, &diagdb, None).unwrap();
     assert_eq!(all["total"], 2);
 }
+
+#[test]
+fn dg_051_cp_040_gzip_and_cooked_wireshark_files_give_the_same_rows() {
+    // A Wireshark "any" capture (SLL2), plain and gzipped, lists the same
+    // DoIP events as the Ethernet original, frames counted from 0.
+    let dir = format!(
+        "{}/../../fixtures/pcap/wireshark",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let capture = CaptureState::default();
+    let diagdb = DiagDbState::default();
+    let read = |name: &str| {
+        let state = DoipConsoleState::default();
+        let v = state
+            .history(
+                json!({"from": {"kind": "file", "path": format!("{dir}/{name}")}, "wait": true, "events": true}),
+                &capture,
+                &diagdb,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            v["progress"]["error"],
+            serde_json::Value::Null,
+            "{name}: {v}"
+        );
+        assert_eq!(
+            v["progress"]["bytes"], v["progress"]["totalBytes"],
+            "{name}"
+        );
+        let frames: Vec<_> = v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| (r["messages"][0]["frameIdx"].clone(), r["epochNs"].clone()))
+            .collect();
+        (v["progress"]["frames"].clone(), frames)
+    };
+    let eth = read("eth-veth.pcapng");
+    assert_eq!(eth.0, 487);
+    assert!(!eth.1.is_empty());
+    assert_eq!(eth.1[0].0, 0);
+    assert_eq!(read("any-sll2.pcapng"), eth);
+    assert_eq!(read("any-sll2.pcapng.gz"), eth);
+}
