@@ -20,7 +20,9 @@ pub fn capture_stop(engine: tauri::State<'_, Engine>) -> Result<(), String> {
 
 /// AU-003: the run state the WebView asks for when it loads.
 #[tauri::command]
-pub fn capture_status(engine: tauri::State<'_, Engine>) -> radeau_engine::capture::CaptureStatusDto {
+pub fn capture_status(
+    engine: tauri::State<'_, Engine>,
+) -> radeau_engine::capture::CaptureStatusDto {
     radeau_engine::capture::capture_status(engine.state())
 }
 
