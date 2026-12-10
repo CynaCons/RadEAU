@@ -1095,10 +1095,13 @@ fn routing_activation(inner: &Arc<Inner>, conn: &Arc<Conn>, sa: u16) {
         respond(0x11);
         thread::sleep(Duration::from_millis(cfg.routing.confirm_delay_ms));
     }
-    respond(code);
+    // Registered before the response leaves: a tester that sends its first
+    // request as soon as it reads the response must not get NACK 0x02.
     if code == 0x10 {
         *conn.tester.lock().expect("tester") = Some(sa);
-    } else if code != 0x11 {
+    }
+    respond(code);
+    if code != 0x10 && code != 0x11 {
         inner.close(conn, false, "routingActivationDenied");
     }
 }
