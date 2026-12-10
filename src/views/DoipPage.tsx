@@ -80,7 +80,16 @@ import {
   type OutcomeFilter,
 } from "../runtime/doipConsole";
 import { traceJumpStore } from "../runtime/traceJump";
-import { useStoreSelector } from "../runtime/useStoreSelector";
+import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
+import { useUiSetting } from "../runtime/useUiSetting";
+import {
+  doipConnectFormSetting,
+  doipRecoveryProbeSetting,
+  doipRequestSetting,
+  doipRequestTargetSetting,
+  doipTesterPresentAddressingSetting,
+  doipTesterPresentPeriodSetting,
+} from "../runtime/viewSettings";
 import { MONO } from "./AnalysisTables";
 
 const TONE_COLOR: Record<StateTone, string> = {
@@ -110,8 +119,8 @@ function Dot({ tone }: { tone: StateTone }) {
 function SupervisionRow({ active }: { active: boolean }) {
   const status = useStoreSelector(doipStore, (s) => s.status, Object.is, active);
   const error = useStoreSelector(doipStore, (s) => s.superviseError, Object.is, active);
-  const [period, setPeriod] = useState("2000");
-  const [addressing, setAddressing] = useState<"functional" | "physical">("functional");
+  const [period, setPeriod] = useUiSetting(doipTesterPresentPeriodSetting);
+  const [addressing, setAddressing] = useUiSetting(doipTesterPresentAddressingSetting);
   const [busy, setBusy] = useState(false);
   const open = isOpen(status?.state);
   const tp = status?.testerPresent ?? null;
@@ -207,18 +216,20 @@ function ConnectionStrip({ active }: { active: boolean }) {
   const status = useStoreSelector(doipStore, (s) => s.status, Object.is, active);
   const busy = useStoreSelector(doipStore, (s) => s.busy, Object.is, active);
   const error = useStoreSelector(doipStore, (s) => s.connectError, Object.is, active);
-  const [form, setForm] = useState<ConnectForm>(DEFAULT_CONNECT_FORM);
+  // VU-039: the fields come back as last typed.
+  const [form, setForm] = useUiSetting(doipConnectFormSetting);
   const [seeded, setSeeded] = useState(false);
   const open = isOpen(status?.state);
 
   // The fields follow the connection's config the first time one is seen
-  // (opened by an agent, or before a restart of this page).
+  // (opened by an agent, or before a restart of this page), unless the
+  // user's own typing came back from the last run.
   useEffect(() => {
     if (!seeded && status) {
-      setForm(formFromConfig(status.config));
+      if (shallowEqual(form, DEFAULT_CONNECT_FORM) || open) setForm(formFromConfig(status.config));
       setSeeded(true);
     }
-  }, [seeded, status]);
+  }, [seeded, status, form, open, setForm]);
 
   const field = (key: keyof ConnectForm, label: string, width: number, placeholder?: string) => (
     <TextField
@@ -473,7 +484,7 @@ function RequestConsole(props: {
   const targets = status?.config.targets ?? [];
   // "default" = the connection's default target (its first); MUI's select
   // shows "" as no selection, so it gets a name of its own.
-  const [target, setTarget] = useState("default");
+  const [target, setTarget] = useUiSetting(doipRequestTargetSetting);
   const open = status?.state === "active";
   const parsed = parseRequestHex(input);
   const choice = target === "functional" || targets.some((t, i) => i > 0 && t.address === target) ? target : "default";
@@ -927,7 +938,7 @@ function RecoveryTimeline({ report }: { report: RecoveryReport }) {
 
 function RecoveryPanel({ active }: { active: boolean }) {
   const status = useStoreSelector(doipStore, (s) => s.status, Object.is, active);
-  const [probe, setProbe] = useState("3E 00");
+  const [probe, setProbe] = useUiSetting(doipRecoveryProbeSetting);
   const reports = Object.values(status?.lastRecovery ?? {});
   const recovering = status?.recovering ?? [];
   const target = status?.config.targets[0]?.address;
@@ -1092,7 +1103,7 @@ function DatabasePanel(props: { active: boolean; onPick: (template: string) => v
 // ---------------------------------------------------------------------------
 
 export function DoipPage({ active }: { active: boolean }) {
-  const [input, setInput] = useState("");
+  const [input, setInput] = useUiSetting(doipRequestSetting);
 
   useEffect(() => {
     if (!active || !isDesktop()) return;

@@ -10,12 +10,38 @@ import "@fontsource/roboto/700.css";
 import "@fontsource/roboto-mono/400.css";
 import "@fontsource/roboto-mono/700.css";
 import { App } from "./App";
+import { autosaveStore } from "./runtime/autosaveStore";
+import { isDesktop, settingsGet, settingsSetUi } from "./runtime/desktop";
+import { flushUiSettings, startUiSettings } from "./runtime/uiSettings";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+/** A core that does not answer must not keep the window blank. */
+const SETTINGS_WAIT_MS = 3_000;
+
+async function loadSettings(): Promise<Record<string, unknown> | null> {
+  const saved = await Promise.race([
+    settingsGet(),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), SETTINGS_WAIT_MS)),
+  ]);
+  autosaveStore.load(saved);
+  return saved?.ui ?? null;
+}
+
+// VU-039: every saved setting is in place before the first render, so no
+// view paints its defaults first and then jumps.
+void startUiSettings({
+  load: loadSettings,
+  sink: isDesktop() ? { send: settingsSetUi } : null,
+  storage: typeof localStorage === "undefined" ? null : localStorage,
+}).finally(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});
+
+// A change typed in the last 300 ms is sent before the window goes.
+window.addEventListener("beforeunload", () => void flushUiSettings());
 
 // Startup overlay (VU-025): painted by index.html before any framework code;
 // removed here after mount via a 220 ms fade.

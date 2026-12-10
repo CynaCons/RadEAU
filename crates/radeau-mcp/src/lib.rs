@@ -1436,7 +1436,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "settings_get",
-        description: "Settings RadEAU keeps between starts: the capture source, the rest-bus target of the last start, how the last rest-bus config comes back (path, example or snapshot), the last imported network description file, the settings folder, and restoreNotes naming anything that could not be restored at this start.",
+        description: "The whole settings.json RadEAU keeps between starts: autosave (off = nothing is being saved), the capture source, the rest-bus target of the last start, how the last rest-bus config comes back (path, example or snapshot), the last imported network description and diagnostic database files, recording folder, DoIP connections, the plotted signals (plot), every view choice (ui, key -> value), plus the settings folder (dir), savedAtMs and restoreNotes naming anything that could not be restored at this start.",
         schema: empty_object_schema,
     },
     MethodSpec {

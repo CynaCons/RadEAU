@@ -11,26 +11,26 @@
  * which would give 48).
  */
 
-import { PersistedValue } from "./persistedValue";
+import { uiSetting } from "./uiSettings";
 
 export type FrameLimit = 30 | 60 | 120 | 0;
 
 /** 0 means unlimited: draw on every animation frame. */
 export const FRAME_LIMITS: readonly FrameLimit[] = [30, 60, 120, 0];
 export const DEFAULT_FRAME_LIMIT: FrameLimit = 60;
-export const FRAME_LIMIT_KEY = "radeau.ui.maxFps";
+export const FRAME_LIMIT_KEY = "performance.maxFps";
 
 export function frameLimitLabel(limit: FrameLimit): string {
   return limit === 0 ? "Unlimited" : `${limit} fps`;
 }
 
-export function parseFrameLimit(raw: string | null | undefined): FrameLimit {
-  if (raw === null || raw === undefined || raw.trim() === "") return DEFAULT_FRAME_LIMIT;
+export function parseFrameLimit(raw: unknown): FrameLimit {
+  if (raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "")) return DEFAULT_FRAME_LIMIT;
   const n = Number(raw);
   return (FRAME_LIMITS as readonly number[]).includes(n) ? (n as FrameLimit) : DEFAULT_FRAME_LIMIT;
 }
 
-export const frameLimitStore = new PersistedValue<FrameLimit>(FRAME_LIMIT_KEY, parseFrameLimit, String);
+export const frameLimitStore = uiSetting<FrameLimit>(FRAME_LIMIT_KEY, DEFAULT_FRAME_LIMIT, parseFrameLimit, { sample: 120 });
 
 export function setFrameLimit(limit: FrameLimit): void {
   frameLimitStore.set(limit);

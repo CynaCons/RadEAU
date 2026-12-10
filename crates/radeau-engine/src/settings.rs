@@ -10,8 +10,12 @@
 //! snapshot next to it, `restbus-last.json`, refreshed after each edit.
 //! Presets are plain rest-bus config files in `restbus-presets/`.
 //!
-//! UI-only preferences (panel and column widths, renderer, frame-rate limit)
-//! stay in the WebView's localStorage under `radeau.*` keys.
+//! VU-038..041: the same file holds every other user setting. `ui` is the
+//! WebView's section (panel and column widths, renderer, frame-rate limit,
+//! view choices), stored opaquely like the capture source; `plot` is the
+//! Signals view's plotted signals, restored after the network description.
+//! `autosave` (default on) governs every write: off, changes are kept in
+//! memory only and the file stays as it was last saved while on.
 use crate::restbus::{RestbusState, RestbusTarget};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -59,9 +63,11 @@ pub struct RecordingSettings {
     pub rotate_mib: Option<u32>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// VU-038: the app-bar autosave toggle. Off: nothing is written.
+    pub autosave: bool,
     /// The capture source fields as the WebView sent them (sessionStore).
     pub capture: Option<serde_json::Value>,
     pub restbus: RestbusSettings,
@@ -72,6 +78,28 @@ pub struct Settings {
     pub recording: RecordingSettings,
     /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
     pub doip: DoipSettings,
+    /// VU-040: the Signals view's plotted signals, panes, colours and
+    /// visibility, as the view last reported them.
+    pub plot: Option<crate::plot::PlotLayout>,
+    /// VU-039: the WebView's settings, key -> value, owned by the WebView
+    /// (src/runtime/uiSettings.ts lists every key).
+    pub ui: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            autosave: true,
+            capture: None,
+            restbus: RestbusSettings::default(),
+            catalog_path: None,
+            diag_db_path: None,
+            recording: RecordingSettings::default(),
+            doip: DoipSettings::default(),
+            plot: None,
+            ui: Default::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
@@ -93,6 +121,9 @@ pub struct SettingsView {
     pub settings: Settings,
     pub dir: Option<String>,
     pub restore_notes: Vec<String>,
+    /// VU-041: when `settings.json` was last written (ms since the epoch);
+    /// null before the first save.
+    pub saved_at_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -100,6 +131,7 @@ pub struct SettingsState {
     dir: Mutex<Option<PathBuf>>,
     data: Mutex<Settings>,
     notes: Mutex<Vec<String>>,
+    write_turn: Mutex<()>,
 }
 
 fn s_log(level: crate::log::Level, message: &str, data: serde_json::Value) {
@@ -159,7 +191,106 @@ impl SettingsState {
             settings: self.get(),
             dir: self.dir().map(|d| d.display().to_string()),
             restore_notes: self.notes.lock().map(|n| n.clone()).unwrap_or_default(),
+            saved_at_ms: self.saved_at_ms(),
         }
+    }
+
+    /// VU-041: the file's modification time.
+    pub fn saved_at_ms(&self) -> Option<u64> {
+        let path = self.dir()?.join(SETTINGS_FILE);
+        let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+        modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_millis() as u64)
+    }
+
+    pub fn autosave(&self) -> bool {
+        self.data.lock().map(|d| d.autosave).unwrap_or(true)
+    }
+
+    /// Writes the current state. Writers take turns and each serialises the
+    /// state when its turn comes, so the file always ends with the latest.
+    fn write_now(&self) -> Result<(), String> {
+        let _turn = self.write_turn.lock().map_err(|_| "settings poisoned")?;
+        let text = {
+            let d = self.data.lock().map_err(|_| "settings poisoned")?;
+            serde_json::to_string_pretty(&*d).map_err(|e| e.to_string())?
+        };
+        let Some(dir) = self.dir() else {
+            return Ok(());
+        };
+        write_atomic(&dir.join(SETTINGS_FILE), &text)
+    }
+
+    /// VU-038: the app-bar toggle. Off writes once (the toggle's own state,
+    /// over what was saved while on); on writes the current state at once,
+    /// with the rest-bus snapshot when the config comes back from one.
+    pub fn set_autosave(&self, on: bool, restbus: Option<&RestbusState>) -> Result<(), String> {
+        {
+            let mut d = self.data.lock().map_err(|_| "settings poisoned")?;
+            d.autosave = on;
+        }
+        if on {
+            let snapshot = matches!(
+                self.get().restbus.last,
+                Some(LastRestbus {
+                    kind: LastKind::Snapshot,
+                    ..
+                })
+            );
+            if let (true, Some(restbus)) = (snapshot, restbus) {
+                self.write_snapshot(restbus);
+            }
+        }
+        s_log(
+            crate::log::Level::Info,
+            "autosave",
+            serde_json::json!({ "on": on }),
+        );
+        self.write_now()
+    }
+
+    /// VU-039: merges the WebView's changed keys into `ui`; a null value
+    /// removes the key (back to its default).
+    pub fn set_ui(
+        &self,
+        patch: std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), String> {
+        self.update(|s| {
+            for (k, v) in patch {
+                if v.is_null() {
+                    s.ui.remove(&k);
+                } else {
+                    s.ui.insert(k, v);
+                }
+            }
+        })
+    }
+
+    /// VU-040: the plotted signals as the view reported them.
+    pub fn remember_plot(&self, layout: crate::plot::PlotLayout) {
+        self.save_or_log(|s| s.plot = Some(layout));
+    }
+
+    /// VU-041: Settings › Saved settings › Reset to defaults. Every saved
+    /// setting is forgotten (autosave back on) and the file rewritten; the
+    /// rest-bus snapshot goes too. Presets are files of their own and stay.
+    /// What is loaded now stays loaded until the app closes.
+    pub fn reset(&self) -> Result<(), String> {
+        {
+            let mut d = self.data.lock().map_err(|_| "settings poisoned")?;
+            *d = Settings::default();
+        }
+        if let Some(dir) = self.dir() {
+            let _ = std::fs::remove_file(dir.join(SNAPSHOT_FILE));
+        }
+        s_log(
+            crate::log::Level::Info,
+            "settings reset",
+            serde_json::json!({}),
+        );
+        self.write_now()
     }
 
     fn note(&self, text: String) {
@@ -175,22 +306,17 @@ impl SettingsState {
 
     /// Applies `f` and writes the file when anything changed.
     pub fn update(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
-        let (changed, text) = {
+        let changed = {
             let mut d = self.data.lock().map_err(|_| "settings poisoned")?;
             let before = d.clone();
             f(&mut d);
-            (
-                *d != before,
-                serde_json::to_string_pretty(&*d).map_err(|e| e.to_string())?,
-            )
+            *d != before
         };
-        if !changed {
+        // VU-038: autosave off keeps the change for this run only.
+        if !changed || !self.autosave() {
             return Ok(());
         }
-        let Some(dir) = self.dir() else {
-            return Ok(());
-        };
-        write_atomic(&dir.join(SETTINGS_FILE), &text)
+        self.write_now()
     }
 
     fn save_or_log(&self, f: impl FnOnce(&mut Settings)) {
@@ -284,6 +410,9 @@ impl SettingsState {
     }
 
     fn write_snapshot(&self, restbus: &RestbusState) {
+        if !self.autosave() {
+            return;
+        }
         let (Some(dir), Ok(text)) = (self.dir(), restbus.export()) else {
             return;
         };
@@ -572,22 +701,28 @@ pub fn restore_at_start(app: &crate::host::Engine) {
     let settings = app.state::<SettingsState>();
     settings.restore_restbus(app.state::<RestbusState>().inner());
     settings.restore_recording(app.state::<crate::recording::RecordingState>().inner());
-    let stored = settings.get();
-    if stored.catalog_path.is_some() || stored.diag_db_path.is_some() {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let settings = app.state::<SettingsState>();
-            let catalog = app.state::<crate::catalog::CatalogState>();
-            if settings.restore_catalog(catalog.inner()) {
-                crate::catalog::emit_state(catalog.inner(), &app);
-            }
-            // VU-037: the diagnostic database, after the network description.
-            let diagdb = app.state::<crate::diagdb::DiagDbState>();
-            if settings.restore_diag_db(diagdb.inner()) {
-                crate::diagdb::emit_state(diagdb.inner(), &app);
-            }
-        });
-    }
+    // VU-040 order: network description, diagnostic database, then the
+    // plotted signals resolved against the restored catalog.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let settings = app.state::<SettingsState>();
+        let catalog = app.state::<crate::catalog::CatalogState>();
+        if settings.restore_catalog(catalog.inner()) {
+            crate::catalog::emit_state(catalog.inner(), &app);
+        }
+        // VU-037: the diagnostic database, after the network description.
+        let diagdb = app.state::<crate::diagdb::DiagDbState>();
+        if settings.restore_diag_db(diagdb.inner()) {
+            crate::diagdb::emit_state(diagdb.inner(), &app);
+        }
+        let missing = crate::plot::restore_at_start(&app);
+        if !missing.is_empty() {
+            settings.note(format!(
+                "Plotted signals not in the network description any more: {}",
+                missing.join(", ")
+            ));
+        }
+    });
 }
 
 // ---------------------------------------------------------------- commands
@@ -633,6 +768,32 @@ pub fn export_to(restbus: &RestbusState, path: &str) -> Result<serde_json::Value
 
 pub fn settings_get(state: crate::host::State<'_, SettingsState>) -> SettingsView {
     state.view()
+}
+
+/// VU-039: the WebView's changed `ui` keys.
+pub fn settings_set_ui(
+    state: crate::host::State<'_, SettingsState>,
+    patch: std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<(), String> {
+    state.set_ui(patch)
+}
+
+/// VU-038: the app-bar autosave toggle.
+pub fn settings_set_autosave(
+    state: crate::host::State<'_, SettingsState>,
+    restbus: crate::host::State<'_, RestbusState>,
+    on: bool,
+) -> Result<SettingsView, String> {
+    state.set_autosave(on, Some(&restbus))?;
+    Ok(state.view())
+}
+
+/// VU-041: Settings › Saved settings › Reset to defaults.
+pub fn settings_reset(
+    state: crate::host::State<'_, SettingsState>,
+) -> Result<SettingsView, String> {
+    state.reset()?;
+    Ok(state.view())
 }
 
 pub fn settings_set_capture(
@@ -1251,5 +1412,210 @@ mod tests {
         restbus.catalog_add(Some(&cat), &p).unwrap();
         let nodes = restbus.status().nodes;
         assert_eq!(nodes.last().unwrap().name, "Node_10_0_0_9");
+    }
+
+    fn file_text(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap_or_default()
+    }
+
+    #[test]
+    fn autosave_off_writes_nothing_and_the_next_start_restores_the_last_save_vu_038() {
+        let dir = tmp("autosave");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        assert!(settings.autosave(), "default on");
+        // On: a change is written at once.
+        settings.remember_catalog("/data/a.arxml");
+        let mut ui = std::collections::BTreeMap::new();
+        ui.insert("trace.mode".to_string(), serde_json::json!("sequential"));
+        settings.set_ui(ui).unwrap();
+        let saved_on = file_text(&dir);
+        assert!(saved_on.contains("/data/a.arxml") && saved_on.contains("sequential"));
+        // Off: one write (the toggle), then nothing for any change.
+        settings.set_autosave(false, None).unwrap();
+        let after_toggle = file_text(&dir);
+        let mtime = std::fs::metadata(dir.join(SETTINGS_FILE))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert!(after_toggle.contains("\"autosave\": false"));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        for n in 0..20 {
+            settings.remember_catalog(&format!("/data/{n}.arxml"));
+            let mut ui = std::collections::BTreeMap::new();
+            ui.insert("performance.maxFps".to_string(), serde_json::json!(n));
+            settings.set_ui(ui).unwrap();
+            settings.remember_recording_dir(&format!("/rec/{n}"));
+        }
+        assert_eq!(file_text(&dir), after_toggle, "nothing written while off");
+        assert_eq!(
+            std::fs::metadata(dir.join(SETTINGS_FILE))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            mtime
+        );
+        // This run still sees its changes.
+        assert_eq!(
+            settings.get().catalog_path.as_deref(),
+            Some("/data/19.arxml")
+        );
+        // Next start: the state saved while on, with the toggle off.
+        let next = SettingsState::default();
+        next.init(dir.clone());
+        let s = next.get();
+        assert!(!s.autosave);
+        assert_eq!(s.catalog_path.as_deref(), Some("/data/a.arxml"));
+        assert_eq!(s.ui["trace.mode"], "sequential");
+        assert!(!s.ui.contains_key("performance.maxFps"));
+        assert_eq!(s.recording.dir, None);
+        // Turning it on writes the current state at once.
+        settings.set_autosave(true, None).unwrap();
+        let on_again = file_text(&dir);
+        assert!(on_again.contains("/data/19.arxml") && on_again.contains("/rec/19"));
+        assert!(on_again.contains("\"autosave\": true"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn autosave_off_keeps_the_rest_bus_snapshot_as_saved_vu_038() {
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("autosave-snapshot");
+        let cat = catalog();
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let restbus = RestbusState::default();
+        built(&restbus, &cat);
+        settings.restbus_edited(&restbus);
+        let snap = std::fs::read_to_string(dir.join(SNAPSHOT_FILE)).unwrap();
+        settings.set_autosave(false, Some(&restbus)).unwrap();
+        let name = restbus.status().messages[0].name.clone();
+        restbus
+            .update(&crate::restbus::RestbusUpdate {
+                name,
+                enabled: None,
+                cycle_ms: Some(50.0),
+                payload: None,
+                pdu: None,
+            })
+            .unwrap();
+        settings.restbus_edited(&restbus);
+        assert_eq!(
+            std::fs::read_to_string(dir.join(SNAPSHOT_FILE)).unwrap(),
+            snap
+        );
+        settings.set_autosave(true, Some(&restbus)).unwrap();
+        assert_ne!(
+            std::fs::read_to_string(dir.join(SNAPSHOT_FILE)).unwrap(),
+            snap
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ui_patch_merges_and_null_removes_vu_039() {
+        let dir = tmp("ui-patch");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let patch = |pairs: &[(&str, serde_json::Value)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+        settings
+            .set_ui(patch(&[
+                ("trace.mode", serde_json::json!("sequential")),
+                (
+                    "signals.panelWidths",
+                    serde_json::json!({ "explorer": 512, "legend": 400 }),
+                ),
+            ]))
+            .unwrap();
+        settings
+            .set_ui(patch(&[
+                ("trace.mode", serde_json::Value::Null),
+                ("app.view", serde_json::json!("signals")),
+            ]))
+            .unwrap();
+        let next = SettingsState::default();
+        next.init(dir.clone());
+        let ui = next.get().ui;
+        assert!(!ui.contains_key("trace.mode"));
+        assert_eq!(ui["app.view"], "signals");
+        assert_eq!(ui["signals.panelWidths"]["explorer"], 512);
+        assert!(next.view().saved_at_ms.is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_from_before_v0_1_42_reads_with_autosave_on() {
+        let dir = tmp("old-file");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"catalogPath":"/x.arxml","restbus":{}}"#,
+        )
+        .unwrap();
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let s = settings.get();
+        assert!(s.autosave);
+        assert!(s.ui.is_empty() && s.plot.is_none());
+        assert_eq!(s.catalog_path.as_deref(), Some("/x.arxml"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reset_forgets_everything_but_presets_vu_041() {
+        let _bus = crate::restbus::test_bus_lock();
+        let dir = tmp("reset");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let restbus = RestbusState::default();
+        built(&restbus, &catalog());
+        settings.restbus_edited(&restbus);
+        settings.save_preset(&restbus, "keep me", false).unwrap();
+        settings.remember_catalog("/data/a.arxml");
+        settings.set_autosave(false, None).unwrap();
+        settings.reset().unwrap();
+        assert!(!dir.join(SNAPSHOT_FILE).exists());
+        let next = SettingsState::default();
+        next.init(dir.clone());
+        assert_eq!(next.get(), Settings::default());
+        assert_eq!(next.presets().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The §4.3a inventory table names every core key (VU-039).
+    #[test]
+    fn every_core_setting_has_an_inventory_row_vu_039() {
+        let doc = include_str!("../../../docs/SRS_visual_ui.md");
+        let start = doc.find("### 4.3a").unwrap();
+        let end = start + doc[start..].find("### 4.4").unwrap();
+        let documented: std::collections::BTreeSet<String> = doc[start..end]
+            .lines()
+            .filter_map(|l| {
+                let cell = l.split('|').nth(2)?.trim();
+                let key = cell.strip_prefix('`')?.strip_suffix('`')?;
+                (!key.starts_with("ui.")).then(|| key.to_string())
+            })
+            .collect();
+        // Every field, one level into the grouped ones.
+        let value = serde_json::to_value(Settings::default()).unwrap();
+        let mut keys = std::collections::BTreeSet::new();
+        for (k, v) in value.as_object().unwrap() {
+            match v {
+                serde_json::Value::Object(o) if k != "ui" && !o.is_empty() => {
+                    for child in o.keys() {
+                        keys.insert(format!("{k}.{child}"));
+                    }
+                }
+                _ if k == "ui" => {}
+                _ => {
+                    keys.insert(k.clone());
+                }
+            }
+        }
+        assert_eq!(keys, documented);
     }
 }

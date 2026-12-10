@@ -20,6 +20,7 @@ import {
   protocolPageStore,
   protocolsRailStore,
 } from "../runtime/protocolsDisplay";
+import { uiSnapshot } from "../runtime/uiSettings";
 import {
   AUTO_REFRESH_KEY,
   autoRefreshStore,
@@ -120,16 +121,19 @@ describe("ProtocolsView", () => {
   it("remembers the page and the rail state between starts (VU-033)", async () => {
     const { root, q } = await renderProtocols();
     await act(async () => q("protocols-nav-ptp")?.click());
-    expect(localStorage.getItem(PROTOCOLS_PAGE_KEY)).toBe('"ptp"');
+    expect(uiSnapshot()[PROTOCOLS_PAGE_KEY]).toBe("ptp");
 
     expect(q("protocols-rail")?.dataset["expanded"]).toBe("true");
     await act(async () => q("protocols-rail-toggle")?.click());
     expect(q("protocols-rail")?.dataset["expanded"]).toBe("false");
-    expect(localStorage.getItem(PROTOCOLS_RAIL_KEY)).toBe("false");
+    expect(uiSnapshot()[PROTOCOLS_RAIL_KEY]).toBe(false);
 
-    // What a fresh start reads back
-    expect(parseProtocolPage(localStorage.getItem(PROTOCOLS_PAGE_KEY))).toBe("ptp");
-    expect(parseRailExpanded(localStorage.getItem(PROTOCOLS_RAIL_KEY))).toBe(false);
+    // What a fresh start reads back (settings.json `ui`, VU-039)
+    expect(parseProtocolPage(uiSnapshot()[PROTOCOLS_PAGE_KEY])).toBe("ptp");
+    expect(parseRailExpanded(uiSnapshot()[PROTOCOLS_RAIL_KEY])).toBe(false);
+    // and the localStorage form of v0.1.36..v0.1.41
+    expect(parseProtocolPage('"ptp"')).toBe("ptp");
+    expect(parseRailExpanded("false")).toBe(false);
     await act(async () => {
       suspendView("protocols");
       root.unmount();
@@ -156,7 +160,7 @@ describe("ProtocolsView", () => {
 
       await act(async () => q("protocols-autorefresh-switch")?.querySelector("input")?.click());
       expect(autoRefreshStore.getSnapshot()).toBe(true);
-      expect(localStorage.getItem(AUTO_REFRESH_KEY)).toBe("true");
+      expect(uiSnapshot()[AUTO_REFRESH_KEY]).toBe(true);
       // Session stopped: nothing runs yet (§4.3)
       await act(async () => {
         vi.advanceTimersByTime(5000);

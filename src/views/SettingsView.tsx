@@ -35,6 +35,7 @@ import SpeedIcon from "@mui/icons-material/Speed";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { RaisedPanel } from "../components/RaisedPanel";
+import { SavedSettingsPanel } from "./SavedSettingsPanel";
 import {
   DEFAULT_LIVE_BPF_FILTER,
   interfaceLockedReason,
@@ -78,6 +79,8 @@ import {
 import { sessionStore } from "../runtime/sessionStore";
 import { RemoteCaptureFields } from "./RemoteCaptureFields";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
+import { useUiSetting } from "../runtime/useUiSetting";
+import { transmitOnlySetting } from "../runtime/viewSettings";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 
 // ── Local state for groups not yet wired to the core (PRD §6). ──
@@ -220,7 +223,7 @@ export function SettingsView() {
   const pcapOk = pcapSourceAvailable(desktop);
   const showDevgen = appInfo.devgenAvailable;
 
-  const [transmitOnly, setTransmitOnly] = useState(false);
+  const [transmitOnly, setTransmitOnly] = useUiSetting(transmitOnlySetting);
   // DG-007: only the operator can let remote automation clients use DoIP.
   const [allowRemoteDiag, setAllowRemoteDiag] = useState(false);
   useEffect(() => {
@@ -716,6 +719,8 @@ export function SettingsView() {
           />
         </Stack>
       </RaisedPanel>
+
+      <SavedSettingsPanel active={active} />
 
       <RaisedPanel
         icon={<CodeIcon sx={{ color: "var(--accent-secondary)" }} />}

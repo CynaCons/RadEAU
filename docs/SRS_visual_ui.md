@@ -250,7 +250,60 @@ WebView localStorage (`radeau.*`).
 
 | Setting | Key in `settings.json` | Default | Restored by |
 |---|---|---|---|
-| *(filled by the v0.1.42 inventory)* | | | |
+| App bar › Autosave toggle (VU-038) | `autosave` | on | core, read first |
+| Settings › Interface › capture source and its fields (VU-031) | `capture` | first available source | sessionStore at start |
+| Rest-bus target of the last start (VU-031) | `restbus.target` | none (virtual) | Rest-bus page |
+| Rest-bus config last loaded, edits included (VU-031; snapshot in `restbus-last.json`) | `restbus.last` | none | core at start |
+| Network description file (VU-031) | `catalogPath` | embedded example | core at start, 1st |
+| Diagnostic database file (VU-037) | `diagDbPath` | none | core at start, 2nd |
+| Settings › Recording › recordings folder (CP-033) | `recording.dir` | app data folder | core at start |
+| Settings › Recording › rotation size (CP-033) | `recording.rotateMib` | no rotation | core at start |
+| DoIP saved connections (DG-008) | `doip.connections` | none | core at start |
+| Settings › Automation › Allow diagnostics from remote clients (DG-007) | `doip.allowRemoteClients` | off | core at start |
+| Signals › plotted signals: panes, order, colours, visibility (VU-040) | `plot` | one empty pane | core at start, 3rd, after the catalogs |
+| Session title | `ui.app.sessionTitle` | empty | WebView before first paint |
+| Active view | `ui.app.view` | Trace | WebView before first paint |
+| Navigation rail expanded | `ui.app.navRailExpanded` | collapsed | WebView before first paint |
+| Settings › Performance › Maximum frame rate (LM-005) | `ui.performance.maxFps` | 60 | WebView before first paint |
+| Settings › Interface › Transmit-only mode | `ui.settings.transmitOnly` | off | WebView before first paint |
+| Trace › column widths (TR-022) | `ui.trace.columnWidths` | column defaults | WebView before first paint |
+| Trace › Fixed / Sequential | `ui.trace.mode` | Fixed | WebView before first paint |
+| Trace › Time column session / wall clock | `ui.trace.timeMode` | session | WebView before first paint |
+| Trace › Sequential history window | `ui.trace.historyWindow` | 200,000 rows | WebView before first paint |
+| Trace › pinned rows | `ui.trace.pinned` | none | WebView before first paint |
+| Trace › column filters (service, name, protocol, direction) | `ui.trace.filter` | none | WebView before first paint |
+| Signals › side list widths (GR-010) | `ui.signals.panelWidths` | 340 / 240 px | WebView before first paint |
+| Signals › renderer Auto / WebGL / Canvas | `ui.signals.renderer` | Auto | WebView before first paint |
+| Signals › catalog list collapsed | `ui.signals.explorerCollapsed` | open | WebView before first paint |
+| Signals › id format hex / dec | `ui.signals.idFormat` | hex | WebView before first paint |
+| Signals › legend shown | `ui.signals.legendVisible` | shown | WebView before first paint |
+| Signals › cursor values shown | `ui.signals.cursorValues` | shown | WebView before first paint |
+| Signals › Time / FFT tab | `ui.signals.tab` | Time | WebView before first paint |
+| Signals › zoom mode, autoscale, markers, shared cursor, live window | `ui.signals.plotOptions` | x, on, off, on, 300 s | WebView before first paint |
+| Network › topology groups shown | `ui.network.showGroups` | shown | WebView before first paint |
+| Protocols › selected page (VU-033) | `ui.protocols.page` | first available page | WebView before first paint |
+| Protocols › rail expanded (VU-033) | `ui.protocols.railExpanded` | expanded | WebView before first paint |
+| Protocols › Auto refresh (VU-042) | `ui.protocols.autoRefresh` | off | WebView before first paint |
+| Protocols › Auto refresh period (VU-042) | `ui.protocols.refreshPeriodMs` | 2000 | WebView before first paint |
+| Simulation › rail expanded | `ui.simulation.railExpanded` | expanded | WebView before first paint |
+| Simulation › selected page | `ui.simulation.page` | Rest-bus | WebView before first paint |
+| DoIP › connection fields (entity, addresses, activation, version) | `ui.doip.connectForm` | tester 0x0E80, functional 0xE400, v3 | WebView before first paint |
+| DoIP › TesterPresent period | `ui.doip.testerPresentPeriod` | 2000 ms | WebView before first paint |
+| DoIP › TesterPresent addressing | `ui.doip.testerPresentAddressing` | functional | WebView before first paint |
+| DoIP › request hex | `ui.doip.request` | empty | WebView before first paint |
+| DoIP › request target | `ui.doip.requestTarget` | connection default | WebView before first paint |
+| DoIP › recovery probe | `ui.doip.recoveryProbe` | 3E 00 | WebView before first paint |
+
+Rest-bus presets are files of their own (`restbus-presets/`, RB-024) and are
+not settings; Reset to defaults keeps them.
+
+**Not saved, by design.** The record switch (arming at start would record
+without being asked), the replay speed (a replay opens at 1×, CP-021), pause
+states, search boxes (Signals catalog, DoIP database, filter pop-overs),
+dialog drafts (add from catalog, preset name), expanded rows and detail
+panels, and a rest-bus target chosen but never started (the target of the
+last start is kept). Protocols auto refresh (v0.1.43) adds its switch and
+period as `ui.protocols.autoRefresh` rows with `uiSetting`.
 
 ### 4.4 Navigation rail
 
@@ -1002,9 +1055,9 @@ afford it.
 | VU-035 | SOME/IP, SD monitor and PTP panels move from the Network view to Protocols with the same content; the Network view links to them | Must | Verified | Unit: panels render under Protocols with the same test ids; Network view has the links |
 | VU-036 | Picking a database service on the DoIP page fills the request input with its template | Should | Verified | Unit |
 | VU-037 | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db_import`), is kept as `diagDbPath` in `settings.json` and imported again at start, after the network description and off the startup path, like the ARXML of VU-031. The DoIP page shows it without a page switch (`diagdb:state`). A file that is gone or no longer imports leaves the app usable: a restore note names it, the DoIP database panel shows why, and the path is kept so the file comes back at the next start once it is there again. Headless mode restores nothing (HL) | Must | Verified | Unit (`settings.rs`): an imported ARXML and PDX come back after a restart with the same database status; with both files deleted the next start has two restore notes, no database and both paths kept. Unit (DoipPage): `diagdb:state` refreshes the panel and its service list, and shows why a database did not come back. Desktop run: import both, restart with the same settings folder, both are loaded |
-| VU-038 | The app-bar autosave toggle is saved (`autosave`, default on) and governs every user setting: on, a change is written to `settings.json` within 1 s, atomically; off, no setting change is written and the next start restores the state last saved while on, with the toggle off; turning it on writes the current state at once | Must | Planned | Unit: debounce, atomic write, off writes nothing (mtime unchanged over 20 changes), on writes at once; desktop run: restart in both states |
-| VU-039 | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory with key and default; localStorage `radeau.*` keys are migrated once and removed | Must | Planned | Unit: every inventory row set to a non-default value comes back after a reload from the file; key-coverage check fails on a setting without a row; migration test |
-| VU-040 | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored network description; a signal that no longer resolves is a restore note | Must | Planned | Unit + desktop run: two panes plotted, restart, same panes; with the ARXML changed, the missing signal is noted and the rest plotted |
-| VU-041 | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed); `settings_get` returns the whole file to agents | Should | Planned | Unit; running app over MCP |
+| VU-038 | The app-bar autosave toggle is saved (`autosave`, default on) and governs every user setting: on, a change is written to `settings.json` within 1 s, atomically; off, no setting change is written and the next start restores the state last saved while on, with the toggle off; turning it on writes the current state at once | Must | Implemented | Unit (`settings.rs`): off writes nothing over 20 changes (content and mtime unchanged), the next start reads the last save with autosave off, on writes at once, the rest-bus snapshot is frozen while off; unit (`uiSettings.test.ts`): changes coalesced into one patch within 1 s, flushed before the toggle; desktop run: restart in both states |
+| VU-039 | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory with key and default; localStorage `radeau.*` keys are migrated once and removed | Must | Implemented | Unit (`uiSettings.test.ts`): every inventory row set to its sample value comes back after a reload from the file; key-coverage check against the §4.3a table both ways (TS for `ui.*`, `settings.rs` for core keys); migration of the `radeau.*` keys; malformed values read as defaults; desktop run |
+| VU-040 | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored network description; a signal that no longer resolves is a restore note | Must | Implemented | Unit (`plot.rs`): a saved plot resolves against the catalog with its colours and visibility, a missing signal is named; reports are saved only after the restore and only when the layout changed; desktop run: two panes plotted, restart, same panes |
+| VU-041 | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed); `settings_get` returns the whole file to agents | Should | Implemented | Unit (`settings.rs`): reset forgets every setting and keeps presets; running app: Settings › Saved settings and `settings_get` over JSON-RPC |
 | VU-042 | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, default 2 s): while on, a session runs and the view is shown, the ring analysis re-runs every period, never overlapping, keeping the previous tables until the new snapshot lands; one last refresh at session stop, then idle; switch and period are settings | Must | Verified | Unit (fake timers): cadence, no overlap, no empty flash, stop behaviour, hidden view idle; running app on the simulator |
 | VU-043 | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with auto refresh on a full ring the UI frame rate stays within its budget | Should | Implemented | Unit; running app: `ui_stats` on the simulator and on a max-speed replay with auto refresh on and off |

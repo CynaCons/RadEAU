@@ -1,10 +1,12 @@
 /**
  * The active main view, as a store so a view can send the user to another
  * one (the Network view's links to the panels that moved to Protocols,
- * SRS_visual_ui VU-035). Not kept between starts: the app opens on Trace.
+ * SRS_visual_ui VU-035). Kept between starts (VU-039, `app.view`): the app
+ * opens on the view it was closed on.
  */
 
 import type { ExternalStore } from "../runtime/useStoreSelector";
+import { activeViewSetting, VIEW_IDS, type ViewId } from "../runtime/viewSettings";
 
 class NavigationStore implements ExternalStore<string> {
   private viewId: string;
@@ -24,10 +26,12 @@ class NavigationStore implements ExternalStore<string> {
   navigate = (viewId: string): void => {
     if (viewId === this.viewId) return;
     this.viewId = viewId;
+    if ((VIEW_IDS as readonly string[]).includes(viewId)) activeViewSetting.set(viewId as ViewId);
     for (const cb of this.listeners) cb();
   };
 }
 
-const DEFAULT_VIEW_ID = "trace";
+export const navigationStore = new NavigationStore(activeViewSetting.getSnapshot());
 
-export const navigationStore = new NavigationStore(DEFAULT_VIEW_ID);
+// The saved view arrives before the first render (startUiSettings) and on a reset.
+activeViewSetting.subscribe(() => navigationStore.navigate(activeViewSetting.getSnapshot()));
