@@ -1020,7 +1020,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
     setHistoryWindow((w) => (w >= back ? w : (HISTORY_WINDOW_OPTIONS.find((n) => n >= back) ?? DEFAULT_HISTORY_WINDOW)));
     setExpansion(captureTraceExpansion("sequential", ring.get(at)));
     setScrollTarget(jump);
-  }, [active, jump]);
+  }, [active, jump, setFilter, setHistoryWindow, setMode]);
 
   useEffect(() => {
     if (!jumpNote) return;
