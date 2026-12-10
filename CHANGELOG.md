@@ -13,6 +13,7 @@ below.
 
 - **Your ARXML and diagnostic database come back at start.** The diagnostic database (ODX-D, PDX or DEXT) you last imported on the DoIP page, or an agent imported with `diag_db_import`, is now imported again when RadEAU starts, like the last ARXML network description already was. If a file has moved, the app still starts and the DoIP page says which file did not come back; put it back and it loads at the next start (VU-037).
 - **Agents set the plotted signals.** New automation and MCP methods `plot_get`, `plot_set`, `plot_add` and `plot_remove` read and change the signals plotted in the Signals view: per pane (two when split), named `Service.Event.Signal` or by ids, shown hidden with `visible: false`. A change answers once the window shows it (`applied`), with each signal's colour; `plot_get` also sees what the user dragged in. Not supported by `radeau-headless`, which has no graph (AU-026..AU-028).
+- **`doip-ecu-sim` no longer refuses a fast first request.** The simulator registered the tester only after it had sent the routing activation response, so a request sent at once could get diagnostic NACK 0x02 (invalidSourceAddress). It now registers first.
 
 ## v0.1.39 — 2026-12-07
 
