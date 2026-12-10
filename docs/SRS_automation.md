@@ -52,7 +52,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `recording_status` | — | recording state (`recording:state` shape) | `recording_state` |
 | `recording_list` | — | `[{path, bytes, frames, startedMs}]` | `recording_list` |
 | `export_jsonl` | `{path, from: {kind:"ring"} \| {kind:"file", path}}` | `{frames, bytes, path}` | `export::export_jsonl` |
-| `replay_open` | `{path}` | `ReplayInfo` | `replay::replay_open` (also selects the file as the session source, 1×) |
+| `replay_open` | `{path, set?}` | `ReplayInfo` (with `set: {parts, gaps}` for a rotated recording, CP-043) | `replay::replay_open` (also selects the file as the session source, 1×; a part of a rotated recording opens its whole set unless `set` is false) |
 | `replay_play` / `replay_pause` / `replay_step` | — | `ReplayPosition` | `replay::*` (play starts the replay session when none runs) |
 | `replay_seek` | `{tNs}` | `ReplayPosition` | `replay::replay_seek` |
 | `replay_set_speed` | `{speed: number \| null}` | `ReplayPosition` | `replay::replay_set_speed` (also between `replay_open` and the first play: the replay starts at that speed, CP-033) |

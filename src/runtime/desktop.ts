@@ -777,6 +777,14 @@ export interface ReplayInfo {
   cut: boolean;
   /** CP-041: the open summary (absent from builds before v0.1.45). */
   summary?: CaptureSummary;
+  /** CP-043: the parts of a rotated recording opened as this one file. */
+  set?: RecordingSet;
+}
+
+/** CP-043: a rotated recording read as one: parts in order, and where it stops short. */
+export interface RecordingSet {
+  parts: { path: string; firstFrame: number; frames: number }[];
+  gaps: string[];
 }
 
 /** CP-041: what a capture file holds, like capinfos. */
@@ -1069,12 +1077,13 @@ export function traceAnalyze(
   return invoke<AnalysisReport>("trace_analyze", args);
 }
 
-/** Opens/prepares a replay file (CP-020). Browser mode rejects honestly. */
-export function replayOpen(path: string): Promise<ReplayInfo> {
+/** Opens/prepares a replay file (CP-020); a part of a rotated recording opens
+ * its whole set unless `set` is false (CP-043). Browser mode rejects honestly. */
+export function replayOpen(path: string, set?: boolean): Promise<ReplayInfo> {
   if (!isDesktop()) {
     return Promise.reject(new Error("replay is desktop-app only"));
   }
-  return invoke<ReplayInfo>("replay_open", { path });
+  return invoke<ReplayInfo>("replay_open", set === undefined ? { path } : { path, set });
 }
 
 export function replayPlay(): Promise<void> {

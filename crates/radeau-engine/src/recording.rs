@@ -914,6 +914,43 @@ pub(crate) fn list_recordings(state: &RecordingState) -> Vec<RecordingInfo> {
         .collect()
 }
 
+/// CP-043 tests: records `frames` through the recorder (its writer thread,
+/// names and rotation) into `dir` and returns the files written, in order.
+#[cfg(test)]
+pub(crate) fn record_for_test(
+    dir: &std::path::Path,
+    rotate_mib: u32,
+    started: SystemTime,
+    frames: impl IntoIterator<Item = (u64, u8, Vec<u8>)>,
+) -> Vec<PathBuf> {
+    let state = RecordingState::default();
+    *state.dir.lock().unwrap() = dir.to_path_buf();
+    state.rotate_mib.store(rotate_mib, Ordering::Release);
+    state.armed.store(true, Ordering::Release);
+    state.begin_inner(RecordingMeta::fallback(started)).unwrap();
+    let handle = state.handle().unwrap();
+    for (n, (ts_ns, dir, wire)) in frames.into_iter().enumerate() {
+        handle.push(ts_ns, dir, wire);
+        if n % 1_024 == 1_023 {
+            // Never let the queue drop: wait for the writer to drain it.
+            while handle.queue.0.lock().unwrap().entries.len() > 1_024 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+    assert_eq!(
+        handle.counters.dropped.load(Ordering::Relaxed),
+        0,
+        "recorder dropped frames"
+    );
+    state.end_inner();
+    let files: Vec<PathBuf> = (0..1_000)
+        .map(|part| dir.join(file_name(started, part)))
+        .take_while(|p| p.exists())
+        .collect();
+    files
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

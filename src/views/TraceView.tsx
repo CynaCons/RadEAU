@@ -991,6 +991,8 @@ function TraceFileStrip({ active }: { active: boolean }) {
     : "";
   const skipped = summary?.skipped.reduce((n, s) => n + s.frames, 0) ?? 0;
   const frames = file.info?.frames ?? 0;
+  // CP-043: a rotated recording is listed as one file across its parts.
+  const set = file.info?.set;
   return (
     <Box sx={FILE_STRIP_SX} data-testid="trace-file-strip">
       <Chip
@@ -999,7 +1001,7 @@ function TraceFileStrip({ active }: { active: boolean }) {
         label="File"
         sx={{ height: 20, fontSize: 11, color: "var(--info)", borderColor: "var(--info)" }}
       />
-      <Tooltip title={file.path}>
+      <Tooltip title={set ? set.parts.map((p) => p.path).join("\n") : file.path}>
         <Typography
           sx={{ fontSize: 12, fontFamily: "var(--font-mono)", maxWidth: 360 }}
           noWrap
@@ -1012,6 +1014,7 @@ function TraceFileStrip({ active }: { active: boolean }) {
         {file.filtered && !file.filtering
           ? `${file.total.toLocaleString("en-US")} of ${frames.toLocaleString("en-US")} frames match`
           : `${frames.toLocaleString("en-US")} frames`}
+        {set ? ` · ${set.parts.length} ${set.parts.length === 1 ? "part" : "parts"}` : ""}
         {links ? ` · ${links}` : ""}
         {summary?.compressed ? " · gzip" : ""}
         {skipped > 0 ? ` · ${skipped.toLocaleString("en-US")} skipped` : ""}
@@ -1019,6 +1022,17 @@ function TraceFileStrip({ active }: { active: boolean }) {
           ? ` · filtering the whole file…${file.filterProgress === null ? "" : ` ${Math.floor(file.filterProgress * 100)} %`}`
           : ""}
       </Typography>
+      {set && set.gaps.length > 0 ? (
+        <Tooltip title={set.gaps.join("\n")}>
+          <Typography
+            sx={{ fontSize: 12, color: "var(--warning)", maxWidth: 360 }}
+            noWrap
+            data-testid="trace-file-set-gap"
+          >
+            set stops at {set.gaps[0]}
+          </Typography>
+        </Tooltip>
+      ) : null}
       {file.error ? (
         <Typography sx={{ fontSize: 12, color: "var(--error)" }} noWrap>
           {file.error}

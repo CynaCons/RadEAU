@@ -531,10 +531,15 @@ fn export_jsonl_schema() -> Value {
 }
 
 fn replay_open_schema() -> Value {
-    object_schema(&[(
-        "path",
-        json!({ "type": "string", "description": "Absolute path of a .pcap or .pcapng file" }),
-    )])
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "Absolute path of a .pcap or .pcapng file" },
+            "set": { "type": "boolean", "description": "For a part of a rotated RadEAU recording (radeau-<start>.pcapng, -001, -002 ...): true (default) opens the whole set as one file, false opens this part alone" }
+        },
+        "required": ["path"],
+        "additionalProperties": false
+    })
 }
 
 fn replay_seek_schema() -> Value {
@@ -1306,7 +1311,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "replay_open",
-        description: "Open a capture file for replay: RadEAU's own recordings and Wireshark files (.pcap, .pcapng, .cap, gzip-compressed .gz; link types Ethernet, Linux cooked SLL/SLL2, raw IP, loopback; several sections and interfaces). Prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment) and `summary`, like capinfos: format, compressed, sections, links (interface name, linkType, linkName, read), skipped frames by reason (interfaces of link types not read), oversizeCut, comments. It becomes the session source at 1x speed; call replay_play to start, or read it whole without playing through trace_query/trace_frame with from {kind:\"file\", path} and signal_samples.",
+        description: "Open a capture file for replay: RadEAU's own recordings and Wireshark files (.pcap, .pcapng, .cap, gzip-compressed .gz; link types Ethernet, Linux cooked SLL/SLL2, raw IP, loopback; several sections and interfaces). Prepares a seek index and returns its metadata (frames, first/last timestamp, duration in ns, interfaces, section comment) and `summary`, like capinfos: format, compressed, sections, links (interface name, linkType, linkName, read), skipped frames by reason (interfaces of link types not read), oversizeCut, comments. A part of a rotated recording opens its whole set as one file (frame numbers and times run on; `set` lists the parts with their first frame and frame count, and `gaps` names a missing, unreadable or foreign part where the set stops); pass set:false to open one part alone. It becomes the session source at 1x speed; call replay_play to start, or read it whole without playing through trace_query/trace_frame with from {kind:\"file\", path} and signal_samples.",
         schema: replay_open_schema,
     },
     MethodSpec {

@@ -1,13 +1,12 @@
 //! Replay transport (SRS_capture §9, CP-020..023): file prepare with a sparse
 //! seek index, and the shared control a running file replay reads from.
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+use crate::capfile::CapFile as File;
 use crate::host::{Engine, State};
 use serde::Serialize;
 
@@ -37,6 +36,27 @@ pub struct ReplayInfo {
     pub cut: bool,
     /// CP-041: the open summary, as capinfos shows it.
     pub summary: CaptureSummary,
+    /// CP-043: the parts of a rotated recording read as this one file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set: Option<SetSummary>,
+}
+
+/// CP-043: a rotated recording opened as one: its parts in order and where
+/// the set stops short (a missing, unreadable or foreign part).
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SetSummary {
+    pub parts: Vec<SetPart>,
+    pub gaps: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPart {
+    pub path: String,
+    /// Index of the part's first frame in the set (frame numbers run on).
+    pub first_frame: u64,
+    pub frames: u64,
 }
 
 /// CP-041: what a capture file holds — interfaces with their link types,
@@ -79,6 +99,7 @@ pub(crate) fn capture_summary(
     path: &str,
     reader: &radeau_pcap::PcapReader,
     first_bytes: &[u8],
+    file_bytes: u64,
 ) -> CaptureSummary {
     CaptureSummary {
         format: match first_bytes.get(..4) {
@@ -87,7 +108,7 @@ pub(crate) fn capture_summary(
             None => "empty",
         },
         compressed: crate::capfile::is_gzip(path),
-        file_bytes: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+        file_bytes,
         sections: reader.sections(),
         links: reader
             .interfaces()
@@ -576,11 +597,12 @@ pub fn reader_at(
 /// memory (a 64 KiB read buffer plus one checkpoint per 5,000 frames),
 /// progress at most every 250 ms for files above 16 MiB.
 pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIndex), String> {
-    let path_ref = Path::new(path);
-    let total = std::fs::metadata(path_ref)
-        .map_err(|error| format!("stat {path}: {error}"))?
-        .len();
+    let set = crate::capfile::rotated_set(path);
     let mut file = crate::capfile::open(path)?;
+    let total = file.len();
+    // CP-043: every part of a set is one pcapng section; the frame index at
+    // which each section starts splits the frames by part.
+    let mut section_first: Vec<u64> = Vec::new();
     let mut reader = radeau_pcap::PcapReader::new();
     let mut scratch = vec![0u8; PREPARE_CHUNK];
     let mut checkpoints = Vec::new();
@@ -602,6 +624,9 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
                         byte_offset: reader.last_record_offset(),
                         header: Arc::clone(&header),
                     });
+                }
+                while section_first.len() < reader.sections() as usize {
+                    section_first.push(frames);
                 }
                 first.get_or_insert(record.ts_ns);
                 last = last.max(record.ts_ns);
@@ -638,16 +663,40 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
     }
     let first = first.unwrap_or(0);
     let last = last.max(first);
+    let set = set.map(|set| SetSummary {
+        parts: set
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(i, part)| {
+                let first_frame = section_first.get(i).copied().unwrap_or(frames);
+                let next = section_first.get(i + 1).copied().unwrap_or(frames);
+                SetPart {
+                    path: part.to_string_lossy().into_owned(),
+                    first_frame,
+                    frames: next.saturating_sub(first_frame),
+                }
+            })
+            .collect(),
+        gaps: set.gaps,
+    });
+    let mut interfaces = reader.interface_names();
+    if set.is_some() {
+        // The parts repeat the session's interfaces: list each once.
+        let mut seen = std::collections::HashSet::new();
+        interfaces.retain(|name| seen.insert(name.clone()));
+    }
     let info = ReplayInfo {
         path: path.to_string(),
         frames,
         first_ts_ns: first,
         last_ts_ns: last,
         duration_ns: last - first,
-        interfaces: reader.interface_names(),
+        interfaces,
         comment: reader.section_comment().map(str::to_string),
         cut,
-        summary: capture_summary(path, &reader, &first_bytes),
+        summary: capture_summary(path, &reader, &first_bytes, total),
+        set,
     };
     let index = ReplayIndex {
         info: info.clone(),
@@ -656,12 +705,26 @@ pub fn prepare(path: &str, app: Option<&Engine>) -> Result<(ReplayInfo, ReplayIn
     Ok((info, index))
 }
 
+/// CP-043: a part of a rotated recording opens as its set unless `set` is
+/// false; when that changes how the path reads, the views that read it whole
+/// (Signals, DoIP console) start over.
+fn choose_set(app: &Engine, path: &str, set: Option<bool>) {
+    if crate::capfile::set_single(path, set == Some(false)) {
+        app.state::<crate::signals::SignalSourceState>()
+            .forget_file(path);
+        app.state::<crate::doip_console::DoipConsoleState>()
+            .forget_file(path);
+    }
+}
+
 /// CP-020: prepares on the blocking pool — never on the main thread.
 pub async fn replay_open(
     state: State<'_, ReplayState>,
     app: Engine,
     path: String,
+    set: Option<bool>,
 ) -> Result<ReplayInfo, String> {
+    choose_set(&app, &path, set);
     let task_app = app.clone();
     let task_path = path.clone();
     let (info, index) = crate::host::spawn_blocking(move || prepare(&task_path, Some(&task_app)))
@@ -687,7 +750,9 @@ pub(crate) fn replay_open_blocking(
     state: &ReplayState,
     app: &Engine,
     path: String,
+    set: Option<bool>,
 ) -> Result<ReplayInfo, String> {
+    choose_set(app, &path, set);
     let (info, index) = prepare(&path, Some(app))?;
     state
         .prepared
@@ -952,6 +1017,7 @@ mod tests {
             comment: None,
             cut: false,
             summary: CaptureSummary::default(),
+            set: None,
         };
         let control = ReplayControl::new(info, Some(1.0));
         control.pause();
@@ -1020,6 +1086,7 @@ mod tests {
             comment: None,
             cut: false,
             summary: CaptureSummary::default(),
+            set: None,
         };
         let control = ReplayControl::new(info, None);
         assert_eq!(control.sleep_until_due(1_000_000), None);

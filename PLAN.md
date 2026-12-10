@@ -424,9 +424,10 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.60 — A rotated recording plays as one
 **Goal:** A recording rotated into several files (CP-018) opens, replays, lists and plots as one; v0.1.46 found the parts only replay one by one. ID: CP-043 (new).
-- [ ] Set detection in `radeau-pcap` / `capfile.rs` (name pattern + session comment), a reader chaining the parts with continuous times and frame numbers, missing part named (CP-043) [agent: claude]
-- [ ] Replay, seek across parts, time bar, Trace file mode index, Signals whole-file read and DoIP console on the set; `replay_open {path, set?}` (CP-043) [agent: claude]
-- [ ] `scripts/recorder-check.py rotated` replays the set as one and equals the live trace; unit test with a 3-part simulator set and a missing middle part [agent: claude]
+- [x] Set detection in `radeau-pcap` / `capfile.rs` (name pattern + session comment), a reader chaining the parts with continuous times and frame numbers, missing part named (CP-043) [agent: claude]
+- [x] Replay, seek across parts, time bar, Trace file mode index, Signals whole-file read and DoIP console on the set; `replay_open {path, set?}` (CP-043) [agent: claude]
+- [x] `scripts/recorder-check.py rotated` replays the set as one and equals the live trace; unit test with a 3-part simulator set and a missing middle part [agent: claude]
+- Done (v0.1.60): `capfile::open` chains the parts of a set as the sections of one pcapng stream, so every reader (replay, seek index, Trace file mode, Signals, DoIP console, SD/PTP state, analysis, export) takes the set with no change of its own. Unit: a 3-part set made by the recorder equals the unrotated recording from any part (rows, seek across the boundary, whole-file frames, VehicleSpeed samples); a missing middle part and a foreign part are named and end the set. Running app: a 50 s simulator recording in 5 parts (19,892 frames) opened from its middle part replays equal to the live trace, lists No. 1–19,892 and gives 5,004 VehicleSpeed samples, the sum of its parts. Not built: picking several files in the open dialog (the name pattern decides).
 
 ### v0.1.61 — Verify the graphing requirements
 **Goal:** 30 graphing requirements are Implemented without the evidence their acceptance criteria ask for (8 have no test at all: GR-003, GR-006, GR-008, ZM-003, LM-001, LM-002, LM-004, MG-003). Write the tests, fix what fails, flip to Verified only what is shown. IDs: GR-001..GR-013 (except GR-006, done in v0.1.50), ZM-001..003, AS-001..004, LM-001, LM-002, LM-004, LM-005, MG-001..003, MG-005.

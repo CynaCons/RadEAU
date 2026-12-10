@@ -1,9 +1,9 @@
 //! Static-dispatch capture channels (CP-001). Network and file parsing live here;
 //! classification, retention, batching, and statistics stay in `capture`.
 
+use crate::capfile::CapFile as File;
 #[cfg(debug_assertions)]
 use std::collections::VecDeque;
-use std::fs::File;
 use std::io::{self, Read};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;

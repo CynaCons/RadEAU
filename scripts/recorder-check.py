@@ -27,7 +27,10 @@ CP-042 (second pass, 2026-12-10) adds three modes:
   scripts/recorder-check.py rotated --seconds 50
       # settings.json "recording": {"rotateMib": 1} before the app starts; the
       # simulator recording rotates, every part replays alone and the parts in
-      # order equal the live trace
+      # order equal the live trace; CP-043 (v0.1.60): the set opened from its
+      # middle part replays as one equal to the live trace (times included),
+      # lists every frame in the Trace file mode (No. 1 to the last) and gives
+      # the samples of its parts read alone
   scripts/recorder-check.py reopen --file DOIP.pcapng --signals-file SIM.pcapng
       # after a restart: the Trace file list, the DoIP console and a signal read
       # from files without playing them
@@ -192,8 +195,11 @@ def source_spec(args):
             "rules": args.rule}
 
 
-def replay(rpc, path, speed):
-    rpc("replay_open", {"path": path})
+def replay(rpc, path, speed, set_=None, info=None):
+    params = {"path": path} if set_ is None else {"path": path, "set": set_}
+    opened = rpc("replay_open", params)
+    if info is not None:
+        info.update(opened)
     # CP-033: the speed is accepted before the first play.
     rpc("replay_set_speed", {"speed": speed})
     t0 = time.time()
@@ -307,6 +313,21 @@ def check_doip(rpc, args):
     return result
 
 
+VEHICLE_SPEED = [{"service": 0x1104, "event": 0x8001, "signal": "VehicleSpeed"}]
+
+
+def signal_count(rpc):
+    """Every VehicleSpeed sample of the opened recording, read whole."""
+    q, n = {"keys": VEHICLE_SPEED}, 0
+    for _ in range(10_000):
+        s = rpc("signal_samples", q)
+        n += len(s["t"])
+        if not s.get("more"):
+            return n
+        q = {"keys": VEHICLE_SPEED, "after": s.get("next"), "generation": s.get("generation")}
+    raise RuntimeError("signal_samples never ended")
+
+
 def check_rotated(rpc, args):
     status = rpc("recording_status")
     before = {f["path"] for f in rpc("recording_list")}
@@ -318,20 +339,53 @@ def check_rotated(rpc, args):
     live = trace_rows(rpc)
     files = sorted((resolve(f["path"], args.app_cwd) for f in rpc("recording_list")
                     if f["path"] not in before), key=lambda p: (len(p), p))
-    parts, rows = [], []
+    parts, rows, samples = [], [], 0
     for p in files:
-        got, _ = replay(rpc, p, None)
+        # CP-042: each part alone (set: false since CP-043 opens the set).
+        got, _ = replay(rpc, p, None, set_=False)
+        n = signal_count(rpc)
+        samples += n
         parts.append({"file": os.path.basename(p), "epbs": len(read_pcapng(p)),
-                      "replayRows": len(got), "bytes": os.path.getsize(p)})
+                      "replayRows": len(got), "bytes": os.path.getsize(p), "samples": n})
         rows += got
     # Each part replays on its own time axis: compare everything but the time.
     fields = tuple(f for f in FIELDS if f != "tNs")
     in_order = [row_key(r, fields) for r in rows] == [row_key(r, fields) for r in live[:len(rows)]]
+    epbs = sum(p["epbs"] for p in parts)
+    # CP-043: the set opened from its middle part plays, lists and plots as one.
+    middle = files[len(files) // 2]
+    info = {}
+    whole, took = replay(rpc, middle, None, info=info)
+    diff = first_difference(live[:len(whole)], whole)
+    src = {"kind": "file", "path": middle}
+    first = rpc("trace_query", {"from": src, "limit": 1})
+    last = rpc("trace_query", {"from": src, "limit": 1, "afterIdx": epbs - 1})
+    set_info = info.get("set") or {}
+    one = {
+        "openedFrom": os.path.basename(middle),
+        "frames": info.get("frames"),
+        "setParts": [(os.path.basename(p["path"]), p["firstFrame"], p["frames"])
+                     for p in set_info.get("parts", [])],
+        "gaps": set_info.get("gaps"),
+        "replayRows": len(whole), "replaySeconds": round(took, 2),
+        "replayEqualsLive": diff is None,
+        "traceFileTotal": first.get("total"),
+        "traceFileFirstNo": first["rows"][0]["idx"] if first["rows"] else None,
+        "traceFileLastNo": last["rows"][0]["idx"] if last["rows"] else None,
+        "signalSamples": signal_count(rpc),
+    }
+    if diff:
+        one["firstDifference"] = diff
     result = {"source": "rotated", "rotateMib": status.get("rotateMib"), "liveRows": len(live),
               "parts": parts, "partsInOrderEqualLive": in_order,
-              "liveRowsAfterStop": len(live) - len(rows)}
-    result["ok"] = len(parts) > 1 and in_order and all(
-        p["epbs"] == p["replayRows"] for p in parts)
+              "liveRowsAfterStop": len(live) - len(rows), "asOne": one}
+    result["ok"] = (len(parts) > 1 and in_order
+                    and all(p["epbs"] == p["replayRows"] for p in parts)
+                    and one["frames"] == epbs and len(one["setParts"]) == len(parts)
+                    and not one["gaps"] and one["replayEqualsLive"]
+                    and one["replayRows"] == epbs and one["traceFileTotal"] == epbs
+                    and one["traceFileFirstNo"] == 1 and one["traceFileLastNo"] == epbs
+                    and one["signalSamples"] == samples and samples > 0)
     return result
 
 

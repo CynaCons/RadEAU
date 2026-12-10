@@ -124,7 +124,7 @@ pub(crate) struct FileFrame {
 pub(crate) struct FileCursor<'a> {
     path: &'a str,
     index: &'a ReplayIndex,
-    file: Option<std::fs::File>,
+    file: Option<crate::capfile::CapFile>,
     reader: radeau_pcap::PcapReader,
     next: u64,
     scratch: Vec<u8>,
@@ -616,6 +616,90 @@ mod tests {
         ));
         std::fs::write(&path, w.into_inner()).unwrap();
         path.to_str().unwrap().to_string()
+    }
+
+    /// Every row of a file, paged as the Trace file mode reads it.
+    fn all_rows(replay: &ReplayState, path: &str) -> Vec<serde_json::Value> {
+        let files = TraceFileState::default();
+        let frames = replay.index_for(path).unwrap().info.frames;
+        let mut rows = Vec::new();
+        let mut start = 0;
+        while start < frames {
+            let page = trace_file_page(
+                replay,
+                &files,
+                None,
+                &FilePageQuery {
+                    path: path.to_string(),
+                    start,
+                    count: MAX_PAGE,
+                    filter: None,
+                },
+            )
+            .unwrap();
+            rows.push(serde_json::to_value(&page.batch).unwrap());
+            start += u64::from(MAX_PAGE);
+        }
+        rows
+    }
+
+    #[test]
+    fn cp_043_a_three_part_set_lists_and_seeks_as_the_unrotated_recording() {
+        // CP-043: a recording rotated into 3 parts, opened from any part,
+        // lists the same rows (frame numbers, times, decode) as the same
+        // frames recorded unrotated, and seeks across a part boundary.
+        let (whole, parts) = crate::capfile::test_rotated_recording();
+        let whole = whole.to_str().unwrap();
+        let replay = ReplayState::default();
+        let want = replay.index_for(whole).unwrap();
+        let want_rows = all_rows(&replay, whole);
+        let mut analysed = Vec::new();
+        crate::analysis::for_each_file_frame(whole, |f, w| {
+            analysed.push((f.idx, f.t_s, w.to_vec()))
+        })
+        .unwrap();
+        for part in parts {
+            let path = part.to_str().unwrap();
+            let index = replay.index_for(path).unwrap();
+            assert_eq!(index.info.frames, want.info.frames);
+            assert_eq!(index.info.first_ts_ns, want.info.first_ts_ns);
+            assert_eq!(index.info.duration_ns, want.info.duration_ns);
+            assert_eq!(index.info.interfaces, want.info.interfaces);
+            let set = index.info.set.as_ref().unwrap();
+            assert_eq!(set.parts.len(), 3);
+            assert!(set.gaps.is_empty());
+            assert_eq!(
+                set.parts.iter().map(|p| p.frames).sum::<u64>(),
+                want.info.frames
+            );
+            assert!(all_rows(&replay, path) == want_rows, "{path}");
+            // The whole-file readers (analysis, SD and PTP state) too.
+            let mut got = Vec::new();
+            crate::analysis::for_each_file_frame(path, |f, w| got.push((f.idx, f.t_s, w.to_vec())))
+                .unwrap();
+            assert!(got == analysed, "{path}");
+        }
+        // Seek to the first frame of part 2 and to the frame before it.
+        let path = parts[0].to_str().unwrap();
+        let index = replay.index_for(path).unwrap();
+        let boundary = index.info.set.as_ref().unwrap().parts[1].first_frame;
+        assert!(boundary > 0);
+        let mut reader = radeau_pcap::PcapReader::new();
+        reader.push(&std::fs::read(whole).unwrap());
+        reader.finish();
+        let ts: Vec<u64> = std::iter::from_fn(|| reader.next_record().ok().flatten())
+            .map(|r| r.ts_ns - index.info.first_ts_ns)
+            .collect();
+        for frame in [boundary - 1, boundary, boundary + 1] {
+            let t_ns = ts[frame as usize];
+            // The first frame at or after the target (equal times: the first).
+            let expect = ts.partition_point(|t| *t < t_ns) as u64;
+            let seek = crate::replay::open_at(path, &index, t_ns).unwrap();
+            assert_eq!(seek.frame, expect, "frame {frame}");
+            let record = seek.pending.unwrap();
+            assert_eq!(record.wire, analysed[expect as usize].2, "frame {frame}");
+            assert_eq!(record.ts_ns - index.info.first_ts_ns, t_ns, "frame {frame}");
+        }
     }
 
     #[test]
