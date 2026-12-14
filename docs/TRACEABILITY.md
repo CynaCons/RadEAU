@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**377 requirements** — Implemented 4 · Superseded 13 · Verified 360
+**378 requirements** — Implemented 4 · Superseded 13 · Verified 361
 
 ## SRS_analysis.md
 
@@ -110,6 +110,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/tcp_stream.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-livecap/src/lib.rs` |
 | CP-043 | Verified | A rotated recording plays as one: opening any part of a set (`radeau-<start>.pcapng`, `…-001.pcapng`, `…-00… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/recording.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
+| CP-044 | Verified | An opened capture file can be closed: **Close file** on the replay time bar and on the Trace file strip (an… | `crates/radeau-engine/src/replay.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/runtime/sessionStore.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/shell/ReplayTimeBar.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/captureSource.test.ts`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
 
 ## SRS_diagnostics.md
 

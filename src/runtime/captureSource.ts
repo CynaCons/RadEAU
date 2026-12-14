@@ -385,6 +385,23 @@ export function sourceKindLabel(kind: SourceKind): string {
   }
 }
 
+/** CP-044: what "Close file" does now, said before the click. */
+export function closeFileTooltip(s: {
+  running: boolean;
+  sourceKind: SourceKind;
+  fileReturnKind: SourceKind;
+}): string {
+  if (s.sourceKind !== "pcap") {
+    return s.running
+      ? "Close the file; the Trace shows the running capture again"
+      : "Close the file; the Trace shows the frame ring again";
+  }
+  const back = sourceKindLabel(s.fileReturnKind);
+  return s.running
+    ? `Stop the replay, close the file and go back to ${back}`
+    : `Close the file and go back to ${back}`;
+}
+
 /**
  * Default Interface source: Dev generator when the build exposes it; else
  * Physical interface when Npcap/libpcap is Installed; else pcap file.

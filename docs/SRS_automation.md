@@ -57,6 +57,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `replay_seek` | `{tNs}` | `ReplayPosition` | `replay::replay_seek` |
 | `replay_set_speed` | `{speed: number \| null}` | `ReplayPosition` | `replay::replay_set_speed` (also between `replay_open` and the first play: the replay starts at that speed, CP-033) |
 | `replay_status` | — | `{info, position}` | replay state |
+| `replay_close` | — | `{path, stopped}` | `replay::replay_close` (CP-044: stops a replay of the file, keeps any other capture running, Signals and DoIP console back to the ring; the UI restores the source used before the file) |
 | `trace_query` | AU-005, `filter` (TR-028) | AU-005 | core frame ring (`rows::QueryFilters`, `filter_expr::parse`) |
 | `trace_frame` | `{idx}` | `FrameDetail` | `dissect::frame_detail` |
 | `trace_stats` | — | AU-007 | ring + session + stats |

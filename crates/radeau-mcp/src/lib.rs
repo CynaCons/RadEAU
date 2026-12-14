@@ -1437,6 +1437,11 @@ const METHODS: &[MethodSpec] = &[
         schema: empty_object_schema,
     },
     MethodSpec {
+        name: "replay_close",
+        description: "Close the opened capture file: a running replay of it is stopped (a capture from any other source keeps running), the Trace leaves file mode, and the Signals view and DoIP console read the frame ring again. The UI's capture source goes back to the one used before the file was opened. Returns {path (the file that was open, or null), stopped}.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
         name: "trace_query",
         description: "Read frames from RadEAU's in-memory frame ring (the most recent ~65k frames of the current or last session) as compact rows {idx, tNs, dir, len, protocol, name, type, key, src, dst}. Filters combine with AND: protocols (e.g. [\"SOME/IP\",\"SD\",\"gPTP\",\"DoIP\",\"ARP\",\"DNS\"], case-insensitive), nameContains (case-insensitive substring of the name column, e.g. a service or signal name), key (exact row key), dir (rx|tx|unknown), fromNs/toNs (session-relative ns), afterIdx (page after this frame idx). Each row also carries `utc`, the frame's absolute time on the capture source's clock (RFC 3339 UTC, ns). Returns at most `limit` rows (default 100, max 500), `total` matching rows, `nextIdx` to pass as afterIdx for the next page, and the ring span. Use trace_frame on an idx for its full dissection. from {kind:\"file\", path} reads a whole capture file instead (a Wireshark pcap/pcapng/.gz, any length, no replay needed): idx is then the frame number from 1 as in Wireshark, tNs is relative to the file's first frame and ring is the file's span.",
         schema: trace_query_schema,
@@ -1763,6 +1768,7 @@ mod tests {
         "replay_seek",
         "replay_set_speed",
         "replay_status",
+        "replay_close",
         "trace_query",
         "trace_frame",
         "trace_stats",

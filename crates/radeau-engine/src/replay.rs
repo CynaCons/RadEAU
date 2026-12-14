@@ -769,6 +769,59 @@ pub(crate) fn replay_open_blocking(
     Ok(info)
 }
 
+/// CP-044: what `replay_close` did.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayClosed {
+    /// The file that was open, if any.
+    pub path: Option<String>,
+    /// True when a replay of that file was running and was stopped.
+    pub stopped: bool,
+}
+
+/// CP-044: closes the opened recording. A running replay of a file is
+/// stopped; a capture from any other source keeps running. The Signals
+/// view and the DoIP console go back to the frame ring, and `replay:closed`
+/// tells every window (and the UI after an agent's call) to drop the file.
+pub fn replay_close(
+    state: &ReplayState,
+    capture: &crate::capture::CaptureState,
+    app: &Engine,
+) -> Result<ReplayClosed, String> {
+    let replaying = matches!(
+        capture.current_source(),
+        Some(crate::capture::SourceSpec::Pcap { .. })
+    );
+    let mut stopped = false;
+    if replaying && crate::capture::stop_session(capture).is_ok() {
+        stopped = true;
+        crate::automation::emit_capture_state(app, false, None);
+    }
+    let path = state
+        .last_opened
+        .lock()
+        .map_err(|_| "replay state poisoned")?
+        .take();
+    *state
+        .pending_speed
+        .lock()
+        .map_err(|_| "replay state poisoned")? = None;
+    *state
+        .last_position
+        .lock()
+        .map_err(|_| "replay state poisoned")? = None;
+    *state.live.lock().map_err(|_| "replay state poisoned")? = None;
+    app.state::<crate::signals::SignalSourceState>()
+        .clear_file();
+    if let Some(path) = &path {
+        app.state::<crate::doip_console::DoipConsoleState>()
+            .forget_file(path);
+    }
+    let closed = ReplayClosed { path, stopped };
+    crate::automation::emit_replay_closed(app, &closed);
+    Ok(closed)
+}
+
 pub fn replay_play(
     state: State<ReplayState>,
     capture: State<crate::capture::CaptureState>,
@@ -1130,6 +1183,67 @@ mod tests {
             assert_eq!(seek.frame, target);
             assert_eq!(seek.pending.unwrap().wire, vec![target as u8; 60]);
         }
+        let _ = std::fs::remove_file(path);
+    }
+
+    struct Collect(Mutex<Vec<(String, String)>>);
+    impl crate::host::EventSink for Collect {
+        fn emit(&self, event: &str, payload: &serde_json::value::RawValue) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((event.to_string(), payload.get().to_string()));
+        }
+    }
+
+    #[test]
+    fn cp_044_close_stops_the_replay_and_drops_the_file() {
+        let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+        let app = Engine::new(crate::host::Paths::default(), Some(sink.clone()));
+        let path = temp_pcap("close", 50);
+        let path_s = path.to_str().unwrap().to_string();
+        let replay = app.state::<ReplayState>();
+        let capture = app.state::<crate::capture::CaptureState>();
+        let signals = app.state::<crate::signals::SignalSourceState>();
+
+        // Nothing open: closing is harmless.
+        let closed = replay_close(replay.inner(), capture.inner(), &app).unwrap();
+        assert_eq!(closed.path, None);
+        assert!(!closed.stopped);
+
+        replay_open_blocking(replay.inner(), &app, path_s.clone(), None).unwrap();
+        assert_eq!(signals.file_path().as_deref(), Some(path_s.as_str()));
+        replay_play_inner(replay.inner(), capture.inner(), &app).unwrap();
+        assert!(matches!(
+            capture.current_source(),
+            Some(crate::capture::SourceSpec::Pcap { .. })
+        ));
+
+        let closed = replay_close(replay.inner(), capture.inner(), &app).unwrap();
+        assert_eq!(closed.path.as_deref(), Some(path_s.as_str()));
+        assert!(closed.stopped);
+        assert!(capture.current_source().is_none());
+        assert_eq!(signals.file_path(), None);
+        assert!(replay.last_opened().is_none());
+        let status = replay.automation_status();
+        assert!(status.info.is_none() && status.position.is_none());
+        // Play has nothing to start any more.
+        assert!(replay_play_inner(replay.inner(), capture.inner(), &app).is_err());
+        let events = sink.0.lock().unwrap();
+        let closed_event = events
+            .iter()
+            .rev()
+            .find(|(e, _)| e == "replay:closed")
+            .expect("replay:closed emitted");
+        assert!(
+            closed_event.1.contains("\"stopped\":true"),
+            "{}",
+            closed_event.1
+        );
+        assert!(events
+            .iter()
+            .any(|(e, p)| e == "capture:state" && p.contains("\"running\":false")));
+        drop(events);
         let _ = std::fs::remove_file(path);
     }
 }

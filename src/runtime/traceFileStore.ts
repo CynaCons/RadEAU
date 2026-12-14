@@ -7,6 +7,7 @@
  */
 
 import {
+  onReplayClosed,
   onReplayOpened,
   onTraceFileFilterProgress,
   traceFileDistinct,
@@ -167,6 +168,8 @@ export class TraceFileStore {
     if (listen) {
       // TR-025: replay_open (Recorder, a dropped file or an agent) lists the file.
       onReplayOpened((info) => this.open(info));
+      // CP-044: a closed file leaves the Trace (no "List file" offer either).
+      onReplayClosed(() => this.forget());
       // TR-027: the whole-file filter pass reports its progress.
       onTraceFileFilterProgress((p) => {
         if (!this.filtering || p.path !== this.path || p.total <= 0) return;
@@ -201,9 +204,21 @@ export class TraceFileStore {
     this.fetch(0);
   }
 
-  /** "Back to live": the Trace shows the ring again; the file stays opened. */
+  /** Another source started: the Trace shows the ring again; the file can be listed again. */
   close(): void {
     this.path = null;
+    this.reset();
+    this.publish();
+  }
+
+  /** CP-044: the file was closed: back to the ring and nothing to return to. */
+  forget(): void {
+    this.path = null;
+    this.lastPath = null;
+    this.info = null;
+    this.total = 0;
+    this.filtering = false;
+    this.filterProgress = null;
     this.reset();
     this.publish();
   }

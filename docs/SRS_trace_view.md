@@ -155,7 +155,8 @@ a window onto the file itself:
 
 - `replay_open` (Recorder › Open, a file dropped on the window, or an agent)
   switches the Trace to the file: a header strip names the file, its frame
-  count (growing while the index pass runs) and **Back to live**.
+  count (growing while the index pass runs) and **Close file** (CP-044:
+  stops a replay of the file and returns to the source used before it).
 - The core builds a frame index in one background pass: the byte offset of
   every 256th record plus per-frame timestamps in a compact column; a page
   of rows is read by seeking to the nearest checkpoint and decoding forward.

@@ -223,6 +223,15 @@ pub fn dispatch(
             )
             .map_err(encode)
         }
+        "replay_close" => serde_json::to_value(
+            crate::replay::replay_close(
+                app.state::<crate::replay::ReplayState>().inner(),
+                app.state::<crate::capture::CaptureState>().inner(),
+                app,
+            )
+            .map_err(domain)?,
+        )
+        .map_err(encode),
         "replay_play" => serde_json::to_value(
             crate::replay::replay_play_inner(
                 app.state::<crate::replay::ReplayState>().inner(),

@@ -63,6 +63,8 @@ export interface SessionSnapshot {
   readonly stats: CaptureStats | null;
   /** Verbatim start-rejection message; cleared on the next start/stop. */
   readonly lastError: string | null;
+  /** CP-044: the source "Close file" goes back to (the one used before the file). */
+  readonly fileReturnKind: SourceKind;
 }
 
 export class SessionStore {
@@ -83,6 +85,8 @@ export class SessionStore {
   private sessionInfo: CaptureSessionInfo | null = null;
   private stats: CaptureStats | null = null;
   private lastError: string | null = null;
+  /** CP-044: the source in use before a pcap file became the source. */
+  private sourceBeforeFile: SourceKind | null = null;
   private listeners = new Set<() => void>();
   private snapshot: SessionSnapshot;
   private startInFlight: Promise<void> | null = null;
@@ -265,6 +269,7 @@ export class SessionStore {
   setSourceKind(kind: SourceKind): void {
     if (this.running || kind === this.sourceKind) return;
     this.initialSourcePending = false;
+    this.rememberSourceBeforeFile(kind);
     this.sourceKind = kind;
     if (kind === "devgen") this.linkStatus = null;
     this.publish();
@@ -343,9 +348,40 @@ export class SessionStore {
   setPcapSource(path: string, pace: PcapPace = this.pcapPace): void {
     if (this.running) return;
     this.initialSourcePending = false;
+    this.rememberSourceBeforeFile("pcap");
     this.sourceKind = "pcap";
     this.pcapPath = path;
     this.pcapPace = pace;
+    this.publish();
+  }
+
+  /** CP-044: keeps the source a pcap file replaces, so closing the file returns to it. */
+  private rememberSourceBeforeFile(next: SourceKind): void {
+    if (next === "pcap") {
+      if (this.sourceKind !== "pcap") this.sourceBeforeFile = this.sourceKind;
+    } else {
+      this.sourceBeforeFile = null;
+    }
+  }
+
+  /**
+   * CP-044: the source "Close file" selects: the one before the file, else a
+   * physical interface when one was configured, else the simulator link.
+   */
+  private fileReturnKind(): SourceKind {
+    if (this.sourceBeforeFile !== null) return this.sourceBeforeFile;
+    return this.liveInterfaceId !== "" ? "live" : "sim";
+  }
+
+  /**
+   * CP-044: the opened file was closed. A pcap-file source goes back to the
+   * source used before it (no-op while a session runs or for other sources).
+   */
+  leaveFileSource(): void {
+    if (this.running || this.sourceKind !== "pcap") return;
+    this.initialSourcePending = false;
+    this.sourceKind = this.fileReturnKind();
+    this.sourceBeforeFile = null;
     this.publish();
   }
 
@@ -465,6 +501,7 @@ export class SessionStore {
   }
 
   private applySource(source: CaptureSource): void {
+    this.rememberSourceBeforeFile(source.kind);
     this.sourceKind = source.kind;
     switch (source.kind) {
       case "devgen":
@@ -513,6 +550,7 @@ export class SessionStore {
       sessionInfo: this.sessionInfo,
       stats: this.stats,
       lastError: this.lastError,
+      fileReturnKind: this.fileReturnKind(),
     };
   }
 

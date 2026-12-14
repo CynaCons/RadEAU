@@ -8,6 +8,7 @@ const desktopState = vi.hoisted(() => ({
   seekCb: null as ((s: unknown) => void) | null,
   clearedCb: null as ((s: unknown) => void) | null,
   openedCb: null as ((s: unknown) => void) | null,
+  closedCb: null as ((s: unknown) => void) | null,
 }));
 
 vi.mock("../runtime/desktop", () => ({
@@ -21,6 +22,7 @@ vi.mock("../runtime/desktop", () => ({
     comment: "replay comment",
     cut: false,
   })),
+  replayClose: vi.fn(async () => ({ path: "C:\\trace\\fixture.pcapng", stopped: false })),
   replayPlay: vi.fn(async () => {}),
   replayPause: vi.fn(async () => {}),
   replayStep: vi.fn(async () => {}),
@@ -50,6 +52,12 @@ vi.mock("../runtime/desktop", () => ({
       desktopState.openedCb = null;
     };
   }),
+  onReplayClosed: vi.fn((cb: (s: unknown) => void) => {
+    desktopState.closedCb = cb;
+    return () => {
+      desktopState.closedCb = null;
+    };
+  }),
   startCapture: vi.fn(async () => true),
   stopCapture: vi.fn(async () => {}),
   onCaptureSession: vi.fn(() => () => {}),
@@ -65,7 +73,7 @@ vi.mock("../runtime/desktop", () => ({
   dependencyProbe: vi.fn(async () => []),
 }));
 
-import { replayPause, replayPlay, replaySeek, replaySetSpeed, replayStep } from "../runtime/desktop";
+import { replayClose, replayPause, replayPlay, replaySeek, replaySetSpeed, replayStep } from "../runtime/desktop";
 import { replayStore } from "../runtime/replayStore";
 import { sessionStore } from "../runtime/sessionStore";
 import { commitReplaySliderSeek, ReplayTimeBar } from "./ReplayTimeBar";
@@ -112,6 +120,21 @@ describe("ReplayTimeBar", () => {
     await act(async () => sessionStore.setPcapSource("C:\\trace\\fixture.pcapng"));
     expect(host.querySelector('[data-testid="replay-bar"]')).not.toBeNull();
 
+    await unmount(root, host);
+  });
+
+  it("CP-044 Close file hides the bar and returns to the previous source", async () => {
+    sessionStore.setSourceKind("sim");
+    await act(async () => sessionStore.setPcapSource("C:\\trace\\fixture.pcapng"));
+    const { host, root } = await renderBar();
+    const close = host.querySelector<HTMLButtonElement>('[data-testid="replay-close-btn"]');
+    expect(close?.textContent).toBe("Close file");
+    await act(async () => {
+      close?.click();
+    });
+    expect(replayClose).toHaveBeenCalledTimes(1);
+    expect(sessionStore.getSnapshot().sourceKind).toBe("sim");
+    expect(host.querySelector('[data-testid="replay-bar"]')).toBeNull();
     await unmount(root, host);
   });
 

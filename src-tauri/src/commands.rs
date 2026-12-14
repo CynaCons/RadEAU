@@ -243,6 +243,19 @@ pub async fn replay_open(
 }
 
 #[tauri::command]
+pub fn replay_close(
+    engine: tauri::State<'_, Engine>,
+) -> Result<radeau_engine::replay::ReplayClosed, String> {
+    radeau_engine::replay::replay_close(
+        engine.state::<radeau_engine::replay::ReplayState>().inner(),
+        engine
+            .state::<radeau_engine::capture::CaptureState>()
+            .inner(),
+        engine.inner(),
+    )
+}
+
+#[tauri::command]
 pub fn replay_play(
     engine: tauri::State<'_, Engine>,
 ) -> Result<radeau_engine::replay::ReplayPosition, String> {

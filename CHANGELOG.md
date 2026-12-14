@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Close a capture file (CP-044, v0.1.69).** Once a pcap/pcapng file was opened there was no way back: it stayed the capture source, so Start replayed it again, and the Trace's **Back to live** only changed the list, not the source. The replay time bar and the Trace file strip now have **Close file**: it stops a replay of the file, leaves the Trace file mode, points the Signals view and the DoIP console back at the frame ring, and selects again the source used before the file (else a configured physical interface, else the simulator link); the tooltip names that source. A capture from another source keeps running. Agents get the same with `replay_close`.
+
 ## v0.1.68 — 2026-12-10
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to

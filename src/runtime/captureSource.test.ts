@@ -27,6 +27,7 @@ import {
   simSourceAvailable,
   sourceControlsDisabled,
   sourceKindLabel,
+  closeFileTooltip,
   type CaptureStats,
   type InterfaceInfo,
 } from "./captureSource";
@@ -265,5 +266,19 @@ describe("captureSource picker state", () => {
       ),
     ).toBe("Accumulator 3 · Gap 5 · Kernel 7 · Recording 2");
     expect(emptyByClass()).toHaveLength(PROTO_CLASS_COUNT);
+  });
+});
+
+describe("closeFileTooltip (CP-044)", () => {
+  it("names the source the file gives way to, and the replay it stops", () => {
+    expect(closeFileTooltip({ running: false, sourceKind: "pcap", fileReturnKind: "live" })).toBe(
+      "Close the file and go back to Physical interface",
+    );
+    expect(closeFileTooltip({ running: true, sourceKind: "pcap", fileReturnKind: "sim" })).toBe(
+      "Stop the replay, close the file and go back to Simulator link",
+    );
+    expect(closeFileTooltip({ running: true, sourceKind: "live", fileReturnKind: "sim" })).toBe(
+      "Close the file; the Trace shows the running capture again",
+    );
   });
 });
