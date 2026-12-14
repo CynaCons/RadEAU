@@ -5,6 +5,7 @@ const desktopState = vi.hoisted(() => ({
   seekCb: null as ((s: unknown) => void) | null,
   clearedCb: null as ((s: unknown) => void) | null,
   openedCb: null as ((s: unknown) => void) | null,
+  closedCb: null as ((s: unknown) => void) | null,
 }));
 
 vi.mock("./desktop", () => ({
@@ -18,6 +19,7 @@ vi.mock("./desktop", () => ({
     comment: "fixture replay",
     cut: false,
   })),
+  replayClose: vi.fn(async () => ({ path: "C:\\trace\\fixture.pcapng", stopped: false })),
   replayPlay: vi.fn(async () => {}),
   replayPause: vi.fn(async () => {}),
   replayStep: vi.fn(async () => {}),
@@ -47,6 +49,12 @@ vi.mock("./desktop", () => ({
       desktopState.openedCb = null;
     };
   }),
+  onReplayClosed: vi.fn((cb: (s: unknown) => void) => {
+    desktopState.closedCb = cb;
+    return () => {
+      desktopState.closedCb = null;
+    };
+  }),
   startCapture: vi.fn(async () => true),
   stopCapture: vi.fn(async () => {}),
   onCaptureSession: vi.fn(() => () => {}),
@@ -62,7 +70,7 @@ vi.mock("./desktop", () => ({
   dependencyProbe: vi.fn(async () => []),
 }));
 
-import { replayPause, replayPlay, replaySeek, replaySetSpeed, replayStep } from "./desktop";
+import { replayClose, replayPause, replayPlay, replaySeek, replaySetSpeed, replayStep } from "./desktop";
 import { ReplayStore } from "./replayStore";
 import { sessionStore } from "./sessionStore";
 import { traceStore } from "./traceStore";
@@ -161,5 +169,48 @@ describe("ReplayStore", () => {
     });
     expect(sessionStore.getSnapshot().sourceKind).toBe("pcap");
     expect(sessionStore.getSnapshot().pcapPath).toBe("C:\\agent\\opened.pcapng");
+  });
+
+  it("CP-044 closing the file goes back to the source used before it", async () => {
+    sessionStore.setSourceKind("sim");
+    await store.open("C:\\trace\\fixture.pcapng");
+    expect(sessionStore.getSnapshot().sourceKind).toBe("pcap");
+    expect(sessionStore.getSnapshot().fileReturnKind).toBe("sim");
+
+    await store.close();
+    expect(replayClose).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().info).toBeNull();
+    expect(store.getSnapshot().position).toBeNull();
+    expect(sessionStore.getSnapshot().sourceKind).toBe("sim");
+  });
+
+  it("CP-044 stops a running replay before closing the file", async () => {
+    await store.open("C:\\trace\\fixture.pcapng");
+    const running = vi
+      .spyOn(sessionStore, "getSnapshot")
+      .mockReturnValue({ ...sessionStore.getSnapshot(), running: true, sourceKind: "pcap" });
+    const stop = vi.spyOn(sessionStore, "stop").mockResolvedValue();
+    await store.close();
+    running.mockRestore();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(replayClose).toHaveBeenCalledTimes(1);
+    stop.mockRestore();
+  });
+
+  it("CP-044 an agent's replay_close drops the file and restores the source", async () => {
+    sessionStore.setSourceKind("sim");
+    await store.open("C:\\trace\\fixture.pcapng");
+    desktopState.closedCb?.({ path: "C:\\trace\\fixture.pcapng", stopped: true });
+    expect(store.getSnapshot().info).toBeNull();
+    expect(sessionStore.getSnapshot().sourceKind).toBe("sim");
+  });
+
+  it("CP-044 without a remembered source, closing goes to the simulator link", async () => {
+    sessionStore.setSourceKind("pcap");
+    // pcap was picked from devgen, so devgen is remembered: forget it as a restart would.
+    (sessionStore as unknown as { sourceBeforeFile: null }).sourceBeforeFile = null;
+    expect(sessionStore.getSnapshot().sourceKind).toBe("pcap");
+    sessionStore.leaveFileSource();
+    expect(sessionStore.getSnapshot().sourceKind).toBe("sim");
   });
 });

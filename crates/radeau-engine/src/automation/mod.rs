@@ -14,6 +14,7 @@ use serde::Serialize;
 const EVENT_AUTOMATION_CLIENTS: &str = "automation:clients";
 const EVENT_CAPTURE_STATE: &str = "capture:state";
 const EVENT_REPLAY_OPENED: &str = "replay:opened";
+const EVENT_REPLAY_CLOSED: &str = "replay:closed";
 
 #[derive(Debug, Clone)]
 pub struct AutomationConfig {
@@ -191,6 +192,10 @@ pub(crate) fn emit_capture_state(
 
 pub(crate) fn emit_replay_opened(app: &Engine, info: &crate::replay::ReplayInfo) {
     let _ = app.emit(EVENT_REPLAY_OPENED, info);
+}
+
+pub(crate) fn emit_replay_closed(app: &Engine, closed: &crate::replay::ReplayClosed) {
+    let _ = app.emit(EVENT_REPLAY_CLOSED, closed);
 }
 
 fn emit_clients(app: &Engine, method: Option<&str>, force: bool) {

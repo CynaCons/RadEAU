@@ -4,10 +4,12 @@
  */
 
 import {
+  onReplayClosed,
   onReplayPosition,
   onReplayOpened,
   onReplaySeek,
   onTraceCleared,
+  replayClose,
   replayOpen,
   replayPause,
   replayPlay,
@@ -61,6 +63,8 @@ export class ReplayStore {
       // AU-003: replay_open from automation selects the same pcap source as local open().
       sessionStore.setPcapSource(info.path, "realtime");
     });
+    // CP-044: replay_close (this window or an agent) drops the file everywhere.
+    onReplayClosed(() => this.applyClosed());
   }
 
   subscribe = (cb: () => void): (() => void) => {
@@ -90,6 +94,22 @@ export class ReplayStore {
       this.opening = false;
       this.publish();
     }
+  }
+
+  /**
+   * CP-044: closes the opened file. A running replay is stopped first, the
+   * capture source goes back to the one used before the file, and the Trace
+   * leaves file mode. A capture from another source keeps running.
+   */
+  async close(): Promise<void> {
+    const session = sessionStore.getSnapshot();
+    if (session.running && session.sourceKind === "pcap") await sessionStore.stop();
+    try {
+      await replayClose();
+    } catch (err) {
+      this.error = errMessage(err);
+    }
+    this.applyClosed();
   }
 
   /** Play: starts the replay session when none runs (it starts playing), else resumes. */
@@ -122,6 +142,14 @@ export class ReplayStore {
       this.error = errMessage(err);
       this.publish();
     }
+  }
+
+  private applyClosed(): void {
+    this.info = null;
+    this.position = null;
+    this.opening = false;
+    sessionStore.leaveFileSource();
+    this.publish();
   }
 
   private applyOpenedInfo(info: ReplayInfo): void {

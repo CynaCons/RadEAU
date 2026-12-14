@@ -770,6 +770,7 @@ const REPLAY_SEEK_EVENT = "replay:seek";
 const TRACE_CLEARED_EVENT = "trace:cleared";
 const REPLAY_PREPARE_EVENT = "replay:prepare";
 const REPLAY_OPENED_EVENT = "replay:opened";
+const REPLAY_CLOSED_EVENT = "replay:closed";
 /** TR-027: progress of a file-mode filter pass (`tracefile.rs`). */
 const TRACE_FILE_FILTER_EVENT = "tracefile:filter";
 
@@ -1113,6 +1114,22 @@ export function replayOpen(path: string, set?: boolean): Promise<ReplayInfo> {
   return invoke<ReplayInfo>("replay_open", set === undefined ? { path } : { path, set });
 }
 
+/** CP-044: what `replay_close` did. */
+export interface ReplayClosed {
+  /** The file that was open, or null. */
+  path: string | null;
+  /** True when a replay of that file was running and was stopped. */
+  stopped: boolean;
+}
+
+/** CP-044: closes the opened file (stops its replay; another capture keeps running). */
+export function replayClose(): Promise<ReplayClosed> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("replay is desktop-app only"));
+  }
+  return invoke<ReplayClosed>("replay_close");
+}
+
 export function replayPlay(): Promise<void> {
   if (!isDesktop()) {
     return Promise.reject(new Error("replay is desktop-app only"));
@@ -1174,6 +1191,11 @@ export function onReplayPrepare(
 
 export function onReplayOpened(cb: (info: ReplayInfo) => void): () => void {
   return listenEvent<ReplayInfo>(REPLAY_OPENED_EVENT, cb);
+}
+
+/** CP-044: the opened file was closed (by the UI or an agent's replay_close). */
+export function onReplayClosed(cb: (closed: ReplayClosed) => void): () => void {
+  return listenEvent<ReplayClosed>(REPLAY_CLOSED_EVENT, cb);
 }
 
 export function onTraceFileFilterProgress(cb: (p: TraceFileFilterProgress) => void): () => void {

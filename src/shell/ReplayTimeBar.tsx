@@ -9,10 +9,12 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import EjectIcon from "@mui/icons-material/Eject";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
 import { useState } from "react";
+import { closeFileTooltip } from "../runtime/captureSource";
 import { replayStore } from "../runtime/replayStore";
 import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
@@ -68,7 +70,7 @@ export function commitReplaySliderSeek(
 export function ReplayTimeBar() {
   const session = useStoreSelector(
     sessionStore,
-    ({ sourceKind, running }) => ({ sourceKind, running }),
+    ({ sourceKind, running, fileReturnKind }) => ({ sourceKind, running, fileReturnKind }),
     shallowEqual,
   );
   const visible = session.sourceKind === "pcap";
@@ -203,6 +205,21 @@ export function ReplayTimeBar() {
       >
         {state === "playing" ? "Pause" : "Play"}
       </Button>
+
+      {/* CP-044: the way out of a file back to the source used before it. */}
+      <Tooltip title={closeFileTooltip(session)}>
+        <Button
+          data-testid="replay-close-btn"
+          size="small"
+          variant="outlined"
+          startIcon={<EjectIcon />}
+          onClick={() => {
+            void replayStore.close();
+          }}
+        >
+          Close file
+        </Button>
+      </Tooltip>
     </Box>
   );
 }

@@ -109,6 +109,7 @@ fn main() {
             commands::recording_rotate_set,
             commands::recording_list,
             commands::replay_open,
+            commands::replay_close,
             commands::replay_play,
             commands::replay_status,
             commands::replay_pause,

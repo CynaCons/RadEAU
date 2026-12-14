@@ -21,6 +21,7 @@ import {
 import type { SxProps } from "@mui/material";
 import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import DownloadIcon from "@mui/icons-material/Download";
+import EjectIcon from "@mui/icons-material/Eject";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
@@ -45,6 +46,7 @@ import { TraceFilterPopover } from "../components/TraceFilterPopover";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import {
   captureButtonLabel,
+  closeFileTooltip,
   linkChipColorVar,
   linkChipLabel,
   droppedBreakdownTooltip,
@@ -974,6 +976,12 @@ function fileName(path: string): string {
  */
 function TraceFileStrip({ active }: { active: boolean }) {
   const file = useStoreSelector(traceFileStore, (s) => s, Object.is, active);
+  const session = useStoreSelector(
+    sessionStore,
+    ({ running, sourceKind, fileReturnKind }) => ({ running, sourceKind, fileReturnKind }),
+    shallowEqual,
+    active,
+  );
   if (file.path === null) {
     if (file.lastPath === null) return null;
     return (
@@ -1048,14 +1056,18 @@ function TraceFileStrip({ active }: { active: boolean }) {
       <Box sx={{ flex: 1 }} />
       {file.total > FILE_WINDOW_ROWS ? <FileWindowNav total={file.total} start={file.windowStart} /> : null}
       <GoToFrame />
-      <Button
-        size="small"
-        variant="text"
-        onClick={() => traceFileStore.close()}
-        data-testid="trace-file-back"
-      >
-        Back to live
-      </Button>
+      {/* CP-044: closing the file also leaves the pcap source and stops its replay. */}
+      <Tooltip title={closeFileTooltip(session)}>
+        <Button
+          size="small"
+          variant="text"
+          startIcon={<EjectIcon />}
+          onClick={() => void replayStore.close()}
+          data-testid="trace-file-close"
+        >
+          Close file
+        </Button>
+      </Tooltip>
     </Box>
   );
 }
