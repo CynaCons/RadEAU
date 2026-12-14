@@ -485,13 +485,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Agent chip and frame-rate readout in fixed-width slots that are always laid out; render test (VU-044) [agent: claude]
 - [x] Running app: agent connect/disconnect over 5555 and session start/stop, control positions before and after [agent: claude]
 - [x] Version bump to 0.1.68; the CHANGELOG section v0.1.68 holds v0.1.48 to v0.1.68 [agent: claude]
-- [ ] Tag v0.1.68 on main and publish [agent: user — cloud sessions cannot push tags]
+- [x] Not tagged: v0.1.68 is folded into the v0.1.69 release below
 
 ### v0.1.69 — Close a capture file
 **Goal:** Constantin (2026-12-14): after loading a pcap file it was not possible to get rid of it and reconnect to a normal stream. Add a way out of a file back to the previous source. IDs: CP-044 (new).
 - [x] Engine `replay_close` (stop a replay of the file, clear the opened file, Signals and DoIP console back to the ring, `replay:closed` event); Tauri command and MCP method (CP-044) [agent: claude]
 - [x] UI: **Close file** on the replay time bar and the Trace file strip (replaces Back to live); the session store remembers the source before the file and restores it; unit and render tests [agent: claude]
 - [x] Running app: Close file while replaying, Start runs the simulator link again; agent replay_close; close during a sim capture keeps it running [agent: claude]
+- [x] Version bump to 0.1.69; the CHANGELOG section v0.1.69 holds v0.1.48 to v0.1.69 [agent: claude]
+- [ ] Tag v0.1.69 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
 
