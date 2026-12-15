@@ -5,14 +5,15 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
-## v0.1.70 — 2026-12-15
+## v0.1.71 — 2026-12-15
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to
-v0.1.66), built in one overnight run, the app bar fix of v0.1.68, Close file of v0.1.69 and the FFT default of v0.1.70. Nothing since v0.1.16 was published as
+v0.1.66), built in one overnight run, the app bar fix of v0.1.68, Close file of v0.1.69, the FFT default of v0.1.70 and the signal rendering fix of v0.1.71. Nothing since v0.1.16 was published as
 a build, so this is also the first release with the v0.1.17 to v0.1.47
 changes. Not checked anywhere: the Windows build, the 8 h overnight soak
 (PF-007), a real ECU and a real project ARXML.
 
+- **Each signal drawn from its own samples; sample and hold (GR-022, GR-023).** With sample markers on and zoomed in, lines had corners with no marker, and a signal's curve changed when a signal of another rate was plotted. The plot keeps one time axis for every plotted signal, and each line was drawn through every row of it, including rows where the signal only holds its value because another signal arrived then: the line got plateaus and bends where it had no sample. Each line now joins only its own captured samples, on WebGL2 and Canvas2D alike, so adding, removing or hiding another signal leaves it unchanged, every corner carries a marker, and the line ends at the signal's last sample. A window zoomed in between two samples still shows the segment joining them. A new **Sample and hold** toggle in the Signals toolbar draws each value held until the next sample with a vertical step there; linear stays the default, and the choice is saved with the plot options.
 - **Signal FFT off by default (FF-006).** Every signal added to the plot used to start with its spectrum on, so the FFT tab and the detached spectrum filled with every plotted signal. A newly plotted signal, and every signal of a restored or agent-set layout, now starts with its spectrum off; the legend's spectrum button turns it on, and a move between panes keeps the choice. With none on, the FFT tab says how to turn one on.
 - **Close a capture file (CP-044, v0.1.69).** Once a pcap/pcapng file was opened there was no way back: it stayed the capture source, so Start replayed it again, and the Trace's **Back to live** only changed the list, not the source. The replay time bar and the Trace file strip now have **Close file**: it stops a replay of the file, leaves the Trace file mode, points the Signals view and the DoIP console back at the frame ring, and selects again the source used before the file (else a configured physical interface, else the simulator link); the tooltip names that source. A capture from another source keeps running. Agents get the same with `replay_close`.
 - **App bar stays still (VU-044).** The Agent chip appearing when an agent connected, and going when it disconnected, pushed the record controls, the session title and the run control sideways, so the whole bar jumped every time; the frame-rate readout did the same at every session start and stop. Both now sit in slots of fixed width that are always laid out: the chip and the readout show and hide inside them and nothing else in the bar moves.

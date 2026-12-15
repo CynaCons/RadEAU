@@ -458,7 +458,12 @@ export function ChartPane(props: Props) {
           isLive: snap.live,
         };
         if (markerFill === null && containerRef.current) markerFill = plotBackground(containerRef.current);
-        engine.setOptions({ lineWidth: lineWidthSetting.getSnapshot(), markers: snap.markers, markerFill: markerFill ?? DEFAULT_MARKER_FILL });
+        engine.setOptions({
+          lineWidth: lineWidthSetting.getSnapshot(),
+          markers: snap.markers,
+          markerFill: markerFill ?? DEFAULT_MARKER_FILL,
+          interpolation: snap.interpolation,
+        });
         engine.update(step.data, viewport);
         const layout = engine.getLayout();
         // LM-002: rows inside the shown window (not the fed guard band) ×

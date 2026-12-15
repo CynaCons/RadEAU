@@ -81,14 +81,39 @@ export function sampledSignature(
 }
 
 /**
+ * Whether row `i` of a series is a vertex of its line (GR-014, GR-022). Rows
+ * of the shared time axis that only hold the series' earlier value (mask 0)
+ * are not: drawing through them put a bend in the line at another signal's
+ * timestamp, a corner that looked like a sample without a marker, and the
+ * curve changed whenever another signal was plotted. Kept: every captured
+ * sample, every gap (non-finite) and the frame indices -1 and `len`; a held
+ * row is never a vertex, so the line ends at the signal's last sample.
+ * Without a mask every row is a vertex.
+ */
+export function lineKeeps(
+  y: ArrayLike<number>,
+  mask: ArrayLike<number> | null | undefined,
+  i: number,
+  len: number,
+): boolean {
+  if (i < 0 || i >= len || !mask) return true;
+  return (mask[i] as number) !== 0 || !Number.isFinite(y[i]);
+}
+
+/**
  * Writes the line points for samples [start, end) of one series into `out`
  * (FLOATS_PER_POINT each), X relative to `xOrigin` (keeps float32 precision
- * over long sessions), framed by the neighbour sample on each side, or a gap
- * point at the array's ends, so the first and last segment join correctly
- * (GR-020). A non-finite sample is written as a gap point: segments touching
- * it are not drawn and no join crosses it. Returns the number of floats
- * written; `out` must hold (end - start + 2) × FLOATS_PER_POINT floats.
- * Draw max(0, end - start - 1) instances (`segmentCount`).
+ * over long sessions), reaching to the neighbour vertex on each side so the
+ * first and last segment join correctly (GR-020). With a captured-sample mask, held rows are skipped and the frame
+ * is the nearest captured sample outside the slice (`lineKeeps`, GR-022). A
+ * non-finite sample is written as a gap point: segments touching it are not
+ * drawn and no join crosses it. The segments from the anchor before the
+ * slice to the anchor after it are drawn; one more vertex beyond each anchor
+ * (or a gap point at the array's ends) frames the joins. Returns the number
+ * of floats written; `out` must hold `lineCapacity(end - start, step)`
+ * floats. With `step` (GR-023) each change of value gets a corner point at
+ * the new sample's time and the old value. Draw `segmentCount(floats)`
+ * instances.
  */
 export function packLine(
   x: ArrayLike<number>,
@@ -97,25 +122,61 @@ export function packLine(
   end: number,
   xOrigin: number,
   out: Float32Array,
+  mask: ArrayLike<number> | null = null,
+  step = false,
 ): number {
-  if (end - start < 2) return 0;
   const len = Math.min(x.length, y.length);
   let o = 0;
   let lastX = NaN;
   let lastY = NaN;
-  for (let i = start - 1; i <= end; i++) {
+  let left = start - 1;
+  while (!lineKeeps(y, mask, left, len)) left--;
+  let right = end;
+  while (!lineKeeps(y, mask, right, len)) right++;
+  const emit = (i: number) => {
     const inside = i >= 0 && i < len;
     const px = inside ? (x[i] as number) - xOrigin : NaN;
     const py = inside ? (y[i] as number) : NaN;
     // A repeat of the previous point (rows of other signals at the same
     // instant, held values) is a zero-length segment: on the GPU its
     // direction is rounding noise and would twist the neighbours' joins.
-    if (px === lastX && py === lastY) continue;
+    if (px === lastX && py === lastY) return;
+    // GR-023 sample and hold: the previous value runs to this sample's time,
+    // then a vertical step to the new value.
+    // Two samples at one instant already make a vertical segment: a corner
+    // there would repeat the previous point, and a zero-length segment's
+    // direction is rounding noise that removes the step on the GPU.
+    if (step && py !== lastY && px !== lastX && Number.isFinite(lastY) && Number.isFinite(py) && Number.isFinite(lastX)) {
+      o = point(out, o, px, lastY);
+    }
     lastX = px;
     lastY = py;
     o = point(out, o, px, py);
+  };
+  // An instance draws A→B of its four points P, A, B, C, so the line's
+  // first and last points are frames only (joins). The anchors themselves
+  // are drawn: a view between two samples, with no sample inside the slice,
+  // still shows the segment joining them.
+  if (left >= 0) {
+    let frame = left - 1;
+    while (!lineKeeps(y, mask, frame, len)) frame--;
+    emit(frame);
+  }
+  emit(left);
+  for (let i = start; i < end; i++) if (lineKeeps(y, mask, i, len)) emit(i);
+  emit(right);
+  if (right < len) {
+    let frame = right + 1;
+    while (!lineKeeps(y, mask, frame, len)) frame++;
+    emit(frame);
   }
   return segmentCount(o) > 0 ? o : 0;
+}
+
+/** Floats `packLine` may write for a slice of `rows` rows (GR-022, GR-023). */
+export function lineCapacity(rows: number, step: boolean): number {
+  const points = Math.max(0, rows) + 4;
+  return (step ? 2 * points : points) * FLOATS_PER_POINT;
 }
 
 /** Segment instances drawn for the floats `packLine` wrote. */

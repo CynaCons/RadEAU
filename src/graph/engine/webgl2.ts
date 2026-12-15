@@ -27,6 +27,7 @@ import {
   MIN_SEGMENT_PX,
   MITER_LIMIT,
   nextCapacity,
+  lineCapacity,
   packLine,
   packMarkers,
   sampledSignature,
@@ -531,7 +532,8 @@ export class WebGL2Engine extends EngineBase {
     }
     const t0 = performance.now();
     const { start, end } = windowSlice(x, length, xRange, GUARD_BAND);
-    const need = end - start >= 2 ? (end - start + 2) * FLOATS_PER_POINT : 0;
+    const step = this.options.interpolation === "step";
+    const need = lineCapacity(end - start, step);
     const cap = nextCapacity(s.staging.length, need);
     if (cap === null) {
       this.diag.log("error", "alloc", `series ${index} needs ${need} floats, above the 50M cap`);
@@ -539,7 +541,7 @@ export class WebGL2Engine extends EngineBase {
     }
     if (cap !== s.staging.length) s.staging = new Float32Array(cap);
     const origin = start < length ? (x[start] as number) : 0;
-    s.floats = packLine(x, y, start, end, origin, s.staging);
+    s.floats = packLine(x, y, start, end, origin, s.staging, mask, step);
     s.origin = origin;
     const pad = (xRange.max - xRange.min) * GUARD_BAND;
     s.sliceMin = start > 0 ? xRange.min - pad : -Infinity;
@@ -638,7 +640,8 @@ export class WebGL2Engine extends EngineBase {
     gl.uniform1f(this.loc["uHalf"] ?? null, (this.options.lineWidth * dpr) / 2);
 
     const visible = series.map((s) => s.visible);
-    const signature = sampledSignature(x, ys, visible, length);
+    // GR-023: a change of interpolation repacks every series.
+    const signature = `${sampledSignature(x, ys, visible, length)}|${this.options.interpolation ?? "linear"}`;
     const exactStart = lowerBound(x, length, xRange.min);
     const exactEnd = upperBound(x, length, xRange.max);
     const diameter = this.options.markers ? markerDiameter(this.samplesPerPx(exactStart, exactEnd)) : 0;

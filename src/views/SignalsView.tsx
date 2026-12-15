@@ -35,6 +35,7 @@ import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import ScatterPlotIcon from "@mui/icons-material/ScatterPlot";
+import StairsIcon from "@mui/icons-material/Stairs";
 import SearchIcon from "@mui/icons-material/Search";
 import SettingsIcon from "@mui/icons-material/Settings";
 import SplitscreenIcon from "@mui/icons-material/Splitscreen";
@@ -1309,6 +1310,14 @@ export function SignalsView() {
               onClick={() => plotStore.setMarkers(!plot.markers)}
             >
               <ScatterPlotIcon />
+            </ToolIconButton>
+            <ToolIconButton
+              title="Sample and hold (off: linear)"
+              testId="plotter-sample-hold-toggle"
+              pressed={plot.interpolation === "step"}
+              onClick={() => plotStore.setInterpolation(plot.interpolation === "step" ? "linear" : "step")}
+            >
+              <StairsIcon />
             </ToolIconButton>
             <ClusterDivider />
 

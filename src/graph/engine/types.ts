@@ -43,7 +43,16 @@ export interface ChartOptions {
    * reads as a ring over the line (GR-014). Default: the surface-canvas token.
    */
   readonly markerFill?: string;
+  /**
+   * How consecutive captured samples are joined (GR-023): a straight line
+   * (default) or sample and hold, the value kept until the next sample and a
+   * vertical step there.
+   */
+  readonly interpolation?: Interpolation;
 }
+
+/** GR-023: line between two captured samples. */
+export type Interpolation = "linear" | "step";
 
 export interface Point {
   readonly x: number;

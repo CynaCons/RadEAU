@@ -62,6 +62,23 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
   series (source-over, so a later ring covers the one it overlaps) and
   composites it once (per-sample arcs held a dense live pane at 3 fps in a
   software canvas), skipping a marker whose centre pixel is already stamped.
+- Line through captured samples (GR-022, v0.1.71): a series' line joins its
+  captured samples only. Rows of the shared time axis where it only holds
+  its value (another signal's timestamps) are not vertices: drawn through
+  them, the line bent at each of those rows, the bend looked like a sample
+  without a marker once zoomed in, and a curve changed shape whenever a
+  signal of another rate was plotted. Gaps (non-finite) stay vertices; the
+  line ends at the signal's last sample. The feed (`widenToSamples`) reaches back and forward to
+  each signal's nearest captured sample (at most 50,000 rows per side, not
+  past a gap), and both engines draw from the anchor before the window to the
+  anchor after it, so a view between two samples shows the segment joining
+  them. `pack.ts` `lineKeeps` is the one rule both engines use.
+- Interpolation (GR-023, v0.1.71): `ChartOptions.interpolation` is
+  `linear` (default) or `step`. In step mode `packLine` adds a corner point
+  (new sample's time, previous value) before each change of value, not
+  across a gap; Canvas2D adds the same corner with one more `lineTo`. The
+  GPU line buffer is repacked when the mode changes (it is part of the
+  series signature).
 - `gl.getError` sampled every ~300 draws (never per frame — it drains the
   pipeline); ~50 consecutive errors or 3 consecutive draw exceptions → fallback.
 - Context loss: cancel default, mark unavailable, drop cached handles, **zero
@@ -354,6 +371,8 @@ series store keeps polling when another view shows.
 | GR-019 | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfaces, nanosecond, gzip; CP-038..040) opened and not played shows its catalog signals in the Signals view and through `signal_samples` | Must | Verified | Wireshark fixtures of ecu-netsim traffic: the samples of one signal equal those from the Ethernet original |
 | GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Verified | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
 | GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Verified | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
+| GR-022 | Each signal is drawn from its own captured timestamps and values only: a row of the shared time axis where it only holds an earlier value (another plotted signal's timestamp) is never a vertex, so adding, removing or hiding another signal does not change its curve, no plateau or intermediate vertex appears that the signal did not capture, every bend has a sample marker, a gap still breaks the line, uneven timing and missing samples stay visible, the line ends at the signal's last sample, and a view between two samples draws the segment joining them; WebGL2 and Canvas2D draw the same vertices. Decoding and timestamps are unchanged (Constantin, 2026-12-15: samples without markers when zoomed in; artificial intermediate points with signals of different rates) | Must | Verified | Unit (`pack.test.ts`): packed vertices = captured rows, held rows skipped also at the newest row, a slice of held rows framed by the samples on each side. Conformance (`engine/conformance.test.ts`, both engines): 1,000 rows captured on every other row draw 500 vertices; a window inside one held row draws the segment between its samples; a 10 Hz signal draws the same vertices alone and on a shared axis with a 7 Hz signal, linear and step; WebGL2 and Canvas2D vertices equal. Feed (`feed.test.ts`): a 2 s window between a slow signal's samples 20 s apart feeds both samples. Running app: NearestRange (radar) with ExposureTime (camera) zoomed in: straight line through the markers, no staircase, on WebGL2 and Canvas2D |
+| GR-023 | Interpolation between consecutive captured samples: linear (default) joins them directly; sample and hold keeps the previous value until the next sample and steps vertically there; a gap is never bridged; markers only at captured samples in both modes; the Signals toolbar's Sample and hold toggle switches every pane and is saved with the plot options (`ui.signals.plotOptions.interpolation`) | Must | Verified | Unit: step packing adds one corner per change of value and none across a gap or for an unchanged value; an unknown saved value parses as linear. Conformance: both engines draw the same vertices in either mode, and a signal's step curve is the same alone or with a 7 Hz signal. Running app: the toggle on a replayed file shows steps on WebGL2 and Canvas2D, off returns to linear, and the choice comes back after a restart |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Verified | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Verified | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |

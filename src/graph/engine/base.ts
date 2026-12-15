@@ -69,7 +69,8 @@ export abstract class EngineBase implements ChartEngine {
     if (
       options.lineWidth === this.options.lineWidth &&
       options.markers === this.options.markers &&
-      options.markerFill === this.options.markerFill
+      options.markerFill === this.options.markerFill &&
+      (options.interpolation ?? "linear") === (this.options.interpolation ?? "linear")
     ) {
       return;
     }

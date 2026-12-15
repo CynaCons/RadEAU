@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { hydrateUiSettings, resetUiSettingsForTest, uiSnapshot } from "../runtime/uiSettings";
-import { clampSplit, paneSplitSetting, splitKeyStep, SPLIT_DEFAULT, stepSplit } from "./signalsSettings";
+import {
+  clampSplit,
+  DEFAULT_PLOT_OPTIONS,
+  paneSplitSetting,
+  parsePlotOptions,
+  splitKeyStep,
+  SPLIT_DEFAULT,
+  stepSplit,
+} from "./signalsSettings";
 
 afterEach(() => resetUiSettingsForTest());
 
@@ -42,5 +50,14 @@ describe("split view divider (MG-006)", () => {
     expect(paneSplitSetting.getSnapshot()).toBe(SPLIT_DEFAULT);
     hydrateUiSettings({ "signals.paneSplit": 0.99 });
     expect(paneSplitSetting.getSnapshot()).toBe(0.85);
+  });
+});
+
+describe("interpolation option (GR-023)", () => {
+  it("is linear by default and when the saved value is unknown; step is kept", () => {
+    expect(DEFAULT_PLOT_OPTIONS.interpolation).toBe("linear");
+    expect(parsePlotOptions({}).interpolation).toBe("linear");
+    expect(parsePlotOptions({ interpolation: "cubic" }).interpolation).toBe("linear");
+    expect(parsePlotOptions({ interpolation: "step" }).interpolation).toBe("step");
   });
 });

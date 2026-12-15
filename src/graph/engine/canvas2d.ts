@@ -5,7 +5,7 @@
  */
 import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
-import { DEFAULT_MARKER_FILL, isSample, MARKER_RING_PX, markerDiameter, markerHoleRatio } from "./pack";
+import { DEFAULT_MARKER_FILL, isSample, lineKeeps, MARKER_RING_PX, markerDiameter, markerHoleRatio } from "./pack";
 
 /** A CSS colour as 0–255 RGB, normalized by the 2D context itself. */
 function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
@@ -212,6 +212,7 @@ export class Canvas2DEngine extends EngineBase {
       const exactStart = lowerBound(x, length, xRange.min);
       const exactEnd = upperBound(x, length, xRange.max);
       const diameter = this.options.markers ? markerDiameter(this.samplesPerPx(exactStart, exactEnd)) : 0;
+      const step = this.options.interpolation === "step";
       ctx.lineWidth = this.options.lineWidth * dpr;
       ctx.lineJoin = "miter";
       ctx.miterLimit = 4;
@@ -225,7 +226,16 @@ export class Canvas2DEngine extends EngineBase {
         ctx.fillStyle = style.color;
         ctx.beginPath();
         let pen = false;
-        for (let i = start; i < end; i++) {
+        let prevPy = NaN;
+        // GR-022: the line runs through captured samples only, from the
+        // nearest one before the window to the nearest one after it.
+        const mask = marks?.[s] ?? null;
+        let a = start;
+        while (a > 0 && !lineKeeps(y, mask, a, length)) a--;
+        let b = end - 1;
+        while (b < length - 1 && !lineKeeps(y, mask, b, length)) b++;
+        for (let i = a; i <= b; i++) {
+          if (!lineKeeps(y, mask, i, length)) continue;
           const v = y[i] as number;
           if (!Number.isFinite(v)) {
             pen = false;
@@ -233,9 +243,14 @@ export class Canvas2DEngine extends EngineBase {
           }
           const px = ox + ((x[i] as number) - xRange.min) * sx;
           const py = oy + (yRange.max - v) * sy;
-          if (pen) ctx.lineTo(px, py);
-          else ctx.moveTo(px, py);
+          if (pen) {
+            // GR-023 sample and hold: keep the previous value up to this
+            // sample's time, then step vertically.
+            if (step && py !== prevPy) ctx.lineTo(px, prevPy);
+            ctx.lineTo(px, py);
+          } else ctx.moveTo(px, py);
           pen = true;
+          prevPy = py;
           drawn++;
         }
         ctx.stroke();
