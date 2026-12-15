@@ -81,6 +81,7 @@ import {
   type PanelWidths,
 } from "../graph/signalLists";
 import { nearestIndex } from "../graph/viewport";
+import { formatLabelled, valueTableLines, valueTableOf, type ValueTable } from "../graph/valueLabels";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
@@ -593,31 +594,70 @@ const CursorReadout = memo(function CursorReadout() {
   );
 });
 
-const LiveValue = memo(function LiveValue(props: { id: string }) {
+/** GR-024: a legend value cell keeps one line and shortens a long label, full text on hover. */
+const legendValueSx = {
+  fontSize: 11.2,
+  fontWeight: 700,
+  fontVariantNumeric: "tabular-nums",
+  minWidth: 0,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+} as const;
+
+const LiveValue = memo(function LiveValue(props: { signal: PlotSignal }) {
   // Re-renders at the store's 10 Hz publish cadence, never per frame.
   useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
+  const vt = useValueTable(props.signal);
+  const text = formatLabelled(vt, signalSeries.lastValue(props.signal.id), formatValue);
   return (
-    <Typography
-      component="span"
-      sx={{ fontSize: 11.2, fontWeight: 700, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}
-    >
-      {formatValue(signalSeries.lastValue(props.id))}
+    <Typography component="span" title={text} sx={{ ...legendValueSx, color: "var(--text-primary)" }}>
+      {text}
     </Typography>
   );
 });
 
-const CursorValue = memo(function CursorValue(props: { id: string }) {
+const CursorValue = memo(function CursorValue(props: { signal: PlotSignal }) {
   const idx = useCursorIndex();
-  const v = idx >= 0 ? (signalSeries.column(props.id)?.[idx] ?? null) : null;
+  const vt = useValueTable(props.signal);
+  const v = idx >= 0 ? (signalSeries.column(props.signal.id)?.[idx] ?? null) : null;
+  const text = formatLabelled(vt, v, formatValue);
   return (
     <Typography
       component="span"
-      sx={{ fontSize: 11.2, fontWeight: 700, color: "var(--accent-primary)", fontVariantNumeric: "tabular-nums" }}
+      title={text}
+      data-testid={`signals-legend-cursor-${kebab(props.signal.name)}`}
+      sx={{ ...legendValueSx, color: "var(--accent-primary)" }}
     >
-      {formatValue(v)}
+      {text}
     </Typography>
   );
 });
+
+/** GR-024: the plotted signal's compu scale from the loaded catalog, or null. */
+function useValueTable(signal: PlotSignal): ValueTable | null {
+  const { services } = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
+  return valueTableOf(services, signal);
+}
+
+/** GR-024: the legend name's tooltip; with a compu scale, its entries under the name. */
+export function LegendNameTooltip(props: { signal: PlotSignal; pane: number }) {
+  const { signal, pane } = props;
+  const vt = useValueTable(signal);
+  const head = `${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`;
+  if (vt === null) return <>{head}</>;
+  return (
+    <Box data-testid={`signals-legend-table-${kebab(signal.name)}`}>
+      <Box>{head}</Box>
+      <Box sx={{ mt: 0.5, color: "text.secondary" }}>Compu scale</Box>
+      <Box component="ul" sx={{ m: 0, pl: 0, listStyle: "none", fontFamily: "var(--font-mono)" }}>
+        {valueTableLines(vt).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </Box>
+    </Box>
+  );
+}
 
 const LegendRow = memo(function LegendRow(props: {
   signal: PlotSignal;
@@ -677,7 +717,7 @@ const LegendRow = memo(function LegendRow(props: {
             <GraphicEqIcon />
           </IconButton>
         </Tooltip>
-        <Tooltip title={`${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`}>
+        <Tooltip title={<LegendNameTooltip signal={signal} pane={pane} />}>
           <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
             {signal.name}
           </Typography>
@@ -691,17 +731,19 @@ const LegendRow = memo(function LegendRow(props: {
           <CloseIcon />
         </IconButton>
       </Stack>
-      <Stack direction="row" alignItems="baseline" spacing={0.5} sx={{ pl: "36px" }}>
-        <LiveValue id={signal.id} />
+      <Stack direction="row" alignItems="baseline" spacing={0.5} sx={{ pl: "36px", minWidth: 0 }}>
+        <LiveValue signal={signal} />
         {showCursor ? (
           <>
             <Typography component="span" sx={{ fontSize: 11.2, color: "var(--text-tertiary)" }}>
               |
             </Typography>
-            <CursorValue id={signal.id} />
+            <CursorValue signal={signal} />
           </>
         ) : null}
-        <Typography sx={{ ml: "auto !important", fontSize: 9.6, fontStyle: "italic", color: "text.secondary" }}>
+        <Typography
+          sx={{ ml: "auto !important", pl: 0.5, flexShrink: 0, fontSize: 9.6, fontStyle: "italic", color: "text.secondary" }}
+        >
           {signal.unit}
         </Typography>
       </Stack>
