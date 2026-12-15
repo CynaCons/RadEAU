@@ -84,10 +84,11 @@ export function sampledSignature(
  * Whether row `i` of a series is a vertex of its line (GR-014, GR-022). Rows
  * of the shared time axis that only hold the series' earlier value (mask 0)
  * are not: drawing through them put a bend in the line at another signal's
- * timestamp, a corner that looked like a sample without a marker. Kept: every
- * captured sample, every gap (non-finite) and the array's first and last rows
- * (and the frame indices -1 and `len`), so a value held into the newest row
- * still reaches it. Without a mask every row is a vertex.
+ * timestamp, a corner that looked like a sample without a marker, and the
+ * curve changed whenever another signal was plotted. Kept: every captured
+ * sample, every gap (non-finite) and the frame indices -1 and `len`; a held
+ * row is never a vertex, so the line ends at the signal's last sample.
+ * Without a mask every row is a vertex.
  */
 export function lineKeeps(
   y: ArrayLike<number>,
@@ -95,7 +96,7 @@ export function lineKeeps(
   i: number,
   len: number,
 ): boolean {
-  if (!mask || i <= 0 || i >= len - 1) return true;
+  if (i < 0 || i >= len || !mask) return true;
   return (mask[i] as number) !== 0 || !Number.isFinite(y[i]);
 }
 
@@ -109,8 +110,10 @@ export function lineKeeps(
  * drawn and no join crosses it. The segments from the anchor before the
  * slice to the anchor after it are drawn; one more vertex beyond each anchor
  * (or a gap point at the array's ends) frames the joins. Returns the number
- * of floats written; `out` must hold (end - start + 4) × FLOATS_PER_POINT
- * floats. Draw `segmentCount(floats)` instances.
+ * of floats written; `out` must hold `lineCapacity(end - start, step)`
+ * floats. With `step` (GR-023) each change of value gets a corner point at
+ * the new sample's time and the old value. Draw `segmentCount(floats)`
+ * instances.
  */
 export function packLine(
   x: ArrayLike<number>,
@@ -120,6 +123,7 @@ export function packLine(
   xOrigin: number,
   out: Float32Array,
   mask: ArrayLike<number> | null = null,
+  step = false,
 ): number {
   const len = Math.min(x.length, y.length);
   let o = 0;
@@ -137,6 +141,11 @@ export function packLine(
     // instant, held values) is a zero-length segment: on the GPU its
     // direction is rounding noise and would twist the neighbours' joins.
     if (px === lastX && py === lastY) return;
+    // GR-023 sample and hold: the previous value runs to this sample's time,
+    // then a vertical step to the new value.
+    if (step && py !== lastY && Number.isFinite(lastY) && Number.isFinite(py) && Number.isFinite(lastX)) {
+      o = point(out, o, px, lastY);
+    }
     lastX = px;
     lastY = py;
     o = point(out, o, px, py);
@@ -159,6 +168,12 @@ export function packLine(
     emit(frame);
   }
   return segmentCount(o) > 0 ? o : 0;
+}
+
+/** Floats `packLine` may write for a slice of `rows` rows (GR-022, GR-023). */
+export function lineCapacity(rows: number, step: boolean): number {
+  const points = Math.max(0, rows) + 4;
+  return (step ? 2 * points : points) * FLOATS_PER_POINT;
 }
 
 /** Segment instances drawn for the floats `packLine` wrote. */

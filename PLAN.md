@@ -501,11 +501,13 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump to 0.1.70; the CHANGELOG section v0.1.70 holds v0.1.48 to v0.1.70 [agent: claude]
 - [x] Not tagged: v0.1.70 is folded into the v0.1.71 release below
 
-### v0.1.71 — Every bend of a plotted line is a sample
-**Goal:** Constantin (2026-12-15): with sample markers on and zoomed in, some samples still have no marker. Cause: the line was drawn through every row of the shared time axis, including rows where the signal only holds its value (another plotted signal's timestamps), so it bent where no sample was. Draw the line through captured samples only. IDs: GR-022 (new).
+### v0.1.71 — Each signal drawn from its own samples
+**Goal:** Constantin (2026-12-15): with sample markers on and zoomed in, some samples still have no marker. Cause: the line was drawn through every row of the shared time axis, including rows where the signal only holds its value (another plotted signal's timestamps), so it bent where no sample was. Draw the line through captured samples only. Constantin's rendering spec the same day: each signal from its own timestamps and values, unchanged by adding, removing or hiding another signal, linear by default, sample and hold as an option with vertical steps, both renderers equivalent. IDs: GR-022, GR-023 (new).
 - [x] `lineKeeps` rule in pack.ts; GPU packing and Canvas2D path skip held rows and reach the nearest captured sample on each side; the feed widens its slice to those samples (GR-022) [agent: claude]
 - [x] Unit, feed and two-engine conformance tests (GR-022) [agent: claude]
-- [x] Running app: before/after with two signals of different events, zoomed in, WebGL2 and Canvas2D [agent: claude]
+- [x] The line ends at the signal's last sample, not at another signal's newer row (GR-022) [agent: claude]
+- [x] Interpolation option: linear default, sample and hold with vertical steps, Signals toolbar toggle saved in plot options; acceptance tests alone vs with a 7 Hz signal and WebGL2 = Canvas2D (GR-023) [agent: claude]
+- [x] Running app: before/after with two signals of different events, zoomed in, WebGL2 and Canvas2D; sample and hold on both engines [agent: claude]
 - [x] Version bump to 0.1.71; the CHANGELOG section v0.1.71 holds v0.1.48 to v0.1.71 [agent: claude]
 - [ ] Tag v0.1.71 on main and publish [agent: user — cloud sessions cannot push tags]
 

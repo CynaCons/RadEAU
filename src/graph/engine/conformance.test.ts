@@ -521,8 +521,8 @@ describe.each(ENGINES)("line through captured samples only: %s (GR-022)", (_name
     const h = make();
     h.engine.resize(W, H);
     h.engine.update(held, auto(null));
-    // 500 captured rows plus the held newest row, which the line still reaches.
-    expect(h.drawnSamples()).toBe(n / 2 + 1);
+    // The 500 captured rows; the held newest row is not a vertex.
+    expect(h.drawnSamples()).toBe(n / 2);
     h.engine.dispose();
   });
 
@@ -536,5 +536,60 @@ describe.each(ENGINES)("line through captured samples only: %s (GR-022)", (_name
     expect(ys).toContain(0);
     expect(ys).toContain(10);
     h.engine.dispose();
+  });
+});
+
+/**
+ * GR-022/GR-023 acceptance: `a` captured at 10 Hz, alone on its own axis, and
+ * on the shared axis with `b` at 7 Hz (rows of b hold a's value, mask 0).
+ */
+function sharedAxis(withB: boolean): ChartData {
+  const ta = Array.from({ length: 50 }, (_, i) => i * 0.1);
+  const tb = withB ? Array.from({ length: 70 }, (_, j) => j * 0.07 + 0.003) : [];
+  const t = [...new Set([...ta, ...tb])].sort((p, q) => p - q);
+  const fa = (v: number) => 20 + 10 * Math.sin(v * 2);
+  const y = new Float64Array(t.length);
+  const m = new Uint8Array(t.length);
+  let held = NaN;
+  t.forEach((v, i) => {
+    if (ta.includes(v)) {
+      held = fa(v);
+      m[i] = 1;
+    }
+    y[i] = held;
+  });
+  return {
+    x: Float64Array.from(t),
+    ys: [y],
+    marks: [m],
+    length: t.length,
+    series: [{ color: C1, visible: true }],
+  };
+}
+
+describe.each([["linear"], ["step"]] as const)("one signal's curve, %s (GR-022, GR-023)", (interpolation) => {
+  const view = auto({ min: 0, max: 4.9 });
+  const draw = (make: () => Harness, data: ChartData) => {
+    const h = make();
+    h.engine.resize(W, H);
+    h.engine.setOptions({ lineWidth: 2, markers: false, interpolation });
+    h.engine.update(data, view);
+    const ys = Array.from(h.drawnYs(), (v) => Math.round(v * 1e3) / 1e3);
+    h.engine.dispose();
+    return ys;
+  };
+
+  it.each(ENGINES)("%s: drawn the same alone and next to a 7 Hz signal", (_name, make) => {
+    const alone = draw(make, sharedAxis(false));
+    expect(draw(make, sharedAxis(true))).toEqual(alone);
+    // Linear: one vertex per genuine sample. Step: one more per change.
+    expect(alone.length).toBe(interpolation === "linear" ? 50 : 99);
+  });
+
+  it("WebGL2 and Canvas2D draw the same vertices", () => {
+    const gl = draw(webglHarness, sharedAxis(true));
+    const c2d = draw(canvasHarness, sharedAxis(true));
+    expect(c2d.length).toBe(gl.length);
+    c2d.forEach((v, i) => expect(v).toBeCloseTo(gl[i] as number, 1));
   });
 });

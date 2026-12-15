@@ -4,6 +4,7 @@
  * objects directly — refs, not component state (LM-004) — and React
  * components subscribe only to the slices they render.
  */
+import type { Interpolation } from "./engine/types";
 import tokens from "../theme/tokens.json";
 import type { Range } from "./layout";
 import type { PlotSignal } from "../runtime/signalSeries";
@@ -44,6 +45,8 @@ export interface PlotSnapshot {
   readonly zoomMode: ZoomMode;
   readonly autoscale: boolean;
   readonly markers: boolean;
+  /** GR-023: how captured samples are joined; linear by default. */
+  readonly interpolation: Interpolation;
   readonly sharedCursor: boolean;
   readonly windowS: number;
 }
@@ -59,6 +62,7 @@ export class PlotStore extends Emitter {
     zoomMode: "x",
     autoscale: true,
     markers: false,
+    interpolation: "linear",
     sharedCursor: true,
     windowS: DEFAULT_LIVE_WINDOW_S,
   };
@@ -211,6 +215,10 @@ export class PlotStore extends Emitter {
 
   setMarkers(markers: boolean): void {
     this.set({ markers });
+  }
+
+  setInterpolation(interpolation: Interpolation): void {
+    this.set({ interpolation });
   }
 
   setSharedCursor(sharedCursor: boolean): void {

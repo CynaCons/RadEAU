@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**380 requirements** — Implemented 4 · Superseded 13 · Verified 363
+**381 requirements** — Implemented 4 · Superseded 13 · Verified 364
 
 ## SRS_analysis.md
 
@@ -287,7 +287,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-019 | Verified | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfac… | `crates/radeau-engine/src/signals.rs`<br>`src/graph/playhead.ts` | `crates/radeau-engine/src/signals.rs` |
 | GR-020 | Verified | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/pack.test.ts` |
 | GR-021 | Verified | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | `src/graph/ChartPane.tsx`<br>`src/graph/playhead.ts` | `src/graph/playhead.test.ts` |
-| GR-022 | Verified | A series' line joins its captured samples only: a row where the signal only holds an earlier value (another… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/feed.test.ts` |
+| GR-022 | Verified | Each signal is drawn from its own captured timestamps and values only: a row of the shared time axis where … | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/feed.test.ts` |
+| GR-023 | Verified | Interpolation between consecutive captured samples: linear (default) joins them directly; sample and hold k… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotState.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/signalsSettings.test.ts` |
 | FF-001 | Verified | Reuse the chart stack; 100 ms recompute gated on visibility | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/plotState.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts`<br>`src/graph/plotState.test.ts` |
 | FF-002 | Verified | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | `src/graph/fft.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/fft.test.ts` |
 | FF-003 | Verified | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | `src/graph/fft.ts` | `src/graph/fft.test.ts` |

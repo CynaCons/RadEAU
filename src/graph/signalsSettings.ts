@@ -6,6 +6,7 @@
  * plot reports (VU-040), not here.
  */
 
+import type { Interpolation } from "./engine/types";
 import type { RendererPref } from "./ChartPane";
 import {
   clampFftSize,
@@ -64,6 +65,8 @@ export interface PlotOptions {
   readonly zoomMode: ZoomMode;
   readonly autoscale: boolean;
   readonly markers: boolean;
+  /** GR-023: linear (default) or sample and hold. */
+  readonly interpolation: Interpolation;
   readonly sharedCursor: boolean;
   readonly windowS: number;
 }
@@ -72,6 +75,7 @@ export const DEFAULT_PLOT_OPTIONS: PlotOptions = {
   zoomMode: "x",
   autoscale: true,
   markers: false,
+  interpolation: "linear",
   sharedCursor: true,
   windowS: DEFAULT_LIVE_WINDOW_S,
 };
@@ -83,13 +87,14 @@ export function parsePlotOptions(v: unknown): PlotOptions {
     zoomMode: parseOneOf<ZoomMode>(["x", "y", "xy"], "x")(o.zoomMode),
     autoscale: parseBool(true)(o.autoscale),
     markers: parseBool(false)(o.markers),
+    interpolation: parseOneOf<Interpolation>(["linear", "step"], "linear")(o.interpolation),
     sharedCursor: parseBool(true)(o.sharedCursor),
     windowS: parseNumber(DEFAULT_LIVE_WINDOW_S, MIN_LIVE_WINDOW_S, 86_400)(o.windowS),
   };
 }
 
 export const plotOptionsSetting = uiSetting<PlotOptions>("signals.plotOptions", DEFAULT_PLOT_OPTIONS, parsePlotOptions, {
-  sample: { zoomMode: "xy", autoscale: false, markers: true, sharedCursor: false, windowS: 60 },
+  sample: { zoomMode: "xy", autoscale: false, markers: true, interpolation: "step", sharedCursor: false, windowS: 60 },
   equals: shallowEqual,
 });
 
@@ -98,6 +103,7 @@ function optionsOf(s: PlotSnapshot): PlotOptions {
     zoomMode: s.zoomMode,
     autoscale: s.autoscale,
     markers: s.markers,
+    interpolation: s.interpolation,
     sharedCursor: s.sharedCursor,
     windowS: s.windowS,
   };
@@ -118,6 +124,7 @@ export function linkPlotOptions(): () => void {
       if (o.zoomMode !== cur.zoomMode) plotStore.setZoomMode(o.zoomMode);
       if (o.autoscale !== cur.autoscale) plotStore.setAutoscale(o.autoscale);
       if (o.markers !== cur.markers) plotStore.setMarkers(o.markers);
+      if (o.interpolation !== cur.interpolation) plotStore.setInterpolation(o.interpolation);
       if (o.sharedCursor !== cur.sharedCursor) plotStore.setSharedCursor(o.sharedCursor);
       if (o.windowS !== cur.windowS) plotStore.setWindow(o.windowS);
     } finally {

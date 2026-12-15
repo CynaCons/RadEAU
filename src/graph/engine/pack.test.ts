@@ -3,6 +3,7 @@ import {
   cornerOffset,
   FLOATS_PER_POINT,
   isSample,
+  lineCapacity,
   lineKeeps,
   markerDiameter,
   markerHoleRatio,
@@ -80,15 +81,15 @@ describe("line packing (GR-001, GR-007)", () => {
     expect(drawn(pts, 2)).toBe(true);
   });
   it("GR-022: with a mask the line skips held rows, so no bend falls between markers", () => {
-    // Rows 1, 3, 5, 7 belong to another signal: this one only holds there.
+    // Rows 1, 3, 5, 7, 9 belong to another signal: this one only holds there.
     const x = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     const y = [0, 0, 10, 10, 0, 0, 10, 10, 0, 0];
     const mask = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
-    const out = new Float32Array(12 * FLOATS_PER_POINT);
+    const out = new Float32Array(lineCapacity(10, false));
     const pts = points(out, packLine(x, y, 0, 10, 0, out, mask));
-    // Frame gap, the captured rows, the held newest row (the line still
-    // reaches it), frame gap.
-    expect(pts.map((p) => (p.valid ? p.x : null))).toEqual([null, 0, 2, 4, 6, 8, 9, null]);
+    // Frame gap, the captured rows only (the line ends at the last sample,
+    // not at the other signal's newer row), frame gap.
+    expect(pts.map((p) => (p.valid ? p.x : null))).toEqual([null, 0, 2, 4, 6, 8, null]);
     // Without the mask every row is a vertex (the old drawing).
     expect(points(out, packLine(x, y, 0, 10, 0, out)).filter((p) => p.valid)).toHaveLength(10);
   });
@@ -96,19 +97,19 @@ describe("line packing (GR-001, GR-007)", () => {
     const x = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     const y = [0, 0, 0, 10, 10, 10, 10, 20, 20, 20];
     const mask = [1, 0, 0, 1, 0, 0, 0, 1, 0, 0];
-    const out = new Float32Array(12 * FLOATS_PER_POINT);
+    const out = new Float32Array(lineCapacity(10, false));
     // Slice [4, 6) holds only held rows: the segment 3→7 joining the
-    // samples on each side is still drawn, framed by rows 0 and 9.
+    // samples on each side is still drawn, framed by row 0 and the end gap.
     const floats = packLine(x, y, 4, 6, 0, out, mask);
-    expect(points(out, floats).map((p) => p.x)).toEqual([0, 3, 7, 9]);
+    expect(points(out, floats).map((p) => (p.valid ? p.x : null))).toEqual([0, 3, 7, null]);
     expect(segmentCount(floats)).toBe(1);
     // Zoomed to a single held row, the segment is drawn all the same.
     const one = packLine(x, y, 5, 6, 0, out, mask);
-    expect(points(out, one).map((p) => p.x)).toEqual([0, 3, 7, 9]);
+    expect(points(out, one).map((p) => (p.valid ? p.x : null))).toEqual([0, 3, 7, null]);
   });
-  it("GR-022: gaps and the array ends are always vertices", () => {
+  it("GR-022: captured samples, gaps and the frame indices are vertices; held rows never", () => {
     const y = [5, 5, NaN, NaN, 1, 1];
-    const mask = [0, 0, 0, 0, 1, 0];
+    const mask = [1, 0, 0, 0, 1, 0];
     expect([-1, 0, 1, 2, 3, 4, 5, 6].map((i) => lineKeeps(y, mask, i, 6))).toEqual([
       true,
       true,
@@ -116,10 +117,38 @@ describe("line packing (GR-001, GR-007)", () => {
       true,
       true,
       true,
-      true,
+      false,
       true,
     ]);
     expect(lineKeeps(y, null, 1, 6)).toBe(true);
+  });
+  it("GR-023: sample and hold keeps the value to the next sample, then steps vertically", () => {
+    const x = [0, 1, 2, 3, 4];
+    const y = [0, 0, 10, 10, 4];
+    const mask = [1, 0, 1, 0, 1];
+    const out = new Float32Array(lineCapacity(5, true));
+    const pts = points(out, packLine(x, y, 0, 5, 0, out, mask, true)).filter((p) => p.valid);
+    expect(pts.map((p) => [p.x, p.y])).toEqual([
+      [0, 0],
+      [2, 0],
+      [2, 10],
+      [4, 10],
+      [4, 4],
+    ]);
+    // Linear joins the same samples directly.
+    const lin = points(out, packLine(x, y, 0, 5, 0, out, mask)).filter((p) => p.valid);
+    expect(lin.map((p) => [p.x, p.y])).toEqual([
+      [0, 0],
+      [2, 10],
+      [4, 4],
+    ]);
+  });
+  it("GR-023: a step never crosses a gap, and an unchanged value adds no corner", () => {
+    const x = [0, 1, 2, 3, 4];
+    const y = [1, 1, NaN, 3, 3];
+    const out = new Float32Array(lineCapacity(5, true));
+    const pts = points(out, packLine(x, y, 0, 5, 0, out, null, true));
+    expect(pts.map((p) => (p.valid ? [p.x, p.y] : null))).toEqual([null, [0, 1], [1, 1], null, [3, 3], [4, 3], null]);
   });
   it("draws nothing for fewer than two samples", () => {
     const out = new Float32Array(3 * FLOATS_PER_POINT);
