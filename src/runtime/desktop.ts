@@ -590,6 +590,10 @@ export interface CatalogSignal {
   factor: number;
   offset: number;
   unit: string;
+  /** TEXTTABLE compu scale: raw value (decimal string) → text; absent when none. */
+  valueTable?: Record<string, string>;
+  /** BITFIELD_TEXTTABLE: the label applies when `raw & mask == value`. */
+  bitfield?: { mask: number; value: number; label: string }[];
 }
 
 export interface CatalogEvent {

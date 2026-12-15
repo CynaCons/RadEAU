@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**381 requirements** — Implemented 4 · Superseded 13 · Verified 364
+**382 requirements** — Implemented 4 · Superseded 13 · Verified 365
 
 ## SRS_analysis.md
 
@@ -289,6 +289,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-021 | Verified | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | `src/graph/ChartPane.tsx`<br>`src/graph/playhead.ts` | `src/graph/playhead.test.ts` |
 | GR-022 | Verified | Each signal is drawn from its own captured timestamps and values only: a row of the shared time axis where … | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/feed.test.ts` |
 | GR-023 | Verified | Interpolation between consecutive captured samples: linear (default) joins them directly; sample and hold k… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotState.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/signalsSettings.test.ts` |
+| GR-024 | Verified | Compu scale texts on the graph: a plotted signal whose catalog compu method has text entries (TEXTTABLE, SC… | `src/graph/MeasureReadout.tsx`<br>`src/graph/valueLabels.ts`<br>`src/views/SignalsView.tsx` | `src/graph/MeasureReadout.labels.test.tsx`<br>`src/graph/valueLabels.test.ts` |
 | FF-001 | Verified | Reuse the chart stack; 100 ms recompute gated on visibility | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/plotState.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts`<br>`src/graph/plotState.test.ts` |
 | FF-002 | Verified | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | `src/graph/fft.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/fft.test.ts` |
 | FF-003 | Verified | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | `src/graph/fft.ts` | `src/graph/fft.test.ts` |

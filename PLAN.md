@@ -509,7 +509,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Interpolation option: linear default, sample and hold with vertical steps, Signals toolbar toggle saved in plot options; acceptance tests alone vs with a 7 Hz signal and WebGL2 = Canvas2D (GR-023) [agent: claude]
 - [x] Running app: before/after with two signals of different events, zoomed in, WebGL2 and Canvas2D; sample and hold on both engines [agent: claude]
 - [x] Version bump to 0.1.71; the CHANGELOG section v0.1.71 holds v0.1.48 to v0.1.71 [agent: claude]
-- [ ] Tag v0.1.71 on main and publish [agent: user — cloud sessions cannot push tags]
+- [x] Not tagged: v0.1.71 is folded into the v0.1.72 release below
+
+### v0.1.72 — Compu scale texts on the graph
+**Goal:** Constantin (2026-12-15): the Signals cursor pop-up (measurement readout) does not size to its content, so it can be too small to show a value's compu scale; and in general a way to see compu scale values when a signal has one. Cause: the readout was a table under `overflow: hidden` with a 200 px name cell, which cut the value columns in a narrow pane, and the graph only ever showed numbers although the catalog carries the TEXTTABLE / BITFIELD_TEXTTABLE entries. IDs: GR-024 (new).
+- [x] `valueLabels.ts`: a plotted signal's compu scale from the loaded catalog, raw value recovered through factor and offset, bitfield flags joined; unit tests (GR-024) [agent: claude]
+- [x] Measurement readout sizes to its content (grid, name column gives way first) and shows `text (number)`; legend live and cursor values show the text on one line, the name tooltip lists the table; render tests (GR-024) [agent: claude]
+- [x] Running app: a TEXTTABLE signal over live ecu-netsim traffic, readout before/after in a narrow pane, legend and tooltip [agent: claude]
+- [x] Version bump to 0.1.72; the CHANGELOG section v0.1.72 holds v0.1.48 to v0.1.72 [agent: claude]
+- [ ] Tag v0.1.72 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
 
