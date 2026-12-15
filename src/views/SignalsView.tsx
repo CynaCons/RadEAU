@@ -81,7 +81,7 @@ import {
   type PanelWidths,
 } from "../graph/signalLists";
 import { nearestIndex } from "../graph/viewport";
-import { formatLabelled, valueTableLines, valueTableOf, type ValueTable } from "../graph/valueLabels";
+import { formatLabelled, valueLabel, valueTableLines, valueTableOf, type ValueTable } from "../graph/valueLabels";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
@@ -594,7 +594,15 @@ const CursorReadout = memo(function CursorReadout() {
   );
 });
 
-/** GR-024: a legend value cell keeps one line and shortens a long label, full text on hover. */
+/**
+ * GR-024: a legend value cell keeps one line and shortens a long label, full
+ * text on hover. Only a cell with a label gives way: a plain number next to a
+ * long label is never cut, since "22" cut to "2" reads as another value.
+ */
+export function legendValueShrink(vt: ValueTable | null, v: number | null): 0 | 1 {
+  return valueLabel(vt, v) === null ? 0 : 1;
+}
+
 const legendValueSx = {
   fontSize: 11.2,
   fontWeight: 700,
@@ -609,9 +617,15 @@ const LiveValue = memo(function LiveValue(props: { signal: PlotSignal }) {
   // Re-renders at the store's 10 Hz publish cadence, never per frame.
   useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
   const vt = useValueTable(props.signal);
-  const text = formatLabelled(vt, signalSeries.lastValue(props.signal.id), formatValue);
+  const last = signalSeries.lastValue(props.signal.id);
+  const text = formatLabelled(vt, last, formatValue);
   return (
-    <Typography component="span" title={text} sx={{ ...legendValueSx, color: "var(--text-primary)" }}>
+    <Typography
+      component="span"
+      title={text}
+      data-testid={`signals-legend-live-${kebab(props.signal.name)}`}
+      sx={{ ...legendValueSx, flexShrink: legendValueShrink(vt, last), color: "var(--text-primary)" }}
+    >
       {text}
     </Typography>
   );
@@ -627,7 +641,7 @@ const CursorValue = memo(function CursorValue(props: { signal: PlotSignal }) {
       component="span"
       title={text}
       data-testid={`signals-legend-cursor-${kebab(props.signal.name)}`}
-      sx={{ ...legendValueSx, color: "var(--accent-primary)" }}
+      sx={{ ...legendValueSx, flexShrink: legendValueShrink(vt, v), color: "var(--accent-primary)" }}
     >
       {text}
     </Typography>

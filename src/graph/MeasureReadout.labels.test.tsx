@@ -180,6 +180,10 @@ describe("legend with compu scales (GR-024)", () => {
     expect(cell?.getAttribute("title")).toBe("Drive (3)");
     expect(getComputedStyle(cell as HTMLElement).textOverflow).toBe("ellipsis");
     expect(q(`signals-legend-cursor-${kebab("Speed")}`)?.textContent).toBe("12.25");
+    // Only a cell with a text gives way: a plain number is never cut ("22" must not read "2").
+    expect(getComputedStyle(cell as HTMLElement).flexShrink).toBe("1");
+    expect(getComputedStyle(q(`signals-legend-cursor-${kebab("Speed")}`) as HTMLElement).flexShrink).toBe("0");
+    expect(getComputedStyle(q(`signals-legend-live-${kebab("Speed")}`) as HTMLElement).flexShrink).toBe("0");
   });
 
   it("the legend name's tooltip lists the compu scale, and is the plain line without one", async () => {
