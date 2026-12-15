@@ -143,7 +143,10 @@ export function packLine(
     if (px === lastX && py === lastY) return;
     // GR-023 sample and hold: the previous value runs to this sample's time,
     // then a vertical step to the new value.
-    if (step && py !== lastY && Number.isFinite(lastY) && Number.isFinite(py) && Number.isFinite(lastX)) {
+    // Two samples at one instant already make a vertical segment: a corner
+    // there would repeat the previous point, and a zero-length segment's
+    // direction is rounding noise that removes the step on the GPU.
+    if (step && py !== lastY && px !== lastX && Number.isFinite(lastY) && Number.isFinite(py) && Number.isFinite(lastX)) {
       o = point(out, o, px, lastY);
     }
     lastX = px;
