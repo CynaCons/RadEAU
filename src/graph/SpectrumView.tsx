@@ -206,7 +206,7 @@ function SpectrumSignals(props: { signals: readonly PlotSignal[] }) {
       </Typography>
       {enabled.length === 0 ? (
         <Box sx={{ px: "8px" }}>
-          <EmptyState text="No signal has its spectrum on" testId="signals-fft-signals-empty" />
+          <EmptyState text="No signal has its spectrum on. Turn it on with a signal's spectrum button in the plotted list." testId="signals-fft-signals-empty" />
         </Box>
       ) : (
         enabled.map((s) => (

@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## v0.1.70 — 2026-12-15
+
+- **Signal FFT off by default (FF-006).** Every signal added to the plot used to start with its spectrum on, so the FFT tab and the detached spectrum filled with every plotted signal. A newly plotted signal, and every signal of a restored or agent-set layout, now starts with its spectrum off; the legend's spectrum button turns it on, and a move between panes keeps the choice. With none on, the FFT tab says how to turn one on.
+
 ## v0.1.69 — 2026-12-14
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to

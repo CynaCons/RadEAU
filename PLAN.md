@@ -495,6 +495,12 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump to 0.1.69; the CHANGELOG section v0.1.69 holds v0.1.48 to v0.1.69 [agent: claude]
 - [ ] Tag v0.1.69 on main and publish [agent: user — cloud sessions cannot push tags]
 
+### v0.1.70 — Signal FFT off by default
+**Goal:** Constantin (2026-12-15): FFT for signals should be off by default. A newly plotted signal used to start with its spectrum on; now none does until the user turns it on. IDs: FF-006 (new).
+- [x] Plot store: a newly plotted or restored signal starts with its spectrum off, a move keeps the choice; FFT list empty state says how to turn one on; unit test (FF-006) [agent: claude]
+- [x] Version bump to 0.1.70; CHANGELOG section v0.1.70 [agent: claude]
+- [ ] Tag v0.1.70 on main and publish [agent: user — cloud sessions cannot push tags]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

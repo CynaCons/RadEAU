@@ -291,8 +291,8 @@ never the rows received since; the automation method
 holds the pipeline, the dB hold and the store with the 100 ms timer; the
 timer exists only while the FFT tab of the shown Signals view or the
 detached panel is visible (and the plot's pause freezes it). Signals enter
-the spectrum through the legend's spectrum toggle (on for a newly plotted
-signal, kept in the plot store). Each signal's rate is estimated from its own
+the spectrum through the legend's spectrum toggle (off for a newly plotted
+signal since v0.1.70, FF-006; kept in the plot store). Each signal's rate is estimated from its own
 captured rows on the shared time axis (the GR-014 mask); auto rate takes the
 **highest** of the signals' estimates so no signal aliases on the one
 frequency axis, and every signal is resampled from the held column onto N
@@ -359,3 +359,4 @@ series store keeps polling when another view shows.
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
 | FF-004 | Expand instantly, contract ~3%/s exponential decay | Must | Verified | Step reflected within one update; 95% of gap closed in ~100 s after source removal; no oscillation |
 | FF-005 | Detached panel via root portal, persisted clamped geometry, one compute module | Must | Verified | View switches don't destroy the panel; off-screen positions clamp on load; both views read one result |
+| FF-006 | Spectrum off by default: a newly plotted or restored signal starts with its spectrum off; only the user's toggle turns it on; a move between panes keeps the choice | Must | Verified | Plotting two signals leaves the FFT list empty; a moved signal keeps its toggle; a replaced layout turns no new signal on |
