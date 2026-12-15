@@ -150,6 +150,20 @@ describe("line packing (GR-001, GR-007)", () => {
     const pts = points(out, packLine(x, y, 0, 5, 0, out, null, true));
     expect(pts.map((p) => (p.valid ? [p.x, p.y] : null))).toEqual([null, [0, 1], [1, 1], null, [3, 3], [4, 3], null]);
   });
+  it("GR-023: two samples at one instant step once, with no repeated point", () => {
+    // Two frames of one event can carry the same capture time. A corner
+    // there would repeat the previous point as a zero-length segment.
+    const x = [0, 1, 1, 2];
+    const y = [50, 50, 80, 80];
+    const out = new Float32Array(lineCapacity(4, true));
+    const pts = points(out, packLine(x, y, 0, 4, 0, out, [1, 1, 1, 1], true)).filter((p) => p.valid);
+    expect(pts.map((p) => [p.x, p.y])).toEqual([
+      [0, 50],
+      [1, 50],
+      [1, 80],
+      [2, 80],
+    ]);
+  });
   it("draws nothing for fewer than two samples", () => {
     const out = new Float32Array(3 * FLOATS_PER_POINT);
     expect(packLine([0], [1], 0, 1, 0, out)).toBe(0);
