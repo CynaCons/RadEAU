@@ -134,6 +134,12 @@ export class PaneFeed {
           sink.note("warn", "feed", "empty live window: fed the whole history");
         }
         sink.count("feed.recoveries");
+      } else {
+        // GR-022: the line runs through captured samples only, so the slice
+        // reaches back and forward to each signal's nearest captured sample.
+        const span = widenToSamples(src, input.ids, i0, i1, rows);
+        i0 = span.i0;
+        i1 = span.i1;
       }
     }
     const n = Math.max(0, i1 - i0);
@@ -194,6 +200,51 @@ export class PaneFeed {
     sink.gauge("feed.historyRows", src.length);
     return { data, skip: null, view, rows, structural, current: data };
   }
+}
+
+/** Rows scanned per side and signal for the nearest captured sample (GR-022). */
+export const SAMPLE_SCAN_ROWS = 50_000;
+
+/**
+ * Widens [i0, i1) so it starts at or before each signal's last captured
+ * sample at or before row i0 and ends after its first captured sample at or
+ * after row i1 - 1 (GR-022): a slow signal's line then enters and leaves the
+ * window on its real slope, not from a held row. A side with no captured
+ * sample within SAMPLE_SCAN_ROWS rows, or none at all, stays as it was;
+ * the backward scan also stops at a gap (before the signal's first sample).
+ * Runs every frame, before the push dedup, so it is bounded.
+ */
+export function widenToSamples(
+  src: FeedSource,
+  ids: readonly string[],
+  i0: number,
+  i1: number,
+  rows: number,
+): { i0: number; i1: number } {
+  let lo = i0;
+  let hi = i1;
+  if (i1 <= i0) return { i0, i1 };
+  for (const id of ids) {
+    const mask = src.sampled(id);
+    const col = src.column(id);
+    if (mask === null || col === null) continue;
+    const stopLo = Math.max(0, i0 - SAMPLE_SCAN_ROWS);
+    for (let r = i0; r >= stopLo; r--) {
+      if (!Number.isFinite(col[r])) break;
+      if ((mask[r] as number) !== 0) {
+        lo = Math.min(lo, r);
+        break;
+      }
+    }
+    const stopHi = Math.min(rows - 1, i1 - 1 + SAMPLE_SCAN_ROWS);
+    for (let r = i1 - 1; r <= stopHi; r++) {
+      if ((mask[r] as number) !== 0) {
+        hi = Math.max(hi, r + 1);
+        break;
+      }
+    }
+  }
+  return { i0: lo, i1: hi };
 }
 
 /** Rows shown while paused: those up to the newest time at the pause. */

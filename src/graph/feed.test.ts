@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { SignalSeriesStore } from "../runtime/signalSeries";
 import type { SignalBatch } from "../runtime/desktop";
 import { DiagnosticsLog, diagnosticsText } from "./engine/diagnostics";
-import { FEED_GUARD, PaneFeed, RECOVERY_LOG_MS, type FeedInput, type FeedSink } from "./feed";
+import { FEED_GUARD, PaneFeed, RECOVERY_LOG_MS, widenToSamples, type FeedInput, type FeedSink } from "./feed";
 
 const IDS = ["a", "b"];
 
@@ -228,5 +228,51 @@ describe("windowed feed and push dedup (LM-003)", () => {
     const logged = out.log.entries().filter((e) => e.message === "empty live window: fed the whole history");
     expect(logged).toHaveLength(2);
     expect(out.log.counters["feed.recoveries"]).toBe(3);
+  });
+});
+
+describe("feed reaches each signal's nearest captured samples (GR-022)", () => {
+  /** 100 s at 10 rows/s: signal a captured every row, b once every 20 s. */
+  function slow(): SignalSeriesStore {
+    const s = new SignalSeriesStore(async () => batch(0, 0, 10));
+    s.setSignals(IDS.map((id) => ({ id, service: 1, event: 1, signal: id, name: id, unit: "", eventName: "E", serviceName: "S" })));
+    const t = Array.from({ length: 1000 }, (_, i) => i / 10);
+    s.apply(
+      {
+        t,
+        values: [t.map((v) => v), t.map((v, i) => (i % 200 === 0 ? v : null))],
+        next: t.length,
+        generation: 1,
+        reset: false,
+        more: false,
+        unknown: [],
+      },
+      IDS,
+    );
+    return s;
+  }
+
+  it("a zoomed window between two samples of a slow signal feeds both samples", () => {
+    const s = slow();
+    const feed = new PaneFeed();
+    // 2 s around t = 50, between b's samples at rows 400 (t 40) and 600 (t 60).
+    const step = feed.next(s, input({ live: false, shared: { min: 49, max: 51 } }), sink());
+    const d = step.data!;
+    const first = d.x[0] as number;
+    const last = d.x[d.length - 1] as number;
+    expect(first).toBeLessThanOrEqual(40);
+    expect(last).toBeGreaterThanOrEqual(60);
+    expect(d.marks?.[1]?.[0]).toBe(1);
+    expect(d.marks?.[1]?.[d.length - 1]).toBe(1);
+  });
+
+  it("does not widen when every signal has a sample at each end, nor past a gap", () => {
+    const s = store(60);
+    const feed = new PaneFeed();
+    const d = feed.next(s, input({ live: false, shared: { min: 20, max: 30 } }), sink()).data!;
+    // Guard 1.5 s plus one row on each side, as without GR-022.
+    expect(d.x[0]).toBeCloseTo(18.4, 6);
+    expect(d.x[d.length - 1]).toBeCloseTo(31.6, 6);
+    expect(widenToSamples(s, ["missing"], 10, 20, s.length)).toEqual({ i0: 10, i1: 20 });
   });
 });

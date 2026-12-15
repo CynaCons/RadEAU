@@ -504,3 +504,37 @@ describe("strokes wider than 1 px from triangles (GR-007)", () => {
     h.engine.dispose();
   });
 });
+
+describe.each(ENGINES)("line through captured samples only: %s (GR-022)", (_name, make) => {
+  // Two signals on one time axis: this one is captured on even rows and only
+  // holds its value on the odd rows (the other signal's timestamps).
+  const n = 1000;
+  const held: ChartData = {
+    x: Float64Array.from({ length: n }, (_, i) => i * 1e-3),
+    ys: [Float64Array.from({ length: n }, (_, i) => (Math.floor(i / 2) % 2 === 0 ? 0 : 10))],
+    marks: [Uint8Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 1 : 0))],
+    length: n,
+    series: [{ color: C1, visible: true }],
+  };
+
+  it("draws a vertex at every captured sample and none at held rows", () => {
+    const h = make();
+    h.engine.resize(W, H);
+    h.engine.update(held, auto(null));
+    // 500 captured rows plus the held newest row, which the line still reaches.
+    expect(h.drawnSamples()).toBe(n / 2 + 1);
+    h.engine.dispose();
+  });
+
+  it("zoomed between two samples, the segment joining them is still drawn", () => {
+    const h = make();
+    h.engine.resize(W, H);
+    // A window inside rows 500..502: only the held row 501 is in it.
+    h.engine.update(held, auto({ min: 0.5003, max: 0.5007 }));
+    const ys = Array.from(h.drawnYs());
+    expect(ys.length).toBeGreaterThanOrEqual(2);
+    expect(ys).toContain(0);
+    expect(ys).toContain(10);
+    h.engine.dispose();
+  });
+});

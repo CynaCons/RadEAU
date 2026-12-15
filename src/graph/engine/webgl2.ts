@@ -531,7 +531,7 @@ export class WebGL2Engine extends EngineBase {
     }
     const t0 = performance.now();
     const { start, end } = windowSlice(x, length, xRange, GUARD_BAND);
-    const need = end - start >= 2 ? (end - start + 2) * FLOATS_PER_POINT : 0;
+    const need = (Math.max(0, end - start) + 4) * FLOATS_PER_POINT;
     const cap = nextCapacity(s.staging.length, need);
     if (cap === null) {
       this.diag.log("error", "alloc", `series ${index} needs ${need} floats, above the 50M cap`);
@@ -539,7 +539,7 @@ export class WebGL2Engine extends EngineBase {
     }
     if (cap !== s.staging.length) s.staging = new Float32Array(cap);
     const origin = start < length ? (x[start] as number) : 0;
-    s.floats = packLine(x, y, start, end, origin, s.staging);
+    s.floats = packLine(x, y, start, end, origin, s.staging, mask);
     s.origin = origin;
     const pad = (xRange.max - xRange.min) * GUARD_BAND;
     s.sliceMin = start > 0 ? xRange.min - pad : -Infinity;

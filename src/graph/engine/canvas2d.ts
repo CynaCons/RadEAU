@@ -5,7 +5,7 @@
  */
 import { lowerBound, upperBound } from "../viewport";
 import { EngineBase } from "./base";
-import { DEFAULT_MARKER_FILL, isSample, MARKER_RING_PX, markerDiameter, markerHoleRatio } from "./pack";
+import { DEFAULT_MARKER_FILL, isSample, lineKeeps, MARKER_RING_PX, markerDiameter, markerHoleRatio } from "./pack";
 
 /** A CSS colour as 0–255 RGB, normalized by the 2D context itself. */
 function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, number] {
@@ -225,7 +225,15 @@ export class Canvas2DEngine extends EngineBase {
         ctx.fillStyle = style.color;
         ctx.beginPath();
         let pen = false;
-        for (let i = start; i < end; i++) {
+        // GR-022: the line runs through captured samples only, from the
+        // nearest one before the window to the nearest one after it.
+        const mask = marks?.[s] ?? null;
+        let a = start;
+        while (a > 0 && !lineKeeps(y, mask, a, length)) a--;
+        let b = end - 1;
+        while (b < length - 1 && !lineKeeps(y, mask, b, length)) b++;
+        for (let i = a; i <= b; i++) {
+          if (!lineKeeps(y, mask, i, length)) continue;
           const v = y[i] as number;
           if (!Number.isFinite(v)) {
             pen = false;

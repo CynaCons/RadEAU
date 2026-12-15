@@ -62,6 +62,17 @@ engine, copy logs. Every transition emits the now-active renderer. Diagnostics:
   series (source-over, so a later ring covers the one it overlaps) and
   composites it once (per-sample arcs held a dense live pane at 3 fps in a
   software canvas), skipping a marker whose centre pixel is already stamped.
+- Line through captured samples (GR-022, v0.1.71): a series' line joins its
+  captured samples only. Rows of the shared time axis where it only holds
+  its value (another signal's timestamps) are not vertices: drawn through
+  them, the line bent at each of those rows, and the bend looked like a
+  sample without a marker once zoomed in. Gaps (non-finite) and the slice's
+  first and last rows stay vertices, so a value held into the newest row
+  still reaches it. The feed (`widenToSamples`) reaches back and forward to
+  each signal's nearest captured sample (at most 50,000 rows per side, not
+  past a gap), and both engines draw from the anchor before the window to the
+  anchor after it, so a view between two samples shows the segment joining
+  them. `pack.ts` `lineKeeps` is the one rule both engines use.
 - `gl.getError` sampled every ~300 draws (never per frame — it drains the
   pipeline); ~50 consecutive errors or 3 consecutive draw exceptions → fallback.
 - Context loss: cancel default, mark unavailable, drop cached handles, **zero
@@ -354,6 +365,7 @@ series store keeps polling when another view shows.
 | GR-019 | GR-017 holds for files RadEAU did not write: a Wireshark capture (SLL, SLL2, raw IP, VLAN, several interfaces, nanosecond, gzip; CP-038..040) opened and not played shows its catalog signals in the Signals view and through `signal_samples` | Must | Verified | Wireshark fixtures of ecu-netsim traffic: the samples of one signal equal those from the Ethernet original |
 | GR-020 | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direction, capped at 4 × half-width (bevel beyond the cap), in the WebGL2 packer; a gap (NaN or held-row break) ends the strip with no join; Canvas2D keeps `lineJoin = miter`, `miterLimit = 4`, so both engines draw the same corner (plan v0.1.50) | Should | Verified | Unit (`pack.test.ts`): a 90° turn yields a miter vertex at √2 × half-width, a 170° turn is bevelled at the cap, a gap yields no join; running app at 6 px stroke (test setting): no notch at a sawtooth's corners on both engines |
 | GR-021 | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or is paused mid-file, every pane draws a vertical playhead line at the replay position (1.5 px solid `accent-primary`, full plot height, clipped to the plot box) following `replay:position`; a seek moves it within one frame; it is not drawn outside the X window, for a live source, or when the file is closed; it never moves the X window by itself (plan v0.1.50) | Should | Verified | Unit: position→pixel mapping, hidden outside the window and for live sources; running app: open the 5 s fixture, play at 1×, line advances with the time bar, seek to the middle moves it |
+| GR-022 | A series' line joins its captured samples only: a row where the signal only holds an earlier value (another plotted signal's timestamp on the shared axis) is not a vertex, so every bend of the line has a sample marker; a gap still breaks the line, a value held into the newest row still reaches it, and a view between two samples draws the segment joining them, in both engines (reported 2026-12-15: samples without markers when zoomed in) | Must | Verified | Unit (`pack.test.ts`): packed vertices = captured rows + the newest row, held rows skipped, a slice of held rows framed by the samples on each side, gaps and array ends kept. Conformance (`engine/conformance.test.ts`, both engines): 1,000 rows captured on every other row draw 501 vertices; a window inside one held row draws the segment between its samples. Feed (`feed.test.ts`): a 2 s window between a slow signal's samples 20 s apart feeds both samples; a signal sampled on every row is fed as before. Running app: two signals of different events, zoomed in, every bend has a marker on WebGL2 and Canvas2D |
 | FF-001 | Reuse the chart stack; 100 ms recompute gated on visibility | Must | Verified | Same engine handle; hidden tab executes zero transforms over 60 s |
 | FF-002 | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | Must | Verified | 100 Hz stream with a 5 s gap → fs within 1%; 50 Hz sine at 1 kHz, N=1024 → peak within one bin; non-pow2 clamps down |
 | FF-003 | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | Must | Verified | Peak within 0.5 dB of documented scaling; all-zero input finite near −400 dB, no NaN/∞ |
