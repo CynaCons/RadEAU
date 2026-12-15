@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**378 requirements** — Implemented 4 · Superseded 13 · Verified 361
+**379 requirements** — Implemented 4 · Superseded 13 · Verified 362
 
 ## SRS_analysis.md
 
@@ -292,6 +292,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | FF-003 | Verified | One-sided scaling 1/N (DC, Nyquist), 2/N elsewhere; 1e-20 floor | `src/graph/fft.ts` | `src/graph/fft.test.ts` |
 | FF-004 | Verified | Expand instantly, contract ~3%/s exponential decay | `src/graph/fft.ts` | `src/graph/fft.test.ts` |
 | FF-005 | Verified | Detached panel via root portal, persisted clamped geometry, one compute module | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/signalsSettings.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts` |
+| FF-006 | Verified | Spectrum off by default: a newly plotted or restored signal starts with its spectrum off; only the user's t… | `src/graph/plotState.ts` | `src/graph/plotState.test.ts` |
 
 ## SRS_headless.md
 

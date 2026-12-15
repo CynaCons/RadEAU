@@ -97,9 +97,7 @@ export class PlotStore extends Emitter {
   /** Adds a signal to a pane, moving it there if another pane holds it. */
   assign(paneId: string, signal: PlotSignal): void {
     const colors = new Map(this.snap.colors);
-    // A newly plotted signal starts with its spectrum on (FF-001); a move keeps the choice.
-    const plotted = this.snap.panes.some((p) => p.signals.some((s) => s.id === signal.id));
-    const spectrum = plotted ? this.snap.spectrum : new Set([...this.snap.spectrum, signal.id]);
+    // A newly plotted signal starts with its spectrum off (FF-006); a move keeps the choice.
     const panes = this.snap.panes.map((p) => ({
       ...p,
       signals: p.signals.filter((s) => s.id !== signal.id),
@@ -108,7 +106,7 @@ export class PlotStore extends Emitter {
     if (!target) return;
     target.signals = [...target.signals, signal];
     colors.set(signal.id, this.colorFor(signal.id, colors));
-    this.set({ panes, colors, spectrum });
+    this.set({ panes, colors });
   }
 
   /**
@@ -123,8 +121,8 @@ export class PlotStore extends Emitter {
     if (given) for (const [id, c] of given) if (keep.has(id) && SERIES_PALETTE.includes(c)) colors.set(id, c);
     for (const p of panes) for (const s of p.signals) colors.set(s.id, this.colorFor(s.id, colors));
     const first = panes[0] ?? { id: "pane-1", signals: [] };
-    const before = new Set(this.snap.panes.flatMap((p) => p.signals.map((s) => s.id)));
-    const spectrum = new Set([...keep].filter((id) => !before.has(id) || this.snap.spectrum.has(id)));
+    // Known signals keep their spectrum choice, new ones start off (FF-006).
+    const spectrum = new Set([...keep].filter((id) => this.snap.spectrum.has(id)));
     this.set({
       panes: [first, ...panes.slice(1, 2)],
       colors,
