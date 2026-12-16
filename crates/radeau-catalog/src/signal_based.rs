@@ -319,7 +319,7 @@ pub(super) fn layout(
         Severity::Info,
         owner,
         format!(
-            "{proto_name}: signal-based payload {pdu_name}, {length} bytes, {} signals ({named} from mapped elements)",
+            "{proto_name}: signal-based payload {pdu_name} ({length} B), {} signals ({named} from mapped elements)",
             signals.len()
         ),
     );
@@ -439,7 +439,7 @@ mod tests {
         )), "{msgs:#?}");
         assert!(msgs.contains(&(
             Severity::Info,
-            "VehicleState: signal-based payload VehicleStatePdu, 10 bytes, 7 signals (6 from mapped elements)"
+            "VehicleState: signal-based payload VehicleStatePdu (10 B), 7 signals (6 from mapped elements)"
         )));
         // The PDUs are payloads, not stray classic sections.
         assert!(
