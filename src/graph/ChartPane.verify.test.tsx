@@ -747,6 +747,12 @@ describe("panes (MG-001, MG-003)", () => {
       { id: "pane-2", signals: [B] },
     ]);
     await frames(3);
+    // The store publishes loaded data to React at most every 100 ms of real
+    // time, the rest from a timer. Let that publish land before counting, or
+    // on a slow runner it falls among the cursor moves and reads as a re-render.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+    });
     const before = commits;
     for (let k = 0; k < 100; k++) {
       await act(async () => cursorStore.set(signalSeries.x[k * 100] as number, "pane-1"));
