@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadEAU — free automotive Ethernet analyzer</title>
+<meta name="description" content="RadEAU decodes SOME/IP against your ARXML, plots signals without dropping a sample, tests ECUs over DoIP, simulates the rest-bus, and an AI agent can drive it over MCP. Free and open source.">
+<meta property="og:title" content="RadEAU — free automotive Ethernet analyzer">
+<meta property="og:description" content="SOME/IP, SOME/IP-SD, gPTP and DoIP. ARXML decode, signal plots, DoIP tester, rest-bus, MCP for agents. MIT licensed.">
+<meta property="og:image" content="images/signals.png">
+<link rel="icon" href="images/radeau-mark.png">
+<style>
+  :root {
+    --canvas: #0d1117; --raised: #161b22; --raised-2: #21262d; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #5090ea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--text);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+  header img { width: 40px; height: 40px; }
+  header b { font-size: 20px; }
+  header nav { margin-left: auto; display: flex; gap: 20px; font-size: 15px; }
+  header nav a { color: var(--muted); text-decoration: none; }
+  .hero { padding: 48px 0 32px; }
+  h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+  .lead { font-size: 20px; color: var(--muted); max-width: 760px; margin: 0 0 28px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 6px; font-weight: 600;
+         text-decoration: none; border: 1px solid var(--border); color: var(--text); background: var(--raised-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .shot { margin: 40px 0 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .shot img { display: block; width: 100%; height: auto; }
+  section { padding: 56px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .card { background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .feature { display: grid; grid-template-columns: 1fr 1.4fr; gap: 32px; align-items: center; margin-bottom: 48px; }
+  .feature img { width: 100%; border: 1px solid var(--border); border-radius: 8px; }
+  .feature p { color: var(--muted); }
+  @media (max-width: 800px) { .feature { grid-template-columns: 1fr; } header nav { display: none; } }
+  pre { background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+        overflow-x: auto; font: 14px/1.5 ui-monospace, "JetBrains Mono", Consolas, monospace; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul.limits { color: var(--muted); }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="images/radeau-mark.png" alt="">
+    <b>RadEAU</b>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#agents">Agents</a>
+      <a href="#compare">Compare</a>
+      <a href="https://github.com/CynaCons/RadEAU">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <h1>Automotive Ethernet, decoded.<br>Free and open source.</h1>
+    <p class="lead">RadEAU decodes SOME/IP against your AUTOSAR ARXML, plots signals without dropping a
+      sample, tests ECUs over DoIP and simulates the rest-bus. An AI agent can drive all of it over MCP.
+      Windows and Linux, MIT licensed.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/CynaCons/RadEAU/releases/latest">Download</a>
+      <a class="btn" href="https://github.com/CynaCons/RadEAU#quick-start-no-car-needed">5-minute quick start</a>
+      <a class="btn" href="https://github.com/CynaCons/RadEAU">Source on GitHub</a>
+    </div>
+    <div class="shot"><img src="images/signals.png" alt="Two Signals panes plotting decoded SOME/IP signals live"></div>
+  </div>
+
+  <section id="features">
+    <h2>One window for the Ethernet bench</h2>
+    <p class="sub">Every screenshot on this page is the real app running against the ECU network
+      simulator that ships with it.</p>
+
+    <div class="feature">
+      <div><h3>Your ARXML, decoded in the trace</h3>
+        <p>Capture from a NIC, a pcap or pcapng file, a Wireshark capture or a remote relay. SOME/IP
+          payloads become named signals with units and compu texts, straight from the extract:
+          service-based and signal-based events, E2E, SecOC and SOME/IP-TP.</p></div>
+      <img src="images/trace-arxml-decode.png" alt="SOME/IP frame decoded into named signals" loading="lazy">
+    </div>
+    <div class="feature">
+      <div><h3>Service discovery and time sync at a glance</h3>
+        <p>The SOME/IP-SD monitor follows every offer and subscription with its TTL countdown; each
+          transition opens its frame. The gPTP view shows the sync tree, offsets and rates.</p></div>
+      <img src="images/sd-monitor.png" alt="SOME/IP-SD monitor" loading="lazy">
+    </div>
+    <div class="feature">
+      <div><h3>A DoIP tester in the same window</h3>
+        <p>Raw UDS with NRC names, P2/P2* timing and ECU reset recovery timing; ODX-D and DEXT import;
+          and a diagnostic console rebuilt from any recording, whichever tester sent the requests.</p></div>
+      <img src="images/doip-console.png" alt="DoIP console rebuilt from a recording" loading="lazy">
+    </div>
+    <div class="feature">
+      <div><h3>The rest of the car, simulated</h3>
+        <p>Send the PDUs of the ECUs that aren't on the bench, from JSON or straight from the catalog,
+          with alive counters, E2E Profile 6 and SecOC. Edit signals live; transmit on a NIC, a virtual
+          bus or a relay on the lab network.</p></div>
+      <img src="images/restbus-signals.png" alt="Rest-bus message with live signal editor" loading="lazy">
+    </div>
+
+    <div class="grid">
+      <div class="card"><h3>Never decimates</h3><p>The WebGL2 plot draws every captured sample, with
+        split panes, cursors, sample-and-hold, FFT and CSV export.</p></div>
+      <div class="card"><h3>Record and replay</h3><p>pcapng recording with rotation, replay with play,
+        pause, step, seek and 0.1× to 10× speed; open Wireshark files whole.</p></div>
+      <div class="card"><h3>Headless for the bench</h3><p>The same engine without a window, with exit
+        codes and JSON logs, for test runners on a machine with no screen.</p></div>
+    </div>
+  </section>
+
+  <section id="agents">
+    <h2>Built to be driven by an agent</h2>
+    <p class="sub">Register the bundled MCP server with Claude Code, Codex or any MCP client. The agent
+      can capture, record, replay, query and filter the trace, plot signals, send UDS and run the
+      rest-bus. Everything it does shows in the UI, and an Agent chip tells you it is connected.</p>
+<pre>claude mcp add radeau -- /path/to/RadEAU/radeau-mcp
+
+&gt; Record 10 seconds, then plot the radar's nearest range and tell me
+  when it dropped below 5 m.</pre>
+    <p class="sub">The automation port listens on loopback unless you configure a token and a client allowlist,
+      refuses HTTP requests from web pages, and diagnostic methods are refused to remote clients
+      unless you allow them.</p>
+  </section>
+
+  <section id="compare">
+    <h2>Where it fits</h2>
+    <p class="sub">RadEAU is not a replacement for a full vehicle-network suite. It is the Ethernet
+      seat you don't have to request.</p>
+    <table>
+      <tr><th></th><th>Packet viewer</th><th>Licensed network suite</th><th>RadEAU</th></tr>
+      <tr><td>Price</td><td>Free</td><td>Per seat, often tied to hardware</td><td>Free, MIT</td></tr>
+      <tr><td>SOME/IP payloads decoded from your ARXML</td><td>Hand-written dissector config</td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>Signal plots</td><td>No</td><td>Yes</td><td>Yes, every sample</td></tr>
+      <tr><td>DoIP tester, rest-bus</td><td>No</td><td>Yes</td><td>Yes</td></tr>
+      <tr><td>CAN, LIN, FlexRay</td><td>Some</td><td>Yes</td><td>Not yet</td></tr>
+      <tr><td>AI agent control (MCP)</td><td>No</td><td>No</td><td>Yes</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>What it doesn't do yet</h2>
+    <ul class="limits">
+      <li>Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no Vector VN hardware.</li>
+      <li>Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files and recorded
+        captures. Real project extracts will find gaps: please
+        <a href="https://github.com/CynaCons/RadEAU/issues">open an issue</a>.</li>
+      <li>One maintainer; no commercial support.</li>
+    </ul>
+    <div class="cta" style="margin-top:24px">
+      <a class="btn primary" href="https://github.com/CynaCons/RadEAU/releases/latest">Download for Windows or Linux</a>
+    </div>
+  </section>
+
+  <footer>RadEAU is open source under the MIT license. AUTOSAR, Wireshark and other names are
+    trademarks of their owners and are used here only to describe compatibility.</footer>
+</div>
+</body>
+</html>
