@@ -533,7 +533,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Synthetic fixture `adaptive-signal-based.arxml` (both byte orders, bit slices across bytes, signed, boolean, linear and texttable compu) and unit tests incl. an independent bit packer (SP-037) [agent: claude]
 - [x] Running app: fixture + pcap of the event decode in `trace_frame`, `signal_samples` and the Trace detail (SP-037) [agent: claude]
 - [x] Version bump to 0.1.74; the CHANGELOG section v0.1.74 holds v0.1.48 to v0.1.74 [agent: claude]
-- [ ] Tag v0.1.74 on main and publish [agent: user — cloud sessions cannot push tags]
+- [ ] v0.1.74 published by the release workflow, which now tags and publishes main's version itself (Constantin, 2026-12-16: "fix the github stuff"; nothing was published since v0.1.16 because cloud sessions cannot push tags) [agent: claude]
 
 ## v0.2 — Graphing
 

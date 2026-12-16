@@ -100,11 +100,14 @@ Each [release](https://github.com/CynaCons/RadEAU/releases) ships:
   at runtime and needs the usual packet-capture privileges. The Linux build
   is produced by CI and has had less bench time than the Windows one.
 
-Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml)
-when a `v*` tag is pushed; the release body is that version's
-[CHANGELOG.md](CHANGELOG.md) section.
+Releases are built and published by [`.github/workflows/release.yml`](.github/workflows/release.yml)
+when main's version (`package.json`) has no `v<version>` tag yet: merging a
+version bump to main is the release, and the workflow creates the tag. A push
+that leaves the version alone publishes nothing. "Run workflow" on main does
+the same on request, and pushing a `v*` tag by hand still works. The release
+body is that version's [CHANGELOG.md](CHANGELOG.md) section.
 
-**Release checklist** (before pushing the tag):
+**Release checklist** (before merging the version bump):
 
 - [ ] CI green on the commit to tag (workspace tests, clippy, fmt, cargo-deny,
       typecheck, unit suite, trace matrix).
