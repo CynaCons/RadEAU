@@ -1,26 +1,90 @@
 # RadEAU
 
-A high-performance automotive Ethernet network analysis tool — SOME/IP,
-SOME/IP-SD, gPTP and DoIP, plus the standard protocols a bench NIC carries —
-built to grow a no-decimation chart engine at its core.
-**The plot is the product.**
+**A free, open-source automotive Ethernet analyzer.** RadEAU decodes SOME/IP
+against your AUTOSAR ARXML, plots signals without dropping a sample, tests
+ECUs over DoIP, simulates the rest-bus, and an AI agent can drive all of it
+over MCP. Windows and Linux, MIT licensed.
+
+![Two Signals panes plotting decoded SOME/IP signals live](docs/images/signals.png)
+
+**[Download the latest release](https://github.com/CynaCons/RadEAU/releases/latest)** ·
+[5-minute quick start](#quick-start-no-car-needed) ·
+[Use it with your agent](#agent-access-mcp) ·
+[What it doesn't do yet](#what-it-doesnt-do-yet)
+
+## What you get
+
+- **Trace like Wireshark, decoded like your catalog.** Capture from a NIC
+  (Npcap or libpcap), a pcap or pcapng file, a Wireshark capture or a remote
+  relay. 29 protocol classes with layered dissection; SOME/IP payloads become
+  named signals with units and compu texts, straight from the ARXML extract
+  (service-based and signal-based events, E2E, SecOC, SOME/IP-TP).
+- **Signals, every sample.** A WebGL2 plot that never decimates, with split
+  panes, cursors, sample-and-hold, FFT and CSV export. Replays follow a
+  playhead.
+- **Protocol views.** SOME/IP-SD monitor with TTL countdowns and every
+  subscription transition, gPTP sync tree with offset and rate charts, and a
+  network topology drawn from the traffic.
+- **A DoIP tester in the same window.** Raw UDS with NRC names, P2/P2\*
+  timing, ECU reset recovery timing, ODX-D and DEXT import, and a diagnostic
+  console rebuilt from any recording.
+- **Rest-bus simulation.** Send the PDUs of the ECUs that aren't on the
+  bench, from JSON or straight from the catalog, with alive counters,
+  E2E Profile 6 and SecOC, edited live, on a NIC, a virtual bus or a remote
+  relay.
+- **Built for agents and test benches.** An MCP server lets Claude Code,
+  Codex or any MCP client capture, replay, query the trace, plot signals,
+  send UDS and drive the rest-bus, while you watch it happen in the UI. A
+  headless binary runs the same engine on a bench machine with no screen.
+
+| | |
+|---|---|
+| ![SOME/IP frame decoded into named signals from the ARXML](docs/images/trace-arxml-decode.png) | ![SOME/IP-SD monitor with service states and subscriptions](docs/images/sd-monitor.png) |
+| ![DoIP console rebuilt from a recording, two testers](docs/images/doip-console.png) | ![Rest-bus message with E2E-stamped signals edited live](docs/images/restbus-signals.png) |
+
+![gPTP sync tree: grandmaster, bridge and four end stations](docs/images/ptp-sync.png)
+
+All screenshots are the real app running against the bundled ECU network
+simulator.
+
+## Quick start (no car needed)
+
+1. Download `RadEAU-<version>-win64.zip` (Windows) or the Linux AppImage and
+   tarball from the [latest release](https://github.com/CynaCons/RadEAU/releases/latest),
+   and unzip.
+2. Start the simulator next to the app — a PTP-synchronized SOME/IP
+   sensor-fusion network (camera, radar, lidar, dynamics, fusion):
+   `ecu-netsim --monitor-port 5560`
+3. Run `radeau`, choose **Settings › Interface › Simulator link**
+   (`127.0.0.1:5560`) and press **Start** in the app bar.
+4. Open **Trace** and expand a SOME/IP frame; drag signals from the
+   **Signals** tree into the plot; look at **Protocols › SOME/IP-SD** and
+   **PTP**.
+5. Point it at your own network: install [Npcap](https://npcap.com/#download)
+   on Windows, pick your NIC in **Settings › Interface**, and load your
+   extract with **Import ARXML…** in the Trace view.
+
+No simulator at hand? **Settings › Interface › pcap file** replays the bundled
+`sensor-fusion-5s.pcap`.
+
+## What it doesn't do yet
+
+- Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no Vector VN hardware.
+- Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files
+  and recorded captures. Real project extracts and real ECUs will find
+  gaps: please [open an issue](https://github.com/CynaCons/RadEAU/issues).
+- The Linux build has had less bench time than the Windows one.
+- One maintainer; no commercial support.
+
+## Status and documentation
+
+v0.1.x is a bench build that grows quickly; every release is listed with its
+changes in [CHANGELOG.md](CHANGELOG.md).
 
 - Product requirements: [PRD.md](PRD.md)
 - Software specifications: [docs/](docs/) (`SRS_<functionality>.md`)
 - Implementation plan: [PLAN.md](PLAN.md)
-- Release notes: [CHANGELOG.md](CHANGELOG.md)
-
-## Status
-
-v0.1.x is a **bench build**: capture from a NIC (Npcap/libpcap), a pcap file,
-a pcap stream or the simulator; read the trace like Wireshark (29 protocol
-classes with layered dissection); decode SOME/IP payloads against an AUTOSAR
-Ethernet communication extract; record pcapng and replay it with a transport
-(play, pause, step, seek, 0.1×–10×); export the trace as decoded JSONL; and
-let an AI agent drive all of it through the bundled MCP server (below). The
-Signals chart engine, live topology and transmission are planned and show
-honest empty states until they land — see the
-[known limitations](CHANGELOG.md) for the current release.
+- Contributing and reporting problems: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Download
 

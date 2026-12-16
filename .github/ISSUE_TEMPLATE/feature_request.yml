@@ -1,0 +1,20 @@
+name: Feature request
+description: Something RadEAU should do for your bench
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task at the bench, and what you use for it today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Trace, Signals, Protocols (SOME/IP, SD, PTP), DoIP / UDS, Rest-bus, Recording / replay, Agent access (MCP), Headless, Other]
