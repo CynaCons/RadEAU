@@ -759,6 +759,7 @@ mod tests {
                         payload_length: 4,
                         layout_complete: true,
                         e2e: None,
+                        pdu: None,
                     },
                     Event {
                         event_id: 0x8002,
@@ -769,6 +770,7 @@ mod tests {
                         payload_length: 2,
                         layout_complete: true,
                         e2e: None,
+                        pdu: None,
                     },
                 ],
                 methods: vec![],

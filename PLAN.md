@@ -519,6 +519,12 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump to 0.1.72; the CHANGELOG section v0.1.72 holds v0.1.48 to v0.1.72 [agent: claude]
 - [ ] Tag v0.1.72 on main and publish [agent: user — cloud sessions cannot push tags]
 
+### v0.1.73 — Signal-based SOME/IP payloads
+**Goal:** Constantin (2026-12-16): when an AUTOSAR description specifies signal-based serialization for SOME/IP, decode the payload using the referenced PDU bit layout, including bit positions, length, byte order and physical conversions. In the schema that is `SERIALIZER` `SIGNAL-BASED` on a `SOMEIP-EVENT-DEPLOYMENT` or field `NOTIFIER`, with the elements mapped to I-signals by a `SERVICE-INSTANCE-TO-SIGNAL-MAPPING`. Until now such an event was laid out with the SOME/IP serializer from its data type, so its values were wrong. IDs: SP-037 (new).
+- [x] Importer: signal-based event deployments and field notifiers follow the service instance's element-to-I-signal-triggering mappings to their I-signal I-PDU and lay it out as a classic PDU; mapped signals named by element path; `pdu` on the event, `catalog_status`, `catalog_signals` (SP-037) [agent: claude]
+- [x] Synthetic fixture `adaptive-signal-based.arxml` (both byte orders, bit slices across bytes, signed, boolean, linear and texttable compu) and unit tests incl. an independent bit packer (SP-037) [agent: claude]
+- [x] Running app: fixture + pcap of the event decode in `trace_frame`, `signal_samples` and the Trace detail (SP-037) [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

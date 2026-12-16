@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## Unreleased
+
+- **Signal-based SOME/IP payloads (SP-037, v0.1.73).** An adaptive extract can deploy a SOME/IP event, or a field's notifier, with signal-based serialization (`SERIALIZER` `SIGNAL-BASED`): its payload is then an I-signal I-PDU, each element of the data at the bit position, length and byte order of the I-signal it is mapped to. RadEAU ignored that and laid the payload out with the SOME/IP serializer from the data type, so every value of such an event decoded wrong. The importer now follows the service instance's signal mappings to the PDU and lays it out like a classic PDU: bit positions, lengths, Intel and Motorola byte order, sign, and the compu method and unit of each I-signal or its system signal. Signals are named by their element (`Speed`, `Climate.Temp`), and the catalog names the PDU of the event. A signal-based event without a mapping is listed with no signals and a warning instead of a wrong layout. Built from the AUTOSAR schema and a synthetic extract; not checked against a tool export.
+
 ## v0.1.72 — 2026-12-15
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to

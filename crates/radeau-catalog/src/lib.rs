@@ -9,6 +9,7 @@ use std::{
 };
 
 mod classic;
+mod signal_based;
 
 pub const MAX_ARXML_BYTES: usize = 64 * 1024 * 1024;
 
@@ -279,6 +280,12 @@ pub struct Event {
     pub layout_complete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub e2e: Option<E2eProtection>,
+    /// The I-signal I-PDU whose bit layout is the payload: a classic routed
+    /// PDU (SP-036) or the PDU of an adaptive event deployed with
+    /// signal-based serialization (SP-037). `None` for a SOME/IP-serialized
+    /// payload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdu: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1970,7 +1977,10 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     }
     // SP-036: services a classic System Description routes over SOME/IP. A
     // deployment of one of them is classic: its payloads are the PDUs.
-    let classic = classic::import(&root, &idx, &compus, &mut ds);
+    // SP-037: element-to-I-signal mappings of signal-based deployments.
+    let signal_maps = signal_based::signal_maps(&root, &idx, &mut ds);
+    let claimed = signal_maps.claimed();
+    let classic = classic::import(&root, &idx, &compus, &claimed, &mut ds);
     if !classic.is_empty() {
         markers.clear();
     }
@@ -2112,6 +2122,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         }
     }
     let mut services = Vec::new();
+    let mut signal_based_used = false;
     nodes = Vec::new();
     all(&root, "SOMEIP-SERVICE-INTERFACE-DEPLOYMENT", &mut nodes);
     for n in nodes {
@@ -2191,6 +2202,69 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 diag(&mut ds, Severity::Error, idn, "invalid event id");
                 continue;
             };
+            let kind = if p.field {
+                EventKind::FieldNotifier
+            } else {
+                EventKind::Event
+            };
+            // SP-037: a signal-based deployment carries a PDU, not the
+            // SOME/IP serialization of the data type.
+            if text(idn, "SERIALIZER")
+                .is_some_and(|x| x.trim().eq_ignore_ascii_case("SIGNAL-BASED"))
+            {
+                signal_based_used = true;
+                let built = signal_based::layout(
+                    &signal_maps,
+                    &n.path,
+                    &p.path,
+                    &p.name,
+                    idn,
+                    &idx,
+                    &compus,
+                    &mut ds,
+                );
+                let built = match built {
+                    Ok(b) => b,
+                    Err(why) => {
+                        diag(&mut ds, Severity::Warn, idn, why);
+                        signal_based::Built {
+                            signals: Vec::new(),
+                            length: 0,
+                            complete: false,
+                            pdu: String::new(),
+                            order: ByteOrder::Big,
+                        }
+                    }
+                };
+                if e2e
+                    .get(&p.path)
+                    .or_else(|| e2e.get(&d.path))
+                    .or_else(|| e2e.get(&idn.path))
+                    .is_some()
+                {
+                    diag(
+                        &mut ds,
+                        Severity::Warn,
+                        idn,
+                        format!(
+                            "{}: E2E protection of a signal-based event is not applied; its header fields are read as the PDU's own signals",
+                            p.name
+                        ),
+                    );
+                }
+                events.push(Event {
+                    event_id: eid as u16 | 0x8000,
+                    name: p.name.clone(),
+                    signals: built.signals,
+                    kind,
+                    byte_order: built.order,
+                    payload_length: built.length,
+                    layout_complete: built.complete,
+                    e2e: None,
+                    pdu: (!built.pdu.is_empty()).then_some(built.pdu),
+                });
+                continue;
+            }
             // SP-022: props mapped onto the event win; props mapped onto the
             // whole service (its interface or its deployment) override the
             // big-endian default for every event of it.
@@ -2275,15 +2349,12 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
                 event_id: eid as u16 | 0x8000,
                 name: p.name.clone(),
                 signals,
-                kind: if p.field {
-                    EventKind::FieldNotifier
-                } else {
-                    EventKind::Event
-                },
+                kind,
                 byte_order: ser.order,
                 payload_length,
                 layout_complete: complete,
                 e2e: protection,
+                pdu: None,
             })
         }
         let mut mdeps = Vec::new();
@@ -2317,6 +2388,11 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         });
     }
     services.extend(classic);
+    // SP-037: the PDUs and triggerings of a signal-based deployment are not
+    // stray classic sections.
+    if signal_based_used {
+        markers.clear();
+    }
     // The same type reached from several events reports once.
     let mut seen = std::collections::HashSet::new();
     ds.retain(|d| seen.insert((d.severity as u8, d.path.clone(), d.message.clone())));

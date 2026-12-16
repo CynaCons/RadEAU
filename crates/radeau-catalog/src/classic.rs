@@ -200,6 +200,17 @@ fn pdu_layout(
     compus: &HashMap<String, Compu>,
     ds: &mut Vec<Diagnostic>,
 ) -> (Vec<Signal>, usize, bool) {
+    let (signals, len, complete, _) = pdu_layout_from(pdu, idx, compus, ds);
+    (signals, len, complete)
+}
+
+/// [`pdu_layout`], with the path of the I-signal each signal comes from.
+pub(super) fn pdu_layout_from(
+    pdu: &Node,
+    idx: &Index<'_>,
+    compus: &HashMap<String, Compu>,
+    ds: &mut Vec<Diagnostic>,
+) -> (Vec<Signal>, usize, bool, Vec<String>) {
     let pdu_name = own_name(pdu).unwrap_or_default();
     let len = pdu_length(pdu, &pdu_name, ds);
     if len.is_none() {
@@ -211,6 +222,7 @@ fn pdu_layout(
         );
     }
     let mut signals = Vec::new();
+    let mut sources = Vec::new();
     let mut complete = true;
     let mut maps = Vec::new();
     all(pdu, "I-SIGNAL-TO-I-PDU-MAPPING", &mut maps);
@@ -345,6 +357,7 @@ fn pdu_layout(
             continue;
         }
         let c = signal_compu(sig, idx, compus, ds);
+        sources.push(sig.path.clone());
         signals.push(Signal {
             name,
             byte_offset,
@@ -365,7 +378,7 @@ fn pdu_layout(
         .map(|s| s.byte_offset + s.byte_len)
         .max()
         .unwrap_or(0);
-    (signals, len.unwrap_or(end), complete)
+    (signals, len.unwrap_or(end), complete, sources)
 }
 
 /// Every SoAd PDU route with a SOME/IP header id (SOME/IP-SD routes noted
@@ -631,6 +644,7 @@ pub(super) fn import<'a>(
     root: &'a Node,
     idx: &Index<'a>,
     compus: &HashMap<String, Compu>,
+    claimed: &HashSet<*const Node>,
     ds: &mut Vec<Diagnostic>,
 ) -> Vec<Service> {
     let routes = routes(root, idx, ds);
@@ -718,8 +732,13 @@ pub(super) fn import<'a>(
                 }
                 None => (Vec::new(), 0, false),
             };
+            let pdu = r
+                .pdu
+                .filter(|p| p.name == "I-SIGNAL-I-PDU")
+                .and_then(own_name);
             events.push(Event {
                 event_id: r.id,
+                pdu,
                 name: ev_name,
                 byte_order: signals.first().map(|s| s.byte_order).unwrap_or_default(),
                 signals,
@@ -762,7 +781,10 @@ pub(super) fn import<'a>(
     all(root, "I-SIGNAL-I-PDU", &mut pdus);
     let unrouted: Vec<&Node> = pdus
         .into_iter()
-        .filter(|p| !routed.contains(&(*p as *const Node)))
+        .filter(|p| {
+            let p = *p as *const Node;
+            !routed.contains(&p) && !claimed.contains(&p)
+        })
         .collect();
     if let Some(first) = unrouted.first() {
         diag(
