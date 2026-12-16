@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**383 requirements** — Implemented 4 · Superseded 13 · Verified 366
+**385 requirements** — Implemented 4 · Superseded 13 · Verified 368
 
 ## SRS_analysis.md
 
@@ -264,6 +264,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AS-002 | Verified | Window-auto scans only in-window samples via binary search, skipping hidden series | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | AS-003 | Verified | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | AS-004 | Verified | Deadband max(0.05, 1% of span) per bound | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
+| AS-005 | Verified | Window-auto fits the curve the engines draw in the window, not the rows in it: per visible series every lin… | `src/graph/viewport.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/viewport.test.ts` |
 | LM-001 | Verified | One rAF loop per plot; engines draw only in handle calls | `src/graph/ChartPane.tsx`<br>`src/graph/engine/base.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/engine/webgl2.test.ts` |
 | LM-002 | Verified | 16 ms budget → 33 ms at 200k points×series; no chart work with live off | `src/graph/ChartPane.tsx` | `src/graph/ChartPane.verify.test.tsx` |
 | LM-003 | Verified | Push dedup by length/timestamp/count/tail; fetch window + 15% guard | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/webgl2.test.ts`<br>`src/graph/feed.test.ts` |
@@ -289,7 +290,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-020 | Verified | Thick-line segments meet in mitred joins: the shared vertex of two segments is offset along the miter direc… | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/pack.test.ts` |
 | GR-021 | Verified | Replay playhead: while the Signals view shows a recording whole (GR-017, GR-019) and that file replays or i… | `src/graph/ChartPane.tsx`<br>`src/graph/playhead.ts` | `src/graph/playhead.test.ts` |
 | GR-022 | Verified | Each signal is drawn from its own captured timestamps and values only: a row of the shared time axis where … | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/feed.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/feed.test.ts` |
-| GR-023 | Verified | Interpolation between consecutive captured samples: linear (default) joins them directly; sample and hold k… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotState.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/signalsSettings.test.ts` |
+| GR-023 | Verified | Interpolation between consecutive captured samples: linear (default) joins them directly; sample and hold k… | `src/graph/engine/canvas2d.ts`<br>`src/graph/engine/pack.ts`<br>`src/graph/engine/types.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/plotState.ts`<br>`src/graph/signalsSettings.ts`<br>`src/graph/viewport.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts`<br>`src/graph/signalsSettings.test.ts` |
+| GR-025 | Verified | The WebGL2 engine draws every sample marker (GR-014) as an instanced quad of two triangles around the sampl… | `src/graph/engine/webgl2.ts` | `src/graph/engine/conformance.test.ts` |
 | GR-024 | Verified | Compu scale texts on the graph: a plotted signal whose catalog compu method has text entries (TEXTTABLE, SC… | `src/graph/MeasureReadout.tsx`<br>`src/graph/valueLabels.ts`<br>`src/views/SignalsView.tsx` | `src/graph/MeasureReadout.labels.test.tsx`<br>`src/graph/valueLabels.test.ts` |
 | FF-001 | Verified | Reuse the chart stack; 100 ms recompute gated on visibility | `src/graph/SpectrumChart.tsx`<br>`src/graph/SpectrumView.tsx`<br>`src/graph/fft.ts`<br>`src/graph/plotState.ts`<br>`src/views/SignalsView.tsx` | `src/graph/fft.test.ts`<br>`src/graph/plotState.test.ts` |
 | FF-002 | Verified | Median-delta fs over ≤ 512 stamps; ZOH resample; Hann; radix-2; N 256–4096 pow2, cap 65536 | `src/graph/fft.ts`<br>`src/graph/signalsSettings.ts` | `src/graph/fft.test.ts` |

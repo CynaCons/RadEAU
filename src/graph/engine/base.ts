@@ -150,6 +150,8 @@ export abstract class EngineBase implements ChartEngine {
         this.data.length,
         x,
         this.data.series.map((s) => s.visible),
+        this.data.marks,
+        this.options.interpolation,
       );
       y = raw ? padY(raw) : DEFAULT_RANGE;
     }
