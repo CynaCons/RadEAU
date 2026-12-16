@@ -442,6 +442,8 @@ export function ChartPane(props: Props) {
               xRange,
               data.series.map((s) => s.visible),
               fitForced || structural,
+              data.marks,
+              snap.interpolation,
             );
           }
         } else {

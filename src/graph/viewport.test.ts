@@ -170,9 +170,11 @@ describe("acceptance: autoscale (AS-002, AS-003, AS-004)", () => {
       const r = scanY(x.arr, [y.arr, hidden.arr], history, { min: t - 10, max: t - 5 }, [true, false]);
       expect(r).not.toBeNull();
       // 5 s at 100 Hz: ~500 Y reads whatever the history; X by binary search.
-      expect(y.reads()).toBeLessThanOrEqual(502);
+      // Plus the curve at the two window edges (AS-005): two Y and two X
+      // reads per edge.
+      expect(y.reads()).toBeLessThanOrEqual(506);
       expect(y.reads()).toBeGreaterThanOrEqual(499);
-      expect(x.reads()).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(history)) + 2);
+      expect(x.reads()).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(history)) + 6);
       expect(hidden.reads()).toBe(0);
     }
   });
@@ -220,5 +222,60 @@ describe("acceptance: autoscale (AS-002, AS-003, AS-004)", () => {
     // A real change (> 1 % of the span) still moves the range.
     for (let i = 0; i < n; i++) y[i] = (y[i] as number) + 5;
     expect(s.fit(x, [y], n, { min: 0, max: 60 }, [true])).not.toBe(first);
+  });
+});
+
+describe("autoscale follows the drawn curve (AS-005)", () => {
+  // A slow signal sampled at t = 0 (0) and t = 10 (100) on a shared axis
+  // whose rows 1..9 belong to a faster signal: there it only holds 0.
+  const x = Float64Array.from({ length: 11 }, (_, i) => i);
+  const slow = Float64Array.from({ length: 11 }, (_, i) => (i === 10 ? 100 : 0));
+  const mask = Uint8Array.from({ length: 11 }, (_, i) => (i === 0 || i === 10 ? 1 : 0));
+
+  it("zoomed between two samples, the range is the segment crossing the window (linear)", () => {
+    const r = scanY(x, [slow], 11, { min: 4.5, max: 5.5 }, [true], [mask]) as { min: number; max: number };
+    expect(r.min).toBeCloseTo(45);
+    expect(r.max).toBeCloseTo(55);
+    // Before: the held rows 5 (value 0) set the range and the line at
+    // 45..55 was drawn far above it.
+    expect(scanY(x, [slow], 11, { min: 4.5, max: 5.5 }, [true])).toEqual({ min: 0, max: 0 });
+  });
+
+  it("a window holding no row at all still gets the segment's range", () => {
+    const x2 = Float64Array.from([0, 10]);
+    const y2 = Float64Array.from([0, 100]);
+    const r = scanY(x2, [y2], 2, { min: 4, max: 6 }, [true], [Uint8Array.from([1, 1])]) as { min: number; max: number };
+    expect(r.min).toBeCloseTo(40);
+    expect(r.max).toBeCloseTo(60);
+  });
+
+  it("sample and hold: the held value of the sample before the window", () => {
+    expect(scanY(x, [slow], 11, { min: 4.5, max: 5.5 }, [true], [mask], "step")).toEqual({ min: 0, max: 0 });
+    expect(scanY(x, [slow], 11, { min: 4.5, max: 10 }, [true], [mask], "step")).toEqual({ min: 0, max: 100 });
+  });
+
+  it("samples inside count, a gap adds nothing, nothing after the last sample", () => {
+    const y = Float64Array.from([0, 50, NaN, 20, 20]);
+    const m = Uint8Array.from([1, 1, 1, 1, 0]);
+    const x5 = Float64Array.from([0, 1, 2, 3, 4]);
+    // [0.5, 2.5]: sample 1 (50) and the crossing at 0.5 (25); the gap at 2
+    // ends both neighbouring segments.
+    expect(scanY(x5, [y], 5, { min: 0.5, max: 2.5 }, [true], [m])).toEqual({ min: 25, max: 50 });
+    // After the last sample (row 3) the line has ended: row 4 only holds.
+    expect(scanY(x5, [y], 5, { min: 3.5, max: 4 }, [true], [m])).toBeNull();
+  });
+
+  it("matches the range of the visible rows when every row is a sample", () => {
+    const x3 = Float64Array.from([0, 1, 2, 3]);
+    const y3 = Float64Array.from([0, 10, 20, 30]);
+    expect(scanY(x3, [y3], 4, { min: 1, max: 2 }, [true], [Uint8Array.from([1, 1, 1, 1])])).toEqual({ min: 10, max: 20 });
+  });
+
+  it("the autoscaler refits when the interpolation changes", () => {
+    const s = new WindowAutoscaler();
+    const lin = s.fit(x, [slow], 11, { min: 4.5, max: 5.5 }, [true], false, [mask], "linear");
+    const held = s.fit(x, [slow], 11, { min: 4.5, max: 5.5 }, [true], false, [mask], "step");
+    expect(lin?.min).toBeGreaterThan(40);
+    expect(held?.min).toBe(0);
   });
 });

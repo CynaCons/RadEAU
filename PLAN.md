@@ -517,7 +517,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Measurement readout sizes to its content (grid, name column gives way first) and shows `text (number)`; legend live and cursor values show the text on one line, the name tooltip lists the table; render tests (GR-024) [agent: claude]
 - [x] Running app: a TEXTTABLE signal over live ecu-netsim traffic, readout before/after in a narrow pane, legend and tooltip [agent: claude]
 - [x] Version bump to 0.1.72; the CHANGELOG section v0.1.72 holds v0.1.48 to v0.1.72 [agent: claude]
-- [ ] Tag v0.1.72 on main and publish [agent: user — cloud sessions cannot push tags]
+- [x] Not tagged: v0.1.72 is folded into the v0.1.73 release below
+
+### v0.1.73 — Slow signals stay in range when zoomed in; markers on WebKitGTK
+**Goal:** Constantin (2026-12-16): zooming in between samples could make a slow signal disappear because automatic vertical scaling computed the wrong range; WebGL2 sample markers are invisible on some Linux systems using WebKitGTK, so render each marker as two triangles instead of a point primitive. Causes: window-auto scanned the rows inside the window, which between two samples of a slow signal are only held rows (the earlier value), while the line drawn there runs between the samples on each side; and the GPU engine drew markers with `gl.POINTS`. IDs: AS-005, GR-025 (new).
+- [x] `scanY` fits the drawn curve: vertices inside plus the crossings at both window edges, linear or held; unit and two-engine tests (AS-005) [agent: claude]
+- [x] WebGL2 markers as instanced two-triangle quads, ring shaded from the quad coordinates; conformance test (GR-025) [agent: claude]
+- [x] Running app: a slow signal zoomed in between samples before/after, WebGL2 and Canvas2D; markers on WebKitGTK [agent: claude]
+- [x] Version bump to 0.1.73; the CHANGELOG section v0.1.73 holds v0.1.48 to v0.1.73 [agent: claude]
+- [ ] Tag v0.1.73 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
 
