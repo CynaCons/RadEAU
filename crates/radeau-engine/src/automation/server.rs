@@ -1069,8 +1069,16 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("not HTTP"));
+        // The server closes without reading the headers and body. When those
+        // bytes have already reached it, the kernel answers the close with a
+        // reset instead of an orderly end: both mean closed, and either way
+        // nothing more may arrive.
         let mut rest = String::new();
-        reader.read_to_string(&mut rest).unwrap();
+        match reader.read_to_string(&mut rest) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+            Err(e) => panic!("unexpected error after the refusal: {e}"),
+        }
         assert_eq!(rest, "", "closed after the request line");
         assert!(super::looks_like_http(b"GET /ws HTTP/1.1\r\n"));
         assert!(!super::looks_like_http(br#"{"method":"GET / HTTP/1.1"}"#));
