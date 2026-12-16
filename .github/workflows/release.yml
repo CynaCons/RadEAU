@@ -1,22 +1,79 @@
 name: Release
 
-# Pushing a version tag builds the release artifacts on hosted runners and
-# publishes them on the matching GitHub Release:
+# Builds the release artifacts on hosted runners and publishes them on the
+# GitHub Release of main's version:
 #   - Windows: the portable zip (scripts/build-portable.mjs) — RadEAU-<v>-win64.zip
 #   - Linux:   the Tauri AppImage plus a tarball with ecu-netsim, the fixture
 #              and the catalog extract — RadEAU-<v>-linux-x64.tar.gz
 # The release body is the version's CHANGELOG.md section.
+#
+# What starts it:
+#   - a push to main whose package.json version has no tag yet: the release
+#     is published and its tag v<version> created on that commit, with no
+#     manual step (a push that leaves the version alone does nothing);
+#   - "Run workflow" on main: the same, on request (e.g. after a failed run);
+#   - pushing a v* tag by hand: as before.
+# A version is published once: when its tag exists, pushes to main skip.
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decide what to publish
+        id: plan
+        shell: bash
+        run: |
+          pkg=$(node -p "require('./package.json').version")
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          test "$pkg" = "$conf" || { echo "::error::package.json $pkg != tauri.conf.json $conf"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+            test "$tag" = "v$pkg" || { echo "::error::tag $tag != manifests v$pkg"; exit 1; }
+            publish=true
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tag="v$pkg"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "$tag is already published; nothing to do."
+              publish=false
+            else
+              publish=true
+            fi
+          else
+            echo "Not main and not a tag: nothing is published from $GITHUB_REF."
+            tag="v$pkg"
+            publish=false
+          fi
+          if [ "$publish" = true ]; then
+            # No notes, no release: fail here, before an hour of builds.
+            node scripts/release-notes.mjs "$tag" > /dev/null
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "$tag publish=$publish" >> "$GITHUB_STEP_SUMMARY"
+
   windows:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,14 +84,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      - name: Check the tag matches the manifests
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          pkg=$(node -p "require('./package.json').version")
-          test "$v" = "$conf" -a "$v" = "$pkg" || { echo "tag $v != tauri.conf.json $conf / package.json $pkg"; exit 1; }
       - name: Portable zip
         run: npm run build:portable
       - uses: actions/upload-artifact@v4
@@ -44,6 +93,8 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -107,9 +158,11 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [windows, linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, windows, linux]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -119,16 +172,23 @@ jobs:
         with:
           path: assets
       - name: Release body from CHANGELOG.md
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-body.md
+        run: node scripts/release-notes.mjs "$TAG" > release-body.md
       - name: Create or update the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           files=$(find assets -type f \( -name '*.zip' -o -name '*.AppImage' -o -name '*.tar.gz' \) | sort)
           echo "$files"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" $files --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file release-body.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+              # Another run published this version while this one was building:
+              # its tag and assets are of that commit and stay as they are.
+              echo "$TAG is already published; leaving it unchanged."
+              exit 0
+            fi
+            gh release upload "$TAG" $files --clobber
+            gh release edit "$TAG" --notes-file release-body.md
           else
-            gh release create "$GITHUB_REF_NAME" $files --title "RadEAU $GITHUB_REF_NAME" --notes-file release-body.md
+            # Creates the tag on the built commit when it does not exist yet.
+            gh release create "$TAG" $files --target "$GITHUB_SHA" --title "RadEAU $TAG" --notes-file release-body.md
           fi
