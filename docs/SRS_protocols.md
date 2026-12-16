@@ -328,6 +328,39 @@ are noted once and skipped.
   their own), unrouted I-signal I-PDUs (one info naming them), a header id
   routed to two PDUs (the first kept). E2E and SecOC of classic PDUs are not
   read. A file holding adaptive deployments and classic routes imports both.
+
+**Signal-based serialization (SP-037).** An adaptive extract (R22-11+) can
+deploy a SOME/IP event, or a field's notifier, with `SERIALIZER`
+`SIGNAL-BASED` on its `SOMEIP-EVENT-DEPLOYMENT` (or the field deployment's
+`NOTIFIER`). Its payload is then an I-signal I-PDU, not the SOME/IP
+serialization of the event's data type. The importer follows the
+`SERVICE-INSTANCE-TO-SIGNAL-MAPPING`s whose `SERVICE-INSTANCE-REF` names a
+provided or required instance of that deployment (a mapping whose instance
+cannot be followed applies to every deployment of the event):
+
+- each `SIGNAL-BASED-EVENT-ELEMENT-TO-I-SIGNAL-TRIGGERING-MAPPING` (a field:
+  `SIGNAL-BASED-FIELD-TO-I-SIGNAL-TRIGGERING-MAPPING` with
+  `NOTIFIER-SIGNAL-TRIGGERING-REF`) maps one element, named by
+  `DATA-PROTOTYPE-IN-SERVICE-INTERFACE-REF` (`DATA-PROTOTYPE-IREF` or
+  `ELEMENT-IN-IMPL-DATATYPE`: the event or field as root, then context and
+  target elements), to an `I-SIGNAL-TRIGGERING`, whose `I-SIGNAL-REF` (or
+  `I-SIGNAL-GROUP-REF`) names the I-signal;
+- the `I-SIGNAL-I-PDU` whose `I-SIGNAL-TO-I-PDU-MAPPING` places those
+  I-signals is the payload (when they sit in several PDUs, the one holding
+  most of them, with a warning), laid out exactly as a classic PDU above:
+  bit position, length, packing byte order, base type, compu method and
+  unit. `payloadLength` is the PDU's `LENGTH`; the event's `pdu` names it.
+- A mapped signal is named by its element path inside the event
+  (`Speed`, `Climate.Temp`; the event's own name when the whole event is one
+  signal); the PDU's other signals (an update bit) keep their I-signal name.
+- A signal-based event with no mapping, or whose I-signals no PDU places, is
+  listed with no signals and `layoutComplete: false` and a warning: the
+  SOME/IP layout would decode the bytes wrongly, so none is guessed. Only the
+  explicit `SERIALIZER` makes an event signal-based: signal-to-service
+  translation maps SOME/IP-serialized events to the signals of another bus.
+  E2E protection props on a signal-based event are warned and not applied.
+  Methods have no `SERIALIZER` in the schema and are unchanged. Built from
+  the AUTOSAR schema and a synthetic extract only; no tool export was seen.
 - Built on a synthetic extract only (`fixtures/arxml/classic-gateway-system.arxml`);
   the shape of a real one is unknown.
 

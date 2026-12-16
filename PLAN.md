@@ -525,7 +525,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] WebGL2 markers as instanced two-triangle quads, ring shaded from the quad coordinates; conformance test (GR-025) [agent: claude]
 - [x] Running app: a slow signal zoomed in between samples before/after, WebGL2 and Canvas2D; markers on WebKitGTK [agent: claude]
 - [x] Version bump to 0.1.73; the CHANGELOG section v0.1.73 holds v0.1.48 to v0.1.73 [agent: claude]
-- [ ] Tag v0.1.73 on main and publish [agent: user — cloud sessions cannot push tags]
+- [x] Not tagged: v0.1.73 is folded into the v0.1.74 release below
+
+### v0.1.74 — Signal-based SOME/IP payloads
+**Goal:** Constantin (2026-12-16): when an AUTOSAR description specifies signal-based serialization for SOME/IP, decode the payload using the referenced PDU bit layout, including bit positions, length, byte order and physical conversions. In the schema that is `SERIALIZER` `SIGNAL-BASED` on a `SOMEIP-EVENT-DEPLOYMENT` or field `NOTIFIER`, with the elements mapped to I-signals by a `SERVICE-INSTANCE-TO-SIGNAL-MAPPING`. Until now such an event was laid out with the SOME/IP serializer from its data type, so its values were wrong. IDs: SP-037 (new).
+- [x] Importer: signal-based event deployments and field notifiers follow the service instance's element-to-I-signal-triggering mappings to their I-signal I-PDU and lay it out as a classic PDU; mapped signals named by element path; `pdu` on the event, `catalog_status`, `catalog_signals` (SP-037) [agent: claude]
+- [x] Synthetic fixture `adaptive-signal-based.arxml` (both byte orders, bit slices across bytes, signed, boolean, linear and texttable compu) and unit tests incl. an independent bit packer (SP-037) [agent: claude]
+- [x] Running app: fixture + pcap of the event decode in `trace_frame`, `signal_samples` and the Trace detail (SP-037) [agent: claude]
+- [x] Version bump to 0.1.74; the CHANGELOG section v0.1.74 holds v0.1.48 to v0.1.74 [agent: claude]
+- [ ] Tag v0.1.74 on main and publish [agent: user — cloud sessions cannot push tags]
 
 ## v0.2 — Graphing
 

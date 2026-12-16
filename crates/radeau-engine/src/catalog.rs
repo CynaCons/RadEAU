@@ -82,6 +82,9 @@ pub struct EventSummary {
     signal_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     e2e: Option<radeau_catalog::E2eProtection>,
+    /// SP-036/SP-037: the I-signal I-PDU the payload is laid out from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pdu: Option<String>,
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +124,8 @@ pub struct EventSignals {
     layout_complete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     e2e: Option<radeau_catalog::E2eProtection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pdu: Option<String>,
     signals: Vec<radeau_catalog::Signal>,
 }
 #[derive(Clone, Serialize)]
@@ -335,6 +340,7 @@ impl CatalogState {
                             layout_complete: e.layout_complete,
                             signal_count: e.signals.len(),
                             e2e: e.e2e.clone(),
+                            pdu: e.pdu.clone(),
                         })
                         .collect(),
                 })
@@ -389,6 +395,7 @@ impl CatalogState {
                     payload_length: e.payload_length,
                     layout_complete: e.layout_complete,
                     e2e: e.e2e.clone(),
+                    pdu: e.pdu.clone(),
                     signals,
                 });
             }
