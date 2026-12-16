@@ -2,9 +2,9 @@
 
 `radeau-headless` runs RadEAU without a window: the same engine and the same
 JSON-RPC automation port as the desktop app, for a bench machine with no
-screen driven by a test runner. The first target is the Linux bench machine
-next to 1M59-LinuxB, where the runner starts one instance per run and talks
-to it on the same machine.
+screen driven by a test runner. The first target is a Linux bench machine
+where the runner starts one instance per run and talks to it on the same
+machine.
 
 Owns the `HL-` prefix ([REQUIREMENT_IDS.md](REQUIREMENT_IDS.md)). The methods
 are [SRS_automation.md](SRS_automation.md); capture and recording semantics are
@@ -64,7 +64,7 @@ radeau-headless [--port N] [--bind IP --allow IP...] [--capture JSON | --live IF
 | HL-006 | SIGTERM, SIGINT and `app_shutdown` stop the rest-bus and the capture, close the recording and exit 0 within 2 s | Must | Verified | Process test: SIGTERM during a capture with `--record` exits 0 in under 2 s and the recording file is a complete pcapng; `app_shutdown` exits 0. Cloud run: SIGTERM exit in 8 ms with a 220 KB recording |
 | HL-007 | One Linux x64 binary built on Ubuntu 22.04 (runs on glibc 2.35 and newer), shipped in the Linux release tarball; libpcap is loaded at run time, so a machine without it starts and answers, and a live capture then fails with exit 3 / `-32000` naming the package to install; capture rights come from `cap_net_raw` on the binary | Must | Verified | Release workflow builds it on `ubuntu-22.04` and now fails when a tarball binary needs a glibc symbol version above 2.35 (weak references excluded). v0.1.63 (`crates/radeau-headless/tests/portability.rs`): even built on Ubuntu 24.04 (glibc 2.39) the binary's strongest requirement is GLIBC_2.34 (2.39 only for std's weak `pidfd_spawnp`/`pidfd_getpid`), libpcap is not linked; without libpcap `--live lo` exits 3 "libpcap is not installed", with it (root) the capture runs. Earlier cloud run: as user `nobody` with `setcap cap_net_raw+ep`, `--live lo` captured and recorded; without the capability it exits 3 naming `setcap` |
 
-## 4. Deployment (LinuxB)
+## 4. Deployment (bench machine)
 
 1. Check the machine: `ldd --version` (glibc 2.35 or newer) and
    `ldconfig -p | grep libpcap` (install `libpcap0.8` on Ubuntu/Debian if it
@@ -89,5 +89,5 @@ radeau-headless [--port N] [--bind IP --allow IP...] [--capture JSON | --live IF
 5. Capture is local, so the relay is not needed on this machine. To drive it
    from an agent, point `radeau-mcp` at it with `RADEAU_AUTOMATION_PORT=5570`.
 
-Not checked yet: LinuxB itself (glibc version, libpcap, interface names), and
+Not checked yet: a real bench machine (glibc version, libpcap, interface names), and
 the release workflow's build of the binary (runs at the next tag).

@@ -309,10 +309,10 @@ absent from live and replay alike.
 ## 14. Wireshark captures (CP-038..041)
 
 Requested 2026-12-10 (Constantin): "we have to support Wireshark traces, not
-just our own format … a colleague prepared a Wireshark trace, and I can load
+just our own format … someone gives me a Wireshark trace, and I can load
 it and replay it." RadEAU's own recordings are pcapng (D10) and the reader
 already handles classic pcap and pcapng in both byte orders with
-`if_tsresol`. What a colleague's Wireshark file brings that it does not:
+`if_tsresol`. What a Wireshark file from another machine brings that it does not:
 
 - **Link types.** Wireshark on Linux "any" writes Linux cooked capture (SLL,
   113; SLL2, 276 since Wireshark 3.x on newer libpcap); a VPN or tunnel
