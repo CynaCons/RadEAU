@@ -21,6 +21,7 @@ import {
   FLOATS_PER_POINT,
   GUARD_BAND,
   LINE_TEMPLATE,
+  MARKER_TEMPLATE,
   markerDiameter,
   markerHoleRatio,
   MARKER_RING_PX,
@@ -32,6 +33,7 @@ import {
   packMarkers,
   sampledSignature,
   segmentCount,
+  VERTS_PER_MARKER,
   VERTS_PER_SEGMENT,
 } from "./pack";
 import type { EngineCallbacks } from "./types";
@@ -41,7 +43,9 @@ import type { EngineCallbacks } from "./types";
 // quad of segment A→B plus the join triangle at A from the 9-vertex template
 // (pack.ts LINE_TEMPLATE). Corners are computed in screen pixels, so a miter
 // stays a miter at any zoom. pack.ts segmentVertex mirrors this; keep both in
-// step. In point mode (GR-014) aA is one marker point per vertex.
+// step. In marker mode (GR-014, GR-025) aA is one captured sample per instance and
+// aCorner a corner of its quad (pack.ts MARKER_TEMPLATE): two triangles, never
+// gl.POINTS, which some WebKitGTK GL stacks do not rasterise at all.
 const VERT = `#version 300 es
 uniform vec4 uBounds;
 uniform vec2 uSize;
@@ -53,6 +57,7 @@ in vec3 aA;
 in vec3 aB;
 in vec3 aC;
 in vec3 aCorner;
+out vec2 vQuad;
 const float MITER_LIMIT = ${MITER_LIMIT.toFixed(1)};
 const float MIN_SEGMENT_PX = ${MIN_SEGMENT_PX};
 vec2 ndc(vec2 p) {
@@ -75,9 +80,17 @@ vec2 corner(vec2 n, vec2 m, bool joined) {
   return mit * (uHalf / k);
 }
 void main() {
-  gl_PointSize = uPointSize;
+  vQuad = vec2(0.0);
   if (uPoint) {
-    gl_Position = vec4(ndc(aA.xy), 0.0, 1.0);
+    // uPointSize: the marker's diameter in device px. The quad's corners sit
+    // one radius from the sample on each axis, in screen pixels.
+    if (aA.z < 0.5) {
+      gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
+      return;
+    }
+    vec2 hp = uSize * 0.5;
+    vQuad = aCorner.xy;
+    gl_Position = vec4((ndc(aA.xy) * hp + aCorner.xy * (uPointSize * 0.5)) / hp, 0.0, 1.0);
     return;
   }
   if (aA.z < 0.5 || aB.z < 0.5) {
@@ -118,13 +131,14 @@ uniform vec4 uColor;
 uniform vec4 uFill;
 uniform bool uPoint;
 uniform float uHole;
+in vec2 vQuad;
 out vec4 outColor;
 void main() {
   float alpha = 1.0;
   vec3 rgb = uColor.rgb;
   if (uPoint) {
     // GR-014: a ring in the series colour around a hole of plot background.
-    float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
+    float r = length(vQuad);
     if (r > 1.0) discard;
     float aa = max(fwidth(r), 1e-3);
     alpha = 1.0 - smoothstep(1.0 - aa, 1.0, r);
@@ -307,7 +321,10 @@ export class WebGL2Engine extends EngineBase {
     const template = gl.createBuffer();
     if (!template) throw new Error("createBuffer failed");
     gl.bindBuffer(gl.ARRAY_BUFFER, template);
-    gl.bufferData(gl.ARRAY_BUFFER, LINE_TEMPLATE, gl.STATIC_DRAW);
+    const templates = new Float32Array(LINE_TEMPLATE.length + MARKER_TEMPLATE.length);
+    templates.set(LINE_TEMPLATE, 0);
+    templates.set(MARKER_TEMPLATE, LINE_TEMPLATE.length);
+    gl.bufferData(gl.ARRAY_BUFFER, templates, gl.STATIC_DRAW);
     this.template = template;
     this.series = [];
     this.dataChanged = true;
@@ -595,19 +612,30 @@ export class WebGL2Engine extends EngineBase {
     }
   }
 
-  /** Points aA at a marker buffer, one point per vertex; the rest off. */
-  private bindPoints(buffer: WebGLBuffer | null): void {
+  /**
+   * Points aA at a marker buffer, one captured sample per instance, and
+   * aCorner at the marker quad after the line template; the rest off.
+   */
+  private bindMarkers(buffer: WebGLBuffer | null): void {
     const { gl } = this;
-    for (const name of ["aP", "aB", "aC", "aCorner"]) {
+    for (const name of ["aP", "aB", "aC"]) {
       const loc = this.attr[name] ?? -1;
       if (loc >= 0) gl.disableVertexAttribArray(loc);
     }
     const loc = this.attr["aA"] ?? -1;
-    if (loc < 0) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, FLOATS_PER_POINT * 4, 0);
-    gl.vertexAttribDivisor(loc, 0);
+    if (loc >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, FLOATS_PER_POINT * 4, 0);
+      gl.vertexAttribDivisor(loc, 1);
+    }
+    const corner = this.attr["aCorner"] ?? -1;
+    if (corner >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.template);
+      gl.enableVertexAttribArray(corner);
+      gl.vertexAttribPointer(corner, 3, gl.FLOAT, false, 12, LINE_TEMPLATE.byteLength);
+      gl.vertexAttribDivisor(corner, 0);
+    }
   }
 
   private drawInner(): void {
@@ -669,15 +697,15 @@ export class WebGL2Engine extends EngineBase {
         vertices += instances * VERTS_PER_SEGMENT;
       }
       if (diameter > 0 && s.markersPacked && s.markerFloats > 0 && s.markerBuffer !== null) {
-        // GR-014: one point per captured sample, from the series' own point
+        // GR-014: one quad per captured sample, from the series' own point
         // buffer (the line buffer cannot tell a captured row from a held one).
-        this.bindPoints(s.markerBuffer);
+        this.bindMarkers(s.markerBuffer);
         gl.uniform1i(this.loc["uPoint"] ?? null, 1);
         gl.uniform1f(this.loc["uPointSize"] ?? null, diameter * dpr);
         gl.uniform4fv(this.loc["uFill"] ?? null, parseColor(this.options.markerFill ?? DEFAULT_MARKER_FILL));
         gl.uniform1f(this.loc["uHole"] ?? null, markerHoleRatio(diameter, MARKER_RING_PX));
         const points = s.markerFloats / FLOATS_PER_POINT;
-        gl.drawArrays(gl.POINTS, 0, points);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, VERTS_PER_MARKER, points);
         dots += points;
       }
     }

@@ -34,6 +34,22 @@ export const LINE_TEMPLATE: Float32Array = Float32Array.from([
   // Join at A: centre, previous segment's corner, this segment's corner.
   0, 0, 1, 0, 1, 1, 0, 1, 2,
 ]);
+/**
+ * Vertices of one sample marker instance (GR-014): a square of two
+ * triangles around the sample, shaded as a ring in the fragment shader. Not
+ * a point primitive: some WebKitGTK GL stacks draw no `gl.POINTS` at all, so
+ * every marker was invisible there.
+ */
+export const VERTS_PER_MARKER = 6;
+/**
+ * The marker quad, three floats per vertex like LINE_TEMPLATE: corner x and
+ * y in units of the marker radius (-1 or +1), third float unused. Stored
+ * after LINE_TEMPLATE in the same GPU buffer.
+ */
+export const MARKER_TEMPLATE: Float32Array = Float32Array.from([
+  -1, -1, 0, 1, -1, 0, 1, 1, 0,
+  -1, -1, 0, 1, 1, 0, -1, 1, 0,
+]);
 /** ±15% of the window span on each side (§3.2). */
 export const GUARD_BAND = 0.15;
 /** About 200 MB of float32 per series (GR-005). */

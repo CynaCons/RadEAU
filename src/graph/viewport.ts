@@ -1,9 +1,11 @@
 /**
  * Viewport policy: interaction math (SRS_graphing §6, ZM-001/002), Y
- * autoscale (§7, AS-001..004) and the binary searches over the monotonic X
+ * autoscale (§7, AS-001..005) and the binary searches over the monotonic X
  * array that both need. Pure functions — the plot component owns the state.
  */
 import type { Range } from "./layout";
+import { lineKeeps } from "./engine/pack";
+import type { Interpolation } from "./engine/types";
 
 export type YMode = "manual_locked" | "window_auto";
 
@@ -141,27 +143,75 @@ export function clampRange(r: Range, bounds: Range | null, minSpan: number): Ran
 
 // ── Autoscale ───────────────────────────────────────────────────────────────
 
-/** Raw min/max of the visible series inside `xRange` (AS-002). */
+/**
+ * Raw min/max of the visible curves inside `xRange` (AS-002, AS-005): what
+ * the engines draw there, not the rows that happen to fall in it. Per series
+ * that is every line vertex inside the window (`lineKeeps`: captured samples
+ * when `marks` has the series' mask) plus the curve where it crosses each
+ * window edge, read off the segment from the last vertex before the edge to
+ * the first after it: the interpolated value for a linear line, the held
+ * value under sample and hold (GR-023). Held rows (mask 0) only repeat an
+ * earlier value and are not on a linear line, so they are not counted.
+ * Zoomed in between two samples of a slow signal, the window holds no
+ * vertex at all and the range comes from the two edge crossings alone; it
+ * used to come from held rows, put the drawn segment out of range and the
+ * signal vanished. A segment touching a gap is not drawn and adds nothing.
+ */
 export function scanY(
   x: ArrayLike<number>,
   ys: readonly (ArrayLike<number> | null)[],
   len: number,
   xRange: Range,
   visible: readonly boolean[],
+  marks?: readonly (ArrayLike<number> | null)[] | null,
+  interpolation: Interpolation = "linear",
 ): Range | null {
   const start = lowerBound(x, len, xRange.min);
   const end = upperBound(x, len, xRange.max);
+  const step = interpolation === "step";
   let min = Infinity;
   let max = -Infinity;
+  const take = (v: number) => {
+    if (!Number.isFinite(v)) return;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  };
   for (let s = 0; s < ys.length; s++) {
     const y = ys[s];
     if (!y || visible[s] === false) continue;
-    for (let i = start; i < end; i++) {
-      const v = y[i] as number;
-      if (!Number.isFinite(v)) continue;
-      if (v < min) min = v;
-      if (v > max) max = v;
+    const n = Math.min(len, y.length);
+    const mask = marks?.[s] ?? null;
+    const keeps = (i: number) => lineKeeps(y, mask, i, n);
+    // The curve at `at` on the segment a→b (vertex indices; -1 or n: none).
+    const edge = (a: number, b: number, at: number) => {
+      if (a < 0 || b >= n || a === b) return;
+      const ya = y[a] as number;
+      const yb = y[b] as number;
+      if (!Number.isFinite(ya) || !Number.isFinite(yb)) return;
+      if (step) {
+        take(ya);
+        return;
+      }
+      const xa = x[a] as number;
+      const xb = x[b] as number;
+      const t = xb > xa ? Math.min(1, Math.max(0, (at - xa) / (xb - xa))) : 0;
+      take(ya + (yb - ya) * t);
+    };
+    let left = Math.min(start, n) - 1;
+    while (left >= 0 && !keeps(left)) left--;
+    let first = -1;
+    let last = -1;
+    const stop = Math.min(end, n);
+    for (let i = start; i < stop; i++) {
+      if (!keeps(i)) continue;
+      take(y[i] as number);
+      if (first < 0) first = i;
+      last = i;
     }
+    let right = stop;
+    while (right < n && !keeps(right)) right++;
+    edge(left, first >= 0 ? first : right, xRange.min);
+    edge(last >= 0 ? last : left, right, xRange.max);
   }
   return min <= max ? { min, max } : null;
 }
@@ -232,12 +282,14 @@ export class WindowAutoscaler {
     xRange: Range,
     visible: readonly boolean[],
     force = false,
+    marks?: readonly (ArrayLike<number> | null)[] | null,
+    interpolation: Interpolation = "linear",
   ): Range | null {
     const tail = len > 0 ? ys.map((y) => (y ? (y[len - 1] as number) : NaN)).join(",") : "";
-    const key = `${visible.join("")}|${len}|${len > 0 ? x[0] : ""}|${len > 0 ? x[len - 1] : ""}|${xRange.min}|${xRange.max}|${tail}|${ys.length}`;
+    const key = `${visible.join("")}|${len}|${len > 0 ? x[0] : ""}|${len > 0 ? x[len - 1] : ""}|${xRange.min}|${xRange.max}|${tail}|${ys.length}|${interpolation}|${marks ? marks.length : "-"}`;
     if (!force && key === this.key) return this.applied;
     this.key = key;
-    const raw = scanY(x, ys, len, xRange, visible);
+    const raw = scanY(x, ys, len, xRange, visible, marks, interpolation);
     if (raw === null) return this.applied;
     const next = padY(raw);
     if (force || exceedsDeadband(this.applied, next)) this.applied = next;

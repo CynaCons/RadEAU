@@ -10,7 +10,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { deviceRect, type Range } from "../layout";
 import type { Viewport } from "../viewport";
 import { Canvas2DEngine } from "./canvas2d";
-import { FLOATS_PER_POINT, MAX_FLOATS, nextCapacity, segmentVertex, type LinePoint } from "./pack";
+import {
+  FLOATS_PER_POINT,
+  LINE_TEMPLATE,
+  MARKER_TEMPLATE,
+  MAX_FLOATS,
+  nextCapacity,
+  segmentVertex,
+  VERTS_PER_MARKER,
+  type LinePoint,
+} from "./pack";
 import type { ChartData, ChartEngine } from "./types";
 import { WebGL2Engine } from "./webgl2";
 import tokens from "../../theme/tokens.json";
@@ -591,5 +600,63 @@ describe.each([["linear"], ["step"]] as const)("one signal's curve, %s (GR-022, 
     const c2d = draw(canvasHarness, sharedAxis(true));
     expect(c2d.length).toBe(gl.length);
     c2d.forEach((v, i) => expect(v).toBeCloseTo(gl[i] as number, 1));
+  });
+});
+
+describe.each(ENGINES)("autoscale between two samples: %s (AS-005)", (_name, make) => {
+  it("the engine's own window fit keeps the segment between a slow signal's samples in range", () => {
+    // Samples at 0 s (0) and 10 s (100); rows every 0.1 s in between only hold.
+    const n = 101;
+    const data: ChartData = {
+      x: Float64Array.from({ length: n }, (_, i) => i * 0.1),
+      ys: [Float64Array.from({ length: n }, (_, i) => (i === n - 1 ? 100 : 0))],
+      marks: [Uint8Array.from({ length: n }, (_, i) => (i === 0 || i === n - 1 ? 1 : 0))],
+      length: n,
+      series: [{ color: C1, visible: true }],
+    };
+    for (const interpolation of ["linear", "step"] as const) {
+      const h = make();
+      h.engine.resize(W, H);
+      h.engine.setOptions({ lineWidth: 2, markers: false, interpolation });
+      h.engine.update(data, auto({ min: 4.95, max: 5.05 }));
+      const { yRange } = h.engine.getLayout();
+      // The curve at 4.95..5.05 s: 49.5..50.5 linear, 0 held.
+      const lo = interpolation === "linear" ? 49.5 : 0;
+      const hi = interpolation === "linear" ? 50.5 : 0;
+      expect(yRange.min).toBeLessThanOrEqual(lo);
+      expect(yRange.max).toBeGreaterThanOrEqual(hi);
+      expect(yRange.max - yRange.min).toBeLessThan(interpolation === "linear" ? 2 : 1.1);
+      h.engine.dispose();
+    }
+  });
+});
+
+describe("WebGL2 sample markers from triangles (GR-025)", () => {
+  it("draws each marker as an instanced two-triangle quad, never gl.POINTS", () => {
+    const h = webglHarness();
+    h.engine.resize(W, H);
+    h.engine.setOptions({ lineWidth: 2, markers: true });
+    const n = 40;
+    h.engine.update(series(n, (i) => i % 3), auto(null));
+    expect(h.gl.named("drawArrays").filter((d) => d.args[0] === "POINTS")).toHaveLength(0);
+    const quads = h.gl.named("drawArraysInstanced").filter((d) => d.args[2] === VERTS_PER_MARKER);
+    expect(quads).toHaveLength(1);
+    expect(quads[0]?.args[0]).toBe("TRIANGLES");
+    expect(quads[0]?.args[3]).toBe(n);
+    // The quad template sits after the line template in the one template buffer.
+    const offsets = h.gl.named("vertexAttribPointer").map((c) => c.args[5]);
+    expect(offsets).toContain(LINE_TEMPLATE.byteLength);
+    h.engine.dispose();
+  });
+
+  it("the marker template is two triangles covering the unit square", () => {
+    expect(MARKER_TEMPLATE.length).toBe(VERTS_PER_MARKER * 3);
+    let area = 0;
+    for (let t = 0; t < 2; t++) {
+      const v = (k: number) => [MARKER_TEMPLATE[(t * 3 + k) * 3] as number, MARKER_TEMPLATE[(t * 3 + k) * 3 + 1] as number];
+      const [a, b, c] = [v(0), v(1), v(2)] as [number[], number[], number[]];
+      area += Math.abs(((b[0]! - a[0]!) * (c[1]! - a[1]!) - (c[0]! - a[0]!) * (b[1]! - a[1]!)) / 2);
+    }
+    expect(area).toBe(4); // the 2 × 2 square of corners ±1
   });
 });
