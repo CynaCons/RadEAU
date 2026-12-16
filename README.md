@@ -71,7 +71,7 @@ No simulator at hand? **Settings › Interface › pcap file** replays the bundl
 
 - Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no Vector VN hardware.
 - Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files
-  and recorded captures. Real project extracts and real ECUs will find
+  and recorded captures. Real-world extracts and real ECUs will find
   gaps: please [open an issue](https://github.com/CynaCons/RadEAU/issues).
 - The Linux build has had less bench time than the Windows one.
 - One maintainer; no commercial support.
@@ -177,7 +177,7 @@ npm run test:e2e:release  # after build:portable — release exe, no vite, pcap 
 Note: a **debug** binary compiled by `npm run tauri dev` loads the vite dev
 server (`localhost:1420`) and shows *Page not found* without it. For a
 double-clickable executable use `npm run tauri build` (release, canonical),
-`npm run build:portable` (zip for a work laptop — see below), or
+`npm run build:portable` (portable Windows zip — see below), or
 `npm run build:debug` (debug profile with embedded assets, much faster —
 note it recompiles `target/debug/radeau.exe` into standalone mode until the
 next `tauri dev`).
@@ -360,4 +360,16 @@ deployment checklist: [docs/SRS_headless.md](docs/SRS_headless.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). RadEAU is a personal open-source project; it is not affiliated
+with, sponsored or endorsed by any company or standards body.
+
+The app bundles the Roboto and Roboto Mono fonts (SIL Open Font License 1.1,
+through `@fontsource`); other dependencies keep their own licences
+(`cargo deny check licenses` and `package-lock.json` list them).
+
+AUTOSAR, Wireshark, Npcap, Vector, CANoe and other names are trademarks of
+their owners and are used here only to describe compatibility. The ISO and
+AUTOSAR specifications are not reproduced here; code tables carry only the
+standard value names and clause references. All ARXML, ODX, DEXT and
+capture files in this repository are synthetic: written by hand, generated
+by the scripts beside them, or recorded from RadEAU's own simulators.
