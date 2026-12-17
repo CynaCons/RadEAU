@@ -1861,6 +1861,85 @@ export function sdState(): Promise<SdSnapshot> {
   return invoke<SdSnapshot>("sd_state", { path: null });
 }
 
+// ---------------------------------------------------------------------------
+// SOME/IP-SD client (SRS_sd_client.md): the Subscriptions panel calls the
+// same methods as automation (sd_client_get/set/start/stop/status).
+
+/** SC-001: one eventgroup to subscribe to, as stored (ids "0x1101"). */
+export interface SdClientSubscription {
+  readonly name: string;
+  readonly serviceId: string | number;
+  readonly instanceId: string | number;
+  readonly eventgroupId: string | number;
+  readonly majorVersion: number;
+  readonly ttl: number;
+  readonly eventPort: number;
+  readonly enabled: boolean;
+}
+
+/** SC-001: `settings.json` › `sdClient`. */
+export interface SdClientConfig {
+  readonly localIp: string;
+  readonly sdPort: number;
+  readonly group: string;
+  readonly subscriptions: readonly SdClientSubscription[];
+}
+
+export type SdClientRowState = "off" | "searching" | "subscribing" | "acked" | "nacked" | "expired";
+
+export interface SdClientRowStatus {
+  readonly index: number;
+  readonly name: string;
+  readonly serviceId: string;
+  readonly instanceId: string;
+  readonly eventgroupId: string;
+  readonly majorVersion: number;
+  readonly ttl: number;
+  readonly eventPort: number;
+  readonly enabled: boolean;
+  readonly state: SdClientRowState;
+  readonly reason: string;
+  readonly server: string | null;
+  readonly acks: number;
+  readonly nacks: number;
+  readonly ttlLeftS: number | null;
+  readonly ackedAgoS: number | null;
+  readonly events: number;
+  /** Another enabled row has the same event port and service (events carry no eventgroup). */
+  readonly eventsShared: boolean;
+  readonly eventBytes: number;
+  readonly lastEventAgoS: number | null;
+}
+
+export interface SdClientStatus {
+  readonly running: boolean;
+  readonly localIp: string | null;
+  readonly sdPort: number | null;
+  readonly group: string | null;
+  readonly startedAtMs: number | null;
+  readonly stoppedAtMs: number | null;
+  readonly error: string | null;
+  readonly counters: {
+    readonly findsSent: number;
+    readonly subscribesSent: number;
+    readonly stopSubscribesSent: number;
+    readonly sdReceived: number;
+    readonly offersReceived: number;
+    readonly malformed: number;
+    readonly otherEvents: number;
+    readonly sendErrors: number;
+  };
+  readonly rows: readonly SdClientRowStatus[];
+  readonly log: readonly { atMs: number; row: number; from: string; to: string; reason: string }[];
+  readonly droppedLog: number;
+}
+
+/** SC-008: every SD client method goes through this. */
+export function sdClientCall<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  if (!isDesktop()) return Promise.reject(new Error("the SD client needs the desktop app"));
+  return invoke<T>("sd_client_call", { method, params });
+}
+
 /** NV-003: the grandmaster as Sync and Announce describe it. */
 export interface PtpGrandmaster {
   readonly identity: string;

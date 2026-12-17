@@ -546,6 +546,19 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Desktop app on Windows (WebView2) at a 1 µs window: not checked [agent: claude]
 - [x] Version bump to 0.1.75; CHANGELOG section v0.1.75 [agent: claude]
 
+### v0.1.76 — Subscribe to SOME/IP-SD eventgroups
+**Goal:** Constantin (2026-12-17): "Is there a way for us to configure subscriptions? For SD? We need one, with normal user configs. And storable in terms of user settings." There was none: RadEAU followed SD passively and the rest-bus only sent Offers. IDs: SC-001..SC-009 (new SRS_sd_client.md).
+- [x] SD client core without I/O: Find until offered, Subscribe with an IPv4 endpoint option, Ack/Nack, renewal, expiry, StopSubscribe, event counting (SC-003..SC-007) [agent: claude]
+- [x] UDP sockets on the chosen local address (SD port with the group joined, one per event port), StopSubscribe at app exit (SC-003, SC-006) [agent: claude]
+- [x] Subscription list in settings.json `sdClient`, checked with every problem named, never started by itself (SC-001, SC-002) [agent: claude]
+- [x] sd_client_get/set/start/stop/status on the automation port and MCP (SC-008) [agent: claude]
+- [x] Protocols › SOME/IP-SD › Subscriptions panel (SC-009) [agent: claude]
+- [x] Unit tests, one over real UDP; web render tests [agent: claude]
+- [x] Desktop app on Linux (WebKitGTK under Xvfb, `scripts/examples/sd_ecu.py` in a network namespace over a veth pair): acks, a nack, events, StopSubscribe on Stop and on exit, the list back after a restart [agent: claude]
+- [ ] A real ECU: not checked [agent: claude]
+- [ ] Desktop app on Windows: not checked [agent: claude]
+- [x] Version bump to 0.1.76; CHANGELOG section v0.1.76 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

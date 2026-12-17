@@ -405,6 +405,16 @@ pub async fn doip_call(
     radeau_engine::doip::doip_call(engine.inner().clone(), method, params).await
 }
 
+/// SC-008: Protocols › SOME/IP-SD › Subscriptions.
+#[tauri::command]
+pub async fn sd_client_call(
+    engine: tauri::State<'_, Engine>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    radeau_engine::sd_client::sd_client_call(engine.inner().clone(), method, params).await
+}
+
 /// AU-032: the Automation view's script runner.
 #[tauri::command]
 pub async fn script_call(

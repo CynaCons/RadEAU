@@ -132,6 +132,20 @@ pub fn dispatch(
             None => Err((-32601, "unknown method".into())),
         };
     }
+    // SC-008: the SOME/IP-SD client (SRS_sd_client.md).
+    if crate::sd_client::is_sd_client_method(method) {
+        return match crate::sd_client::dispatch(
+            method,
+            params.unwrap_or(Value::Null),
+            app.state::<crate::sd_client::SdClientState>().inner(),
+            app.state::<crate::settings::SettingsState>().inner(),
+        ) {
+            Some(Ok(v)) => Ok(v),
+            Some(Err(e)) if e.starts_with("invalid params") => Err((-32602, e)),
+            Some(Err(e)) => Err(domain(e)),
+            None => Err((-32601, "unknown method".into())),
+        };
+    }
     match method {
         "capture_list_sources" => {
             let interfaces = crate::capture::list_interfaces().map_err(domain)?;

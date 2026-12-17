@@ -261,6 +261,10 @@ WebView localStorage (`radeau.*`).
 | Settings › Recording › rotation size (CP-033) | `recording.rotateMib` | no rotation | core at start |
 | DoIP saved connections (DG-008) | `doip.connections` | none | core at start |
 | Settings › Automation › Allow diagnostics from remote clients (DG-007) | `doip.allowRemoteClients` | off | core at start |
+| Protocols › SOME/IP-SD › Subscriptions › local address (SC-001) | `sdClient.localIp` | none | core at start, never started by itself |
+| Protocols › SOME/IP-SD › Subscriptions › SD port (SC-001) | `sdClient.sdPort` | 30490 | core at start |
+| Protocols › SOME/IP-SD › Subscriptions › SD group (SC-001) | `sdClient.group` | 224.244.224.245 | core at start |
+| Protocols › SOME/IP-SD › Subscriptions › the subscription list (SC-001) | `sdClient.subscriptions` | none | core at start |
 | Signals › plotted signals: panes, order, colours, visibility (VU-040) | `plot` | one empty pane | core at start, 3rd, after the catalogs |
 | Session title | `ui.app.sessionTitle` | empty | WebView before first paint |
 | Active view | `ui.app.view` | Trace | WebView before first paint |
