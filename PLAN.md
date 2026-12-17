@@ -542,7 +542,8 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Fixed-point X tick labels to ns steps; cursor time, CSV time and cursor differences with ns digits (ZM-004) [agent: claude]
 - [x] Unit, conformance and pane tests (ZM-004) [agent: claude]
 - [x] App UI in Chromium (Vite browser mode, synthetic data an hour into a session): 100 µs window with cursors, 1 µs window on WebGL2 and Canvas2D; before/after against main [agent: claude]
-- [ ] Desktop app (WebView2 / WebKitGTK) at a 1 µs window: not checked [agent: claude]
+- [x] Desktop app on Linux (WebKitGTK under Xvfb, the 5 s replay fixture): 120 wheel notches stop at a 1 µs window, WebGL2 and Canvas2D draw the same lines between samples 10 ms apart, zooming back out lands on the samples [agent: claude]
+- [ ] Desktop app on Windows (WebView2) at a 1 µs window: not checked [agent: claude]
 - [x] Version bump to 0.1.75; CHANGELOG section v0.1.75 [agent: claude]
 
 ## v0.2 — Graphing
