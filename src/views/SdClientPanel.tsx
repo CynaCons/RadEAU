@@ -165,11 +165,13 @@ export function SdClientPanel(props: { readonly active: boolean }) {
     });
   }, [s.config]);
 
+  // Polled while stopped too: an agent can start the client (SC-008), and the
+  // panel must then show it running, not offer Start.
   useEffect(() => {
-    if (!active || !desktop || !running) return;
+    if (!active || !desktop) return;
     const id = window.setInterval(() => void sdClientStore.refreshStatus(), SD_CLIENT_POLL_MS);
     return () => window.clearInterval(id);
-  }, [active, desktop, running]);
+  }, [active, desktop]);
 
   const problems = useMemo(() => (form ? formProblems(form) : {}), [form]);
 

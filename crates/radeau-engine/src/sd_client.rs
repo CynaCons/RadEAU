@@ -651,6 +651,13 @@ impl Core {
                         if row.server.is_some_and(|s| s.ip() != src.ip()) {
                             continue;
                         }
+                        // An "any instance" row took the first instance offered
+                        // there: another instance of the service must not move
+                        // it, and that one's StopOffer is not this row's.
+                        if row.server.is_some() && row.instance.is_some_and(|x| x != e.instance_id)
+                        {
+                            continue;
+                        }
                         if e.ttl == 0 {
                             if row.server.is_some_and(|s| s.ip() == src.ip()) {
                                 let r = &mut self.rows[i];

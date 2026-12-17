@@ -14,6 +14,7 @@ import {
   formProblems,
   NEW_ROW,
   sameConfig,
+  SD_CLIENT_POLL_MS,
   sdClientCaption,
   sdClientStore,
   sdClientTone,
@@ -209,6 +210,25 @@ describe("SdClientPanel (SC-001..SC-008)", () => {
     await act(async () => q("sd-client-stop")?.click());
     expect(core.calls.some((c) => c.method === "sd_client_stop")).toBe(true);
     expect(input("sd-client-serviceId-0").disabled).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it("shows a client that an agent started (SC-008)", async () => {
+    vi.useFakeTimers();
+    core.config = CONFIG;
+    core.status = STOPPED;
+    const { root, q, input } = await render();
+    expect(q("sd-client-start")).not.toBeNull();
+    // sd_client_set + sd_client_start on the automation port.
+    core.config = { ...CONFIG, subscriptions: [{ ...CONFIG.subscriptions[0]!, name: "by agent" }, CONFIG.subscriptions[1]!] };
+    core.status = RUNNING;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SD_CLIENT_POLL_MS);
+    });
+    expect(q("sd-client-stop")).not.toBeNull();
+    expect(q("sd-client-start")).toBeNull();
+    expect(q("sd-client-state-0")?.textContent).toBe("acked");
+    expect(input("sd-client-name-0").value).toBe("by agent");
     await act(async () => root.unmount());
   });
 

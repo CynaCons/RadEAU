@@ -25,7 +25,7 @@ export interface SdClientSnapshot {
   readonly savedAtMs: number | null;
 }
 
-/** Status poll period while the client runs and the page is visible. */
+/** Status poll period while the page is visible. */
 export const SD_CLIENT_POLL_MS = 1000;
 /** A form change is saved this long after the last keystroke. */
 export const SD_CLIENT_SAVE_DELAY_MS = 600;
@@ -55,7 +55,10 @@ export class SdClientStore {
   async refreshStatus(): Promise<void> {
     try {
       const status = await sdClientCall<SdClientStatus>("sd_client_status");
+      const startedElsewhere = status.running && this.snapshot.status?.running === false && this.snapshot.busy === null;
       this.set({ status });
+      // An agent started it (SC-008): its list is the one that runs.
+      if (startedElsewhere) await this.load();
     } catch (e) {
       this.set({ error: message(e) });
     }

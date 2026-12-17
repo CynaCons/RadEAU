@@ -335,6 +335,27 @@ fn sc_005_offers_that_stop_or_run_out_send_the_row_back_to_searching() {
 }
 
 #[test]
+fn sc_004_an_any_instance_row_stays_with_the_first_instance_offered() {
+    let mut c = Core::new(&config(vec![sub(0x1101, 1, 40001)])).unwrap();
+    let t0 = Instant::now();
+    let out = c.on_sd(t0, ECU, &offer(0x1101, 7, 3));
+    assert_eq!(decode(&out[0]).2[0].instance_id, 7);
+    // The same ECU offers a second instance: the row does not move to it.
+    assert!(c.on_sd(t0, ECU, &offer(0x1101, 8, 3)).is_empty());
+    c.on_sd(t0, ECU, &ack(0x1101, 7, 1, 3));
+    let row = &c.status_rows(t0)[0];
+    assert_eq!((row.state, row.instance_id.as_str()), ("acked", "0x0007"));
+    // Instance 8 going away is not this row's StopOffer.
+    c.on_sd(t0, ECU, &offer(0x1101, 8, 0));
+    assert_eq!(c.status_rows(t0)[0].state, "acked");
+    c.on_sd(t0, ECU, &offer(0x1101, 7, 0));
+    assert_eq!(c.status_rows(t0)[0].state, "searching");
+    // Free again, it takes whichever instance is offered next.
+    let out = c.on_sd(t0, ECU, &offer(0x1101, 8, 3));
+    assert_eq!(decode(&out[0]).2[0].instance_id, 8);
+}
+
+#[test]
 fn sc_006_stop_sends_stop_subscribe_for_what_was_asked() {
     let mut c = Core::new(&config(vec![sub(0x1101, 1, 40001), sub(0x2202, 1, 40002)])).unwrap();
     let t0 = Instant::now();
