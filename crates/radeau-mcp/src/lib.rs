@@ -438,7 +438,7 @@ fn sd_client_set_schema() -> Value {
                                 "instanceId": {"type": ["integer", "string"], "description": "Default 0xFFFF (any offered instance)."},
                                 "eventgroupId": id,
                                 "majorVersion": {"type": "integer", "minimum": 0, "maximum": 255, "description": "Default 255 (any)."},
-                                "ttl": {"type": "integer", "minimum": 1, "maximum": 16777215, "description": "Seconds, default 3; 16777215 = no expiry."},
+                                "ttl": {"type": "integer", "minimum": 1, "maximum": 16_777_215, "description": "Seconds, default 3; 16777215 = no expiry."},
                                 "eventPort": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Local UDP port the events are sent to."},
                                 "enabled": {"type": "boolean"}
                             },

@@ -388,6 +388,31 @@ fn sc_007_events_are_counted_per_subscription() {
     assert_eq!(rows[1].event_bytes, 40);
     assert_eq!(rows[1].last_event_ago_s, Some(0.25));
     assert_eq!(c.counters.other_events, 2);
+    assert!(!rows[1].events_shared);
+    // Events carry no eventgroup: two rows on one port and service share the count.
+    let mut c = Core::new(&config(vec![sub(0x2202, 1, 40001), sub(0x2202, 2, 40001)])).unwrap();
+    c.on_event(t0, 40001, &event(0x2202));
+    let rows = c.status_rows(t0);
+    assert_eq!((rows[0].events, rows[1].events), (1, 1));
+    assert!(rows[0].events_shared && rows[1].events_shared);
+}
+
+#[test]
+fn sc_005_a_nacked_row_asks_again_at_each_offer_without_flapping() {
+    let mut c = Core::new(&config(vec![sub(0x1101, 9, 40001)])).unwrap();
+    let t0 = Instant::now();
+    c.on_sd(t0, ECU, &offer(0x1101, 1, 3));
+    c.on_sd(t0, ECU, &ack(0x1101, 1, 9, 0));
+    let out = c.on_sd(t0 + Duration::from_secs(1), ECU, &offer(0x1101, 1, 3));
+    assert_eq!(out.len(), 1, "asked again");
+    assert_eq!(c.status_rows(t0)[0].state, "nacked");
+    c.on_sd(t0 + Duration::from_secs(1), ECU, &ack(0x1101, 1, 9, 0));
+    assert_eq!(c.status_rows(t0)[0].nacks, 2);
+    assert_eq!(
+        c.log.len(),
+        2,
+        "searching -> subscribing -> nacked, then quiet"
+    );
 }
 
 /// A free UDP port on `ip`.

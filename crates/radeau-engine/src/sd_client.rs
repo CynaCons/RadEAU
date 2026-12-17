@@ -1,4 +1,4 @@
-//! SOME/IP-SD client (docs/SRS_sd_client.md, SC-001..SC-010): RadEAU
+//! SOME/IP-SD client (docs/SRS_sd_client.md, SC-001..SC-009): RadEAU
 //! subscribes to eventgroups of real ECUs.
 //!
 //! The user lists subscriptions (service, instance, eventgroup, major
@@ -671,7 +671,9 @@ impl Core {
                         r.instance = Some(e.instance_id);
                         r.major = Some(e.major_version);
                         r.offer_until = ttl_until(now, e.ttl);
-                        if r.state != RowState::Acked {
+                        // Acked stays acked while renewed; a Nacked row asks
+                        // again quietly and moves only on the answer.
+                        if !matches!(r.state, RowState::Acked | RowState::Nacked) {
                             let reason = format!("offer from {src}, Subscribe sent");
                             self.set_state(i, RowState::Subscribing, reason);
                         }
@@ -800,7 +802,9 @@ impl Core {
         out
     }
 
-    /// An event datagram arrived on `port` (SC-007).
+    /// An event datagram arrived on `port` (SC-007). Events carry no
+    /// eventgroup, so rows sharing a port and service all count it and say
+    /// so (`eventsShared`).
     pub fn on_event(&mut self, now: Instant, port: u16, datagram: &[u8]) {
         let service = radeau_proto::someip::parse_cut(datagram)
             .ok()
@@ -815,7 +819,6 @@ impl Core {
                 r.event_bytes += datagram.len() as u64;
                 r.last_event = Some(now);
                 hit = true;
-                break;
             }
         }
         if !hit {
@@ -885,6 +888,12 @@ impl Core {
                 },
                 acked_ago_s: secs(r.acked_at),
                 events: r.events,
+                events_shared: self.rows.iter().enumerate().any(|(j, o)| {
+                    j != i
+                        && o.cfg.enabled
+                        && o.cfg.event_port == r.cfg.event_port
+                        && o.cfg.service_id == r.cfg.service_id
+                }),
                 event_bytes: r.event_bytes,
                 last_event_ago_s: secs(r.last_event),
             })
@@ -918,6 +927,9 @@ pub struct RowStatus {
     pub ttl_left_s: Option<f64>,
     pub acked_ago_s: Option<f64>,
     pub events: u64,
+    /// Another enabled row has the same event port and service: the count
+    /// is the stream's, shared by those rows.
+    pub events_shared: bool,
     pub event_bytes: u64,
     pub last_event_ago_s: Option<f64>,
 }

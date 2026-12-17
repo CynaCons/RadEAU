@@ -1,5 +1,5 @@
 /**
- * SC-001..SC-008: Protocols › SOME/IP-SD › Subscriptions. RadEAU's own
+ * SC-001..SC-008, SC-009: Protocols › SOME/IP-SD › Subscriptions. RadEAU's own
  * SOME/IP-SD client: the user lists the eventgroups to subscribe to and the
  * local address the ECUs send the events to; Start finds the services,
  * subscribes to every matching offer, renews and shows Ack / Nack, TTL and
@@ -38,6 +38,7 @@ import { RaisedPanel } from "../components/RaisedPanel";
 import { isDesktop, type SdClientRowStatus } from "../runtime/desktop";
 import {
   configFromForm,
+  eventsDetail,
   eventsText,
   formFromConfig,
   formProblems,
@@ -69,9 +70,10 @@ const HEAD_SX = {
   fontSize: 12,
   fontWeight: 500,
   py: 0.75,
+  px: 0.75,
   whiteSpace: "nowrap",
 } as const;
-const CELL_SX = { fontSize: 13, py: 0.5, px: 1, borderColor: "var(--border)" } as const;
+const CELL_SX = { fontSize: 13, py: 0.5, px: 0.75, borderColor: "var(--border)" } as const;
 const INPUT_SX = {
   "& input": { ...MONO, fontSize: 13, py: "5px", px: "8px" },
   // VU-023: an invalid field is told apart by a dashed outline, not colour alone.
@@ -118,12 +120,18 @@ function StateCell({ row }: { row: SdClientRowStatus | undefined }) {
   if (!row) return <TableCell sx={{ ...CELL_SX, color: "text.secondary" }}>—</TableCell>;
   const color = TONE_COLOR[sdClientTone(row.state)];
   return (
-    <TableCell sx={{ ...CELL_SX, minWidth: 220 }}>
+    <TableCell sx={{ ...CELL_SX, minWidth: 170, maxWidth: 230 }}>
       <Stack direction="row" spacing={0.75} alignItems="center">
         <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flex: "none" }} />
         <Box component="span" sx={{ color, fontWeight: 500 }} data-testid={`sd-client-state-${row.index}`}>
           {row.state}
         </Box>
+        {row.state === "acked" ? (
+          <Box component="span" sx={{ ...MONO, fontSize: 12, color: "text.secondary" }} data-testid={`sd-client-ttl-left-${row.index}`}>
+            {ttlLeftText(row)}
+            {row.ttlLeftS === null ? "" : " left"}
+          </Box>
+        ) : null}
       </Stack>
       <Typography sx={{ fontSize: 12, color: "text.secondary", lineHeight: 1.3 }}>{row.reason}</Typography>
     </TableCell>
@@ -272,11 +280,9 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                   ["Eventgroup", false],
                   ["Major", false],
                   ["TTL s", false],
-                  ["Event port", false],
+                  ["Port", false],
                   ["State", false],
-                  ["Server", false],
-                  ["Acks / Nacks", true],
-                  ["TTL left", true],
+                  ["Ack / Nack", true],
                   ["Events", true],
                   ["", false],
                 ].map(([label, right], i) => (
@@ -304,7 +310,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     </TableCell>
                     <Cell
                       value={r.name}
-                      width={130}
+                      width={118}
                       disabled={locked}
                       placeholder="optional"
                       label="Name"
@@ -313,7 +319,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.serviceId}
-                      width={84}
+                      width={76}
                       problem={p("serviceId")}
                       disabled={locked}
                       placeholder="0x1101"
@@ -323,7 +329,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.instanceId}
-                      width={72}
+                      width={64}
                       problem={p("instanceId")}
                       disabled={locked}
                       label="Instance"
@@ -332,7 +338,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.eventgroupId}
-                      width={84}
+                      width={76}
                       problem={p("eventgroupId")}
                       disabled={locked}
                       placeholder="0x0001"
@@ -342,7 +348,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.majorVersion}
-                      width={56}
+                      width={50}
                       problem={p("majorVersion")}
                       disabled={locked}
                       label="Major version"
@@ -351,7 +357,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.ttl}
-                      width={60}
+                      width={56}
                       problem={p("ttl")}
                       disabled={locked}
                       label="TTL in seconds"
@@ -360,7 +366,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                     />
                     <Cell
                       value={r.eventPort}
-                      width={72}
+                      width={64}
                       problem={p("eventPort")}
                       disabled={locked}
                       placeholder="40001"
@@ -369,19 +375,21 @@ export function SdClientPanel(props: { readonly active: boolean }) {
                       onChange={(v) => editRow(i, { eventPort: v })}
                     />
                     <StateCell row={st} />
-                    <TableCell sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>{st?.server ?? "—"}</TableCell>
                     <TableCell align="right" sx={{ ...CELL_SX, ...MONO }}>
                       {st ? `${st.acks} / ${st.nacks}` : "—"}
                     </TableCell>
-                    <TableCell align="right" sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}>
-                      {st ? ttlLeftText(st) : "—"}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{ ...CELL_SX, ...MONO, whiteSpace: "nowrap" }}
-                      data-testid={`sd-client-events-${i}`}
-                    >
-                      {st ? eventsText(st) : "—"}
+                    <TableCell align="right" sx={{ ...CELL_SX, whiteSpace: "nowrap" }}>
+                      <Box sx={{ ...MONO }} data-testid={`sd-client-events-${i}`}>
+                        {st ? eventsText(st) : "—"}
+                      </Box>
+                      {st && eventsDetail(st) ? (
+                        <Typography
+                          sx={{ fontSize: 12, color: "text.secondary", lineHeight: 1.3 }}
+                          data-testid={`sd-client-events-detail-${i}`}
+                        >
+                          {eventsDetail(st)}
+                        </Typography>
+                      ) : null}
                     </TableCell>
                     <TableCell sx={CELL_SX}>
                       <Tooltip title="Remove">
@@ -403,7 +411,7 @@ export function SdClientPanel(props: { readonly active: boolean }) {
               })}
               {form && form.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={14} sx={{ ...CELL_SX, color: "text.secondary", py: 1.5 }} data-testid="sd-client-none">
+                  <TableCell colSpan={12} sx={{ ...CELL_SX, color: "text.secondary", py: 1.5 }} data-testid="sd-client-none">
                     {SD_CLIENT_TEXT.none}
                   </TableCell>
                 </TableRow>

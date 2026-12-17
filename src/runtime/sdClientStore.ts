@@ -258,10 +258,18 @@ export function ttlLeftText(row: { state: string; ttlLeftS: number | null }): st
   return row.ttlLeftS === null ? "no expiry" : `${row.ttlLeftS.toFixed(1)} s`;
 }
 
-export function eventsText(row: { events: number; lastEventAgoS: number | null }): string {
-  if (row.events === 0) return "0";
-  const ago = row.lastEventAgoS === null ? "" : `, ${row.lastEventAgoS < 1 ? "<1" : row.lastEventAgoS.toFixed(0)} s ago`;
-  return `${row.events.toLocaleString("en-US")}${ago}`;
+/** Events: the count, then when the last came and whether the count is a shared port's. */
+export function eventsText(row: { events: number }): string {
+  return row.events.toLocaleString("en-US");
+}
+
+export function eventsDetail(row: { events: number; eventsShared?: boolean; lastEventAgoS: number | null }): string {
+  const parts: string[] = [];
+  if (row.events > 0 && row.lastEventAgoS !== null) {
+    parts.push(`${row.lastEventAgoS < 1 ? "<1" : row.lastEventAgoS.toFixed(0)} s ago`);
+  }
+  if (row.eventsShared) parts.push("shared port");
+  return parts.join(" · ");
 }
 
 /** One line under the table: what the client sent and received. */

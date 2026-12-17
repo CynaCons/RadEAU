@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// SC-001..SC-008: Protocols › SOME/IP-SD › Subscriptions edits the saved
+// SC-001..SC-008, SC-009: Protocols › SOME/IP-SD › Subscriptions edits the saved
 // subscription list (saved shortly after a change, only when every field
 // reads), starts and stops the client, and shows each row's state.
 import { act, createElement } from "react";
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SdClientConfig, SdClientStatus } from "../runtime/desktop";
 import {
   configFromForm,
+  eventsDetail,
   eventsText,
   formFromConfig,
   formProblems,
@@ -20,11 +21,13 @@ import {
 } from "../runtime/sdClientStore";
 import { SdClientPanel } from "./SdClientPanel";
 
-const core = vi.hoisted(() => ({
-  config: null as unknown,
-  status: null as unknown,
-  calls: [] as { method: string; params: Record<string, unknown> }[],
-}));
+interface FakeCore {
+  config: unknown;
+  status: unknown;
+  calls: { method: string; params: Record<string, unknown> }[];
+}
+
+const core = vi.hoisted((): FakeCore => ({ config: null, status: null, calls: [] }));
 
 vi.mock("../runtime/desktop", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runtime/desktop")>();
@@ -96,6 +99,7 @@ const row = (over: Partial<SdClientStatus["rows"][number]>) => ({
   ttlLeftS: 2.46,
   ackedAgoS: 0.5,
   events: 1234,
+  eventsShared: false,
   eventBytes: 50_000,
   lastEventAgoS: 0.02,
   ...over,
@@ -192,9 +196,9 @@ describe("SdClientPanel (SC-001..SC-008)", () => {
     expect(q("sd-client-row-0")?.dataset["state"]).toBe("acked");
     expect(q("sd-client-state-0")?.textContent).toBe("acked");
     expect(q("sd-client-row-0")?.textContent).toContain("Ack from 192.168.0.12, TTL 3 s");
-    expect(q("sd-client-row-0")?.textContent).toContain("192.168.0.12:30490");
-    expect(q("sd-client-row-0")?.textContent).toContain("2.5 s");
-    expect(q("sd-client-events-0")?.textContent).toBe("1,234, <1 s ago");
+    expect(q("sd-client-ttl-left-0")?.textContent).toBe("2.5 s left");
+    expect(q("sd-client-events-0")?.textContent).toBe("1,234");
+    expect(q("sd-client-events-detail-0")?.textContent).toBe("<1 s ago");
     expect(q("sd-client-row-1")?.dataset["state"]).toBe("off");
     expect(input("sd-client-serviceId-0").disabled).toBe(true);
     expect(input("sd-client-localIp").disabled).toBe(true);
@@ -244,8 +248,10 @@ describe("sdClientStore helpers", () => {
     expect(sdClientTone("off")).toBe("neutral");
     expect(ttlLeftText({ state: "acked", ttlLeftS: null })).toBe("no expiry");
     expect(ttlLeftText({ state: "expired", ttlLeftS: null })).toBe("—");
-    expect(eventsText({ events: 0, lastEventAgoS: null })).toBe("0");
-    expect(eventsText({ events: 12, lastEventAgoS: 4.2 })).toBe("12, 4 s ago");
+    expect(eventsText({ events: 1234 })).toBe("1,234");
+    expect(eventsDetail({ events: 0, lastEventAgoS: null })).toBe("");
+    expect(eventsDetail({ events: 12, lastEventAgoS: 4.2 })).toBe("4 s ago");
+    expect(eventsDetail({ events: 12, eventsShared: true, lastEventAgoS: 0.2 })).toBe("<1 s ago · shared port");
     expect(sdClientCaption(null)).toContain("Stopped.");
     expect(sdClientCaption({ ...RUNNING, running: false, counters: { ...RUNNING.counters, otherEvents: 3, sendErrors: 1 } })).toBe(
       "Stopped (last run). 2 finds, 5 subscribes, 0 stop-subscribes sent, 9 offers in 9 SD messages received, 3 events for no subscription, 1 send errors.",

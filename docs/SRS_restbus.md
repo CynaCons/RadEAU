@@ -152,6 +152,7 @@ RB-030..RB-038 cover the remote target and `radeau-relay` ([relay.md](relay.md))
 E2E profiles other than P06 (P01/P04/P05/P07: the catalog imports their
 headers, the stamper does not write them yet), deriving the UdpNm layout from
 a classic system description's UdpNm cluster, SOME/IP
-request/response servers and method calls, SD find/subscribe handling,
+request/response servers and method calls, SD find/subscribe handling
+(subscribing as a client is the SD client, [SRS_sd_client.md](SRS_sd_client.md)),
 SOME/IP-TP, a gPTP master, ARXML → rest-bus generation, Npcap send queues for
 batch transmission, and hardware timestamped transmit (Vector, v0.1.10).

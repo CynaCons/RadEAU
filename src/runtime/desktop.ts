@@ -1905,6 +1905,8 @@ export interface SdClientRowStatus {
   readonly ttlLeftS: number | null;
   readonly ackedAgoS: number | null;
   readonly events: number;
+  /** Another enabled row has the same event port and service (events carry no eventgroup). */
+  readonly eventsShared: boolean;
   readonly eventBytes: number;
   readonly lastEventAgoS: number | null;
 }
