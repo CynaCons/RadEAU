@@ -416,6 +416,45 @@ fn sd_state_schema() -> Value {
     })
 }
 
+fn sd_client_set_schema() -> Value {
+    let id = json!({"type": ["integer", "string"], "description": "Number or \"0x...\" string"});
+    json!({
+        "type": "object",
+        "properties": {
+            "config": {
+                "type": "object",
+                "properties": {
+                    "localIp": {"type": "string", "description": "IPv4 address of this machine on the ECU network; events are sent to it."},
+                    "sdPort": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Default 30490."},
+                    "group": {"type": "string", "description": "SD multicast group, default 224.244.224.245; a unicast address sends the finds there."},
+                    "subscriptions": {
+                        "type": "array",
+                        "maxItems": 64,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "serviceId": id,
+                                "instanceId": {"type": ["integer", "string"], "description": "Default 0xFFFF (any offered instance)."},
+                                "eventgroupId": id,
+                                "majorVersion": {"type": "integer", "minimum": 0, "maximum": 255, "description": "Default 255 (any)."},
+                                "ttl": {"type": "integer", "minimum": 1, "maximum": 16777215, "description": "Seconds, default 3; 16777215 = no expiry."},
+                                "eventPort": {"type": "integer", "minimum": 1, "maximum": 65535, "description": "Local UDP port the events are sent to."},
+                                "enabled": {"type": "boolean"}
+                            },
+                            "required": ["serviceId", "eventgroupId", "eventPort"],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "additionalProperties": false
+            }
+        },
+        "required": ["config"],
+        "additionalProperties": false
+    })
+}
+
 fn ptp_state_schema() -> Value {
     json!({
         "type": "object",
@@ -1577,6 +1616,31 @@ const METHODS: &[MethodSpec] = &[
         schema: ptp_state_schema,
     },
     MethodSpec {
+        name: "sd_client_get",
+        description: "The SOME/IP-SD client's saved config (local IPv4 address, SD port, SD group, and the subscriptions: name, serviceId, instanceId (0xFFFF any), eventgroupId, majorVersion (255 any), ttl in s, eventPort, enabled) and its status. The config is kept in settings.json and restored at start; the client itself never starts by itself.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sd_client_set",
+        description: "Replace the SOME/IP-SD client's config: {config: {localIp, sdPort?, group?, subscriptions: [{name?, serviceId, instanceId?, eventgroupId, majorVersion?, ttl?, eventPort, enabled?}]}}. Ids as numbers or \"0x...\" strings. Every problem is named with its place (unknown keys, duplicates, ttl 0, event port = SD port); refused while the client runs. Saved in settings.json. Returns {config, status}.",
+        schema: sd_client_set_schema,
+    },
+    MethodSpec {
+        name: "sd_client_start",
+        description: "Start the SOME/IP-SD client on the saved config: ordinary UDP sockets on localIp (SD port, joined to the SD multicast group, and each event port). Sends FindService for every enabled subscription until an offer is seen, answers each matching OfferService with a SubscribeEventgroup to the server's SD endpoint (IPv4 endpoint option localIp/UDP/eventPort), follows Ack/Nack, renews at half the TTL when no offer did, and counts the events arriving on the event ports. Socket errors (port taken, address not on this machine) come back here. Returns the status.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sd_client_stop",
+        description: "Stop the SOME/IP-SD client: StopSubscribeEventgroup (TTL 0) for every subscription that was asked or acked, then the sockets close. The final status stays readable with sd_client_status.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sd_client_status",
+        description: "The SOME/IP-SD client's status: running, counters (finds, subscribes, stop-subscribes sent; SD messages and offers received; malformed; events on an event port matching no subscription; send errors), one row per subscription (state off/searching/subscribing/acked/nacked/expired with the reason, server SD endpoint, offered instance, acks, nacks, seconds of Ack TTL left, events and bytes received, seconds since the last event) and the transitions log (newest last).",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
         name: "restbus_load",
         description: "Load a rest-bus simulation config (JSON) from `path`, inline `text`, or the bundled `example`: sender nodes (MAC, IPv4, optional VLAN) and messages of type someipEvent, someipSdOffer, udpNm, pduContainer (SoAd PDU header, optional SecOC per PDU), udp or raw, each with cycleMs, offsetMs, destination, alive counters and optional SecOC (AES-128-CMAC). Validation errors list every problem with its JSON path. The config also tells the trace how to decode UdpNm, PDU containers and SecOC.",
         schema: restbus_load_schema,
@@ -1799,6 +1863,12 @@ mod tests {
         "sd_state",
         // NV-003: the gPTP sync tree.
         "ptp_state",
+        // SC-008: the SOME/IP-SD client.
+        "sd_client_get",
+        "sd_client_set",
+        "sd_client_start",
+        "sd_client_stop",
+        "sd_client_status",
         "restbus_load",
         "restbus_start",
         "restbus_stop",

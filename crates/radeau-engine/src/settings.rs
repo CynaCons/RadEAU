@@ -78,6 +78,8 @@ pub struct Settings {
     pub recording: RecordingSettings,
     /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
     pub doip: DoipSettings,
+    /// SC-001: the SOME/IP-SD client's local address and subscriptions.
+    pub sd_client: crate::sd_client::SdClientConfig,
     /// VU-040: the Signals view's plotted signals, panes, colours and
     /// visibility, as the view last reported them.
     pub plot: Option<crate::plot::PlotLayout>,
@@ -96,6 +98,7 @@ impl Default for Settings {
             diag_db_path: None,
             recording: RecordingSettings::default(),
             doip: DoipSettings::default(),
+            sd_client: crate::sd_client::SdClientConfig::default(),
             plot: None,
             ui: Default::default(),
         }

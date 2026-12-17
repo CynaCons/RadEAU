@@ -60,6 +60,7 @@ import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import { DoipPage } from "./DoipPage";
 import { PtpStatePanel } from "./PtpStatePanel";
+import { SdClientPanel } from "./SdClientPanel";
 import { SdStatePanel } from "./SdStatePanel";
 import {
   EmptyAnalysisTable,
@@ -311,6 +312,7 @@ export function ProtocolsView() {
           <DoipPage active={active} />
         ) : (
           <Stack spacing={2}>
+            {activePage === "sd" ? <SdClientPanel active={active} /> : null}
             <AnalysisSourceStrip active={active} tables={tables} />
             {activePage === "someip" ? (
               <SomeIpPanel tables={tables} />

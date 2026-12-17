@@ -53,6 +53,7 @@ pub struct Inner {
     restbus: crate::restbus::RestbusState,
     doip: crate::doip::DoipState,
     doip_console: crate::doip_console::DoipConsoleState,
+    sd_client: crate::sd_client::SdClientState,
     settings: crate::settings::SettingsState,
     scripts: crate::scripts::ScriptState,
     signals: crate::signals::SignalSourceState,
@@ -88,6 +89,7 @@ managed! {
     crate::restbus::RestbusState => restbus,
     crate::doip::DoipState => doip,
     crate::doip_console::DoipConsoleState => doip_console,
+    crate::sd_client::SdClientState => sd_client,
     crate::settings::SettingsState => settings,
     crate::scripts::ScriptState => scripts,
     crate::signals::SignalSourceState => signals,
@@ -143,6 +145,7 @@ impl Engine {
             restbus: Default::default(),
             doip: Default::default(),
             doip_console: Default::default(),
+            sd_client: Default::default(),
             settings: Default::default(),
             scripts: Default::default(),
             signals: Default::default(),
@@ -212,6 +215,8 @@ impl Engine {
     pub fn stop_all(&self) {
         self.state::<crate::scripts::ScriptState>().stop_all();
         let _ = self.state::<crate::restbus::RestbusState>().stop();
+        // SC-006: StopSubscribe before the process goes.
+        self.state::<crate::sd_client::SdClientState>().stop();
         let capture = self.state::<crate::capture::CaptureState>();
         if capture.is_running() {
             let _ = crate::capture::stop_session(capture.inner());

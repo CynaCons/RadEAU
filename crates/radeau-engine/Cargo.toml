@@ -23,6 +23,7 @@ open = "5"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 flate2 = "1"
 regex = "1"
+socket2 = { version = "0.6", features = ["all"] }
 
 [dev-dependencies]
 radeau-view = { path = "../radeau-view", features = ["inline"] }
