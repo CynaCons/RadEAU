@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDelta, formatValue, measureReadout, MeasureStore } from "./measure";
+import { formatDelta, formatTime, formatValue, measureReadout, MeasureStore } from "./measure";
 
 // Two signals on one shared axis, zero-order held like the series store:
 // a is captured at rows 0, 2, 4; b at rows 1, 3.
@@ -54,10 +54,19 @@ describe("measurement readout (GR-016)", () => {
 
   it("formats differences in µs, ms or s and values without float noise", () => {
     expect(formatDelta(0.03)).toBe("+30.000 ms");
-    expect(formatDelta(-0.0000125)).toBe("−12.5 µs");
+    expect(formatDelta(-0.0000125)).toBe("−12.500 µs");
     expect(formatDelta(2.5)).toBe("+2.500000 s");
     expect(formatValue(0.1 + 0.2)).toBe("0.3");
     expect(formatValue(5, true)).toBe("+5");
     expect(formatValue(null)).toBe("—");
+  });
+
+  it("ZM-004: times and differences keep nanosecond digits when they have them", () => {
+    expect(formatTime(12.345678)).toBe("12.345678 s");
+    expect(formatTime(12.3456781)).toBe("12.3456781 s");
+    expect(formatTime(12.345678125)).toBe("12.345678125 s");
+    expect(formatTime(-0)).toBe("0.000000 s");
+    expect(formatDelta(2.5e-7)).toBe("+250 ns");
+    expect(formatDelta(1.25e-6)).toBe("+1.250 µs");
   });
 });

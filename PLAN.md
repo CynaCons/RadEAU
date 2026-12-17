@@ -535,6 +535,16 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Version bump to 0.1.74; the CHANGELOG section v0.1.74 holds v0.1.48 to v0.1.74 [agent: claude]
 - [ ] v0.1.74 published by the release workflow, which now tags and publishes main's version itself (Constantin, 2026-12-16: "fix the github stuff"; nothing was published since v0.1.16 because cloud sessions cannot push tags) [agent: claude]
 
+### v0.1.75 — Zoom the graph to microseconds
+**Goal:** Constantin (2026-12-17): the maximum zoom of the Signals view is not enough; sometimes he needs to zoom to microseconds. Cause: the X window had a fixed 0.1 s minimum (ZM-002), and below it the engines would have lost precision: WebGL2 kept X in float32 from the first sample of the packed slice (≈0.24 ms steps an hour into a session) and reused a whole-file pack on zoom-in, Canvas2D would have stroked segments millions of px long, tick labels went exponential below 1e-3, cursor times stopped at µs. IDs: ZM-004 (new), ZM-002 (minimum now 1 µs).
+- [x] Minimum X span 1 µs; range tolerance and the at-minimum check scale with the span (ZM-002, ZM-004) [agent: claude]
+- [x] WebGL2: X relative to the window centre, repack when the window leaves 1000 spans of it; Canvas2D: segments cut to a band round the plot (ZM-004) [agent: claude]
+- [x] Fixed-point X tick labels to ns steps; cursor time, CSV time and cursor differences with ns digits (ZM-004) [agent: claude]
+- [x] Unit, conformance and pane tests (ZM-004) [agent: claude]
+- [x] App UI in Chromium (Vite browser mode, synthetic data an hour into a session): 100 µs window with cursors, 1 µs window on WebGL2 and Canvas2D; before/after against main [agent: claude]
+- [ ] Desktop app (WebView2 / WebKitGTK) at a 1 µs window: not checked [agent: claude]
+- [x] Version bump to 0.1.75; CHANGELOG section v0.1.75 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

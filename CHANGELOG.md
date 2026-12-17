@@ -5,6 +5,10 @@ All notable changes to RadEAU. Versions follow the iteration numbers in
 portable) and `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
 
+## v0.1.75 — 2026-12-17
+
+- **Zoom the Signals graph to microseconds (ZM-004).** Zooming in stopped at a 0.1 s window. It now goes down to 1 µs, and the plot stays exact there even an hour or more into a session: the GPU engine stores times relative to the window instead of the start of the data (in single precision that start-relative offset rounded to about 0.24 ms after an hour), and the Canvas2D engine cuts the segments that reach millions of pixels past the plot before drawing them. The time axis labels stay in seconds with as many decimals as the zoom needs (`1234.5678905`, never `1.23e+3`); cursor times, cursor differences (`+250 ns`, `+1.250 µs`) and the CSV export's time column show nanoseconds when the data has them.
+
 ## v0.1.74 — 2026-12-16
 
 The remaining specification backlog on top of v0.1.47 (iterations v0.1.48 to

@@ -488,7 +488,7 @@ describe("wheel zoom in the pane (ZM-001, ZM-002, AS-001)", () => {
     expect(plotStore.getSnapshot().live).toBe(false);
   });
 
-  it("ZM-002: zoom-in halts at 0.1 s; wheeling out at the data bounds applies nothing and keeps live follow", async () => {
+  it("ZM-002: zoom-in halts at 1 µs (ZM-004); wheeling out at the data bounds applies nothing and keeps live follow", async () => {
     load([A], 20_000, 0.001, square);
     await mount([{ id: "p1", signals: [A] }], "canvas");
     await frames(2);
@@ -501,11 +501,11 @@ describe("wheel zoom in the pane (ZM-001, ZM-002, AS-001)", () => {
     expect(plotStore.getSnapshot().live).toBe(true);
     expect(plotStore.xRange).toBeNull();
     expect(plotStore.revision).toBe(revision);
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 150; k++) {
       wheel("p1", 300, -100);
       await frame();
     }
-    expect(span(engine.getViewport().xRange)).toBeCloseTo(MIN_X_SPAN, 9);
+    expect(span(engine.getViewport().xRange)).toBeCloseTo(MIN_X_SPAN, 12);
     const at = plotStore.revision;
     const held = engine.getViewport().xRange;
     for (const px of [20, 300, 680]) wheel("p1", px, -100); // at the clamp: no-ops, no callback

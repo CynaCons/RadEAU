@@ -18,12 +18,16 @@ export interface Viewport {
 
 export const ZOOM_IN = 0.85;
 export const ZOOM_OUT = 1.15;
-export const MIN_X_SPAN = 0.1;
+/** ZM-002/ZM-004: one microsecond, so single-µs timing can be read. */
+export const MIN_X_SPAN = 1e-6;
 export const MIN_Y_SPAN = 1e-6;
 const EPS = 1e-9;
 
-export function rangesEqual(a: Range | null, b: Range | null, eps = EPS): boolean {
+export function rangesEqual(a: Range | null, b: Range | null, eps?: number): boolean {
   if (a === null || b === null) return a === b;
+  // ZM-004: a one-pixel pan of a microsecond window moves it ~1e-9 s, so the
+  // tolerance shrinks with the span below a millisecond.
+  if (eps === undefined) eps = Math.min(EPS, Math.max(1e-15, Math.min(a.max - a.min, b.max - b.min) * 1e-6));
   return Math.abs(a.min - b.min) <= eps && Math.abs(a.max - b.max) <= eps;
 }
 

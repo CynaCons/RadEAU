@@ -55,11 +55,15 @@ export function niceStep(span: number, target: number): number {
   return magnitude * mult;
 }
 
-/** Fixed decimals from the step; exponential outside 1e-3..1e6. */
-export function formatTick(value: number, step: number): string {
+/**
+ * Fixed decimals from the step; exponential outside 1e-3..1e6. Time (the X
+ * axis, seconds) stays fixed-point down to nanosecond steps (ZM-004), so a
+ * microsecond window reads `12.3456785`, not `1.23e+1`.
+ */
+export function formatTick(value: number, step: number, time = false): string {
   const abs = Math.abs(value);
-  if (abs >= 1e6 || (abs > 0 && abs < 1e-3)) return value.toExponential(2);
-  const decimals = Math.min(6, Math.max(0, Math.ceil(-Math.log10(step)) + 1));
+  if (!time && (abs >= 1e6 || (abs > 0 && abs < 1e-3))) return value.toExponential(2);
+  const decimals = Math.min(time ? 10 : 6, Math.max(0, Math.ceil(-Math.log10(step)) + 1));
   let s = value.toFixed(decimals);
   if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
@@ -99,11 +103,11 @@ export function computeTicks(range: Range, availablePx: number, horizontal = fal
   const span = max - min;
   if (!(span > 0)) {
     const v = (min + max) / 2;
-    return [{ value: v, label: formatTick(v, Math.max(Math.abs(v), 1)) }];
+    return [{ value: v, label: formatTick(v, Math.max(Math.abs(v), 1), horizontal) }];
   }
   const target = Math.min(8, Math.max(2, Math.floor(availablePx / MIN_PX_PER_TICK)));
   let step = niceStep(span, target);
-  let out = ticksAt(min, max, step);
+  let out = ticksAt(min, max, step, horizontal);
   for (let guard = 0; guard < MAX_TICKS && out.length > 1; guard++) {
     const spacing = (step / span) * availablePx;
     const crowded = horizontal && spacing < labelPitch(widest(out));
@@ -112,7 +116,7 @@ export function computeTicks(range: Range, availablePx: number, horizontal = fal
     if (out.length <= target && !crowded && !dense) break;
     const prev = out;
     step = stepUp(step);
-    out = ticksAt(min, max, step);
+    out = ticksAt(min, max, step, horizontal);
     if (out.length === 0) {
       // The next step leaves the range: keep the tick nearest its centre.
       const c = (min + max) / 2;
@@ -123,7 +127,7 @@ export function computeTicks(range: Range, availablePx: number, horizontal = fal
   return out;
 }
 
-function ticksAt(min: number, max: number, step: number): Tick[] {
+function ticksAt(min: number, max: number, step: number, time: boolean): Tick[] {
   const out: Tick[] = [];
   const eps = step * 1e-9;
   const first = Math.ceil(min / step - 1e-9) * step;
@@ -132,7 +136,7 @@ function ticksAt(min: number, max: number, step: number): Tick[] {
     if (v > max + eps) break;
     // Snap accumulated float error so labels stay clean.
     const snapped = Math.round(v / step) * step;
-    out.push({ value: snapped, label: formatTick(snapped, step) });
+    out.push({ value: snapped, label: formatTick(snapped, step, time) });
   }
   return out;
 }

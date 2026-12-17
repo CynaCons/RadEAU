@@ -22,6 +22,42 @@ function rgbOf(ctx: CanvasRenderingContext2D, color: string): [number, number, n
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : [88, 166, 255];
 }
 
+/**
+ * CSS px kept on each side of the plot when segments are cut (ZM-004): far
+ * inside the ±8M px a cairo-backed canvas rasterises exactly, far outside any
+ * window that still holds both samples of a segment at the old 0.1 s floor.
+ */
+export const CLIP_BAND_PX = 100_000;
+
+/**
+ * Segment (x0, y0)→(x1, y1), x0 <= x1, cut to lo <= x <= hi along its own
+ * line (ZM-004); null when it lies wholly outside.
+ */
+export function clipSegment(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  lo: number,
+  hi: number,
+): [number, number, number, number] | null {
+  if (x1 < lo || x0 > hi) return null;
+  const dx = x1 - x0;
+  let ax = x0;
+  let ay = y0;
+  let bx = x1;
+  let by = y1;
+  if (x0 < lo) {
+    ay = y0 + ((y1 - y0) * (lo - x0)) / dx;
+    ax = lo;
+  }
+  if (x1 > hi) {
+    by = y0 + ((y1 - y0) * (hi - x0)) / dx;
+    bx = hi;
+  }
+  return [ax, ay, bx, by];
+}
+
 export class Canvas2DEngine extends EngineBase {
   readonly kind = "canvas2d" as const;
   private ctx: CanvasRenderingContext2D;
@@ -213,6 +249,8 @@ export class Canvas2DEngine extends EngineBase {
       const exactEnd = upperBound(x, length, xRange.max);
       const diameter = this.options.markers ? markerDiameter(this.samplesPerPx(exactStart, exactEnd)) : 0;
       const step = this.options.interpolation === "step";
+      const bandLo = ox - CLIP_BAND_PX * dpr;
+      const bandHi = ox + rect.w * dpr + CLIP_BAND_PX * dpr;
       ctx.lineWidth = this.options.lineWidth * dpr;
       ctx.lineJoin = "miter";
       ctx.miterLimit = 4;
@@ -226,7 +264,11 @@ export class Canvas2DEngine extends EngineBase {
         ctx.fillStyle = style.color;
         ctx.beginPath();
         let pen = false;
+        let prevPx = NaN;
         let prevPy = NaN;
+        // ZM-004: where the path currently ends, to join clipped segments.
+        let atX = NaN;
+        let atY = NaN;
         // GR-022: the line runs through captured samples only, from the
         // nearest one before the window to the nearest one after it.
         const mask = marks?.[s] ?? null;
@@ -244,12 +286,26 @@ export class Canvas2DEngine extends EngineBase {
           const px = ox + ((x[i] as number) - xRange.min) * sx;
           const py = oy + (yRange.max - v) * sy;
           if (pen) {
-            // GR-023 sample and hold: keep the previous value up to this
-            // sample's time, then step vertically.
-            if (step && py !== prevPy) ctx.lineTo(px, prevPy);
-            ctx.lineTo(px, py);
-          } else ctx.moveTo(px, py);
+            // ZM-004: zoomed to microseconds, the samples either side of the
+            // window lie millions of pixels away, past what the 2D canvas
+            // rasterises exactly; each segment is cut to a band around the
+            // plot first, keeping its slope.
+            const seg = clipSegment(prevPx, prevPy, px, step ? prevPy : py, bandLo, bandHi);
+            if (seg !== null) {
+              if (seg[0] !== atX || seg[1] !== atY) ctx.moveTo(seg[0], seg[1]);
+              ctx.lineTo(seg[2], seg[3]);
+              atX = seg[2];
+              atY = seg[3];
+              // GR-023 sample and hold: the held value runs up to this
+              // sample's time, then steps vertically.
+              if (step && py !== prevPy && px <= bandHi) {
+                ctx.lineTo(px, py);
+                atY = py;
+              }
+            }
+          }
           pen = true;
+          prevPx = px;
           prevPy = py;
           drawn++;
         }

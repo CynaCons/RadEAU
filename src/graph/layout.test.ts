@@ -33,6 +33,10 @@ describe("axis math (SRS_graphing §5, GR-002)", () => {
     expect(formatTick(12000000, 1e6)).toBe("1.20e+7");
     expect(formatTick(0.0002, 0.0001)).toBe("2.00e-4");
     expect(formatTick(-0, 1)).toBe("0");
+    // ZM-004: time ticks stay fixed-point down to nanosecond steps.
+    expect(formatTick(12.3456785, 1e-7, true)).toBe("12.3456785");
+    expect(formatTick(0.0002, 0.0001, true)).toBe("0.0002");
+    expect(formatTick(3.000000002, 1e-9, true)).toBe("3.000000002");
   });
 
   it("is a pure function: identical input gives the identical rect and ticks", () => {
@@ -54,6 +58,16 @@ describe("axis math (SRS_graphing §5, GR-002)", () => {
     const rect = { x: 60, y: 8, w: 700, h: 359.3 };
     const d = deviceRect(rect, 400, 1.25);
     expect(d.y).toBe(Math.ceil((400 - 8 - 359.3) * 1.25));
+  });
+});
+
+describe("microsecond window (ZM-004)", () => {
+  it("labels every X tick of a 1 µs window apart, in seconds, without exponents", () => {
+    const ticks = computeTicks({ min: 1234.5678901, max: 1234.5678911 }, 900, true);
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    const labels = ticks.map((t) => t.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const l of labels) expect(l).toMatch(/^1234\.56789\d+$/);
   });
 });
 

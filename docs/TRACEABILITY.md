@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**385 requirements** — Implemented 4 · Superseded 13 · Verified 368
+**386 requirements** — Implemented 4 · Superseded 13 · Verified 369
 
 ## SRS_analysis.md
 
@@ -258,8 +258,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | GR-007 | Verified | Strokes wider than 1 px via triangle geometry | `src/graph/engine/pack.ts`<br>`src/graph/engine/webgl2.ts` | `src/graph/engine/conformance.test.ts`<br>`src/graph/engine/pack.test.ts` |
 | GR-008 | Verified | Error boundary with retry / switch / log export | `src/graph/ChartPane.tsx`<br>`src/graph/engine/types.ts` | `src/graph/ChartPane.verify.test.tsx` |
 | ZM-001 | Verified | Wheel ×0.85/×1.15 on mode-selected axes, cursor-anchored, plot-rect coords | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
-| ZM-002 | Verified | Min spans 0.1 s (X) / 1e-6 (Y); shift not compress at bounds; no-op gestures apply nothing | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
+| ZM-002 | Verified | Min spans 1 µs (X, 0.1 s before v0.1.75, ZM-004) / 1e-6 (Y); shift not compress at bounds; no-op gestures a… | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
 | ZM-003 | Verified | Hover: ~60 Hz throttle, frame coalescing, snapped-index dedup | `src/graph/ChartPane.tsx`<br>`src/graph/hover.ts`<br>`src/graph/measure.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/hover.test.ts` |
+| ZM-004 | Verified | Microsecond zoom: the X window zooms down to 1 µs, and at that span the plot stays exact anywhere in a long… | `src/graph/ChartPane.tsx`<br>`src/graph/engine/canvas2d.ts`<br>`src/graph/engine/webgl2.ts`<br>`src/graph/layout.ts`<br>`src/graph/measure.ts`<br>`src/graph/plotExport.ts`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/engine/conformance.test.ts`<br>`src/graph/layout.test.ts`<br>`src/graph/measure.test.ts`<br>`src/graph/viewport.test.ts` |
 | AS-001 | Verified | manual_locked and window_auto modes; explicit Y set switches to locked | `src/graph/ChartPane.tsx`<br>`src/graph/viewport.ts` | `src/graph/ChartPane.verify.test.tsx`<br>`src/graph/viewport.test.ts` |
 | AS-002 | Verified | Window-auto scans only in-window samples via binary search, skipping hidden series | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |
 | AS-003 | Verified | 10% pad with zero-snapping; flat-signal span max(\|max\|×0.10, 1.0) | `src/graph/viewport.ts` | `src/graph/viewport.test.ts` |

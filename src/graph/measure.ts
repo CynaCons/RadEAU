@@ -95,9 +95,19 @@ export function measureReadout(
   return { t1, t2, i1, i2: t2 === null ? null : i2, dt: t2 === null ? null : t2 - t1, values };
 }
 
-/** Seconds as `12.345678 s`, the axis' own unit, microsecond resolution. */
+/**
+ * Seconds in the axis' own unit: at least microsecond digits, and down to
+ * nanoseconds when the time has them (ZM-004): `12.345678 s`,
+ * `12.345678125 s`.
+ */
 export function formatTime(t: number): string {
-  return `${t.toFixed(6)} s`;
+  return `${fixedSeconds(t)} s`;
+}
+
+/** `t` with 9 decimals, trailing zeros trimmed down to 6 (ZM-004). */
+export function fixedSeconds(t: number): string {
+  const s = t.toFixed(9).replace(/0{1,3}$/, "");
+  return s === "-0.000000" ? "0.000000" : s;
 }
 
 /** A time difference in the unit that keeps it readable: µs, ms or s. */
@@ -105,7 +115,8 @@ export function formatDelta(dt: number): string {
   const sign = dt < 0 ? "−" : dt > 0 ? "+" : "";
   const a = Math.abs(dt);
   if (a === 0) return "0 s";
-  if (a < 1e-3) return `${sign}${(a * 1e6).toFixed(1)} µs`;
+  if (a < 1e-6) return `${sign}${(a * 1e9).toFixed(0)} ns`;
+  if (a < 1e-3) return `${sign}${(a * 1e6).toFixed(3)} µs`;
   if (a < 1) return `${sign}${(a * 1e3).toFixed(3)} ms`;
   return `${sign}${a.toFixed(6)} s`;
 }

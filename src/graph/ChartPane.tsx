@@ -525,7 +525,8 @@ export function ChartPane(props: Props) {
       const mode = plotStore.getSnapshot().zoomMode;
       // ZM-002: zoom-in halts at the minimum span. There a notch is a no-op:
       // re-centring the clamped span would creep the window toward the pointer.
-      const atMin = (r: Range, min: number) => k < 1 && r.max - r.min <= min * (1 + 1e-9);
+      // At 1 µs (ZM-004) the clamped span carries float error of ~1e-9 of itself.
+      const atMin = (r: Range, min: number) => k < 1 && r.max - r.min <= min * (1 + 1e-6);
       if ((mode === "x" || mode === "xy") && vp.xRange && !atMin(vp.xRange, MIN_X_SPAN)) {
         const next = clampRange(zoomRange(vp.xRange, p.px / p.rect.w, k), dataBounds(), MIN_X_SPAN);
         // A no-op gesture applies nothing and keeps live follow (ZM-002).

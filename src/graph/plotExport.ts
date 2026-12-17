@@ -15,6 +15,7 @@ import type { Range } from "./layout";
 import { plotStore, type PlotSnapshot, type PlotStore } from "./plotState";
 import { frozenRows } from "./feed";
 import { lowerBound, shownXRange, upperBound } from "./viewport";
+import { fixedSeconds } from "./measure";
 import {
   isDesktop,
   onPlotExport,
@@ -52,9 +53,9 @@ export function columnHeader(s: Pick<PlotSignal, "name" | "unit">): string {
   return unit ? `${s.name} [${unit}]` : s.name;
 }
 
-/** Time with microsecond resolution. */
+/** Time with microsecond resolution, nanoseconds when it has them (ZM-004). */
 export function formatTime(t: number): string {
-  return t.toFixed(6);
+  return fixedSeconds(t);
 }
 
 /**
