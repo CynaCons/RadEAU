@@ -755,6 +755,7 @@ mod tests {
                 minor_version: 0,
                 events: Vec::new(),
                 methods: Vec::new(),
+                eventgroups: Vec::new(),
             }],
         };
         let snap = t.snapshot(Some(&catalog));

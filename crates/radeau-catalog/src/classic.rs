@@ -26,8 +26,9 @@
 //!   R4.5+ `PROVIDED-SOMEIP-SERVICE-INSTANCE` -> `SOMEIP-SERVICE-INTERFACE-DEPLOYMENT`
 //!   (or a required instance), else from the R4.0-4.4
 //!   `PROVIDED-SERVICE-INSTANCE` / `CONSUMED-SERVICE-INSTANCE` of an
-//!   `APPLICATION-ENDPOINT`. Event groups and endpoints are reported as one
-//!   info diagnostic per service; the catalog model has no place for them.
+//!   `APPLICATION-ENDPOINT`. Event groups go into the service's
+//!   `eventgroups` (SC-010); event groups and endpoints are also reported as
+//!   one info diagnostic per service.
 //!
 //! Built on synthetic fixtures only: no real classic extract was available.
 
@@ -55,8 +56,23 @@ struct Described<'a> {
     major: Option<u8>,
     minor: Option<u32>,
     deployment: Option<&'a Node>,
-    groups: Vec<String>,
+    groups: Vec<crate::Eventgroup>,
     endpoints: Vec<String>,
+}
+
+/// How the import diagnostic names an eventgroup (ids of its events when known).
+fn group_text(g: &crate::Eventgroup) -> String {
+    if g.event_ids.is_empty() {
+        format!("event group {} {}", g.eventgroup_id, g.name)
+    } else {
+        let ids: Vec<String> = g.event_ids.iter().map(|e| format!("0x{e:04X}")).collect();
+        format!(
+            "event group {} {} [{}]",
+            g.eventgroup_id,
+            g.name,
+            ids.join(", ")
+        )
+    }
 }
 
 fn last(r: &str) -> String {
@@ -493,30 +509,7 @@ fn described<'a>(
                 .and_then(|v| num(v, tag))
                 .or_else(|| num(d, tag))
         };
-        let mut groups = Vec::new();
-        let mut gs = Vec::new();
-        all(d, "SOMEIP-EVENT-GROUP", &mut gs);
-        for g in gs {
-            let mut events = Vec::new();
-            let mut refs = Vec::new();
-            all(g, "EVENT-REF", &mut refs);
-            for r in refs {
-                if let Some(eid) = idx
-                    .resolve(r.text.trim(), "event deployment", g, ds)
-                    .and_then(|e| num(e, "EVENT-ID"))
-                {
-                    events.push(format!("0x{:04X}", eid as u16 | 0x8000));
-                }
-            }
-            groups.push(format!(
-                "event group {} {} [{}]",
-                num(g, "EVENT-GROUP-ID")
-                    .map(|x| x.to_string())
-                    .unwrap_or_else(|| "?".into()),
-                own_name(g).unwrap_or_default(),
-                events.join(", ")
-            ));
-        }
+        let groups = crate::deployment_eventgroups(d, idx, ds);
         out.entry(sid).or_insert(Described {
             node: d,
             name: text(d, "SERVICE-INTERFACE-REF")
@@ -588,13 +581,21 @@ fn described<'a>(
                     .chain(children(n, "CONSUMED-EVENT-GROUPS"))
                     .flat_map(|x| x.children.iter())
                 {
-                    groups.push(format!(
-                        "event group {} {}",
-                        num(h, "EVENT-GROUP-IDENTIFIER")
-                            .map(|x| x.to_string())
-                            .unwrap_or_else(|| "?".into()),
-                        own_name(h).unwrap_or_default()
-                    ));
+                    let Some(id) =
+                        num(h, "EVENT-GROUP-IDENTIFIER").and_then(|x| u16::try_from(x).ok())
+                    else {
+                        continue;
+                    };
+                    if groups
+                        .iter()
+                        .all(|g: &crate::Eventgroup| g.eventgroup_id != id)
+                    {
+                        groups.push(crate::Eventgroup {
+                            eventgroup_id: id,
+                            name: own_name(h).unwrap_or_default(),
+                            event_ids: Vec::new(),
+                        });
+                    }
                 }
                 let entry = out.entry(sid).or_insert(Described {
                     node: n,
@@ -759,7 +760,8 @@ pub(super) fn import<'a>(
         );
         if let Some(i) = info.filter(|i| !i.groups.is_empty()) {
             summary.push_str("; ");
-            summary.push_str(&i.groups.join("; "));
+            let text: Vec<String> = i.groups.iter().map(group_text).collect();
+            summary.push_str(&text.join("; "));
         }
         diag(
             ds,
@@ -775,6 +777,7 @@ pub(super) fn import<'a>(
             minor_version: info.and_then(|i| i.minor).unwrap_or(0),
             events,
             methods,
+            eventgroups: info.map(|i| i.groups.clone()).unwrap_or_default(),
         });
     }
     let mut pdus = Vec::new();
@@ -1193,6 +1196,34 @@ mod tests {
                 path: "/ClassicSystem/ClassicInstances".into(),
                 message: "classic-platform System Description marker SERVICE-INSTANCE-COLLECTION-SET without a SOME/IP PDU route (HEADER-ID)".into(),
             }]
+        );
+    }
+
+    // SC-010: eventgroups land in the model: from a deployment with their
+    // events, from R4.0 event handlers with ids and names only.
+    #[test]
+    fn classic_eventgroups_come_from_deployments_and_event_handlers_sc_010() {
+        let (c, _) = from_arxml(XML).unwrap();
+        let groups = |sid: u16| {
+            c.services
+                .iter()
+                .find(|s| s.service_id == sid)
+                .unwrap()
+                .eventgroups
+                .iter()
+                .map(|g| (g.eventgroup_id, g.name.clone(), g.event_ids.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            groups(0x2101),
+            [(1, "BodyEvents".to_string(), vec![0x8001, 0x8002])]
+        );
+        assert_eq!(
+            groups(0x2102),
+            [
+                (1, "EngineEvents".to_string(), vec![]),
+                (2, "BatteryEvents".to_string(), vec![])
+            ]
         );
     }
 }

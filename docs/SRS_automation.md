@@ -85,11 +85,18 @@ ns unless named `*EpochMs`. Results are JSON objects.
 | `topology_snapshot` | — | `TopologySnapshot` (SRS_ecu_netsim NV-008) | `CaptureState::topology_snapshot` |
 | `sd_state` | `{path?}` (SRS_ecu_netsim NV-002; a whole capture file instead of the session) | `SdSnapshot`: `{source, path, live, nowS, messages, reboots, services, subscriptions, transitions, droppedTransitions, droppedKeys}` | `CaptureState::sd_state` |
 | `ptp_state` | `{path?}` (SRS_ecu_netsim NV-003; a whole capture file instead of the session) | `PtpSnapshot`: `{source, path, live, nowS, domain, grandmaster, clocks: [{identity, mac, name, role, ports, state, offsetNs, ratePpm, pathDelayNs, lastS, measurements, upstream, series: {tS, offsetNs, ratePpm}}], links, messages, droppedKeys}` | `CaptureState::ptp_state` |
-| `sd_client_get` | — (SRS_sd_client SC-008) | `{config: {localIp, sdPort, group, subscriptions: [{name, serviceId, instanceId, eventgroupId, majorVersion, ttl, eventPort, enabled}]}, status}` | `settings.sdClient`, `SdClientState::status` |
+| `sd_client_get` | — (SRS_sd_client SC-008) | `{config: {localIp, sdPort, group, subscriptions: [{name, serviceId, instanceId, eventgroupId, majorVersion, ttl, eventPort, enabled}]}, options: {startWithSession, defaultPreset}, status}` | `settings.sdClient`, `SdClientState::status` |
 | `sd_client_set` | `{config}` (SC-001, SC-002; refused while the client runs) | as `sd_client_get` | `sd_client::parse_config`, `SettingsState::update` |
 | `sd_client_start` | — (SC-003) | `SdClientStatus` | `SdClientState::start` |
 | `sd_client_stop` | — (SC-006) | `SdClientStatus`, final | `SdClientState::stop` |
-| `sd_client_status` | — (SC-005, SC-007) | `SdClientStatus`: `{running, localIp, sdPort, group, startedAtMs, stoppedAtMs, error, counters: {findsSent, subscribesSent, stopSubscribesSent, sdReceived, offersReceived, malformed, otherEvents, sendErrors}, rows: [{index, name, serviceId, instanceId, eventgroupId, majorVersion, ttl, eventPort, enabled, state, reason, server, acks, nacks, ttlLeftS, ackedAgoS, events, eventBytes, lastEventAgoS}], log: [{atMs, row, from, to, reason}], droppedLog}` | `SdClientState::status` |
+| `sd_client_status` | — (SC-005, SC-007) | `SdClientStatus`: `{running, localIp, sdPort, group, startedAtMs, stoppedAtMs, error, counters: {findsSent, subscribesSent, stopSubscribesSent, sdReceived, offersReceived, malformed, otherEvents, sendErrors}, rows: [{index, name, serviceId, instanceId, eventgroupId, majorVersion, ttl, eventPort, enabled, state, reason, server, acks, nacks, ttlLeftS, ackedAgoS, events, eventBytes, lastEventAgoS}], log: [{atMs, row, from, to, reason}], droppedLog, startedBySession, sessionNote}` | `SdClientState::status` |
+| `sd_client_presets` | — (SC-011) | `{presets: [{name, path, subscriptions, modifiedMs, error}], default}` | `sd_client::presets::list` |
+| `sd_client_preset_save` | `{name, overwrite?}` (SC-011) | the set's info | `sd_client::presets::save` |
+| `sd_client_preset_load` | `{name}` (SC-011; refused while the client runs) | as `sd_client_get` | `sd_client::presets::load` |
+| `sd_client_preset_delete` | `{name}` (SC-011) | `{deleted: true}` | `sd_client::presets::delete` |
+| `sd_client_preset_import` | `{path, name?, overwrite?}` (SC-012; loopback clients only) | the set's info | `sd_client::presets::import` |
+| `sd_client_preset_export` | `{name?, path}` (SC-012; loopback clients only) | `{path, subscriptions, bytes}` | `sd_client::presets::export` |
+| `sd_client_options` | `{startWithSession?, defaultPreset?}` (SC-013, SC-014) | `{startWithSession, defaultPreset}` | `sd_client::presets::set_options` |
 | `restbus_load` | `{path} \| {text} \| {example: true}` (SRS_restbus RB-016) | `RestbusStatus` | `restbus::load_from` |
 | `restbus_start` | `{target: {kind:"virtual"} \| {kind:"interface", interfaceId} \| {kind:"remote", address}}` | `RestbusStatus` | `restbus::start_with_capture` |
 | `restbus_stop` / `restbus_status` | — | `RestbusStatus` | `RestbusState::stop` / `status` |

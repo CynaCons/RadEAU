@@ -9,7 +9,10 @@
  */
 import {
   sdClientCall,
+  type CatalogService,
   type SdClientConfig,
+  type SdClientOptions,
+  type SdClientPreset,
   type SdClientRowState,
   type SdClientStatus,
   type SdClientSubscription,
@@ -23,7 +26,15 @@ export interface SdClientSnapshot {
   readonly busy: "start" | "stop" | null;
   /** When the form was last saved (ms since the epoch), this run. */
   readonly savedAtMs: number | null;
+  /** SC-013, SC-014. */
+  readonly options: SdClientOptions | null;
+  /** SC-011: the saved sets. */
+  readonly presets: readonly SdClientPreset[];
+  /** SC-011, SC-012: what the last set action did, for a line under the bar. */
+  readonly info: string | null;
 }
+
+type Got = { config: SdClientConfig; options?: SdClientOptions; status: SdClientStatus };
 
 /** Status poll period while the page is visible. */
 export const SD_CLIENT_POLL_MS = 1000;
@@ -33,7 +44,16 @@ export const SD_CLIENT_SAVE_DELAY_MS = 600;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class SdClientStore {
-  private snapshot: SdClientSnapshot = { config: null, status: null, error: null, busy: null, savedAtMs: null };
+  private snapshot: SdClientSnapshot = {
+    config: null,
+    status: null,
+    error: null,
+    busy: null,
+    savedAtMs: null,
+    options: null,
+    presets: [],
+    info: null,
+  };
   private listeners = new Set<() => void>();
 
   subscribe = (cb: () => void): (() => void) => {
@@ -45,11 +65,88 @@ export class SdClientStore {
 
   async load(): Promise<void> {
     try {
-      const v = await sdClientCall<{ config: SdClientConfig; status: SdClientStatus }>("sd_client_get");
-      this.set({ config: v.config, status: v.status });
+      const v = await sdClientCall<Got>("sd_client_get");
+      this.set({ config: v.config, status: v.status, options: v.options ?? null });
     } catch (e) {
       this.set({ error: message(e) });
     }
+    await this.refreshPresets();
+  }
+
+  async refreshPresets(): Promise<void> {
+    try {
+      const v = await sdClientCall<{ presets: SdClientPreset[]; default: string | null }>("sd_client_presets");
+      this.set({ presets: v.presets });
+    } catch {
+      // An older core has no sets; the bar then stays empty.
+    }
+  }
+
+  /** Runs a set action; true when the core took it. */
+  private async act(run: () => Promise<string | null>): Promise<boolean> {
+    this.set({ error: null, info: null });
+    try {
+      const info = await run();
+      this.set({ info });
+      return true;
+    } catch (e) {
+      this.set({ error: message(e) });
+      return false;
+    } finally {
+      await this.refreshPresets();
+    }
+  }
+
+  /** SC-011: saves the working list (as saved in the core) under `name`. */
+  presetSave(name: string, overwrite: boolean): Promise<boolean> {
+    return this.act(async () => {
+      const p = await sdClientCall<SdClientPreset>("sd_client_preset_save", { name, overwrite });
+      return `Saved "${p.name}" (${p.subscriptions} subscriptions).`;
+    });
+  }
+
+  /** SC-011: the set becomes the working list; the local address stays. */
+  presetLoad(name: string): Promise<boolean> {
+    return this.act(async () => {
+      const v = await sdClientCall<Got>("sd_client_preset_load", { name });
+      this.set({ config: v.config, status: v.status, options: v.options ?? this.snapshot.options, savedAtMs: Date.now() });
+      return `Loaded "${name}": ${v.config.subscriptions.length} subscriptions.`;
+    });
+  }
+
+  presetDelete(name: string): Promise<boolean> {
+    return this.act(async () => {
+      await sdClientCall("sd_client_preset_delete", { name });
+      if (this.snapshot.options?.defaultPreset === name) {
+        this.set({ options: { ...this.snapshot.options, defaultPreset: null } });
+      }
+      return `Deleted "${name}".`;
+    });
+  }
+
+  /** SC-012 */
+  presetImport(path: string, name: string, overwrite: boolean): Promise<boolean> {
+    return this.act(async () => {
+      const p = await sdClientCall<SdClientPreset>("sd_client_preset_import", { path, name, overwrite });
+      return `Imported "${p.name}" from ${path}.`;
+    });
+  }
+
+  /** SC-012: the working list to a file. */
+  exportList(path: string): Promise<boolean> {
+    return this.act(async () => {
+      await sdClientCall("sd_client_preset_export", { path });
+      return `Exported the list to ${path}.`;
+    });
+  }
+
+  /** SC-013, SC-014 */
+  setOptions(patch: Partial<SdClientOptions>): Promise<boolean> {
+    return this.act(async () => {
+      const options = await sdClientCall<SdClientOptions>("sd_client_options", { ...patch });
+      this.set({ options });
+      return null;
+    });
   }
 
   async refreshStatus(): Promise<void> {
@@ -67,7 +164,7 @@ export class SdClientStore {
   /** SC-001, SC-002: true when the core took it. */
   async save(config: SdClientConfig): Promise<boolean> {
     try {
-      const v = await sdClientCall<{ config: SdClientConfig; status: SdClientStatus }>("sd_client_set", { config });
+      const v = await sdClientCall<Got>("sd_client_set", { config });
       this.set({ config: v.config, status: v.status, error: null, savedAtMs: Date.now() });
       return true;
     } catch (e) {
@@ -80,7 +177,7 @@ export class SdClientStore {
     this.set({ busy: "start", error: null });
     try {
       const status = await sdClientCall<SdClientStatus>("sd_client_start");
-      this.set({ status });
+      this.set({ status, info: null });
     } catch (e) {
       this.set({ error: message(e) });
     } finally {
@@ -98,6 +195,10 @@ export class SdClientStore {
     } finally {
       this.set({ busy: null });
     }
+  }
+
+  dismissInfo(): void {
+    this.set({ info: null });
   }
 
   applyForTest(next: Partial<SdClientSnapshot>): void {
@@ -146,7 +247,7 @@ export const NEW_ROW: SdClientFormRow = {
   enabled: true,
 };
 
-const hex4 = (v: string | number): string =>
+export const hex4 = (v: string | number): string =>
   typeof v === "number" ? `0x${v.toString(16).toUpperCase().padStart(4, "0")}` : v;
 
 export function formFromConfig(c: SdClientConfig): SdClientForm {
@@ -236,6 +337,85 @@ export function sameConfig(a: SdClientConfig | null, b: SdClientConfig | null): 
 }
 
 // ---------------------------------------------------------------------------
+// SC-010: picking from the loaded network description
+
+export interface CatalogEventgroupOption {
+  readonly key: string;
+  readonly serviceId: number;
+  readonly serviceName: string;
+  readonly instanceId: number;
+  readonly majorVersion: number | null;
+  readonly eventgroupId: number;
+  readonly eventgroupName: string;
+  /** Names of the events it carries (ids when a name is unknown). */
+  readonly events: readonly string[];
+}
+
+/** Every eventgroup of every service, in service then eventgroup order. */
+export function catalogEventgroupOptions(services: readonly CatalogService[]): CatalogEventgroupOption[] {
+  const out: CatalogEventgroupOption[] = [];
+  const seen = new Set<string>();
+  for (const svc of services) {
+    for (const g of svc.eventgroups ?? []) {
+      const key = `${svc.serviceId}:${svc.instanceId}:${g.eventgroupId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const names = new Map(svc.events.map((e) => [e.eventId, e.name]));
+      out.push({
+        key,
+        serviceId: svc.serviceId,
+        serviceName: svc.name,
+        instanceId: svc.instanceId,
+        majorVersion: svc.majorVersion ?? null,
+        eventgroupId: g.eventgroupId,
+        eventgroupName: g.name,
+        events: g.eventIds.map((id) => names.get(id) ?? hex4(id)),
+      });
+    }
+  }
+  return out.sort((a, b) => a.serviceId - b.serviceId || a.instanceId - b.instanceId || a.eventgroupId - b.eventgroupId);
+}
+
+/** The text the picker lists and filters on. */
+export function catalogOptionLabel(o: CatalogEventgroupOption): string {
+  return `${o.serviceName} ${hex4(o.serviceId)} › ${o.eventgroupName || "eventgroup"} ${hex4(o.eventgroupId)}`;
+}
+
+/** SC-010: the list already subscribes to this eventgroup (picking it again would be a duplicate). */
+export function optionInRows(o: CatalogEventgroupOption, rows: readonly SdClientFormRow[]): boolean {
+  return rows.some(
+    (r) =>
+      parseId(r.serviceId) === o.serviceId &&
+      parseId(r.eventgroupId) === o.eventgroupId &&
+      (r.instanceId.trim().toLowerCase() === "any" || parseId(r.instanceId) === o.instanceId),
+  );
+}
+
+/** First event port from 40001 that no row uses yet, so counts are not shared. */
+export function nextFreeEventPort(rows: readonly SdClientFormRow[]): string {
+  const used = new Set(rows.map((r) => r.eventPort.trim()));
+  for (let p = 40001; p <= 65535; p++) if (!used.has(String(p))) return String(p);
+  return "";
+}
+
+/**
+ * SC-010: a row filled from the description: its names, ids and major
+ * version; any instance (the description's instance is often only a
+ * default); TTL 3 s; a free event port.
+ */
+export function rowFromCatalog(o: CatalogEventgroupOption, rows: readonly SdClientFormRow[]): SdClientFormRow {
+  const major = o.majorVersion;
+  return {
+    ...NEW_ROW,
+    name: [o.serviceName, o.eventgroupName].filter(Boolean).join("."),
+    serviceId: hex4(o.serviceId),
+    eventgroupId: hex4(o.eventgroupId),
+    majorVersion: major === null || major === 255 ? "any" : String(major),
+    eventPort: nextFreeEventPort(rows),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Display
 
 export type SdClientTone = "ok" | "pending" | "fault" | "neutral";
@@ -275,6 +455,21 @@ export function eventsDetail(row: { events: number; eventsShared?: boolean; last
   return parts.join(" · ");
 }
 
+/** SC-011: "4 subscriptions · 17 Dec 2026 23:40", or why it does not load. */
+export function presetSummary(p: SdClientPreset, locale = "en-GB"): string {
+  if (p.error) return "does not load";
+  const n = `${p.subscriptions} subscription${p.subscriptions === 1 ? "" : "s"}`;
+  if (p.modifiedMs === null) return n;
+  const when = new Date(p.modifiedMs).toLocaleString(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${n} · ${when}`;
+}
+
 /** One line under the table: what the client sent and received. */
 export function sdClientCaption(s: SdClientStatus | null): string {
   if (!s || (!s.running && s.startedAtMs === null)) {
@@ -282,7 +477,7 @@ export function sdClientCaption(s: SdClientStatus | null): string {
   }
   const c = s.counters;
   const head = s.running
-    ? `Running on ${s.localIp ?? "?"}, SD port ${s.sdPort ?? "?"}, group ${s.group ?? "?"}`
+    ? `${s.startedBySession ? "Started with the capture. " : ""}Running on ${s.localIp ?? "?"}, SD port ${s.sdPort ?? "?"}, group ${s.group ?? "?"}`
     : "Stopped (last run)";
   const parts = [
     `${c.findsSent} finds`,

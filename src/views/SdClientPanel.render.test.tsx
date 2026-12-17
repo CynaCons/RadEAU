@@ -7,12 +7,18 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SdClientConfig, SdClientStatus } from "../runtime/desktop";
 import {
+  catalogEventgroupOptions,
+  catalogOptionLabel,
   configFromForm,
   eventsDetail,
   eventsText,
   formFromConfig,
   formProblems,
   NEW_ROW,
+  nextFreeEventPort,
+  optionInRows,
+  presetSummary,
+  rowFromCatalog,
   sameConfig,
   SD_CLIENT_POLL_MS,
   sdClientCaption,
@@ -20,15 +26,21 @@ import {
   sdClientTone,
   ttlLeftText,
 } from "../runtime/sdClientStore";
+import { catalogStore } from "../runtime/catalogStore";
+import type { CatalogService } from "../runtime/desktop";
 import { SdClientPanel } from "./SdClientPanel";
 
 interface FakeCore {
   config: unknown;
   status: unknown;
+  options: { startWithSession: boolean; defaultPreset: string | null };
+  sets: Record<string, unknown>;
   calls: { method: string; params: Record<string, unknown> }[];
 }
 
-const core = vi.hoisted((): FakeCore => ({ config: null, status: null, calls: [] }));
+const core = vi.hoisted(
+  (): FakeCore => ({ config: null, status: null, options: { startWithSession: false, defaultPreset: null }, sets: {}, calls: [] }),
+);
 
 vi.mock("../runtime/desktop", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runtime/desktop")>();
@@ -39,7 +51,29 @@ vi.mock("../runtime/desktop", async (importOriginal) => {
       core.calls.push({ method, params });
       switch (method) {
         case "sd_client_get":
-          return { config: core.config, status: core.status };
+          return { config: core.config, options: core.options, status: core.status };
+        case "sd_client_presets":
+          return {
+            presets: Object.entries(core.sets).map(([name, c]) => ({
+              name,
+              path: `/cfg/sd-subscription-presets/${name}.json`,
+              subscriptions: (c as SdClientConfig).subscriptions.length,
+              modifiedMs: null,
+              error: null,
+            })),
+            default: core.options.defaultPreset,
+          };
+        case "sd_client_preset_save": {
+          const name = params["name"] as string;
+          core.sets[name] = core.config;
+          return { name, path: "", subscriptions: (core.config as SdClientConfig).subscriptions.length, modifiedMs: null, error: null };
+        }
+        case "sd_client_preset_load":
+          core.config = { ...(core.sets[params["name"] as string] as SdClientConfig), localIp: (core.config as SdClientConfig).localIp };
+          return { config: core.config, options: core.options, status: core.status };
+        case "sd_client_options":
+          core.options = { ...core.options, ...(params as Partial<FakeCore["options"]>) };
+          return core.options;
         case "sd_client_status":
           return core.status;
         case "sd_client_set":
@@ -246,7 +280,147 @@ describe("SdClientPanel (SC-001..SC-008)", () => {
   });
 });
 
+const SERVICES: CatalogService[] = [
+  {
+    serviceId: 0x1103,
+    name: "LidarService",
+    instanceId: 1,
+    majorVersion: 1,
+    methods: [],
+    events: [{ eventId: 0x8001, name: "PointCloud", signals: [] }],
+    eventgroups: [{ eventgroupId: 1, name: "AllEvents", eventIds: [0x8001, 0x8009] }],
+  },
+  {
+    serviceId: 0x1102,
+    name: "RadarService",
+    instanceId: 1,
+    majorVersion: 2,
+    methods: [],
+    events: [],
+    eventgroups: [
+      { eventgroupId: 2, name: "Diag", eventIds: [] },
+      { eventgroupId: 1, name: "Objects", eventIds: [] },
+    ],
+  },
+  { serviceId: 0x1200, name: "Old", instanceId: 1, methods: [], events: [] },
+];
+
+describe("SdClientPanel sets and start with capture (SC-011..SC-014)", () => {
+  afterEach(() => {
+    core.calls = [];
+    core.sets = {};
+    core.options = { startWithSession: false, defaultPreset: null };
+    sdClientStore.applyForTest({ config: null, status: null, error: null, busy: null, savedAtMs: null, options: null, presets: [], info: null });
+  });
+
+  it("loads a set into the list, marks the default and switches start with capture", async () => {
+    core.config = CONFIG;
+    core.status = STOPPED;
+    core.sets = { bench: { ...CONFIG, localIp: "", subscriptions: [CONFIG.subscriptions[1]!] } };
+    core.options = { startWithSession: false, defaultPreset: "bench" };
+    const { root, q, input } = await render();
+    // The default set is the one shown.
+    expect(input("sd-set-select").value).toBe("bench");
+    expect(q("sd-sets")?.textContent).toContain("1 subscription");
+    expect(q("sd-set-default")?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => q("sd-set-load")?.click());
+    expect(core.calls.some((c) => c.method === "sd_client_preset_load" && c.params["name"] === "bench")).toBe(true);
+    // The list is the set's, the address this PC's.
+    expect(input("sd-client-serviceId-0").value).toBe("0x1103");
+    expect(q("sd-client-row-1")).toBeNull();
+    expect(input("sd-client-localIp").value).toBe("192.168.0.100");
+    expect(q("sd-client-info")?.textContent).toContain('Loaded "bench": 1 subscriptions');
+    // The star takes the default off.
+    await act(async () => q("sd-set-default")?.click());
+    expect(core.options.defaultPreset).toBeNull();
+    expect(q("sd-set-default")?.getAttribute("aria-pressed")).toBe("false");
+    // Start with capture is an option of the core.
+    const sw = q("sd-client-with-capture")?.querySelector("input") as HTMLInputElement;
+    expect(sw.checked).toBe(false);
+    await act(async () => sw.click());
+    expect(core.options.startWithSession).toBe(true);
+    expect(sw.checked).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  it("shows why a capture did not start the client, and who started it", async () => {
+    core.config = CONFIG;
+    core.status = { ...STOPPED, sessionNote: "Not started with the capture: set the local address" };
+    const { root, q } = await render();
+    expect(q("sd-client-session-note")?.textContent).toContain("set the local address");
+    expect(sdClientCaption({ ...RUNNING, startedBySession: true })).toMatch(/^Started with the capture\. Running on/);
+    await act(async () => root.unmount());
+  });
+});
+
+describe("SdClientPanel picker (SC-010)", () => {
+  afterEach(() => {
+    core.calls = [];
+    catalogStore.applyModelForTest({ loaded: false, source: "", services: [] });
+    sdClientStore.applyForTest({ config: null, status: null, error: null, busy: null, savedAtMs: null });
+  });
+
+  it("is closed without a description, and adds a filled row from one", async () => {
+    vi.useFakeTimers();
+    core.config = CONFIG;
+    core.status = STOPPED;
+    const { root, input } = await render();
+    expect(input("sd-client-pick").disabled).toBe(true);
+    expect(input("sd-client-pick").placeholder).toBe("Load an ARXML to pick eventgroups by name");
+    await act(async () => catalogStore.applyModelForTest({ loaded: true, source: "net.arxml", services: SERVICES }));
+    const pick = input("sd-client-pick");
+    expect(pick.disabled).toBe(false);
+    await act(async () => {
+      pick.focus();
+      pick.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await type(pick, "Lidar");
+    const option = document.querySelector<HTMLElement>('[data-testid="sd-client-pick-option-4355:1:1"]');
+    expect(option?.textContent).toContain("PointCloud, 0x8009");
+    await act(async () => option?.click());
+    expect(input("sd-client-name-2").value).toBe("LidarService.AllEvents");
+    expect(input("sd-client-serviceId-2").value).toBe("0x1103");
+    expect(input("sd-client-instanceId-2").value).toBe("any");
+    expect(input("sd-client-eventgroupId-2").value).toBe("0x0001");
+    expect(input("sd-client-majorVersion-2").value).toBe("1");
+    expect(input("sd-client-eventPort-2").value).toBe("40003");
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    const last = core.calls.filter((c) => c.method === "sd_client_set").at(-1)!.params["config"] as SdClientConfig;
+    expect(last.subscriptions[2]).toMatchObject({ serviceId: "0x1103", eventgroupId: "0x0001", majorVersion: 1, eventPort: 40003 });
+    vi.useRealTimers();
+    await act(async () => root.unmount());
+  });
+});
+
 describe("sdClientStore helpers", () => {
+  it("lists the description's eventgroups and fills a row from one (SC-010)", () => {
+    const opts = catalogEventgroupOptions(SERVICES);
+    expect(opts.map(catalogOptionLabel)).toEqual([
+      "RadarService 0x1102 › Objects 0x0001",
+      "RadarService 0x1102 › Diag 0x0002",
+      "LidarService 0x1103 › AllEvents 0x0001",
+    ]);
+    expect(opts[2]!.events).toEqual(["PointCloud", "0x8009"]);
+    const rows = formFromConfig(CONFIG).rows;
+    expect(nextFreeEventPort(rows)).toBe("40003");
+    expect(rowFromCatalog(opts[0]!, rows)).toEqual({
+      ...NEW_ROW,
+      name: "RadarService.Objects",
+      serviceId: "0x1102",
+      eventgroupId: "0x0001",
+      majorVersion: "2",
+      eventPort: "40003",
+    });
+    expect(rowFromCatalog({ ...opts[0]!, majorVersion: null }, []).majorVersion).toBe("any");
+    // Already subscribed (any instance or the same one): picking again would be a duplicate.
+    expect(optionInRows(opts[0]!, [rowFromCatalog(opts[0]!, [])])).toBe(true);
+    expect(optionInRows(opts[0]!, [{ ...rowFromCatalog(opts[0]!, []), instanceId: "0x0002" }])).toBe(false);
+    expect(optionInRows(opts[1]!, rows)).toBe(false);
+    const set = { name: "a", path: "", subscriptions: 1, modifiedMs: Date.UTC(2026, 11, 17, 23, 40), error: null };
+    expect(presetSummary(set, "en-GB")).toMatch(/^1 subscription · 1[78] Dec 2026/);
+    expect(presetSummary({ ...set, error: "not JSON" })).toBe("does not load");
+  });
+
   it("round-trips a config through the form and names what does not read", () => {
     const form = formFromConfig(CONFIG);
     expect(sameConfig(configFromForm(form), CONFIG)).toBe(true);

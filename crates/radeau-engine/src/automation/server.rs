@@ -347,6 +347,8 @@ fn serve_requests(
                 -32003,
                 if method == "restbus_export" {
                     "writing a file is only allowed for clients on this machine; omit `path` to get the text"
+                } else if method == "sd_client_preset_import" {
+                    "reading a file is only allowed for clients on this machine"
                 } else {
                     "writing a file is only allowed for clients on this machine"
                 },
@@ -498,13 +500,19 @@ fn prepare_view(
     views.prepare(spec).map(Some)
 }
 
-/// RB-028, MG-004: calls that write a file named by the client run only for
+/// RB-028, MG-004, SC-012: calls that write (or read) a file named by the client run only for
 /// clients on this machine, even when the server is opened to the network.
 fn writes_local_file(method: &str, params: Option<&Value>) -> bool {
-    matches!(method, "restbus_export" | "plot_export_csv")
-        && params
-            .and_then(|p| p.get("path"))
-            .is_some_and(|p| !p.is_null())
+    matches!(
+        method,
+        "restbus_export"
+            | "plot_export_csv"
+            | "sd_client_preset_export"
+            // SC-012: reads a file of this machine.
+            | "sd_client_preset_import"
+    ) && params
+        .and_then(|p| p.get("path"))
+        .is_some_and(|p| !p.is_null())
 }
 
 /// AU-032: the script runner's methods.
@@ -1116,6 +1124,17 @@ mod tests {
         assert!(!super::writes_local_file(
             "restbus_load",
             Some(&json!({ "path": "/tmp/a.json" }))
+        ));
+        // SC-012: subscription set files in and out.
+        for m in ["sd_client_preset_import", "sd_client_preset_export"] {
+            assert!(super::writes_local_file(
+                m,
+                Some(&json!({ "path": "/tmp/s.json" }))
+            ));
+        }
+        assert!(!super::writes_local_file(
+            "sd_client_preset_save",
+            Some(&json!({ "name": "bench" }))
         ));
     }
 }

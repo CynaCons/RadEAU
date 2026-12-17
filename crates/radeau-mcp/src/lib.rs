@@ -455,6 +455,66 @@ fn sd_client_set_schema() -> Value {
     })
 }
 
+const SET_NAME: &str =
+    "Subscription set name: letters, digits, spaces, '-', '_' and '.'; at most 64 characters";
+
+fn sd_client_preset_name_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "description": SET_NAME } },
+        "additionalProperties": false
+    })
+}
+
+fn sd_client_preset_save_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": { "type": "string", "description": SET_NAME },
+            "overwrite": { "type": "boolean", "description": "Replace a set of that name" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn sd_client_preset_import_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "path": { "type": "string", "description": "The subscription set .json file to add (clients on this machine only)" },
+            "name": { "type": "string", "description": "Default: the file name without .json" },
+            "overwrite": { "type": "boolean", "description": "Replace a set of that name" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn sd_client_preset_export_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["path"],
+        "properties": {
+            "name": { "type": "string", "description": "The set to write; omitted: the working list" },
+            "path": { "type": "string", "description": "File to write (replaced); clients on this machine only" }
+        },
+        "additionalProperties": false
+    })
+}
+
+fn sd_client_options_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "startWithSession": { "type": "boolean", "description": "Start the client with each live capture session and stop it when that session ends" },
+            "defaultPreset": { "type": ["string", "null"], "description": "The saved set loaded into the working list at each start; null for none" }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn ptp_state_schema() -> Value {
     json!({
         "type": "object",
@@ -1637,8 +1697,43 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "sd_client_status",
-        description: "The SOME/IP-SD client's status: running, counters (finds, subscribes, stop-subscribes sent; SD messages and offers received; malformed; events on an event port matching no subscription; send errors), one row per subscription (state off/searching/subscribing/acked/nacked/expired with the reason, server SD endpoint, offered instance, acks, nacks, seconds of Ack TTL left, events and bytes received, seconds since the last event) and the transitions log (newest last).",
+        description: "The SOME/IP-SD client's status: running, counters (finds, subscribes, stop-subscribes sent; SD messages and offers received; malformed; events on an event port matching no subscription; send errors), one row per subscription (state off/searching/subscribing/acked/nacked/expired with the reason, server SD endpoint, offered instance, acks, nacks, seconds of Ack TTL left, events and bytes received, seconds since the last event) the transitions log (newest last), startedBySession, and sessionNote (why the last live capture did not start it).",
         schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sd_client_presets",
+        description: "The saved SOME/IP-SD subscription sets (name, path, subscriptions, modifiedMs, error when the file does not read) and the default set's name. A set is a JSON file in the settings folder's sd-subscription-presets/: sd_client_set's config without localIp.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sd_client_preset_save",
+        description: "Save the working subscription list (sd_client_get's config, without the local address) as a named set. Refused when the name exists unless overwrite.",
+        schema: sd_client_preset_save_schema,
+    },
+    MethodSpec {
+        name: "sd_client_preset_load",
+        description: "Copy a saved set into the working list (saved in settings.json); the local address stays. Refused while the client runs. Returns {config, options, status}.",
+        schema: sd_client_preset_name_schema,
+    },
+    MethodSpec {
+        name: "sd_client_preset_delete",
+        description: "Delete a saved subscription set; a deleted default is no longer the default.",
+        schema: sd_client_preset_name_schema,
+    },
+    MethodSpec {
+        name: "sd_client_preset_import",
+        description: "Add a subscription set file from disk to the saved sets; it is checked like sd_client_set's config and a bad file adds nothing. Clients on this machine only.",
+        schema: sd_client_preset_import_schema,
+    },
+    MethodSpec {
+        name: "sd_client_preset_export",
+        description: "Write a saved set (or, without name, the working list) to a file. Clients on this machine only.",
+        schema: sd_client_preset_export_schema,
+    },
+    MethodSpec {
+        name: "sd_client_options",
+        description: "Set the SOME/IP-SD client's options and return them: startWithSession (start with each live or remote capture session, stop at its end; a client started by hand is left alone) and defaultPreset (a saved set loaded into the working list at each start, or null). Saved in settings.json.",
+        schema: sd_client_options_schema,
     },
     MethodSpec {
         name: "restbus_load",
@@ -1869,6 +1964,13 @@ mod tests {
         "sd_client_start",
         "sd_client_stop",
         "sd_client_status",
+        "sd_client_presets",
+        "sd_client_preset_save",
+        "sd_client_preset_load",
+        "sd_client_preset_delete",
+        "sd_client_preset_import",
+        "sd_client_preset_export",
+        "sd_client_options",
         "restbus_load",
         "restbus_start",
         "restbus_stop",

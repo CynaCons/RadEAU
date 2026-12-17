@@ -304,6 +304,63 @@ pub struct Service {
     pub minor_version: u32,
     pub events: Vec<Event>,
     pub methods: Vec<Method>,
+    /// SC-010: the service's SOME/IP eventgroups (adaptive
+    /// `SOMEIP-EVENT-GROUP`, classic `EVENT-HANDLER`), for subscribing.
+    pub eventgroups: Vec<Eventgroup>,
+}
+/// SC-010: one eventgroup of a service: its id, name and the event ids
+/// (0x8000 set) it carries, when the description lists them.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Eventgroup {
+    pub eventgroup_id: u16,
+    pub name: String,
+    pub event_ids: Vec<u16>,
+}
+
+/// SC-010: the `SOMEIP-EVENT-GROUP`s of a deployment, events resolved
+/// through their `EVENT-REF`s to the deployments' event ids.
+pub(crate) fn deployment_eventgroups<'a>(
+    d: &'a Node,
+    idx: &Index<'a>,
+    ds: &mut Vec<Diagnostic>,
+) -> Vec<Eventgroup> {
+    let mut out: Vec<Eventgroup> = Vec::new();
+    let mut gs = Vec::new();
+    all(d, "SOMEIP-EVENT-GROUP", &mut gs);
+    for g in gs {
+        let Some(id) = text(g, "EVENT-GROUP-ID")
+            .and_then(|x| parse_num(&x))
+            .and_then(|x| u16::try_from(x).ok())
+        else {
+            continue;
+        };
+        let mut refs = Vec::new();
+        all(g, "EVENT-REF", &mut refs);
+        let mut event_ids = Vec::new();
+        for r in refs {
+            if let Some(eid) = idx
+                .resolve(r.text.trim(), "event deployment", g, ds)
+                .and_then(|e| text(e, "EVENT-ID"))
+                .and_then(|x| parse_num(&x))
+                .and_then(|x| u16::try_from(x).ok())
+            {
+                let eid = eid | 0x8000;
+                if !event_ids.contains(&eid) {
+                    event_ids.push(eid);
+                }
+            }
+        }
+        if out.iter().all(|x| x.eventgroup_id != id) {
+            out.push(Eventgroup {
+                eventgroup_id: id,
+                name: own_name(g).unwrap_or_default(),
+                event_ids,
+            });
+        }
+    }
+    out.sort_by_key(|g| g.eventgroup_id);
+    out
 }
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -2385,6 +2442,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
             minor_version,
             events,
             methods,
+            eventgroups: deployment_eventgroups(n, &idx, &mut ds),
         });
     }
     services.extend(classic);
@@ -2708,6 +2766,28 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const XML: &str = include_str!("../../../catalog/sensor-fusion.arxml");
+
+    // SC-010: the example catalog names eventgroup 1 of each sensor service
+    // with every event of it, as ecu-netsim serves it.
+    #[test]
+    fn example_catalog_lists_eventgroups_with_their_events_sc_010() {
+        let (c, ds) = from_arxml(XML).unwrap();
+        assert!(ds.iter().all(|d| d.severity != Severity::Error), "{ds:?}");
+        let lidar = c.services.iter().find(|s| s.service_id == 0x1103).unwrap();
+        assert_eq!(
+            lidar.eventgroups,
+            [Eventgroup {
+                eventgroup_id: 1,
+                name: "AllEvents".into(),
+                event_ids: vec![0x8001, 0x8002]
+            }]
+        );
+        assert!(c
+            .services
+            .iter()
+            .filter(|s| !s.events.is_empty())
+            .all(|s| s.eventgroups.len() == 1));
+    }
 
     #[test]
     fn rejects_excessive_xml_nesting_without_building_the_tree() {

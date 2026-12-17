@@ -559,6 +559,17 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Desktop app on Windows: not checked [agent: claude]
 - [x] Version bump to 0.1.76; CHANGELOG section v0.1.76 [agent: claude]
 
+### v0.1.77 — Pick, save and auto-start SD subscriptions
+**Goal:** Constantin's "Go" (2026-12-17) on the five design choices for round 2: pick rows from the loaded ARXML and keep typing; one local address per PC (no change); named sets as JSON files with a default; manual Start plus an opt-in "start with capture"; no TCP, multicast eventgroups, IPv6 or per-row addresses yet. IDs: SC-010..SC-014 (SRS_sd_client.md §2a).
+- [x] Catalog services carry their SOME/IP eventgroups (adaptive and classic), example ARXML declares eventgroup 1 (SC-010) [agent: claude]
+- [x] "Add from network description" picker fills a row (SC-010) [agent: claude]
+- [x] Subscription sets as files: save, load, delete, import, export; one default loaded at start (SC-011..SC-013) [agent: claude]
+- [x] "Start with capture" option: live and remote sessions start the client and stop the one they started (SC-014) [agent: claude]
+- [x] sd_client_presets / preset_* / options on the automation port and MCP; import and export loopback-only [agent: claude]
+- [x] Unit and web render tests [agent: claude]
+- [x] Desktop app on Linux with sd_ecu.py: picker, sets, default after restart, start with capture, a failed auto-start shown [agent: claude]
+- [x] Version bump to 0.1.77; CHANGELOG section v0.1.77 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

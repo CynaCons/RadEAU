@@ -774,6 +774,7 @@ mod tests {
                     },
                 ],
                 methods: vec![],
+                eventgroups: Vec::new(),
             }],
         }
     }

@@ -615,3 +615,216 @@ fn sc_001_sc_008_methods_keep_the_list_in_settings_and_refuse_edits_while_runnin
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+fn temp_settings(tag: &str) -> (SettingsState, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("radeau-sdc-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let settings = SettingsState::default();
+    settings.init(dir.clone());
+    (settings, dir)
+}
+
+fn call(
+    method: &str,
+    params: Value,
+    state: &SdClientState,
+    settings: &SettingsState,
+) -> Result<Value, String> {
+    dispatch(method, params, state, settings).expect("an SD client method")
+}
+
+#[test]
+fn sc_011_sc_012_sc_013_sets_are_files_and_the_default_comes_back() {
+    let (settings, dir) = temp_settings("sets");
+    let state = SdClientState::default();
+    call(
+        "sd_client_set",
+        json!({"config": {"localIp": "192.168.0.100", "subscriptions": [
+            {"name": "radar", "serviceId": "0x1102", "eventgroupId": 1, "eventPort": 40001},
+            {"serviceId": "0x1103", "eventgroupId": 2, "eventPort": 40002, "enabled": false}
+        ]}}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    // SC-011: saved without the local address; a name is a file name.
+    let saved = call(
+        "sd_client_preset_save",
+        json!({"name": "bench"}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(saved["subscriptions"], 2);
+    let text = std::fs::read_to_string(saved["path"].as_str().unwrap()).unwrap();
+    assert!(!text.contains("localIp"), "{text}");
+    assert!(text.contains("\"0x1102\""), "{text}");
+    let e = call(
+        "sd_client_preset_save",
+        json!({"name": "bench"}),
+        &state,
+        &settings,
+    )
+    .unwrap_err();
+    assert!(e.contains("exists"), "{e}");
+    call(
+        "sd_client_preset_save",
+        json!({"name": "bench", "overwrite": true}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert!(call(
+        "sd_client_preset_save",
+        json!({"name": "../x"}),
+        &state,
+        &settings
+    )
+    .is_err());
+    // SC-011: loading replaces the list and keeps this PC's address.
+    let mut other = settings.get().sd_client;
+    other.local_ip = "10.0.0.1".into();
+    other.subscriptions.truncate(1);
+    settings.update(|s| s.sd_client = other).unwrap();
+    let got = call(
+        "sd_client_preset_load",
+        json!({"name": "bench"}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(got["config"]["localIp"], "10.0.0.1");
+    assert_eq!(got["config"]["subscriptions"].as_array().unwrap().len(), 2);
+    assert!(call(
+        "sd_client_preset_load",
+        json!({"name": "nope"}),
+        &state,
+        &settings
+    )
+    .is_err());
+    // SC-012: export a set or the working list; import checks the file.
+    let out = dir.join("out.json");
+    let out_s = out.display().to_string();
+    let x = call(
+        "sd_client_preset_export",
+        json!({"name": "bench", "path": out_s}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(x["subscriptions"], 2);
+    let imported = call(
+        "sd_client_preset_import",
+        json!({"path": out_s, "name": "Lab 2"}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(imported["name"], "Lab 2");
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, r#"{"subscriptions":[{"serviceId":1}]}"#).unwrap();
+    let e = call(
+        "sd_client_preset_import",
+        json!({"path": bad.display().to_string()}),
+        &state,
+        &settings,
+    )
+    .unwrap_err();
+    assert!(e.contains("bad.json"), "{e}");
+    let list = call("sd_client_presets", Value::Null, &state, &settings).unwrap();
+    let names: Vec<_> = list["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].clone())
+        .collect();
+    assert_eq!(names, vec![json!("bench"), json!("Lab 2")]);
+    // SC-013: the default must exist; at start it becomes the working list.
+    assert!(call(
+        "sd_client_options",
+        json!({"defaultPreset": "nope"}),
+        &state,
+        &settings
+    )
+    .is_err());
+    let o = call(
+        "sd_client_options",
+        json!({"defaultPreset": "Lab 2"}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(
+        o,
+        json!({"startWithSession": false, "defaultPreset": "Lab 2"})
+    );
+    settings
+        .update(|s| s.sd_client.subscriptions.clear())
+        .unwrap();
+    let next = SettingsState::default();
+    next.init(dir.clone());
+    assert_eq!(presets::restore_default(&next), None);
+    assert_eq!(next.get().sd_client.subscriptions.len(), 2);
+    assert_eq!(next.get().sd_client.local_ip, "10.0.0.1");
+    // Deleting the default clears it; a missing default is a note.
+    call(
+        "sd_client_preset_delete",
+        json!({"name": "Lab 2"}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(settings.get().sd_client_options.default_preset, None);
+    settings
+        .update(|s| s.sd_client_options.default_preset = Some("gone".into()))
+        .unwrap();
+    let note = presets::restore_default(&settings).unwrap();
+    assert!(note.contains("'gone'"), "{note}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sc_014_a_live_session_starts_and_stops_the_client_when_asked() {
+    let (settings, dir) = temp_settings("session");
+    let state = SdClientState::default();
+    let config = SdClientConfig {
+        local_ip: "127.0.0.1".into(),
+        sd_port: free_port(Ipv4Addr::LOCALHOST),
+        group: "127.0.0.2".into(),
+        subscriptions: vec![sub(0x1101, 1, free_port(Ipv4Addr::LOCALHOST))],
+    };
+    settings.update(|s| s.sd_client = config).unwrap();
+    // Off: a session changes nothing.
+    presets::on_capture_state(&state, &settings, Some(true));
+    assert!(!state.is_running());
+    call(
+        "sd_client_options",
+        json!({"startWithSession": true}),
+        &state,
+        &settings,
+    )
+    .unwrap();
+    // A file replay is not a network to subscribe on.
+    presets::on_capture_state(&state, &settings, Some(false));
+    assert!(!state.is_running());
+    presets::on_capture_state(&state, &settings, Some(true));
+    assert!(state.is_running());
+    assert!(state.status().started_by_session);
+    presets::on_capture_state(&state, &settings, None);
+    assert!(!state.is_running());
+    // Started by hand, the client outlives the session.
+    call("sd_client_start", Value::Null, &state, &settings).unwrap();
+    presets::on_capture_state(&state, &settings, Some(true));
+    presets::on_capture_state(&state, &settings, None);
+    assert!(state.is_running());
+    assert!(!state.status().started_by_session);
+    call("sd_client_stop", Value::Null, &state, &settings).unwrap();
+    // A list that cannot start says why.
+    settings.update(|s| s.sd_client.local_ip.clear()).unwrap();
+    presets::on_capture_state(&state, &settings, Some(true));
+    assert!(!state.is_running());
+    let note = state.status().session_note.unwrap();
+    assert!(note.starts_with("Not started with the capture"), "{note}");
+    let _ = std::fs::remove_dir_all(dir);
+}
