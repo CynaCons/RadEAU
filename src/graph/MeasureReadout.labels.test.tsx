@@ -11,7 +11,8 @@ import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { resumeView, suspendView } from "../shell/viewLifecycle";
-import { LegendNameTooltip, SignalsView } from "../views/SignalsView";
+import { legendNameTitle, SignalsView } from "../views/SignalsView";
+import { valueTableOf } from "./valueLabels";
 import { MeasureReadout } from "./MeasureReadout";
 import { measureStore } from "./measure";
 import { cursorStore, plotStore } from "./plotState";
@@ -138,29 +139,10 @@ describe("measurement readout with compu scales (GR-024)", () => {
     await act(async () => measureStore.set(2, 3));
     expect(getComputedStyle(grid).gridTemplateColumns).toContain("repeat(3,");
   });
-
-  it("the legend name's tooltip lists the compu scale, and is the plain line without one", async () => {
-    const { container, q } = await mount(
-      createElement("div", null, [
-        createElement(LegendNameTooltip, { key: "g", signal: gear, pane: 1 }),
-        createElement("hr", { key: "hr" }),
-        createElement(LegendNameTooltip, { key: "s", signal: speed, pane: 2 }),
-      ]),
-    );
-    const table = q(`signals-legend-table-${kebab(LONG)}`);
-    expect([...(table?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
-      "0 = Park",
-      "1 = Reverse",
-      "2 = Neutral",
-      "3 = Drive",
-    ]);
-    expect(container.textContent).toContain("Speed · Chassis · Status · pane 2");
-    expect(q(`signals-legend-table-${kebab("Speed")}`)).toBeNull();
-  });
 });
 
-describe("legend with compu scales (GR-024)", () => {
-  it("the cursor value shows the table text, on one line shortened with an ellipsis", async () => {
+describe("legend and compu scale panel (GR-026)", () => {
+  async function mountView() {
     (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = {};
     await act(async () => {
       plotStore.assign("pane-1", gear);
@@ -168,40 +150,75 @@ describe("legend with compu scales (GR-024)", () => {
     });
     feed();
     resumeView("signals");
-    const { q } = await mount(createElement(SignalsView));
+    const m = await mount(createElement(SignalsView));
     const done = cleanup;
     cleanup = async () => {
       await done?.();
       suspendView("signals");
     };
+    return m;
+  }
+
+  it("numbers stay whole on their line; the texts get their own wrapping line under them", async () => {
+    const { q } = await mountView();
     await act(async () => cursorStore.set(2, "pane-1"));
-    const cell = q(`signals-legend-cursor-${kebab(LONG)}`);
-    expect(cell?.textContent).toBe("Drive (3)");
-    expect(cell?.getAttribute("title")).toBe("Drive (3)");
-    expect(getComputedStyle(cell as HTMLElement).textOverflow).toBe("ellipsis");
+    // Live value 9 has no entry, cursor value 3 is Drive.
+    expect(q(`signals-legend-live-${kebab(LONG)}`)?.textContent).toBe("9");
+    expect(q(`signals-legend-cursor-${kebab(LONG)}`)?.textContent).toBe("3");
     expect(q(`signals-legend-cursor-${kebab("Speed")}`)?.textContent).toBe("12.25");
-    // Only a cell with a text gives way: a plain number is never cut ("22" must not read "2").
-    expect(getComputedStyle(cell as HTMLElement).flexShrink).toBe("1");
-    expect(getComputedStyle(q(`signals-legend-cursor-${kebab("Speed")}`) as HTMLElement).flexShrink).toBe("0");
-    expect(getComputedStyle(q(`signals-legend-live-${kebab("Speed")}`) as HTMLElement).flexShrink).toBe("0");
+    for (const id of [`signals-legend-live-${kebab(LONG)}`, `signals-legend-cursor-${kebab("Speed")}`]) {
+      const st = getComputedStyle(q(id) as HTMLElement);
+      expect(st.flexShrink).toBe("0");
+      expect(st.textOverflow).not.toBe("ellipsis");
+    }
+    expect(q(`signals-legend-compu-live-${kebab(LONG)}`)?.textContent).toBe("—");
+    const atCursor = q(`signals-legend-compu-cursor-${kebab(LONG)}`) as HTMLElement;
+    expect(atCursor.textContent).toBe("Drive");
+    expect(getComputedStyle(atCursor).overflowWrap).toBe("anywhere");
+    expect(getComputedStyle(atCursor).textOverflow).not.toBe("ellipsis");
+    // A signal without a compu scale has neither the line nor the button.
+    expect(q(`signals-legend-compu-${kebab("Speed")}`)).toBeNull();
+    expect(q(`signals-legend-compu-button-${kebab("Speed")}`)).toBeNull();
   });
 
-  it("the legend name's tooltip lists the compu scale, and is the plain line without one", async () => {
-    const { container, q } = await mount(
-      createElement("div", null, [
-        createElement(LegendNameTooltip, { key: "g", signal: gear, pane: 1 }),
-        createElement("hr", { key: "hr" }),
-        createElement(LegendNameTooltip, { key: "s", signal: speed, pane: 2 }),
-      ]),
+  it("the list button opens a panel with every entry, the cursor's row marked, and a filter", async () => {
+    const { q } = await mountView();
+    await act(async () => cursorStore.set(2, "pane-1"));
+    await act(async () => q(`signals-legend-compu-button-${kebab(LONG)}`)?.click());
+    const panel = document.querySelector<HTMLElement>(`[data-testid="signals-compu-panel-${kebab(LONG)}"]`);
+    expect(panel).not.toBeNull();
+    const rows = () => [...(panel?.querySelectorAll<HTMLElement>("tbody tr") ?? [])];
+    expect(rows().map((r) => r.lastElementChild?.textContent)).toEqual(["Park", "Reverse", "Neutral", "Drive"]);
+    expect(rows().filter((r) => r.dataset["cursor"] === "true").map((r) => r.dataset["row"])).toEqual(["v3"]);
+    expect(panel?.textContent).toContain(`Compu scale · ${LONG}`);
+    const filter = panel?.querySelector<HTMLInputElement>('[data-testid="signals-compu-panel-' + kebab(LONG) + '-filter"]');
+    expect(filter).not.toBeNull();
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      set?.call(filter, "rev");
+      filter?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(rows().map((r) => r.lastElementChild?.textContent)).toEqual(["Reverse"]);
+  });
+
+  it("clicking the text line opens the same panel; the name tooltip says how", async () => {
+    const { q } = await mountView();
+    await act(async () => q(`signals-legend-compu-${kebab(LONG)}`)?.click());
+    expect(document.querySelector(`[data-testid="signals-compu-panel-${kebab(LONG)}"]`)).not.toBeNull();
+    const table = valueTableOf(services, gear);
+    expect(legendNameTitle(gear, 1, table)).toBe(
+      `${LONG} · Chassis · Status · pane 1 · compu scale of 4 entries: click the list button or the text to open it`,
     );
-    const table = q(`signals-legend-table-${kebab(LONG)}`);
-    expect([...(table?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
-      "0 = Park",
-      "1 = Reverse",
-      "2 = Neutral",
-      "3 = Drive",
-    ]);
-    expect(container.textContent).toContain("Speed · Chassis · Status · pane 2");
-    expect(q(`signals-legend-table-${kebab("Speed")}`)).toBeNull();
+    expect(legendNameTitle(speed, 2, null)).toBe("Speed · Chassis · Status · pane 2");
+  });
+
+  it("the signal list has the same button for a signal with a compu scale", async () => {
+    const { q, container } = await mountView();
+    const button = container.querySelector<HTMLElement>(`[data-testid^="signals-explorer-compu-"][data-testid$="${kebab(LONG)}"]`);
+    expect(button).not.toBeNull();
+    expect(container.querySelector(`[data-testid^="signals-explorer-compu-"][data-testid$="${kebab("Speed")}"]`)).toBeNull();
+    await act(async () => button?.click());
+    expect(document.querySelector('[data-testid="signals-compu-panel-explorer"]')?.textContent).toContain("Drive");
+    expect(q("signals-explorer-tree")).not.toBeNull();
   });
 });

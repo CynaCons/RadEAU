@@ -11,7 +11,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
 | VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43), 044 (v0.1.68) | 045 |
-| GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 (v0.1.45), 020–021 (v0.1.50), 022–023 (v0.1.71), 024 (v0.1.72), 025 (v0.1.73) | 026 |
+| GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 (v0.1.45), 020–021 (v0.1.50), 022–023 (v0.1.71), 024 (v0.1.72), 025 (v0.1.73), 026 (v0.1.77) | 027 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004, 005 (v0.1.73) | 006 |
 | LM- | Live mode / render loop | SRS_graphing.md | 001–005 | 006 |
@@ -30,7 +30,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |
 | DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34), 049–054 (v0.1.44), 055–057 reserved (v0.1.56), 058 (v0.1.67 review) | 059 |
 | HL- | Headless mode (`radeau-headless`) and the engine split | SRS_headless.md | 001–007 | 008 |
-| SC- | SOME/IP-SD client: subscriptions RadEAU sends (v0.1.76, v0.1.77) | SRS_sd_client.md | 001–014 | 015 |
+| SC- | SOME/IP-SD client: subscriptions RadEAU sends (v0.1.76, v0.1.78) | SRS_sd_client.md | 001–014 | 015 |
 
 ## E2E test numbers
 

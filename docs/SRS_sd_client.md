@@ -78,7 +78,7 @@ last), and a remove button; Add subscription under it. Ids are typed as
 600 ms after the last change. The caption under the table says what was sent
 and received.
 
-### 2a. Round 2 (v0.1.77): picking, sets, starting with the capture
+### 2a. Round 2 (v0.1.78): picking, sets, starting with the capture
 
 Constantin's "Go" (2026-12-17) on five design choices: pick rows from the
 loaded network description and keep typing; subscribe as this PC only (one
@@ -169,7 +169,7 @@ instance 1 major 1, 0x1104 (not offered), 0x1105 disabled.
 Not checked: a real ECU, Windows, an address that is not on this machine
 (start returns the bind error), another SD stack on the same host and port.
 
-## 4a. Round 2 checked in the running app (v0.1.77)
+## 4a. Round 2 checked in the running app (v0.1.78)
 
 2026-12-17, same setup: Linux debug build under Xvfb, `sd_ecu.py --ip
 10.0.0.2 --service 0x1101:1:1 --service 0x1102:1:1 --service 0x1103:1:1` in

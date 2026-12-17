@@ -559,7 +559,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Desktop app on Windows: not checked [agent: claude]
 - [x] Version bump to 0.1.76; CHANGELOG section v0.1.76 [agent: claude]
 
-### v0.1.77 — Pick, save and auto-start SD subscriptions
+### v0.1.77 — Long compu scales readable
+**Goal:** Constantin (2026-12-17): "The compu method view in the signals view is something impossible, compu methods are too long and we can't see them or even mouse over." The v0.1.72 hover list on a legend name was cut at 24 lines, could not be scrolled and closed when the pointer moved onto it; legend values with a text were cut to one line with an ellipsis whose full text only showed as a native hover title. IDs: GR-026 (new).
+- [x] Compu scale panel: a popover opened by a list button (legend row and signal list row) or by clicking the text line; every entry, scrolling, wrapping, word filter, live and cursor rows marked, live row scrolled into view (GR-026) [agent: claude]
+- [x] Legend: numbers alone on their line, never cut; the live and cursor texts on their own line under them, wrapping over the row width (GR-026) [agent: claude]
+- [x] Unit and render tests (GR-026) [agent: claude]
+- [x] Desktop app on Linux: a 256-entry TEXTTABLE over live ecu-netsim traffic, panel and legend [agent: claude]
+- [x] Version bump to 0.1.77; CHANGELOG section v0.1.77 [agent: claude]
+
+### v0.1.78 — Pick, save and auto-start SD subscriptions
 **Goal:** Constantin's "Go" (2026-12-17) on the five design choices for round 2: pick rows from the loaded ARXML and keep typing; one local address per PC (no change); named sets as JSON files with a default; manual Start plus an opt-in "start with capture"; no TCP, multicast eventgroups, IPv6 or per-row addresses yet. IDs: SC-010..SC-014 (SRS_sd_client.md §2a).
 - [x] Catalog services carry their SOME/IP eventgroups (adaptive and classic), example ARXML declares eventgroup 1 (SC-010) [agent: claude]
 - [x] "Add from network description" picker fills a row (SC-010) [agent: claude]
@@ -568,7 +576,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] sd_client_presets / preset_* / options on the automation port and MCP; import and export loopback-only [agent: claude]
 - [x] Unit and web render tests [agent: claude]
 - [x] Desktop app on Linux with sd_ecu.py: picker, sets, default after restart, start with capture, a failed auto-start shown [agent: claude]
-- [x] Version bump to 0.1.77; CHANGELOG section v0.1.77 [agent: claude]
+- [x] Version bump to 0.1.78; CHANGELOG section v0.1.78 [agent: claude]
 
 ## v0.2 — Graphing
 

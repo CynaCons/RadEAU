@@ -27,6 +27,7 @@ import DownloadIcon from "@mui/icons-material/Download";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FitScreenIcon from "@mui/icons-material/FitScreen";
+import ListAltIcon from "@mui/icons-material/ListAlt";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import LinkIcon from "@mui/icons-material/Link";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
@@ -81,9 +82,10 @@ import {
   type PanelWidths,
 } from "../graph/signalLists";
 import { nearestIndex } from "../graph/viewport";
-import { formatLabelled, valueLabel, valueTableLines, valueTableOf, type ValueTable } from "../graph/valueLabels";
+import { CompuScalePanel } from "../graph/CompuScalePanel";
+import { valueLabel, valueTableOf, type ValueTable } from "../graph/valueLabels";
 import { catalogStore } from "../runtime/catalogStore";
-import type { CatalogService } from "../runtime/desktop";
+import type { CatalogService, SignalKey } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
@@ -374,6 +376,9 @@ function SignalExplorer(props: {
   const { services, format, plotted, searching } = props;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  // GR-026: one compu scale panel for the list, opened from a signal row's button.
+  const [compu, setCompu] = useState<{ anchor: HTMLElement; plot: PlotSignal; table: ValueTable } | null>(null);
+  const allServices = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot).services;
   const fmtId = (v: number) => (format === "hex" ? hex4(v) : String(v));
   const toggle = (key: string) =>
     setExpanded((prev) => {
@@ -398,6 +403,15 @@ function SignalExplorer(props: {
       sx={{ flex: 1, minHeight: 0, overflowY: "auto", py: "4px", userSelect: "none" }}
       data-testid="signals-explorer-tree"
     >
+      {compu !== null ? (
+        <CompuScalePanel
+          anchor={compu.anchor}
+          onClose={() => setCompu(null)}
+          signal={compu.plot}
+          table={compu.table}
+          testId="signals-compu-panel-explorer"
+        />
+      ) : null}
       {services.map((svc) => {
         const svcHex = hexKey(svc.serviceId);
         const svcKey = `svc-${svcHex}`;
@@ -475,6 +489,7 @@ function SignalExplorer(props: {
                         ? ev.signals.map((sig) => {
                             const plot = toPlotSignal(svc, ev, sig);
                             const isPlotted = plotted.has(plot.id);
+                            const table = valueTableOf(allServices, plot);
                             return (
                               <Box
                                 key={plot.id}
@@ -516,10 +531,19 @@ function SignalExplorer(props: {
                                 >
                                   {sig.name}
                                 </Typography>
+                                {table !== null ? (
+                                  <Box sx={{ ml: "auto", display: "flex", ...fixedCellSx }}>
+                                    <CompuScaleButton
+                                      name={sig.name}
+                                      testId={`signals-explorer-compu-${svcHex}-${evHex}-${kebab(sig.name)}`}
+                                      onOpen={(anchor) => setCompu({ anchor, plot, table })}
+                                    />
+                                  </Box>
+                                ) : null}
                                 {sig.unit !== "" ? (
                                   <Typography
                                     sx={{
-                                      ml: "auto",
+                                      ml: table !== null ? 0 : "auto",
                                       fontSize: 9.6,
                                       fontStyle: "italic",
                                       color: "text.secondary",
@@ -594,82 +618,124 @@ const CursorReadout = memo(function CursorReadout() {
   );
 });
 
-/**
- * GR-024: a legend value cell keeps one line and shortens a long label, full
- * text on hover. Only a cell with a label gives way: a plain number next to a
- * long label is never cut, since "22" cut to "2" reads as another value.
- */
-export function legendValueShrink(vt: ValueTable | null, v: number | null): 0 | 1 {
-  return valueLabel(vt, v) === null ? 0 : 1;
-}
-
+/** A legend number cell: one line, never cut (GR-026 moved compu texts to their own line). */
 const legendValueSx = {
   fontSize: 11.2,
   fontWeight: 700,
   fontVariantNumeric: "tabular-nums",
-  minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+  flexShrink: 0,
 } as const;
 
 const LiveValue = memo(function LiveValue(props: { signal: PlotSignal }) {
   // Re-renders at the store's 10 Hz publish cadence, never per frame.
   useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
-  const vt = useValueTable(props.signal);
-  const last = signalSeries.lastValue(props.signal.id);
-  const text = formatLabelled(vt, last, formatValue);
   return (
     <Typography
       component="span"
-      title={text}
       data-testid={`signals-legend-live-${kebab(props.signal.name)}`}
-      sx={{ ...legendValueSx, flexShrink: legendValueShrink(vt, last), color: "var(--text-primary)" }}
+      sx={{ ...legendValueSx, color: "var(--text-primary)" }}
     >
-      {text}
+      {formatValue(signalSeries.lastValue(props.signal.id))}
     </Typography>
   );
 });
 
-const CursorValue = memo(function CursorValue(props: { signal: PlotSignal }) {
+function useCursorValue(id: string): number | null {
   const idx = useCursorIndex();
-  const vt = useValueTable(props.signal);
-  const v = idx >= 0 ? (signalSeries.column(props.signal.id)?.[idx] ?? null) : null;
-  const text = formatLabelled(vt, v, formatValue);
+  return idx >= 0 ? (signalSeries.column(id)?.[idx] ?? null) : null;
+}
+
+const CursorValue = memo(function CursorValue(props: { signal: PlotSignal }) {
+  const v = useCursorValue(props.signal.id);
   return (
     <Typography
       component="span"
-      title={text}
       data-testid={`signals-legend-cursor-${kebab(props.signal.name)}`}
-      sx={{ ...legendValueSx, flexShrink: legendValueShrink(vt, v), color: "var(--accent-primary)" }}
+      sx={{ ...legendValueSx, color: "var(--accent-primary)" }}
     >
-      {text}
+      {formatValue(v)}
     </Typography>
+  );
+});
+
+/**
+ * GR-026: the compu scale texts of a legend row, on their own line under the
+ * numbers: the live value's text, then the cursor's, each wrapping over the
+ * whole row width instead of being cut. A click opens the compu scale panel.
+ */
+const CompuTexts = memo(function CompuTexts(props: {
+  signal: PlotSignal;
+  table: ValueTable;
+  showCursor: boolean;
+  onOpen: (el: HTMLElement) => void;
+}) {
+  const { signal, table, showCursor, onOpen } = props;
+  useSyncExternalStore(signalSeries.subscribe, signalSeries.getPublishVersion);
+  const cursor = useCursorValue(signal.id);
+  const live = valueLabel(table, signalSeries.lastValue(signal.id));
+  const atCursor = showCursor ? valueLabel(table, cursor) : null;
+  const textSx = { fontSize: 11, fontFamily: "var(--font-mono)", overflowWrap: "anywhere", lineHeight: 1.35 } as const;
+  return (
+    <ButtonBase
+      data-testid={`signals-legend-compu-${kebab(signal.name)}`}
+      onClick={(e) => onOpen(e.currentTarget)}
+      aria-label={`Compu scale of ${signal.name}`}
+      sx={{
+        display: "block",
+        textAlign: "left",
+        width: "100%",
+        pl: "36px",
+        pr: "4px",
+        py: "1px",
+        borderRadius: 1,
+        "&:hover": { bgcolor: "var(--fill-subtle)" },
+      }}
+    >
+      <Typography component="div" sx={{ ...textSx, color: "var(--text-primary)" }} data-testid={`signals-legend-compu-live-${kebab(signal.name)}`}>
+        {live ?? "—"}
+      </Typography>
+      {atCursor !== null ? (
+        <Typography component="div" sx={{ ...textSx, color: "var(--accent-primary)" }} data-testid={`signals-legend-compu-cursor-${kebab(signal.name)}`}>
+          {atCursor}
+        </Typography>
+      ) : null}
+    </ButtonBase>
   );
 });
 
 /** GR-024: the plotted signal's compu scale from the loaded catalog, or null. */
-function useValueTable(signal: PlotSignal): ValueTable | null {
+function useValueTable(signal: SignalKey): ValueTable | null {
   const { services } = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
   return valueTableOf(services, signal);
 }
 
-/** GR-024: the legend name's tooltip; with a compu scale, its entries under the name. */
-export function LegendNameTooltip(props: { signal: PlotSignal; pane: number }) {
-  const { signal, pane } = props;
-  const vt = useValueTable(signal);
+/** The legend name's tooltip: where the signal comes from, and how to see its compu scale. */
+export function legendNameTitle(signal: PlotSignal, pane: number, table: ValueTable | null): string {
   const head = `${signal.name} · ${signal.serviceName} · ${signal.eventName} · pane ${pane}`;
-  if (vt === null) return <>{head}</>;
+  if (table === null) return head;
+  const n = table.entries.length + table.bitfield.length;
+  return `${head} · compu scale of ${n} ${n === 1 ? "entry" : "entries"}: click the list button or the text to open it`;
+}
+
+/** GR-026: the button that opens a signal's compu scale panel (legend and signal list rows). */
+function CompuScaleButton(props: { name: string; testId: string; onOpen: (el: HTMLElement) => void }) {
   return (
-    <Box data-testid={`signals-legend-table-${kebab(signal.name)}`}>
-      <Box>{head}</Box>
-      <Box sx={{ mt: 0.5, color: "text.secondary" }}>Compu scale</Box>
-      <Box component="ul" sx={{ m: 0, pl: 0, listStyle: "none", fontFamily: "var(--font-mono)" }}>
-        {valueTableLines(vt).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </Box>
-    </Box>
+    <Tooltip title={`Compu scale of ${props.name}`}>
+      <IconButton
+        size="small"
+        aria-label={`Compu scale of ${props.name}`}
+        data-testid={props.testId}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onOpen(e.currentTarget);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        sx={{ p: "2px", color: "var(--text-secondary)", borderRadius: 1, "& svg": { fontSize: 14 }, ...iconFixedSx }}
+      >
+        <ListAltIcon />
+      </IconButton>
+    </Tooltip>
   );
 }
 
@@ -682,6 +748,8 @@ const LegendRow = memo(function LegendRow(props: {
   spectrum: boolean;
 }) {
   const { signal, color, hidden, pane, showCursor, spectrum } = props;
+  const table = useValueTable(signal);
+  const [compuAnchor, setCompuAnchor] = useState<HTMLElement | null>(null);
   return (
     <Box
       data-testid={`signals-legend-row-${kebab(signal.name)}`}
@@ -690,12 +758,15 @@ const LegendRow = memo(function LegendRow(props: {
       onDragStart={(e) => {
         // MG-005: a plotted row moves its signal to the pane it is dropped on;
         // the extra type lets the plotted list ignore its own rows (GR-012).
+        // A drag that starts in the compu scale panel (a portal) is a text selection, not this row.
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
         e.dataTransfer.setData(SIGNAL_DRAG_TYPE, JSON.stringify(signal));
         e.dataTransfer.setData(PLOTTED_DRAG_TYPE, signal.id);
         e.dataTransfer.effectAllowed = "move";
       }}
       sx={{
-        height: 48,
+        minHeight: 48,
+        py: table === null ? 0 : "4px",
         px: "8px",
         display: "flex",
         flexDirection: "column",
@@ -731,11 +802,18 @@ const LegendRow = memo(function LegendRow(props: {
             <GraphicEqIcon />
           </IconButton>
         </Tooltip>
-        <Tooltip title={<LegendNameTooltip signal={signal} pane={pane} />}>
+        <Tooltip title={legendNameTitle(signal, pane, table)}>
           <Typography sx={{ fontSize: 11.2, fontWeight: 700, color, flex: 1, minWidth: 0, ...ellipsisSx }}>
             {signal.name}
           </Typography>
         </Tooltip>
+        {table !== null ? (
+          <CompuScaleButton
+            name={signal.name}
+            testId={`signals-legend-compu-button-${kebab(signal.name)}`}
+            onOpen={setCompuAnchor}
+          />
+        ) : null}
         <IconButton
           size="small"
           aria-label={`Remove ${signal.name}`}
@@ -761,6 +839,18 @@ const LegendRow = memo(function LegendRow(props: {
           {signal.unit}
         </Typography>
       </Stack>
+      {table !== null ? (
+        <>
+          <CompuTexts signal={signal} table={table} showCursor={showCursor} onOpen={setCompuAnchor} />
+          <CompuScalePanel
+            anchor={compuAnchor}
+            onClose={() => setCompuAnchor(null)}
+            signal={signal}
+            table={table}
+            testId={`signals-compu-panel-${kebab(signal.name)}`}
+          />
+        </>
+      ) : null}
     </Box>
   );
 });
