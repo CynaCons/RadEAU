@@ -559,6 +559,14 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Desktop app on Windows: not checked [agent: claude]
 - [x] Version bump to 0.1.76; CHANGELOG section v0.1.76 [agent: claude]
 
+### v0.1.77 — Long compu scales readable
+**Goal:** Constantin (2026-12-17): "The compu method view in the signals view is something impossible, compu methods are too long and we can't see them or even mouse over." The v0.1.72 hover list on a legend name was cut at 24 lines, could not be scrolled and closed when the pointer moved onto it; legend values with a text were cut to one line with an ellipsis whose full text only showed as a native hover title. IDs: GR-026 (new).
+- [x] Compu scale panel: a popover opened by a list button (legend row and signal list row) or by clicking the text line; every entry, scrolling, wrapping, word filter, live and cursor rows marked, live row scrolled into view (GR-026) [agent: claude]
+- [x] Legend: numbers alone on their line, never cut; the live and cursor texts on their own line under them, wrapping over the row width (GR-026) [agent: claude]
+- [x] Unit and render tests (GR-026) [agent: claude]
+- [x] Desktop app on Linux: a 256-entry TEXTTABLE over live ecu-netsim traffic, panel and legend [agent: claude]
+- [x] Version bump to 0.1.77; CHANGELOG section v0.1.77 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

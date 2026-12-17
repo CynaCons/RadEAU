@@ -93,16 +93,59 @@ export function formatLabelled(
   return label === null ? format(v) : `${label} (${format(v)})`;
 }
 
-/**
- * The whole table as lines, physical value first (`2 = Drive`), for a
- * tooltip; bitfield entries as `mask/value = label`. At most `max` lines,
- * the last saying how many more there are.
- */
-export function valueTableLines(vt: ValueTable, max = 24): string[] {
-  const lines = vt.entries.map(([raw, text]) => `${formatValue(raw * vt.factor + vt.offset)} = ${text}`);
-  for (const b of vt.bitfield) {
-    lines.push(`0x${b.mask.toString(16).toUpperCase()}/0x${b.value.toString(16).toUpperCase()} = ${b.label}`);
+/** One entry of the compu scale panel (GR-026). */
+export interface ValueTableRow {
+  /** Stable key: `v<raw>` for a table entry, `b<i>` for a bitfield entry. */
+  readonly key: string;
+  /** Physical value of a table entry (raw × factor + offset); null for a bitfield entry. */
+  readonly physical: number | null;
+  /** Raw value of a table entry, or `mask/value` in hex for a bitfield entry. */
+  readonly raw: string;
+  readonly text: string;
+}
+
+export function valueTableRows(vt: ValueTable): ValueTableRow[] {
+  const rows: ValueTableRow[] = vt.entries.map(([raw, text]) => ({
+    key: `v${raw}`,
+    physical: raw * vt.factor + vt.offset,
+    raw: String(raw),
+    text,
+  }));
+  vt.bitfield.forEach((b, i) =>
+    rows.push({
+      key: `b${i}`,
+      physical: null,
+      raw: `0x${b.mask.toString(16).toUpperCase()}/0x${b.value.toString(16).toUpperCase()}`,
+      text: b.label,
+    }),
+  );
+  return rows;
+}
+
+/** Rows whose text, raw or physical value contains every typed word, ignoring case. */
+export function filterValueTableRows(rows: readonly ValueTableRow[], query: string): ValueTableRow[] {
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
+  if (words.length === 0) return rows.slice();
+  return rows.filter((r) => {
+    const hay = `${r.text} ${r.raw} ${r.physical === null ? "" : formatValue(r.physical)}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Keys of the rows a physical value lands on: its table entry, or every bitfield entry it matches. */
+export function rowKeysFor(vt: ValueTable, physical: number | null): Set<string> {
+  const out = new Set<string>();
+  if (physical === null || !Number.isFinite(physical)) return out;
+  const raw = rawOf(vt, physical);
+  if (raw === null) return out;
+  if (vt.entries.some(([r]) => r === raw)) {
+    out.add(`v${raw}`);
+    return out;
   }
-  if (lines.length <= max) return lines;
-  return [...lines.slice(0, max - 1), `… ${lines.length - (max - 1)} more`];
+  if (raw < 0) return out;
+  const big = BigInt(raw);
+  vt.bitfield.forEach((b, i) => {
+    if ((big & BigInt(Math.trunc(b.mask))) === BigInt(Math.trunc(b.value))) out.add(`b${i}`);
+  });
+  return out;
 }
