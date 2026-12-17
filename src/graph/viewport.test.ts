@@ -8,6 +8,7 @@ import {
   nearestIndex,
   padY,
   panRange,
+  rangesEqual,
   scanY,
   windowSlice,
   WindowAutoscaler,
@@ -41,8 +42,8 @@ describe("zoom and pan (ZM-001, ZM-002)", () => {
   });
 
   it("clamps sub-minimum spans and substitutes bounds for non-finite input", () => {
-    const r = clampRange({ min: 5, max: 5.01 }, { min: 0, max: 100 }, MIN_X_SPAN);
-    expect(r.max - r.min).toBeCloseTo(MIN_X_SPAN, 9);
+    const r = clampRange({ min: 5, max: 5 + 1e-7 }, { min: 0, max: 100 }, MIN_X_SPAN);
+    expect(r.max - r.min).toBeCloseTo(MIN_X_SPAN, 12);
     expect(clampRange({ min: NaN, max: 1 }, { min: 0, max: 9 }, MIN_X_SPAN)).toEqual({ min: 0, max: 9 });
   });
 });
@@ -120,10 +121,10 @@ describe("acceptance: wheel zoom (ZM-001)", () => {
 
 describe("acceptance: clamping (ZM-002)", () => {
   const bounds = { min: 0, max: 100 };
-  it("ZM-002: zoom-in halts at the 0.1 s minimum span", () => {
+  it("ZM-002: zoom-in halts at the 1 µs minimum span (ZM-004)", () => {
     let r = { min: 40, max: 60 };
     const spans: number[] = [];
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       r = clampRange(zoomRange(r, 0.3, ZOOM_IN), bounds, MIN_X_SPAN);
       spans.push(r.max - r.min);
     }
@@ -277,5 +278,16 @@ describe("autoscale follows the drawn curve (AS-005)", () => {
     const held = s.fit(x, [slow], 11, { min: 4.5, max: 5.5 }, [true], false, [mask], "step");
     expect(lin?.min).toBeGreaterThan(40);
     expect(held?.min).toBe(0);
+  });
+});
+
+describe("microsecond windows (ZM-004)", () => {
+  it("a one-pixel pan of a 1 µs window is a change, float noise is not", () => {
+    const r = { min: 3605.0005, max: 3605.0005 + 1e-6 };
+    const px = panRange(r, 1 / 1000);
+    expect(rangesEqual(px, r)).toBe(false);
+    expect(rangesEqual({ min: r.min + 5e-13, max: r.max }, r)).toBe(true);
+    // Above a millisecond the tolerance stays 1e-9.
+    expect(rangesEqual({ min: 0, max: 10 }, { min: 5e-10, max: 10 })).toBe(true);
   });
 });

@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deviceRect, type Range } from "../layout";
 import type { Viewport } from "../viewport";
-import { Canvas2DEngine } from "./canvas2d";
+import { Canvas2DEngine, CLIP_BAND_PX, clipSegment } from "./canvas2d";
 import {
   FLOATS_PER_POINT,
   LINE_TEMPLATE,
@@ -21,7 +21,7 @@ import {
   type LinePoint,
 } from "./pack";
 import type { ChartData, ChartEngine } from "./types";
-import { WebGL2Engine } from "./webgl2";
+import { originHolds, ORIGIN_SPANS, WebGL2Engine } from "./webgl2";
 import tokens from "../../theme/tokens.json";
 
 const C1 = tokens.series[0] as string;
@@ -101,6 +101,8 @@ class Fake2d {
   minY = Infinity;
   maxY = -Infinity;
   ys: number[] = [];
+  /** Device (x, y) of each path vertex, kept with `keepYs` (ZM-004). */
+  points: [number, number][] = [];
   keepYs = false;
   clipRect: [number, number, number, number] | null = null;
   pendingRect: [number, number, number, number] | null = null;
@@ -125,18 +127,19 @@ class Fake2d {
   clip(): void {
     this.clipRect = this.pendingRect;
   }
-  private vertex(y: number): void {
+  private vertex(y: number, x = NaN): void {
     this.vertices++;
+    if (this.keepYs) this.points.push([x, y]);
     if (this.clipRect === null) this.unclipped++;
     if (y < this.minY) this.minY = y;
     if (y > this.maxY) this.maxY = y;
     if (this.keepYs) this.ys.push(y);
   }
-  moveTo(_x: number, y: number): void {
-    this.vertex(y);
+  moveTo(x: number, y: number): void {
+    this.vertex(y, x);
   }
-  lineTo(_x: number, y: number): void {
-    this.vertex(y);
+  lineTo(x: number, y: number): void {
+    this.vertex(y, x);
   }
   stroke(): void {
     this.strokes++;
@@ -146,6 +149,7 @@ class Fake2d {
     this.minY = Infinity;
     this.maxY = -Infinity;
     this.ys = [];
+    this.points = [];
     this.unclipped = 0;
   }
 }
@@ -658,5 +662,73 @@ describe("WebGL2 sample markers from triangles (GR-025)", () => {
       area += Math.abs(((b[0]! - a[0]!) * (c[1]! - a[1]!) - (c[0]! - a[0]!) * (b[1]! - a[1]!)) / 2);
     }
     expect(area).toBe(4); // the 2 × 2 square of corners ±1
+  });
+});
+
+// ── Microsecond zoom (ZM-004) ────────────────────────────────────────────
+describe("a 1 µs window an hour into a capture (ZM-004)", () => {
+  // A 1 kHz ramp starting 3600 s into the session: y = sample index.
+  const T0 = 3600;
+  const n = 10_000;
+  const ramp: ChartData = {
+    x: Float64Array.from({ length: n }, (_, i) => T0 + i * 1e-3),
+    ys: [Float64Array.from({ length: n }, (_, i) => i)],
+    length: n,
+    series: [{ color: C1, visible: true }],
+  };
+  // Between samples 5000 and 5001, 1 µs wide.
+  const view = { min: T0 + 5.0005, max: T0 + 5.0005 + 1e-6 };
+
+  it("WebGL2 repacks around the window, so float32 X keeps nanosecond precision", () => {
+    const h = webglHarness();
+    h.engine.resize(W, H);
+    h.engine.update(ramp, auto(null));
+    const uploadsBefore = h.gl.uploads.length;
+    h.engine.setViewport(auto(view));
+    expect(h.gl.uploads.length).toBeGreaterThan(uploadsBefore);
+    const b = h.gl.uniform("uBounds") as number[];
+    const origin = view.min - (b[0] as number);
+    // The bounds the GPU gets, in float32, still span 1 µs within 0.1 %.
+    const gpuSpan = Math.fround(b[2] as number) - Math.fround(b[0] as number);
+    expect(Math.abs(gpuSpan - 1e-6)).toBeLessThan(1e-9);
+    // Every packed sample, read back from float32, lands within 1 ns of its time.
+    const p = h.gl.uploads[h.gl.uploads.length - 1] as Float32Array;
+    let checked = 0;
+    for (let i = 0; i < p.length; i += FLOATS_PER_POINT) {
+      if (p[i + 2] !== 1) continue;
+      const t = (p[i] as number) + origin;
+      const k = Math.round((t - T0) * 1e3);
+      expect(Math.abs(t - (ramp.x[k] as number))).toBeLessThan(1e-9);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(2);
+    h.engine.dispose();
+  });
+
+  it("Canvas2D cuts the segment to a band round the plot and keeps its slope", () => {
+    const h = canvasHarness();
+    h.engine.resize(W, H);
+    h.engine.update(ramp, auto(view));
+    const { rect, xRange, yRange } = h.engine.getLayout();
+    const pts = h.ctx.points;
+    expect(pts.length).toBeGreaterThanOrEqual(2);
+    for (const [px, py] of pts) {
+      // Samples 5000 and 5001 lie ±400,000 px away; nothing past the band is drawn.
+      expect(px).toBeGreaterThanOrEqual(rect.x - CLIP_BAND_PX - 1e-6);
+      expect(px).toBeLessThanOrEqual(rect.x + rect.w + CLIP_BAND_PX + 1e-6);
+      // Each vertex is still on the ramp: y = (t - T0) * 1000.
+      const t = xRange.min + ((px - rect.x) / rect.w) * (xRange.max - xRange.min);
+      const v = yRange.max - ((py - rect.y) / rect.h) * (yRange.max - yRange.min);
+      expect(Math.abs(v - (t - T0) * 1e3)).toBeLessThan(1e-4);
+    }
+    h.engine.dispose();
+  });
+
+  it("clipSegment and originHolds", () => {
+    expect(clipSegment(-10, 0, 10, 20, 0, 5)).toEqual([0, 10, 5, 15]);
+    expect(clipSegment(-10, 0, -5, 20, 0, 5)).toBeNull();
+    expect(clipSegment(1, 2, 3, 4, 0, 5)).toEqual([1, 2, 3, 4]);
+    expect(originHolds(0, { min: 0, max: 1e-6 })).toBe(true);
+    expect(originHolds(0, { min: ORIGIN_SPANS * 1e-6, max: (ORIGIN_SPANS + 1) * 1e-6 })).toBe(false);
   });
 });

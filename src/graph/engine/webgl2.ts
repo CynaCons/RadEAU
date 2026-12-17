@@ -163,6 +163,21 @@ export const LOSS_DECAY_MS = 60_000;
 const CONTEXT_ATTRS: WebGLContextAttributes = { antialias: true, premultipliedAlpha: false };
 const POINT_ATTRS = ["aP", "aA", "aB", "aC"] as const;
 
+/**
+ * ZM-004: how far, in window spans, the window may move from the origin its
+ * slice was packed at before the float32 offsets lose sub-pixel precision
+ * (float32 keeps ~7 digits: 1000 spans leaves ~1e-4 span, a tenth of a pixel
+ * on a 1000 px plot).
+ */
+export const ORIGIN_SPANS = 1000;
+
+/** True while float32 X relative to `origin` still resolves `range` (ZM-004). */
+export function originHolds(origin: number, range: { min: number; max: number }): boolean {
+  const span = range.max - range.min;
+  const far = Math.max(Math.abs(range.min - origin), Math.abs(range.max - origin));
+  return far <= span * ORIGIN_SPANS;
+}
+
 interface SeriesGpu {
   buffer: WebGLBuffer | null;
   /** Bytes allocated on the GPU; zeroed on context loss (§3.6). */
@@ -540,7 +555,8 @@ export class WebGL2Engine extends EngineBase {
       };
       this.series[index] = s;
     }
-    const contained = xRange.min >= s.sliceMin && xRange.max <= s.sliceMax;
+    const contained =
+      xRange.min >= s.sliceMin && xRange.max <= s.sliceMax && originHolds(s.origin, xRange);
     const markers = this.options.markers;
     const markersReady = !markers || (s.markersPacked && s.markerBuffer !== null);
     if (s.buffer !== null && s.signature === signature && contained && markersReady && this.data.dirty !== true) {
@@ -557,7 +573,9 @@ export class WebGL2Engine extends EngineBase {
       return null;
     }
     if (cap !== s.staging.length) s.staging = new Float32Array(cap);
-    const origin = start < length ? (x[start] as number) : 0;
+    // ZM-004: X is stored in float32 relative to the window's centre, so a
+    // microsecond window late in a long capture keeps sub-pixel precision.
+    const origin = (xRange.min + xRange.max) / 2;
     s.floats = packLine(x, y, start, end, origin, s.staging, mask, step);
     s.origin = origin;
     const pad = (xRange.max - xRange.min) * GUARD_BAND;
