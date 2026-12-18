@@ -187,6 +187,24 @@ pub(crate) fn emit_capture_state(
     running: bool,
     source: Option<crate::capture::SourceSpec>,
 ) {
+    // SC-014: a live session may start the SD client; its end stops it.
+    if let (Some(sd), Some(settings)) = (
+        app.try_state::<crate::sd_client::SdClientState>(),
+        app.try_state::<crate::settings::SettingsState>(),
+    ) {
+        let live = match (running, &source) {
+            (false, _) => None,
+            (
+                true,
+                Some(
+                    crate::capture::SourceSpec::Live { .. }
+                    | crate::capture::SourceSpec::Remote { .. },
+                ),
+            ) => Some(true),
+            (true, _) => Some(false),
+        };
+        crate::sd_client::presets::on_capture_state(sd.inner(), settings.inner(), live);
+    }
     let _ = app.emit(EVENT_CAPTURE_STATE, CaptureStateEvent { running, source });
 }
 

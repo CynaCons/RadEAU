@@ -957,6 +957,10 @@ pub struct SdClientStatus {
     /// Transitions, newest last (at most 200 kept).
     pub log: Vec<LogEntry>,
     pub dropped_log: u64,
+    /// SC-014: this run was started by a capture session and ends with it.
+    pub started_by_session: bool,
+    /// SC-014: why the last capture session did not start the client.
+    pub session_note: Option<String>,
 }
 
 // ------------------------------------------------------------------ runner
@@ -974,6 +978,9 @@ pub struct SdClientState {
     running: Mutex<Option<Running>>,
     /// The last run's final status, readable after stop.
     last: Mutex<Option<SdClientStatus>>,
+    /// SC-014: the running client was started by a capture session.
+    by_session: AtomicBool,
+    session_note: Mutex<Option<String>>,
 }
 
 fn open_sd_socket(local: Ipv4Addr, group: Ipv4Addr, port: u16) -> Result<UdpSocket, String> {
@@ -1165,20 +1172,33 @@ impl SdClientState {
             rows: core.status_rows(now),
             log: core.log.iter().cloned().collect(),
             dropped_log: core.dropped_log,
+            started_by_session: false,
+            session_note: None,
         }
     }
 
     pub fn status(&self) -> SdClientStatus {
-        if let Ok(r) = self.running.lock() {
-            if r.is_some() {
-                return Self::status_of(r.as_ref());
-            }
-        }
-        self.last
+        let mut status = self
+            .running
             .lock()
             .ok()
-            .and_then(|l| l.clone())
-            .unwrap_or_default()
+            .and_then(|r| r.as_ref().map(|_| Self::status_of(r.as_ref())));
+        if status.is_none() {
+            status = self.last.lock().ok().and_then(|l| l.clone());
+        }
+        let mut status = status.unwrap_or_default();
+        status.started_by_session = status.running && self.by_session.load(Ordering::Acquire);
+        status.session_note = self.session_note.lock().ok().and_then(|n| n.clone());
+        status
+    }
+
+    /// A start or stop asked for by the user or an agent: the run is
+    /// theirs, not the capture session's.
+    fn manual(&self) {
+        self.by_session.store(false, Ordering::Release);
+        if let Ok(mut n) = self.session_note.lock() {
+            *n = None;
+        }
     }
 }
 
@@ -1192,11 +1212,19 @@ pub fn is_sd_client_method(method: &str) -> bool {
             | "sd_client_start"
             | "sd_client_stop"
             | "sd_client_status"
+            | "sd_client_presets"
+            | "sd_client_preset_save"
+            | "sd_client_preset_load"
+            | "sd_client_preset_delete"
+            | "sd_client_preset_import"
+            | "sd_client_preset_export"
+            | "sd_client_options"
     )
 }
 
 fn get(state: &SdClientState, settings: &SettingsState) -> Value {
-    json!({ "config": settings.get().sd_client, "status": state.status() })
+    let s = settings.get();
+    json!({ "config": s.sd_client, "options": s.sd_client_options, "status": state.status() })
 }
 
 /// SC-008: the methods shared by the UI, automation and MCP. `None` for a
@@ -1235,14 +1263,101 @@ pub fn dispatch(
             Ok(get(state, settings))
         }),
         "sd_client_start" => only(&[]).and_then(|()| {
-            let status = state.start(&settings.get().sd_client)?;
-            serde_json::to_value(status).map_err(|e| e.to_string())
+            state.start(&settings.get().sd_client)?;
+            state.manual();
+            serde_json::to_value(state.status()).map_err(|e| e.to_string())
         }),
-        "sd_client_stop" => {
-            only(&[]).and_then(|()| serde_json::to_value(state.stop()).map_err(|e| e.to_string()))
-        }
+        "sd_client_stop" => only(&[]).and_then(|()| {
+            state.stop();
+            state.manual();
+            serde_json::to_value(state.status()).map_err(|e| e.to_string())
+        }),
+        "sd_client_presets" => only(&[]).and_then(|()| {
+            Ok(json!({
+                "presets": presets::list(settings)?,
+                "default": settings.get().sd_client_options.default_preset,
+            }))
+        }),
+        "sd_client_preset_save" => only(&["name", "overwrite"]).and_then(|()| {
+            let info = presets::save(
+                settings,
+                str_param(&params, "name")?,
+                bool_param(&params, "overwrite")?,
+            )?;
+            serde_json::to_value(info).map_err(|e| e.to_string())
+        }),
+        "sd_client_preset_load" => only(&["name"]).and_then(|()| {
+            if state.is_running() {
+                return Err("stop the SD client before loading a subscription set".into());
+            }
+            presets::load(settings, str_param(&params, "name")?)?;
+            Ok(get(state, settings))
+        }),
+        "sd_client_preset_delete" => only(&["name"]).and_then(|()| {
+            presets::delete(settings, str_param(&params, "name")?)?;
+            Ok(json!({ "deleted": true }))
+        }),
+        "sd_client_preset_import" => only(&["path", "name", "overwrite"]).and_then(|()| {
+            let name = opt_str_param(&params, "name")?;
+            let info = presets::import(
+                settings,
+                str_param(&params, "path")?,
+                name,
+                bool_param(&params, "overwrite")?,
+            )?;
+            serde_json::to_value(info).map_err(|e| e.to_string())
+        }),
+        "sd_client_preset_export" => only(&["name", "path"]).and_then(|()| {
+            presets::export(
+                settings,
+                opt_str_param(&params, "name")?,
+                str_param(&params, "path")?,
+            )
+        }),
+        "sd_client_options" => only(&["startWithSession", "defaultPreset"]).and_then(|()| {
+            let start = match params.get("startWithSession") {
+                None => None,
+                Some(Value::Bool(b)) => Some(*b),
+                Some(_) => {
+                    return Err("invalid params: startWithSession must be true or false".into())
+                }
+            };
+            let default = match params.get("defaultPreset") {
+                None => None,
+                Some(Value::Null) => Some(None),
+                Some(Value::String(n)) => Some(Some(n.clone())),
+                Some(_) => {
+                    return Err("invalid params: defaultPreset must be a set name or null".into())
+                }
+            };
+            let options = presets::set_options(settings, start, default)?;
+            serde_json::to_value(options).map_err(|e| e.to_string())
+        }),
         _ => return None,
     })
+}
+
+fn str_param<'a>(params: &'a Value, key: &str) -> Result<&'a str, String> {
+    params
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("invalid params: {key} is required (a string)"))
+}
+
+fn opt_str_param<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
+    match params.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s)),
+        Some(_) => Err(format!("invalid params: {key} must be a string")),
+    }
+}
+
+fn bool_param(params: &Value, key: &str) -> Result<bool, String> {
+    match params.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(format!("invalid params: {key} must be true or false")),
+    }
 }
 
 /// The UI's door to the same methods (Protocols › SOME/IP-SD › Subscriptions).
@@ -1259,6 +1374,9 @@ pub async fn sd_client_call(
     })
     .await?
 }
+
+pub mod presets;
+pub use presets::SdClientOptions;
 
 #[cfg(test)]
 mod tests;

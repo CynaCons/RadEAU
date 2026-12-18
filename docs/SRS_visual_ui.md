@@ -265,6 +265,8 @@ WebView localStorage (`radeau.*`).
 | Protocols › SOME/IP-SD › Subscriptions › SD port (SC-001) | `sdClient.sdPort` | 30490 | core at start |
 | Protocols › SOME/IP-SD › Subscriptions › SD group (SC-001) | `sdClient.group` | 224.244.224.245 | core at start |
 | Protocols › SOME/IP-SD › Subscriptions › the subscription list (SC-001) | `sdClient.subscriptions` | none | core at start |
+| Protocols › SOME/IP-SD › Subscriptions › default set (SC-013) | `sdClientOptions.defaultPreset` | none | core at start: the set becomes the working list |
+| Protocols › SOME/IP-SD › Subscriptions › Start with capture (SC-014) | `sdClientOptions.startWithSession` | off | core at start; acts when a live capture starts |
 | Signals › plotted signals: panes, order, colours, visibility (VU-040) | `plot` | one empty pane | core at start, 3rd, after the catalogs |
 | Session title | `ui.app.sessionTitle` | empty | WebView before first paint |
 | Active view | `ui.app.view` | Trace | WebView before first paint |

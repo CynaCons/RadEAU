@@ -78,6 +78,42 @@ last), and a remove button; Add subscription under it. Ids are typed as
 600 ms after the last change. The caption under the table says what was sent
 and received.
 
+### 2a. Round 2 (v0.1.78): picking, sets, starting with the capture
+
+Constantin's "Go" (2026-12-17) on five design choices: pick rows from the
+loaded network description and keep typing; subscribe as this PC only (one
+local address, no change); named sets saved as JSON files with one marked
+as the default; manual Start plus an opt-in "Start with capture" switch; no
+TCP, multicast eventgroups, IPv6 or per-row addresses for now.
+
+- **Add from network description.** The network description's SOME/IP
+  eventgroups (adaptive `SOMEIP-EVENT-GROUP` in a service interface
+  deployment; classic deployments and R4.0 `EVENT-HANDLER` /
+  `CONSUMED-EVENT-GROUP`) are read into the catalog's services
+  (`eventgroups: [{eventgroupId, name, eventIds}]`). A picker beside Add
+  subscription lists them as `Service 0xSSSS › Eventgroup 0xGGGG` with the
+  event names under; choosing one adds a row named `Service.Eventgroup` with
+  the service and eventgroup ids, instance `any`, the service's major
+  version, TTL 3 s and the first event port from 40001 that no row uses (so
+  counts are not shared). Without a description the picker is closed and
+  says to load one.
+- **Subscription sets.** A set is a JSON file in the settings folder's
+  `sd-subscription-presets/`: the same text as `sd_client_set`'s `config`
+  without `localIp`, because the local address belongs to this PC. Save as…
+  stores the working list under a name; Load copies a set into the working
+  list (keeping the local address), which is still the list in
+  `settings.json` and the one Start uses; Import… adds a file from disk
+  (checked first), Export… writes the working list or a set to a file;
+  Delete. One set can be marked default: it is loaded into the working list
+  at each start of the app, and a default that is gone or does not read
+  leaves the last list and becomes a restore note.
+- **Start with capture.** With the switch on, starting a live or remote
+  capture session starts the client (when it is not running) and the end of
+  that session stops it. A client started by hand is never stopped by a
+  session. A file replay, the simulator or the virtual bus does not start
+  it. When the list cannot start (no local address, a taken port), the
+  reason is shown under the panel and the capture runs anyway.
+
 ## 3. Requirements
 
 | ID | Requirement | Priority | Status | Acceptance criteria |
@@ -91,6 +127,11 @@ and received.
 | SC-007 | Events on an event port are counted per row by SOME/IP service id (count, bytes, age of the last), rows sharing a port and service marked as sharing the count; others are counted apart | Should | Verified | Unit: `sc_007_events_are_counted_per_subscription`; UDP test: one event counted |
 | SC-008 | `sd_client_get`, `sd_client_set {config}`, `sd_client_start`, `sd_client_stop`, `sd_client_status` on the automation port and MCP, the same methods the panel calls | Must | Verified | Unit: the methods test; radeau-mcp method list equals SRS_automation's; running app over 127.0.0.1:5555: see §4 |
 | SC-009 | Protocols › SOME/IP-SD › Subscriptions panel as §2: edit the list, Start / Stop, per-row state with reason, server, acks / nacks, TTL left, events; editing closed while running | Must | Verified | Web: `SdClientPanel.render.test.tsx` (states, caption, locked fields, start/stop calls); running app: see §4 |
+| SC-010 | The catalog lists each service's SOME/IP eventgroups (id, name, event ids) from adaptive deployments and classic descriptions; the Subscriptions panel adds a row filled from a chosen eventgroup (name `Service.Eventgroup`, ids, instance any, the service's major, TTL 3 s, the first unused event port from 40001); typing rows stays possible | Should | Verified | Unit: `example_catalog_lists_eventgroups_with_their_events_sc_010`, `classic_eventgroups_come_from_deployments_and_event_handlers_sc_010`; web: `SdClientPanel.render.test.tsx` (picker closed without a description, a pick adds and saves the filled row; helper test); running app: see §4a |
+| SC-011 | Named subscription sets: `sd_client_presets`, `sd_client_preset_save {name, overwrite?}`, `sd_client_preset_load {name}` (refused while running; keeps the local address), `sd_client_preset_delete {name}`; a set is a JSON file in `sd-subscription-presets/` holding the config without `localIp`; names are file names (letters, digits, space, `-`, `_`, `.`, ≤ 64) | Should | Verified | Unit: `sc_011_sc_012_sc_013_sets_are_files_and_the_default_comes_back`; running app: see §4a |
+| SC-012 | `sd_client_preset_import {path, name?, overwrite?}` checks the file like a config and adds nothing when it does not read; `sd_client_preset_export {name?, path}` writes a set or the working list; both run only for clients on this machine | Should | Verified | Unit: the sets test; `rb_028_file_writes_are_for_local_clients_only` |
+| SC-013 | One set can be the default (`settings.json` › `sdClientOptions.defaultPreset`, set with `sd_client_options`; it must exist; deleting it clears it); at each start it is loaded into the working list, and a default that is gone or does not read leaves the last list and becomes a restore note | Should | Verified | Unit: the sets test (a new settings state loads the default; a missing one gives the note); `every_core_setting_has_an_inventory_row_vu_039`; running app: see §4a |
+| SC-014 | "Start with capture" (`sdClientOptions.startWithSession`, off by default): a live or remote capture session that starts starts the client when it is not running, and its end stops a client it started; a client started by hand is left alone; file, simulator and virtual sessions do nothing; a start that fails is shown (`sessionNote`) and does not stop the capture | Should | Verified | Unit: `sc_014_a_live_session_starts_and_stops_the_client_when_asked`; running app: see §4a |
 
 ## 4. Checked in the running app
 
@@ -127,3 +168,36 @@ instance 1 major 1, 0x1104 (not offered), 0x1105 disabled.
 
 Not checked: a real ECU, Windows, an address that is not on this machine
 (start returns the bind error), another SD stack on the same host and port.
+
+## 4a. Round 2 checked in the running app (v0.1.78)
+
+2026-12-17, same setup: Linux debug build under Xvfb, `sd_ecu.py --ip
+10.0.0.2 --service 0x1101:1:1 --service 0x1102:1:1 --service 0x1103:1:1` in
+its own namespace, RadEAU on 10.0.0.1, the built-in example description
+(which now declares eventgroup 1 per service).
+
+- **Picker (SC-010).** Add from network description listed the six services'
+  eventgroups with their events; four picks added CameraObjects,
+  RadarTargets, LidarClusters and VehicleDynamics rows (ids, instance any,
+  major 1, TTL 3, ports 40001..40004) and the list was saved. An eventgroup
+  already in the list is greyed "already in the list": the first try picked
+  CameraObjects twice and the core refused the duplicate, which is why.
+- **Sets (SC-011..SC-013).** Save as… "Bench A" wrote the set (4
+  subscriptions, no `localIp`); the star made it the default. The working
+  list was then cut to one row over `sd_client_set` and the app restarted:
+  the four rows of Bench A were back, the address still 10.0.0.1, the client
+  stopped, no restore note. `sd_client_preset_export` / `_import` round-trip
+  the file. The Import… and Export… file dialogs were not driven.
+- **Start with capture (SC-014).** Switch on, `capture_start` live on the
+  veth: the client started by itself, three rows acked within the first
+  offers, VehicleDynamics searching, the caption "Started with the capture.";
+  `capture_stop` stopped it and the ECU logged StopSubscribe for the three
+  eventgroups. A client started by hand kept running through a capture's
+  start and stop. With port 40002 taken by another socket, a capture start
+  left the client stopped, the capture running, and the panel showing
+  "Not started with the capture: event port 10.0.0.1:40002: Address already
+  in use".
+
+Not checked: a file replay or the simulator with the switch on (unit test
+only), the GTK file dialogs, Windows, a real ECU or a real-world ARXML's
+eventgroups.

@@ -80,6 +80,8 @@ pub struct Settings {
     pub doip: DoipSettings,
     /// SC-001: the SOME/IP-SD client's local address and subscriptions.
     pub sd_client: crate::sd_client::SdClientConfig,
+    /// SC-013, SC-014: the default subscription set and "start with session".
+    pub sd_client_options: crate::sd_client::SdClientOptions,
     /// VU-040: the Signals view's plotted signals, panes, colours and
     /// visibility, as the view last reported them.
     pub plot: Option<crate::plot::PlotLayout>,
@@ -99,6 +101,7 @@ impl Default for Settings {
             recording: RecordingSettings::default(),
             doip: DoipSettings::default(),
             sd_client: crate::sd_client::SdClientConfig::default(),
+            sd_client_options: crate::sd_client::SdClientOptions::default(),
             plot: None,
             ui: Default::default(),
         }
@@ -145,7 +148,7 @@ fn s_log(level: crate::log::Level, message: &str, data: serde_json::Value) {
 }
 
 /// Write via a temporary file and rename, so a crash never leaves half a file.
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
@@ -637,7 +640,7 @@ fn problems_text(problems: &[radeau_restbus::Problem]) -> String {
 
 /// Preset names become file names: letters, digits, space, `-`, `_`, `.`;
 /// no leading dot; at most 64 characters.
-fn preset_name(name: &str) -> Result<&str, String> {
+pub(crate) fn preset_name(name: &str) -> Result<&str, String> {
     let n = name.trim();
     if n.is_empty() {
         return Err("give the preset a name".into());
@@ -704,6 +707,10 @@ pub fn restore_at_start(app: &crate::host::Engine) {
     let settings = app.state::<SettingsState>();
     settings.restore_restbus(app.state::<RestbusState>().inner());
     settings.restore_recording(app.state::<crate::recording::RecordingState>().inner());
+    // SC-013: the default subscription set becomes the working list.
+    if let Some(note) = crate::sd_client::presets::restore_default(&settings) {
+        settings.note(note);
+    }
     // VU-040 order: network description, diagnostic database, then the
     // plotted signals resolved against the restored catalog.
     let app = app.clone();

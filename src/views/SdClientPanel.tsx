@@ -12,9 +12,11 @@
 
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   Stack,
   Switch,
@@ -33,16 +35,22 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import StopIcon from "@mui/icons-material/Stop";
 import SubscriptionsIcon from "@mui/icons-material/Subscriptions";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { catalogStore } from "../runtime/catalogStore";
 import { RaisedPanel } from "../components/RaisedPanel";
 import { isDesktop, type SdClientRowStatus } from "../runtime/desktop";
 import {
+  catalogEventgroupOptions,
+  catalogOptionLabel,
   configFromForm,
   eventsDetail,
   eventsText,
   formFromConfig,
   formProblems,
+  hex4,
   NEW_ROW,
+  optionInRows,
+  rowFromCatalog,
   SD_CLIENT_POLL_MS,
   SD_CLIENT_SAVE_DELAY_MS,
   sameConfig,
@@ -50,12 +58,14 @@ import {
   sdClientStore,
   sdClientTone,
   ttlLeftText,
+  type CatalogEventgroupOption,
   type SdClientForm,
   type SdClientFormRow,
   type SdClientTone,
 } from "../runtime/sdClientStore";
 import { useStoreSelector } from "../runtime/useStoreSelector";
 import { MONO } from "./AnalysisTables";
+import { SdClientSets } from "./SdClientSets";
 
 const TONE_COLOR: Record<SdClientTone, string> = {
   ok: "var(--success)",
@@ -84,7 +94,74 @@ const TABLE_SX = { border: "1px solid var(--border)", borderRadius: 1, overflowX
 export const SD_CLIENT_TEXT = {
   browser: "The SD client runs in the desktop app",
   none: "No subscription yet. Add one, then Start.",
+  pick: "Add from network description",
+  noCatalog: "Load an ARXML to pick eventgroups by name",
+  noGroups: "The loaded description lists no eventgroups",
 } as const;
+
+/** SC-010: adds a row filled from an eventgroup of the loaded description. */
+function CatalogPicker(props: {
+  disabled: boolean;
+  rows: readonly SdClientFormRow[];
+  onPick: (o: CatalogEventgroupOption) => void;
+}) {
+  const catalog = useSyncExternalStore(catalogStore.subscribe, catalogStore.getSnapshot);
+  const options = useMemo(() => catalogEventgroupOptions(catalog.services), [catalog.services]);
+  const empty = options.length === 0;
+  const hint = !catalog.loaded || catalog.services.length === 0 ? SD_CLIENT_TEXT.noCatalog : SD_CLIENT_TEXT.noGroups;
+  return (
+    <Tooltip title={empty ? hint : ""} disableHoverListener={!empty}>
+      <span>
+        <Autocomplete
+          size="small"
+          options={options}
+          value={null}
+          blurOnSelect
+          clearOnBlur
+          disabled={props.disabled || empty}
+          getOptionLabel={catalogOptionLabel}
+          getOptionKey={(o) => o.key}
+          getOptionDisabled={(o) => optionInRows(o, props.rows)}
+          isOptionEqualToValue={(a, b) => a.key === b.key}
+          onChange={(_, o) => {
+            if (o) props.onPick(o);
+          }}
+          renderOption={(liProps, o) => {
+            const { key, ...rest } = liProps;
+            return (
+              <li key={key} {...rest} data-testid={`sd-client-pick-option-${o.key}`}>
+                <Box>
+                  <Typography sx={{ fontSize: 13 }}>
+                    {o.serviceName} <Box component="span" sx={{ ...MONO, color: "text.secondary" }}>{hex4(o.serviceId)}</Box>
+                    {" › "}
+                    {o.eventgroupName || "eventgroup"}{" "}
+                    <Box component="span" sx={{ ...MONO, color: "text.secondary" }}>
+                      {hex4(o.eventgroupId)}
+                    </Box>
+                  </Typography>
+                  {o.events.length > 0 || optionInRows(o, props.rows) ? (
+                    <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                      {[optionInRows(o, props.rows) ? "already in the list" : "", o.events.join(", ")].filter(Boolean).join(" · ")}
+                    </Typography>
+                  ) : null}
+                </Box>
+              </li>
+            );
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              placeholder={empty ? hint : SD_CLIENT_TEXT.pick}
+              inputProps={{ ...params.inputProps, "data-testid": "sd-client-pick", "aria-label": SD_CLIENT_TEXT.pick }}
+            />
+          )}
+          sx={{ width: 380, "& input": { fontSize: 13 } }}
+          data-testid="sd-client-picker"
+        />
+      </span>
+    </Tooltip>
+  );
+}
 
 function Cell(props: {
   value: string;
@@ -223,6 +300,21 @@ export function SdClientPanel(props: { readonly active: boolean }) {
           {field("sdPort", "SD port", 96)}
           {field("group", "SD group", 160)}
           <Box sx={{ flex: 1 }} />
+          <Tooltip title="Start the client when a live capture starts, and stop it when that capture stops. A client started by hand keeps running.">
+            <FormControlLabel
+              sx={{ mr: 0.5, mt: "2px", "& .MuiFormControlLabel-label": { fontSize: 13 } }}
+              control={
+                <Switch
+                  size="small"
+                  checked={s.options?.startWithSession ?? false}
+                  disabled={!desktop || s.options === null}
+                  onChange={(e) => void sdClientStore.setOptions({ startWithSession: e.target.checked })}
+                  data-testid="sd-client-with-capture"
+                />
+              }
+              label="Start with capture"
+            />
+          </Tooltip>
           {running ? (
             <Button
               variant="contained"
@@ -269,6 +361,14 @@ export function SdClientPanel(props: { readonly active: boolean }) {
           <Typography sx={{ fontSize: 13, color: "text.secondary" }} data-testid="sd-client-browser">
             {SD_CLIENT_TEXT.browser}
           </Typography>
+        ) : null}
+        {desktop ? (
+          <SdClientSets
+            presets={s.presets}
+            defaultPreset={s.options?.defaultPreset ?? null}
+            locked={locked}
+            saved={saved && Object.keys(problems).length === 0}
+          />
         ) : null}
         <TableContainer sx={TABLE_SX} data-testid="sd-client-table">
           <Table size="small">
@@ -432,6 +532,11 @@ export function SdClientPanel(props: { readonly active: boolean }) {
           >
             Add subscription
           </Button>
+          <CatalogPicker
+            disabled={locked || !form || form.rows.length >= 64}
+            rows={form?.rows ?? []}
+            onPick={(o) => form && edit({ ...form, rows: [...form.rows, rowFromCatalog(o, form.rows)] })}
+          />
           <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="sd-client-saved">
             {!desktop
               ? ""
@@ -447,6 +552,16 @@ export function SdClientPanel(props: { readonly active: boolean }) {
         <Typography sx={{ fontSize: 12, color: "text.secondary" }} data-testid="sd-client-caption">
           {sdClientCaption(s.status)}
         </Typography>
+        {s.status?.sessionNote && !running ? (
+          <Alert severity="warning" data-testid="sd-client-session-note">
+            {s.status.sessionNote}
+          </Alert>
+        ) : null}
+        {s.info ? (
+          <Alert severity="success" onClose={() => sdClientStore.dismissInfo()} data-testid="sd-client-info">
+            {s.info}
+          </Alert>
+        ) : null}
         {s.status?.error ? (
           <Alert severity="warning" data-testid="sd-client-socket-error">
             {s.status.error}

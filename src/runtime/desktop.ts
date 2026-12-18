@@ -607,12 +607,23 @@ export interface CatalogMethod {
   name: string;
 }
 
+/** SC-010: one SOME/IP eventgroup of a service, from the network description. */
+export interface CatalogEventgroup {
+  eventgroupId: number;
+  name: string;
+  /** Event ids (0x8000 set) the eventgroup carries, when listed. */
+  eventIds: number[];
+}
+
 export interface CatalogService {
   serviceId: number;
   name: string;
   instanceId: number;
+  majorVersion?: number;
   events: CatalogEvent[];
   methods: CatalogMethod[];
+  /** SC-010; absent from older cores. */
+  eventgroups?: CatalogEventgroup[];
 }
 
 export interface CatalogModel {
@@ -1932,6 +1943,49 @@ export interface SdClientStatus {
   readonly rows: readonly SdClientRowStatus[];
   readonly log: readonly { atMs: number; row: number; from: string; to: string; reason: string }[];
   readonly droppedLog: number;
+  /** SC-014: this run was started by a capture session (absent from older cores). */
+  readonly startedBySession?: boolean;
+  /** SC-014: why the last live capture did not start the client. */
+  readonly sessionNote?: string | null;
+}
+
+/** SC-013, SC-014: `settings.json` › `sdClientOptions`. */
+export interface SdClientOptions {
+  readonly startWithSession: boolean;
+  readonly defaultPreset: string | null;
+}
+
+/** SC-011: one saved subscription set. */
+export interface SdClientPreset {
+  readonly name: string;
+  readonly path: string;
+  readonly subscriptions: number;
+  readonly modifiedMs: number | null;
+  readonly error: string | null;
+}
+
+/** SC-012: native open dialog for a subscription set `.json`; null on cancel. */
+export async function pickSdSetFile(): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({ multiple: false, filters: [{ name: "Subscription set", extensions: ["json"] }] });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SC-012: native save dialog for a subscription set; null on cancel. */
+export async function pickSdSetSavePath(defaultName: string): Promise<string | null> {
+  if (!isDesktop()) return null;
+  try {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const selected = await save({ defaultPath: defaultName, filters: [{ name: "Subscription set", extensions: ["json"] }] });
+    return typeof selected === "string" ? selected : null;
+  } catch {
+    return null;
+  }
 }
 
 /** SC-008: every SD client method goes through this. */
