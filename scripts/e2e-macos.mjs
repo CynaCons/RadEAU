@@ -157,8 +157,6 @@ async function app(opts) {
   const rpc = await rpcClient(port);
   const imported = await rpc("catalog_import", { path: CATALOG });
   check("catalog", imported.services > 0, { services: imported.services });
-  await rpc("replay_open", { path: FIXTURE });
-  await rpc("replay_play");
   // The WebView answers plot_set once it has loaded; the port opens before.
   let plotted = {};
   const plotDeadline = Date.now() + 60_000;
@@ -168,14 +166,19 @@ async function app(opts) {
     await sleep(1000);
   }
   check("plot", plotted.applied === true, { signals: plotted.signalCount });
+  // Only then replay, at a quarter speed: the 5 s fixture plays for 20 s,
+  // so the frame report is read while the session is live.
+  await rpc("replay_open", { path: FIXTURE });
+  await rpc("replay_set_speed", { speed: 0.25 });
+  await rpc("replay_play");
   let ui = {};
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     await sleep(1000);
     ui = await rpc("ui_stats");
-    if (ui.active && ui.fps > 0 && ui.graph) break;
+    if (ui.active && ui.fps > 0 && ui.batchesPerSec > 0 && ui.graph) break;
   }
-  check("webview", ui.fps > 0, {
+  check("webview", ui.fps > 0 && ui.batchesPerSec > 0, {
     fps: ui.fps,
     batchesPerSec: ui.batchesPerSec,
     graph: ui.graph ?? null,
