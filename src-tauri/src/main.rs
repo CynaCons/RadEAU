@@ -12,6 +12,7 @@ use tauri::Manager;
 // Capture, decoding, recording, replay, rest-bus, DoIP and the automation
 // port live in the radeau-engine crate (HL-001); this crate is the window.
 mod commands;
+mod demo;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod window;
@@ -154,6 +155,8 @@ fn main() {
             commands::nodes_list,
             commands::sd_state,
             commands::ptp_state,
+            demo::demo_start,
+            demo::dropped_file_save,
         ])
         .build(tauri::generate_context!())
         .expect("error while building RadEAU");

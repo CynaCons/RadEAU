@@ -2218,3 +2218,64 @@ export async function pickScriptFile(): Promise<string | null> {
     return null;
   }
 }
+
+// ── DM-001..DM-005: one-click demo, files dropped on the window ──────────────
+
+/** `demo_start` result (DM-001). */
+export interface DemoInfo {
+  /** The "Simulator link" address of the in-process simulator. */
+  simAddr: string;
+  /** Its control channel (stop_offer, clock_step, ...), when bound. */
+  controlAddr: string | null;
+  started: boolean;
+}
+
+/** DM-001: starts the in-process simulator and loads its catalog. */
+export function demoStart(): Promise<DemoInfo> {
+  if (!isDesktop()) return Promise.reject(new Error("the demo runs in the desktop app"));
+  return invoke<DemoInfo>("demo_start");
+}
+
+/**
+ * DM-004: hands a file dropped on the window to the core, which keeps it in
+ * the app data folder; resolves with that path for the path-based import /
+ * replay. The name is reduced to letters, digits, `.`, `-`, `_` here so it
+ * travels as a header.
+ */
+export async function droppedFileSave(file: File): Promise<string> {
+  if (!isDesktop()) throw new Error("opening dropped files needs the desktop app");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const name = file.name.replace(/[^A-Za-z0-9._-]/g, "_");
+  return invoke<string>("dropped_file_save", bytes, { headers: { "x-file-name": name } });
+}
+
+/** DM-004: a native file drag over the window (Linux; none where it is off). */
+export type NativeFileDrag =
+  | { type: "enter"; paths: string[] }
+  | { type: "over" }
+  | { type: "drop"; paths: string[] }
+  | { type: "leave" };
+
+/** DM-004: native file drags, with the files' own paths; inert in a browser. */
+export function onNativeFileDrag(cb: (e: NativeFileDrag) => void): () => void {
+  if (!isDesktop()) return () => undefined;
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+  void import("@tauri-apps/api/webview")
+    .then(({ getCurrentWebview }) =>
+      getCurrentWebview().onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter" || p.type === "drop") cb({ type: p.type, paths: p.paths });
+        else cb({ type: p.type });
+      }),
+    )
+    .then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    })
+    .catch(() => undefined);
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
+}

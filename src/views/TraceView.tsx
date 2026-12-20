@@ -40,6 +40,7 @@ import type {
 import { TableVirtuoso } from "react-virtuoso";
 import type { TableComponents, TableVirtuosoHandle } from "react-virtuoso";
 import { EmptyState } from "../components/EmptyState";
+import { WelcomePanel } from "../components/WelcomePanel";
 import { TraceDetailPanel } from "../components/TraceDetailPanel";
 import { TraceFilterBar } from "../components/TraceFilterBar";
 import { TraceFilterPopover } from "../components/TraceFilterPopover";
@@ -2021,6 +2022,9 @@ function ActiveTraceView({ active }: { active: boolean }) {
               fixedHeaderContent={fixedHeaderContent}
               filterActive={filterActive}
             />
+          ) : traceSummary.empty && !capturing ? (
+            // DM-003: the first screen offers the demo and names droppable files.
+            <WelcomePanel />
           ) : traceSummary.empty ? (
             <EmptyState
               text="No frames captured — start the capture or resume the trace"

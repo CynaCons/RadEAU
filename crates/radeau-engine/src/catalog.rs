@@ -284,6 +284,14 @@ impl CatalogState {
             }
         }
     }
+    /// DM-001: makes the embedded sensor-fusion catalog active again (the
+    /// demo's simulator follows it). Not remembered for the next start.
+    pub fn use_embedded(&self, app: &Engine) -> Result<CatalogImport, String> {
+        let result = parse_bytes(EMBEDDED);
+        let out = self.install(SOURCE.into(), "embedded", result);
+        self.emit(app);
+        out
+    }
     /// AU-012: the automation `catalog_import`, from a file or inline text.
     pub fn import_blocking(&self, params: ImportParams) -> Result<CatalogImport, String> {
         let (source, kind, result) = match (params.path, params.text) {
