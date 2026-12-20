@@ -159,8 +159,15 @@ async function app(opts) {
   check("catalog", imported.services > 0, { services: imported.services });
   await rpc("replay_open", { path: FIXTURE });
   await rpc("replay_play");
-  const plotted = await rpc("plot_set", { panes: [[SIGNAL]] });
-  check("plot", plotted.applied === true);
+  // The WebView answers plot_set once it has loaded; the port opens before.
+  let plotted = {};
+  const plotDeadline = Date.now() + 60_000;
+  while (Date.now() < plotDeadline) {
+    plotted = await rpc("plot_set", { panes: [[SIGNAL]] });
+    if (plotted.applied === true) break;
+    await sleep(1000);
+  }
+  check("plot", plotted.applied === true, { signals: plotted.signalCount });
   let ui = {};
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
