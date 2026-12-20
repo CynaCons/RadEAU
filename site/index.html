@@ -182,9 +182,12 @@
         vendors.</li>
       <li>Imports AUTOSAR Adaptive extracts (R19-11 and later) and Classic System Descriptions
         (R4.0 and later), built against the AUTOSAR schema and tested on synthetic extracts.
-        Classic secured, container and multiplexed PDUs, transformer-serialized signals and TLV
-        are listed but not decoded yet. If your extract trips the importer, please
+        Classic secured, container and multiplexed PDUs and transformer-serialized signals are
+        named in an import diagnostic but not decoded yet; E2E and SecOC on classic PDUs and TLV
+        serialization are not read. If your extract trips the importer, please
         <a href="https://github.com/CynaCons/RadEAU/issues">open an issue</a>.</li>
+      <li>The DoIP tester, the SOME/IP-SD client and the rest-bus have run against the bundled
+        simulators and recorded captures, not yet against a real ECU.</li>
       <li>One maintainer; no commercial support.</li>
     </ul>
     <div class="cta" style="margin-top:24px">

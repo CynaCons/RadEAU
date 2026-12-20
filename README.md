@@ -75,15 +75,17 @@ No simulator at hand? **Settings › Interface › pcap file** replays the bundl
 
 - Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no bus-interface
   hardware from tool vendors.
-- ARXML: imports AUTOSAR Adaptive extracts (R19-11 and later, including
-  signal-based events) and Classic System Descriptions (R4.0 and later,
+- ARXML: imports AUTOSAR Adaptive extracts (R19-11 and later; signal-based
+  events from R22-11) and Classic System Descriptions (R4.0 and later,
   through the SoAd PDU routes), built against the AUTOSAR schema and tested
-  on synthetic extracts. Classic secured, container and multiplexed PDUs,
-  transformer-serialized signals, E2E and SecOC on classic PDUs, and TLV
-  serialization are listed with a diagnostic but not decoded. If your
-  extract trips the importer, please
+  on synthetic extracts. Classic secured, container and multiplexed PDUs
+  and transformer-serialized signals are named in an import diagnostic but
+  not decoded. E2E and SecOC on classic PDUs and TLV serialization are not
+  read at all. If your extract trips the importer, please
   [open an issue](https://github.com/CynaCons/RadEAU/issues) with the
   diagnostic it shows.
+- The DoIP tester, the SOME/IP-SD client and the rest-bus have run against
+  the bundled simulators and recorded captures, not yet against a real ECU.
 - The Linux build has had less bench time than the Windows one.
 - One maintainer; no commercial support.
 
