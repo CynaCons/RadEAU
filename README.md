@@ -8,6 +8,7 @@ over MCP. Windows and Linux, MIT licensed.
 ![Two Signals panes plotting decoded SOME/IP signals live](docs/images/signals.png)
 
 **[Download the latest release](https://github.com/CynaCons/RadEAU/releases/latest)** ·
+[Website](https://cynacons.github.io/RadEAU/) ·
 [5-minute quick start](#quick-start-no-car-needed) ·
 [Use it with your agent](#agent-access-mcp) ·
 [What it doesn't do yet](#what-it-doesnt-do-yet)
