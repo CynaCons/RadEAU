@@ -30,16 +30,13 @@ pub struct DemoInfo {
     pub started: bool,
 }
 
-/// DM-001: starts the in-process simulator (once) and loads its catalog.
-#[tauri::command]
-pub fn demo_start(engine: tauri::State<'_, Engine>) -> Result<DemoInfo, String> {
-    engine
-        .state::<CatalogState>()
-        .use_embedded(engine.inner())?;
+/// Starts the in-process simulator unless it already runs; true when this
+/// call started it.
+fn start_sim_once(monitor_port: u16) -> Result<(bool, DemoInfo), String> {
     let mut sim = SIM.lock().map_err(|_| "demo simulator state poisoned")?;
     let started = sim.is_none();
     if started {
-        let embedded = ecu_netsim::spawn_embedded(MONITOR_PORT, CONTROL_PORT)
+        let embedded = ecu_netsim::spawn_embedded(monitor_port, CONTROL_PORT)
             .map_err(|e| format!("could not start the demo simulator: {e}"))?;
         radeau_engine::log::log(
             radeau_engine::log::Level::Info,
@@ -53,11 +50,40 @@ pub fn demo_start(engine: tauri::State<'_, Engine>) -> Result<DemoInfo, String> 
         *sim = Some(embedded);
     }
     let running = sim.as_ref().expect("set above");
-    Ok(DemoInfo {
-        sim_addr: running.monitor.to_string(),
-        control_addr: running.control.map(|a| a.to_string()),
+    Ok((
         started,
-    })
+        DemoInfo {
+            sim_addr: running.monitor.to_string(),
+            control_addr: running.control.map(|a| a.to_string()),
+            started,
+        },
+    ))
+}
+
+/// DM-001: starts the in-process simulator (once) and loads its catalog.
+#[tauri::command]
+pub fn demo_start(engine: tauri::State<'_, Engine>) -> Result<DemoInfo, String> {
+    engine
+        .state::<CatalogState>()
+        .use_embedded(engine.inner())?;
+    start_sim_once(MONITOR_PORT).map(|(_, info)| info)
+}
+
+/// DM-006: a Simulator link capture on a loopback address where nothing
+/// listens starts the in-process simulator there first, so the source the
+/// demo left in the settings still works after a restart. True when the
+/// simulator was started by this call.
+pub fn ensure_for_sim_link(addr: &str) -> bool {
+    let Ok(addr) = addr.parse::<std::net::SocketAddr>() else {
+        return false;
+    };
+    if !addr.ip().is_loopback() || SIM.lock().map(|s| s.is_some()).unwrap_or(true) {
+        return false;
+    }
+    if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)).is_ok() {
+        return false; // a standalone simulator (or something else) answers there
+    }
+    matches!(start_sim_once(addr.port()), Ok((true, _)))
 }
 
 /// DM-004: the largest file the window accepts by drop (it is read into
@@ -156,6 +182,23 @@ mod tests {
         assert_eq!(path, dir.join("demo.arxml"));
         assert_eq!(std::fs::read(&path).unwrap(), b"<AUTOSAR/>");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// DM-006: a Simulator link on a silent loopback port starts the
+    /// in-process simulator there once; a second call starts nothing.
+    #[test]
+    fn dm_006_sim_link_on_a_silent_loopback_port_starts_the_simulator() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let addr = format!("127.0.0.1:{port}");
+        assert!(!ensure_for_sim_link("192.0.2.1:5560"), "not loopback");
+        assert!(!ensure_for_sim_link("not an address"));
+        assert!(ensure_for_sim_link(&addr), "started on the silent port");
+        std::net::TcpStream::connect(&addr).expect("the simulator listens there");
+        assert!(!ensure_for_sim_link(&addr), "already running");
     }
 
     /// DM-001: the embedded simulator answers on its monitor link.

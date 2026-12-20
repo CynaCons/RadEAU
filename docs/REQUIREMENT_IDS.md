@@ -31,7 +31,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | DG- | Diagnostics: DoIP tester, UDS, diagnostic databases | SRS_diagnostics.md | 001–008, 010–036 used (v0.1.32, v0.1.33), 040–048 planned (v0.1.34), 049–054 (v0.1.44), 055–057 reserved (v0.1.56), 058 (v0.1.67 review) | 059 |
 | HL- | Headless mode (`radeau-headless`) and the engine split | SRS_headless.md | 001–007 | 008 |
 | SC- | SOME/IP-SD client: subscriptions RadEAU sends (v0.1.76, v0.1.78) | SRS_sd_client.md | 001–014 | 015 |
-| DM- | One-click demo and files dropped on the window (v0.1.79) | SRS_demo.md | 001–005 | 006 |
+| DM- | One-click demo and files dropped on the window (v0.1.79) | SRS_demo.md | 001–006 | 007 |
 
 ## E2E test numbers
 

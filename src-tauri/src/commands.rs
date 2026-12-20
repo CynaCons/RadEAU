@@ -10,6 +10,10 @@ pub fn capture_start(
     engine: tauri::State<'_, Engine>,
     source: radeau_engine::capture::SourceSpec,
 ) -> Result<(), String> {
+    // DM-006: the demo's Simulator link works again after a restart.
+    if let radeau_engine::capture::SourceSpec::Sim { addr } = &source {
+        crate::demo::ensure_for_sim_link(addr);
+    }
     radeau_engine::capture::capture_start(engine.state(), engine.inner().clone(), source)
 }
 

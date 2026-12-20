@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**406 requirements** — Implemented 4 · Superseded 13 · Verified 389
+**407 requirements** — Implemented 4 · Superseded 13 · Verified 390
 
 ## SRS_analysis.md
 
@@ -121,6 +121,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DM-003 | Verified | A stopped Trace with no frames shows the welcome panel instead of the one-line empty state: a primary **Try… | `src/components/WelcomePanel.tsx`<br>`src/runtime/demo.ts`<br>`src/views/TraceView.tsx` | `scripts/e2e-lib.mjs`<br>`src/components/WelcomePanel.render.test.tsx` |
 | DM-004 | Verified | Files dropped anywhere on the window open: `.pcap`, `.pcapng`, `.cap` and their `.gz` form as a capture fil… | `src-tauri/src/demo.rs`<br>`src/App.tsx`<br>`src/runtime/catalogStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/fileDrop.ts`<br>`src/shell/FileDropLayer.tsx` | `src-tauri/src/demo.rs`<br>`src/runtime/fileDrop.test.ts` |
 | DM-005 | Verified | The welcome panel's drop target names the file kinds the window opens and offers the same as buttons: **Ope… | `src-tauri/src/demo.rs`<br>`src/components/WelcomePanel.tsx`<br>`src/runtime/desktop.ts` | `src/components/WelcomePanel.render.test.tsx` |
+| DM-006 | Verified | Starting a Simulator link capture from the window on a loopback address where nothing listens starts the in… | `src-tauri/src/commands.rs`<br>`src-tauri/src/demo.rs` | `src-tauri/src/demo.rs` |
 
 ## SRS_diagnostics.md
 
