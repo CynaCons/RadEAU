@@ -585,6 +585,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Bundle: .icns, macOS 13 minimum, ad-hoc signing; web target safari16 (MO-004, MO-006) [agent: claude]
 - [x] CI job on macos-latest: web + Rust unit tests, clippy, app bundle, live capture on lo0 and app smoke (`scripts/e2e-macos.mjs`) (MO-001, MO-005) [agent: claude]
 - [x] Release: universal .dmg + helper tarball with README-macos.md; release workflow builds on its own pull requests (MO-005) [agent: claude]
+- [x] macOS-only bugs found by the CI run: ecu-netsim monitor sockets non-blocking, DoIP EINPROGRESS 36, timer coalescing on timing threads (time-constraint policy) (MO-001) [agent: claude]
 - [ ] A real Mac: Gatekeeper first open, ChmodBPF route, a USB Ethernet adapter, WebGL2 on a real GPU: not checked [agent: claude]
 - [x] Version bump to 0.1.79; CHANGELOG section v0.1.79 [agent: claude]
 
