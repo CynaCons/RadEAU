@@ -12,7 +12,10 @@ name: Release
 #     is published and its tag v<version> created on that commit, with no
 #     manual step (a push that leaves the version alone does nothing);
 #   - "Run workflow" on main: the same, on request (e.g. after a failed run);
-#   - pushing a v* tag by hand: as before.
+#   - pushing a v* tag by hand: as before;
+#   - "Run workflow" on any other branch: a preview build. The Windows zip and
+#     the Linux bundle are left as run artifacts to try by hand; nothing is
+#     published and no tag is made.
 # A version is published once: when its tag exists, pushes to main skip.
 
 on:
@@ -34,6 +37,7 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       publish: ${{ steps.plan.outputs.publish }}
+      build: ${{ steps.plan.outputs.build }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,13 +71,17 @@ jobs:
             # No notes, no release: fail here, before an hour of builds.
             node scripts/release-notes.mjs "$tag" > /dev/null
           fi
+          # Preview: "Run workflow" on a branch builds without publishing.
+          build=$publish
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "$tag publish=$publish" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: plan
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +102,7 @@ jobs:
 
   linux:
     needs: plan
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
