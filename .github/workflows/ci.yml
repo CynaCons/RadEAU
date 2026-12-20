@@ -92,6 +92,30 @@ jobs:
           path: macos-app.png
           if-no-files-found: ignore
 
+  macos-timing-probe:  # TEMPORARY diagnostics, removed before merge
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Sleep accuracy on the runner
+        run: |
+          sysctl -n hw.ncpu machdep.cpu.brand_string || true
+          python3 - <<'PY'
+          import time, statistics
+          for ms in (1, 5, 10):
+              xs = []
+              for _ in range(200):
+                  t = time.perf_counter(); time.sleep(ms/1000); xs.append((time.perf_counter()-t)*1000)
+              xs.sort()
+              print(f"sleep {ms} ms: median {statistics.median(xs):.2f} p95 {xs[int(len(xs)*.95)]:.2f} max {xs[-1]:.2f}")
+          PY
+      - name: Rest-bus timing tests alone
+        run: |
+          cargo test --locked -p radeau-engine --lib rb_013 -- --test-threads=1 --nocapture || true
+          cargo test --locked -p radeau-headless --test restbus -- --test-threads=1 --nocapture || true
+          cargo test --locked -p radeau-doip --test sim dg_014 -- --test-threads=1 || true
+
   supply-chain:
     runs-on: ubuntu-latest
     steps:
