@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RadEAU — free automotive Ethernet analyzer</title>
-<meta name="description" content="RadEAU decodes SOME/IP against your ARXML, plots signals without dropping a sample, tests ECUs over DoIP, simulates the rest-bus, and an AI agent can drive it over MCP. Free and open source.">
-<meta property="og:title" content="RadEAU — free automotive Ethernet analyzer">
-<meta property="og:description" content="SOME/IP, SOME/IP-SD, gPTP and DoIP. ARXML decode, signal plots, DoIP tester, rest-bus, MCP for agents. MIT licensed.">
+<title>RadEAU — measure, simulate and diagnose Automotive Ethernet, free</title>
+<meta name="description" content="A free measurement, simulation and diagnostics suite for Automotive Ethernet: SOME/IP decoded from your ARXML, GPU signal plots, rest-bus simulation, a DoIP tester, and AI agents over MCP. MIT licensed.">
+<meta property="og:title" content="RadEAU — measure, simulate and diagnose Automotive Ethernet, free">
+<meta property="og:description" content="Not another trace viewer: ARXML decode, GPU signal plots, rest-bus simulation, a DoIP tester and AI agents over MCP, in one free tool. MIT licensed.">
 <meta property="og:image" content="https://cynacons.github.io/RadEAU/images/signals.png">
 <meta property="og:url" content="https://cynacons.github.io/RadEAU/">
 <meta property="og:type" content="website">
@@ -35,8 +35,13 @@
   .btn { display: inline-block; padding: 12px 20px; border-radius: 6px; font-weight: 600;
          text-decoration: none; border: 1px solid var(--border); color: var(--text); background: var(--raised-2); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .shot { margin: 40px 0 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-  .shot img { display: block; width: 100%; height: auto; }
+  .pillars { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; padding: 0; list-style: none; }
+  .pillars li { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px;
+                background: var(--raised); color: var(--text); font-size: 14px; }
+  .demo { margin: 40px 0 0; }
+  .shot { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--raised); }
+  .shot img, .shot video { display: block; width: 100%; height: auto; }
+  .demo figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
   section { padding: 56px 0; border-top: 1px solid var(--border); }
   h2 { font-size: 28px; margin: 0 0 8px; }
   .sub { color: var(--muted); margin: 0 0 32px; max-width: 760px; }
@@ -71,16 +76,31 @@
   </header>
 
   <div class="hero">
-    <h1>Automotive Ethernet, decoded.<br>Free and open source.</h1>
-    <p class="lead">RadEAU decodes SOME/IP against your AUTOSAR ARXML, plots signals without dropping a
-      sample, tests ECUs over DoIP and simulates the rest-bus. An AI agent can drive all of it over MCP.
-      Windows and Linux, MIT licensed.</p>
+    <h1>Measure, simulate and diagnose<br>Automotive Ethernet. One free tool.</h1>
+    <p class="lead">RadEAU is not another trace viewer. It is a measurement, simulation and
+      diagnostics suite: drop in your AUTOSAR ARXML and SOME/IP becomes named signals, plot every
+      sample on the GPU, simulate the rest-bus, test ECUs over DoIP, and let an AI agent query and
+      plot your traces over MCP. Windows and Linux, MIT licensed.</p>
+    <ul class="pillars" aria-label="What is in the box">
+      <li>ARXML decoding</li><li>GPU signal plots</li><li>Rest-bus simulation</li>
+      <li>DoIP / UDS tester</li><li>AI agents over MCP</li><li>Record and replay</li>
+    </ul>
     <div class="cta">
       <a class="btn primary" href="https://github.com/CynaCons/RadEAU/releases/latest">Download</a>
       <a class="btn" href="https://github.com/CynaCons/RadEAU#quick-start-no-car-needed">5-minute quick start</a>
       <a class="btn" href="https://github.com/CynaCons/RadEAU">Source on GitHub</a>
     </div>
-    <div class="shot"><img src="images/signals.png" alt="Two Signals panes plotting decoded SOME/IP signals live"></div>
+    <!-- Demo video slot. Drop demo.webm and demo.mp4 (1920x1080, 45-60 s, no audio
+         needed) into site/media/. Until they exist, or when they fail to load,
+         the screenshot below stays in place. -->
+    <figure class="demo" id="demo">
+      <div class="shot" id="demo-frame">
+        <img id="demo-fallback" src="images/signals.png"
+             alt="Two Signals panes plotting decoded SOME/IP signals live">
+      </div>
+      <figcaption id="demo-caption">Two Signals panes plotting decoded SOME/IP signals live from the
+        bundled ECU network simulator.</figcaption>
+    </figure>
   </div>
 
   <section id="features">
@@ -127,7 +147,7 @@
 
   <section id="agents">
     <h2>Built to be driven by an agent</h2>
-    <p class="sub">Register the bundled MCP server with Claude Code, Codex or any MCP client. The agent
+    <p class="sub">Register the bundled open-source MCP server (89 methods) with Claude Code, Codex or any MCP client. The agent
       can capture, record, replay, query and filter the trace, plot signals, send UDS and run the
       rest-bus. Everything it does shows in the UI, and an Agent chip tells you it is connected.</p>
 <pre>claude mcp add radeau -- /path/to/RadEAU/radeau-mcp
@@ -141,8 +161,9 @@
 
   <section id="compare">
     <h2>Where it fits</h2>
-    <p class="sub">RadEAU is not a replacement for a full vehicle-network suite. It is the Ethernet
-      analyzer you can download and run on any laptop.</p>
+    <p class="sub">A packet viewer shows you frames. A licensed vehicle-network suite measures,
+      simulates and diagnoses, per seat. RadEAU does the second job for Automotive Ethernet, free,
+      on any laptop. It does not cover CAN, LIN or FlexRay yet.</p>
     <table>
       <tr><th></th><th>Packet viewer</th><th>Licensed network suite</th><th>RadEAU</th></tr>
       <tr><td>Price</td><td>Free</td><td>Per seat, often tied to hardware</td><td>Free, MIT</td></tr>
@@ -150,17 +171,23 @@
       <tr><td>Signal plots</td><td>No</td><td>Yes</td><td>Yes, every sample</td></tr>
       <tr><td>DoIP tester, rest-bus</td><td>No</td><td>Yes</td><td>Yes</td></tr>
       <tr><td>CAN, LIN, FlexRay</td><td>Some</td><td>Yes</td><td>Not yet</td></tr>
-      <tr><td>AI agent control (MCP)</td><td>No</td><td>No</td><td>Yes</td></tr>
+      <tr><td>AI agent access</td><td>Community add-ons</td><td>Varies by vendor and licence</td><td>Free, open-source MCP server, 89 methods</td></tr>
     </table>
   </section>
 
   <section>
     <h2>What it doesn't do yet</h2>
     <ul class="limits">
-      <li>Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no Vector VN hardware.</li>
-      <li>Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files and recorded
-        captures. Real-world extracts will find gaps: please
+      <li>Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no bus-interface hardware from tool
+        vendors.</li>
+      <li>Imports AUTOSAR Adaptive extracts (R19-11 and later) and Classic System Descriptions
+        (R4.0 and later), built against the AUTOSAR schema and tested on synthetic extracts.
+        Classic secured, container and multiplexed PDUs and transformer-serialized signals are
+        named in an import diagnostic but not decoded yet; E2E and SecOC on classic PDUs and TLV
+        serialization are not read. If your extract trips the importer, please
         <a href="https://github.com/CynaCons/RadEAU/issues">open an issue</a>.</li>
+      <li>The DoIP tester, the SOME/IP-SD client and the rest-bus have run against the bundled
+        simulators and recorded captures, not yet against a real ECU.</li>
       <li>One maintainer; no commercial support.</li>
     </ul>
     <div class="cta" style="margin-top:24px">
@@ -171,5 +198,30 @@
   <footer>RadEAU is open source under the MIT license. AUTOSAR, Wireshark and other names are
     trademarks of their owners and are used here only to describe compatibility.</footer>
 </div>
+<script>
+  // Swap the screenshot for the demo video once a video file actually loads.
+  (function () {
+    var frame = document.getElementById('demo-frame');
+    var still = document.getElementById('demo-fallback');
+    var caption = document.getElementById('demo-caption');
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var v = document.createElement('video');
+    v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+    v.autoplay = !calm; v.controls = calm;
+    v.poster = still.getAttribute('src');
+    v.setAttribute('aria-label', 'RadEAU demo: ARXML in, named SOME/IP signals out, GPU plots, '
+      + 'and an AI agent finding a dropped service');
+    [['media/demo.webm', 'video/webm'], ['media/demo.mp4', 'video/mp4']].forEach(function (s) {
+      var el = document.createElement('source'); el.src = s[0]; el.type = s[1]; v.appendChild(el);
+    });
+    v.addEventListener('loadeddata', function () {
+      frame.replaceChild(v, still);
+      caption.textContent = 'One minute with RadEAU: drop in an ARXML, plot signals on the GPU, '
+        + 'and ask an agent why a service went quiet.';
+      if (!calm) { v.play().catch(function () { v.controls = true; }); }
+    }, { once: true });
+    v.load();
+  })();
+</script>
 </body>
 </html>
