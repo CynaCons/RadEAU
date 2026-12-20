@@ -586,7 +586,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Welcome panel on the stopped, empty Trace: Try demo, the droppable file kinds, Open capture / Import ARXML buttons (DM-003, DM-005) [agent: claude]
 - [x] Files dropped anywhere on the window: overlay while dragging, .pcap/.pcapng/.cap(.gz) open in the Trace, .arxml becomes the network description, result chip (DM-004) [agent: claude]
 - [x] Unit and render tests; desktop app on Linux: demo time to first plotted sample, drop of the fixture pcap and ARXML [agent: claude]
-- [ ] Windows zip on a Surface: Try demo, drop a pcap and an ARXML (Constantin)
+- [ ] Windows zip by hand: Try demo, drop a pcap and an ARXML
 - [x] Version bump to 0.1.79; CHANGELOG section v0.1.79 [agent: claude]
 
 ## v0.2 — Graphing
