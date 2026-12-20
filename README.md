@@ -1,9 +1,11 @@
 # RadEAU
 
-**A free, open-source automotive Ethernet analyzer.** RadEAU decodes SOME/IP
-against your AUTOSAR ARXML, plots signals without dropping a sample, tests
-ECUs over DoIP, simulates the rest-bus, and an AI agent can drive all of it
-over MCP. Windows and Linux, MIT licensed.
+**Measure, simulate and diagnose Automotive Ethernet, in one free tool.**
+RadEAU is not another trace viewer: it is a measurement, simulation and
+diagnostics suite. Drop in your AUTOSAR ARXML and SOME/IP becomes named
+signals; plot every sample on the GPU; simulate the rest-bus; test ECUs over
+DoIP; and let an AI agent query and plot your traces over MCP. Windows and
+Linux, MIT licensed.
 
 ![Two Signals panes plotting decoded SOME/IP signals live](docs/images/signals.png)
 
@@ -15,14 +17,14 @@ over MCP. Windows and Linux, MIT licensed.
 
 ## What you get
 
-- **Trace like Wireshark, decoded like your catalog.** Capture from a NIC
+- **A full packet trace, decoded like your catalog.** Capture from a NIC
   (Npcap or libpcap), a pcap or pcapng file, a Wireshark capture or a remote
   relay. 29 protocol classes with layered dissection; SOME/IP payloads become
   named signals with units and compu texts, straight from the ARXML extract
   (service-based and signal-based events, E2E, SecOC, SOME/IP-TP).
-- **Signals, every sample.** A WebGL2 plot that never decimates, with split
-  panes, cursors, sample-and-hold, FFT and CSV export. Replays follow a
-  playhead.
+- **Signals, every sample, on the GPU.** A WebGL2 plot that never
+  decimates, with split panes, cursors, sample-and-hold, FFT and CSV export.
+  Replays follow a playhead.
 - **Protocol views.** SOME/IP-SD monitor with TTL countdowns and every
   subscription transition, gPTP sync tree with offset and rate charts, and a
   network topology drawn from the traffic.
@@ -33,10 +35,11 @@ over MCP. Windows and Linux, MIT licensed.
   bench, from JSON or straight from the catalog, with alive counters,
   E2E Profile 6 and SecOC, edited live, on a NIC, a virtual bus or a remote
   relay.
-- **Built for agents and test benches.** An MCP server lets Claude Code,
-  Codex or any MCP client capture, replay, query the trace, plot signals,
-  send UDS and drive the rest-bus, while you watch it happen in the UI. A
-  headless binary runs the same engine on a bench machine with no screen.
+- **Built for agents and test benches.** A free, open-source MCP server
+  (89 methods) lets Claude Code, Codex or any MCP client capture, replay,
+  query the trace, plot signals, send UDS and drive the rest-bus, while you
+  watch it happen in the UI. A headless binary runs the same engine on a
+  bench machine with no screen.
 
 | | |
 |---|---|
@@ -70,10 +73,19 @@ No simulator at hand? **Settings › Interface › pcap file** replays the bundl
 
 ## What it doesn't do yet
 
-- Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no Vector VN hardware.
-- Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files
-  and recorded captures. Real-world extracts and real ECUs will find
-  gaps: please [open an issue](https://github.com/CynaCons/RadEAU/issues).
+- Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no bus-interface
+  hardware from tool vendors.
+- ARXML: imports AUTOSAR Adaptive extracts (R19-11 and later; signal-based
+  events from R22-11) and Classic System Descriptions (R4.0 and later,
+  through the SoAd PDU routes), built against the AUTOSAR schema and tested
+  on synthetic extracts. Classic secured, container and multiplexed PDUs
+  and transformer-serialized signals are named in an import diagnostic but
+  not decoded. E2E and SecOC on classic PDUs and TLV serialization are not
+  read at all. If your extract trips the importer, please
+  [open an issue](https://github.com/CynaCons/RadEAU/issues) with the
+  diagnostic it shows.
+- The DoIP tester, the SOME/IP-SD client and the rest-bus have run against
+  the bundled simulators and recorded captures, not yet against a real ECU.
 - The Linux build has had less bench time than the Windows one.
 - One maintainer; no commercial support.
 
@@ -195,7 +207,7 @@ statistics, export decoded JSONL. Specification:
 The running app serves a loopback automation endpoint (`127.0.0.1:5555`);
 `radeau-mcp` (shipped next to `radeau` in the release zip / tarball, built with
 `cargo build --release -p radeau-mcp`) is the MCP server an agent talks to over
-stdio. Start RadEAU first, then register the bridge with your agent:
+stdio, with 89 methods. Start RadEAU first, then register the bridge with your agent:
 
 Claude Code:
 
