@@ -742,7 +742,7 @@ fn precise_wakeups() -> bool {
     };
     let mut policy = TimeConstraint {
         period: ticks(1_000_000),
-        computation: ticks(100_000),
+        computation: ticks(500_000),
         constraint: ticks(1_000_000),
         preemptible: 1,
     };

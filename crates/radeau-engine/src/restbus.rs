@@ -23,9 +23,11 @@ const VIRTUAL_BUS_CAPACITY: usize = 65_536;
 /// Sleep at most this long between schedule checks, so edits and stop apply promptly.
 const MAX_SLEEP: Duration = Duration::from_millis(5);
 /// Below this remaining time the runner yields instead of sleeping (OS timer granularity).
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 const SPIN_NS: u64 = 1_500_000;
-#[cfg(not(any(windows, target_os = "macos")))]
+// MO-001: macOS sleeps precisely once the loop has asked for precise
+// wake-ups, and a longer spin would overrun its 0.5 ms computation budget.
+#[cfg(not(windows))]
 const SPIN_NS: u64 = 200_000;
 /// Recently transmitted frame signatures kept for TX tagging on live capture.
 const TX_SIGNATURE_CAP: usize = 16_384;

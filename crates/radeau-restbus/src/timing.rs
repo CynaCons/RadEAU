@@ -4,8 +4,9 @@
 //! runner, `sleep(1 ms)` lasted 5 ms and `sleep(10 ms)` 27..34 ms (median),
 //! with or without the user-interactive QoS class. A thread with the Mach
 //! time-constraint policy wakes on time (1.09 ms and 10.15 ms). The policy
-//! promises the kernel 0.1 ms of work per 1 ms period; the cyclic loops
-//! sleep between sends, well inside that.
+//! promises the kernel at most 0.5 ms of work per 1 ms period; the cyclic
+//! loops sleep between sends and spin at most 0.2 ms before a deadline, so
+//! they stay inside it (a thread that overruns is demoted by the kernel).
 
 /// Asks for precise timer wake-ups on the calling thread. Returns whether
 /// the platform granted them; elsewhere than macOS this is a no-op (Windows
@@ -44,7 +45,7 @@ pub fn precise_wakeups() -> bool {
     };
     let mut policy = TimeConstraint {
         period: ticks(1_000_000),
-        computation: ticks(100_000),
+        computation: ticks(500_000),
         constraint: ticks(1_000_000),
         preemptible: 1,
     };
