@@ -3,15 +3,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogService } from "./desktop";
 
-const h = vi.hoisted(() => ({
-  calls: [] as string[],
-  session: { running: false, lastError: null as string | null },
-  replayInfo: null,
-  demoError: null as string | null,
-  services: [] as unknown[],
-  panes: null,
-  view: "trace",
-}));
+interface TestState {
+  calls: string[];
+  session: { running: boolean; lastError: string | null };
+  replayInfo: unknown;
+  demoError: string | null;
+  services: unknown[];
+  panes: unknown;
+  view: string;
+}
+
+const h = vi.hoisted(
+  (): TestState => ({
+    calls: [],
+    session: { running: false, lastError: null },
+    replayInfo: null,
+    demoError: null,
+    services: [],
+    panes: null,
+    view: "trace",
+  }),
+);
 
 vi.mock("./desktop", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./desktop")>()),
