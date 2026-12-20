@@ -13,6 +13,7 @@ pub mod engine;
 pub mod hints;
 pub mod secoc;
 pub mod signals;
+pub mod timing;
 
 pub use config::{parse, validate, Problem, RestbusConfig};
 pub use engine::{Engine, MessageSignals, MessageStatus, SignalInput};

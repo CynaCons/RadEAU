@@ -19,9 +19,9 @@ use crate::wire::{self, ErrorCode, Kind, ReadError, Record};
 /// Sleep at most this long between schedule checks, so edits and stop apply promptly.
 const MAX_SLEEP: Duration = Duration::from_millis(5);
 /// Below this remaining time the loop yields instead of sleeping (OS timer granularity).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 const SPIN_NS: u64 = 1_500_000;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 const SPIN_NS: u64 = 200_000;
 
 type Writer = Arc<Mutex<BufWriter<TcpStream>>>;
@@ -258,6 +258,8 @@ fn elapsed_ns(origin: Instant) -> u64 {
 /// The relay's timing loop: sleep until shortly before the next deadline, then
 /// yield-spin, then send everything due (same shape as RadEAU's RB-015 loop).
 fn run_loop(engine: &Mutex<Engine>, output: &Mutex<Output>, stop: &AtomicBool, clock: Instant) {
+    // MO-001: macOS coalesces the timers of ordinary threads.
+    radeau_restbus::timing::precise_wakeups();
     while !stop.load(Ordering::Relaxed) {
         let now = elapsed_ns(clock);
         let due = engine.lock().ok().and_then(|e| e.next_due());

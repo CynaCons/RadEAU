@@ -92,57 +92,6 @@ jobs:
           path: macos-app.png
           if-no-files-found: ignore
 
-  macos-timing-probe:  # TEMPORARY diagnostics, removed before merge
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Sleep accuracy on the runner
-        run: |
-          sysctl -n hw.ncpu machdep.cpu.brand_string || true
-          python3 - <<'PY'
-          import time, statistics
-          for ms in (1, 5, 10):
-              xs = []
-              for _ in range(200):
-                  t = time.perf_counter(); time.sleep(ms/1000); xs.append((time.perf_counter()-t)*1000)
-              xs.sort()
-              print(f"sleep {ms} ms: median {statistics.median(xs):.2f} p95 {xs[int(len(xs)*.95)]:.2f} max {xs[-1]:.2f}")
-          PY
-      - name: Sleep policies (C probe)
-        run: |
-          cat > /tmp/sleepprobe.c <<'CEOF'
-          #include <stdio.h>
-          #include <time.h>
-          #include <stdlib.h>
-          #include <pthread.h>
-          #include <mach/mach.h>
-          #include <mach/mach_time.h>
-          #include <mach/thread_policy.h>
-          static double now_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1e3+t.tv_nsec/1e6;}
-          static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return x<y?-1:x>y;}
-          static void run(const char*label,double ms){double xs[200];for(int i=0;i<200;i++){double t=now_ms();struct timespec s={0,(long)(ms*1e6)};nanosleep(&s,0);xs[i]=now_ms()-t;}qsort(xs,200,sizeof(double),cmp);printf("%-10s sleep %4.1f ms: median %.2f p95 %.2f max %.2f\n",label,ms,xs[100],xs[190],xs[199]);}
-          static void spin_until(const char*label){double xs[200];mach_timebase_info_data_t tb;mach_timebase_info(&tb);for(int i=0;i<200;i++){double t=now_ms();uint64_t d=mach_absolute_time()+(uint64_t)(1e6*tb.denom/tb.numer);mach_wait_until(d);xs[i]=now_ms()-t;}qsort(xs,200,sizeof(double),cmp);printf("%-10s mach_wait_until 1 ms: median %.2f p95 %.2f max %.2f\n",label,xs[100],xs[190],xs[199]);}
-          int main(void){
-            run("default",1);run("default",10);spin_until("default");
-            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);
-            run("qos-ui",1);run("qos-ui",10);spin_until("qos-ui");
-            mach_timebase_info_data_t tb;mach_timebase_info(&tb);
-            double f=(double)tb.denom/tb.numer*1e6; /* abs units per ms */
-            thread_time_constraint_policy_data_t p={(uint32_t)(1*f),(uint32_t)(0.1*f),(uint32_t)(1*f),1};
-            kern_return_t kr=thread_policy_set(mach_thread_self(),THREAD_TIME_CONSTRAINT_POLICY,(thread_policy_t)&p,THREAD_TIME_CONSTRAINT_POLICY_COUNT);
-            printf("time-constraint kr=%d\n",kr);
-            run("realtime",1);run("realtime",10);spin_until("realtime");
-            return 0;}
-          CEOF
-          clang -O2 -o /tmp/sleepprobe /tmp/sleepprobe.c && /tmp/sleepprobe
-      - name: Rest-bus timing tests alone
-        run: |
-          cargo test --locked -p radeau-engine --lib rb_013 -- --test-threads=1 --nocapture || true
-          cargo test --locked -p radeau-headless --test restbus -- --test-threads=1 --nocapture || true
-          cargo test --locked -p radeau-doip --test sim dg_014 -- --test-threads=1 || true
-
   supply-chain:
     runs-on: ubuntu-latest
     steps:

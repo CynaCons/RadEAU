@@ -374,24 +374,13 @@ impl Drop for TimerResolution {
     }
 }
 
-/// MO-001 (RB-015 on macOS): a thread of the default QoS class gets its
-/// timers coalesced, so a 1 ms sleep can last tens of ms. The timing loop
-/// runs as user-interactive, whose timers keep their deadlines.
-#[cfg(target_os = "macos")]
-fn raise_timer_priority() {
-    // SAFETY: sets the calling thread's own QoS class; no pointers.
-    unsafe {
-        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0);
-    }
-}
-
 /// The timing loop (RB-015): sleep until shortly before the next deadline,
 /// then yield-spin, then send everything due.
 fn run_loop(engine: &Arc<Mutex<Engine>>, mut sink: Sink, stop: &AtomicBool, clock: Instant) {
     #[cfg(windows)]
     let _resolution = TimerResolution::raise();
-    #[cfg(target_os = "macos")]
-    raise_timer_priority();
+    // MO-001: macOS coalesces the timers of ordinary threads.
+    radeau_restbus::timing::precise_wakeups();
     while !stop.load(Ordering::Relaxed) {
         let now = elapsed_ns(clock);
         let due = engine.lock().ok().and_then(|e| e.next_due());

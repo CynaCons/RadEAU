@@ -702,6 +702,68 @@ impl Inner {
 
 // ---------------------------------------------------------------- threads
 
+// MO-001: scripted delays (P2 just inside or outside its limit) must keep
+// their timing on macOS, which coalesces the timers of ordinary threads.
+// Same as radeau_restbus::timing (this crate has no RadEAU dependencies).
+/// Asks for precise timer wake-ups on the calling thread. Returns whether
+/// the platform granted them; elsewhere than macOS this is a no-op (Windows
+/// raises the timer resolution itself, Linux sleeps precisely).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn precise_wakeups() -> bool {
+    #[repr(C)]
+    struct Timebase {
+        numer: u32,
+        denom: u32,
+    }
+    #[repr(C)]
+    struct TimeConstraint {
+        period: u32,
+        computation: u32,
+        constraint: u32,
+        preemptible: i32,
+    }
+    const THREAD_TIME_CONSTRAINT_POLICY: u32 = 2;
+    const THREAD_TIME_CONSTRAINT_POLICY_COUNT: u32 = 4;
+    extern "C" {
+        fn mach_timebase_info(info: *mut Timebase) -> i32;
+        fn pthread_self() -> usize;
+        fn pthread_mach_thread_np(thread: usize) -> u32;
+        fn thread_policy_set(thread: u32, flavor: u32, info: *mut i32, count: u32) -> i32;
+    }
+    let mut timebase = Timebase { numer: 0, denom: 0 };
+    // SAFETY: writes the two fields of a local struct.
+    if unsafe { mach_timebase_info(std::ptr::addr_of_mut!(timebase)) } != 0 || timebase.numer == 0 {
+        return false;
+    }
+    let ticks = |ns: u64| {
+        u32::try_from(ns * u64::from(timebase.denom) / u64::from(timebase.numer))
+            .unwrap_or(u32::MAX)
+    };
+    let mut policy = TimeConstraint {
+        period: ticks(1_000_000),
+        computation: ticks(100_000),
+        constraint: ticks(1_000_000),
+        preemptible: 1,
+    };
+    // SAFETY: the Mach port of the calling thread (no reference taken) and a
+    // policy struct of exactly THREAD_TIME_CONSTRAINT_POLICY_COUNT integers.
+    unsafe {
+        thread_policy_set(
+            pthread_mach_thread_np(pthread_self()),
+            THREAD_TIME_CONSTRAINT_POLICY,
+            std::ptr::addr_of_mut!(policy).cast(),
+            THREAD_TIME_CONSTRAINT_POLICY_COUNT,
+        ) == 0
+    }
+}
+
+/// See the macOS version: nothing to do on this platform.
+#[cfg(not(target_os = "macos"))]
+fn precise_wakeups() -> bool {
+    false
+}
+
 fn accept_loop(inner: &Arc<Inner>, mut listener: Option<TcpListener>) {
     while !inner.stop.load(Ordering::SeqCst) {
         let down = *inner.entity_down_until.lock().expect("down");
@@ -1256,6 +1318,7 @@ fn run_plan(
     plan: Option<Vec<Act>>,
     functional: bool,
 ) {
+    precise_wakeups();
     let sid = uds[0];
     let addr = ecu.address;
     let detail = |what: &str| json!({ "ecu": format!("0x{addr:04X}"), "what": what });
