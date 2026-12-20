@@ -73,7 +73,7 @@ jobs:
       - name: Web unit tests
         run: npm run test
       - name: Core unit tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Clippy (warnings are errors)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: App bundle (debug)
