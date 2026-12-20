@@ -1,9 +1,17 @@
-# Publishes the landing page in site/ to GitHub Pages.
-# Manual only: run it from the Actions tab once Pages is enabled
-# (Settings > Pages > Source: GitHub Actions).
+# Publishes the landing page in site/ to GitHub Pages
+# (Settings > Pages > Source: GitHub Actions), at
+# https://cynacons.github.io/RadEAU/. Runs when the page or its images
+# change on main, and by hand from the Actions tab.
 name: pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/images/**"
+      - "src/assets/radeau-mark.png"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
