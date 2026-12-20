@@ -590,9 +590,15 @@ fn open_socket(entity: SocketAddr, local_ip: Option<IpAddr>) -> std::io::Result<
     Ok(TcpStream::from_std(socket.into()))
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn in_progress() -> i32 {
     115 // EINPROGRESS on Linux
+}
+
+/// MO-001: BSD numbering.
+#[cfg(target_os = "macos")]
+fn in_progress() -> i32 {
+    36 // EINPROGRESS on macOS
 }
 
 #[cfg(windows)]

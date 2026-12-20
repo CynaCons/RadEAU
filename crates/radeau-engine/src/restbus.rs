@@ -23,9 +23,9 @@ const VIRTUAL_BUS_CAPACITY: usize = 65_536;
 /// Sleep at most this long between schedule checks, so edits and stop apply promptly.
 const MAX_SLEEP: Duration = Duration::from_millis(5);
 /// Below this remaining time the runner yields instead of sleeping (OS timer granularity).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 const SPIN_NS: u64 = 1_500_000;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 const SPIN_NS: u64 = 200_000;
 /// Recently transmitted frame signatures kept for TX tagging on live capture.
 const TX_SIGNATURE_CAP: usize = 16_384;
@@ -374,11 +374,24 @@ impl Drop for TimerResolution {
     }
 }
 
+/// MO-001 (RB-015 on macOS): a thread of the default QoS class gets its
+/// timers coalesced, so a 1 ms sleep can last tens of ms. The timing loop
+/// runs as user-interactive, whose timers keep their deadlines.
+#[cfg(target_os = "macos")]
+fn raise_timer_priority() {
+    // SAFETY: sets the calling thread's own QoS class; no pointers.
+    unsafe {
+        libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_USER_INTERACTIVE, 0);
+    }
+}
+
 /// The timing loop (RB-015): sleep until shortly before the next deadline,
 /// then yield-spin, then send everything due.
 fn run_loop(engine: &Arc<Mutex<Engine>>, mut sink: Sink, stop: &AtomicBool, clock: Instant) {
     #[cfg(windows)]
     let _resolution = TimerResolution::raise();
+    #[cfg(target_os = "macos")]
+    raise_timer_priority();
     while !stop.load(Ordering::Relaxed) {
         let now = elapsed_ns(clock);
         let due = engine.lock().ok().and_then(|e| e.next_due());

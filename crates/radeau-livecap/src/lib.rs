@@ -374,6 +374,13 @@ mod tests {
             Ok(_) => panic!("bogus capture device unexpectedly opened"),
             Err(error) => error,
         };
+        // MO-003: macOS opens /dev/bpf* before it looks up the interface, so
+        // without BPF access the permission remedy comes first.
+        #[cfg(target_os = "macos")]
+        if error.remedy() == MACOS_BPF {
+            eprintln!("no /dev/bpf access: the permission remedy comes before the lookup");
+            return;
+        }
         assert_eq!(error.remedy(), NOT_FOUND, "raw error: {}", error.message());
     }
 
