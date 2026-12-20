@@ -8,8 +8,10 @@ use std::process::Command;
 /// (`w`, e.g. std's `pidfd_spawnp`, looked up and skipped when absent) do not
 /// stop it from loading on an older glibc.
 /// (major, minor) of each strong GLIBC reference, and the weak ones as text.
+#[cfg(target_os = "linux")]
 type GlibcNeeds = (Vec<(u32, u32)>, Vec<String>);
 
+#[cfg(target_os = "linux")]
 fn required_glibc(path: &str) -> Option<GlibcNeeds> {
     let out = Command::new("objdump").args(["-T", path]).output().ok()?;
     if !out.status.success() {
@@ -126,4 +128,52 @@ fn hl_007_live_capture_without_libpcap_or_rights_exits_3_naming_the_fix() {
             "names setcap"
         }
     );
+}
+
+/// MO-003: on macOS a live capture opens /dev/bpf* through the system
+/// libpcap. Without read access it exits 3 naming ChmodBPF or sudo; with it
+/// (root, or the access_bpf group) the capture on lo0 runs.
+#[cfg(target_os = "macos")]
+#[test]
+fn mo_003_live_capture_on_macos_runs_or_names_chmodbpf() {
+    let dir = std::env::temp_dir().join(format!("radeau-mo003-{}", std::process::id()));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_radeau-headless"))
+        .args(["--port", "0", "--live", "lo0"])
+        .arg("--data-dir")
+        .arg(dir.join("data"))
+        .arg("--config-dir")
+        .arg(dir.join("config"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break Some(s);
+        }
+        if start.elapsed() > std::time::Duration::from_secs(3) {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    let Some(status) = status else {
+        let _ = child.kill();
+        let _ = child.wait();
+        eprintln!("MO-003: /dev/bpf readable: the live capture on lo0 runs");
+        return;
+    };
+    let out = child.wait_with_output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(status.code(), Some(3), "{text}");
+    assert!(
+        text.contains("ChmodBPF"),
+        "exit 3 without naming ChmodBPF: {text}"
+    );
+    eprintln!("MO-003: exit 3 naming ChmodBPF");
 }

@@ -20,7 +20,9 @@ export default defineConfig({
     },
   },
   build: {
-    target: "chrome120",
+    // WebView2 (Chromium) on Windows, WebKit on Linux and macOS (MO-004:
+    // Safari 16 is the WKWebView of macOS 13, the oldest macOS supported).
+    target: ["chrome120", "safari16"],
     sourcemap: true,
   },
   test: {

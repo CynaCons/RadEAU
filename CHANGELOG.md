@@ -2,8 +2,14 @@
 
 All notable changes to RadEAU. Versions follow the iteration numbers in
 [PLAN.md](PLAN.md); each release ships `RadEAU-<version>-win64.zip` (Windows,
-portable) and `RadEAU_<version>_amd64.AppImage` plus
-`RadEAU-<version>-linux-x64.tar.gz` (Linux), built by the release workflow.
+portable), `RadEAU_<version>_amd64.AppImage` plus
+`RadEAU-<version>-linux-x64.tar.gz` (Linux) and, from v0.1.79,
+`RadEAU_<version>_universal.dmg` plus `RadEAU-<version>-macos-universal.tar.gz`
+(macOS), built by the release workflow.
+
+## v0.1.79 — 2026-12-20
+
+- **RadEAU runs on macOS (MO-001..MO-006).** There was no macOS build, and live capture was switched off on any system but Windows and Linux: the capture backend did not know where macOS keeps libpcap and read its structures with the Linux layouts (a 64-bit microseconds field and a 16-bit address family, both different on macOS). The release now ships `RadEAU_<v>_universal.dmg` (Apple Silicon and Intel, macOS 13 or newer) and `RadEAU-<v>-macos-universal.tar.gz` with ecu-netsim, radeau-mcp, radeau-relay, doip-ecu-sim, radeau-headless, the fixture and the catalog. Live capture uses the libpcap that comes with macOS; without access to `/dev/bpf*` it says to install Wireshark's ChmodBPF or to start with `sudo`, and Settings › Dependencies shows whether that access is there. The app is ad-hoc signed but not notarized, so macOS blocks the first open until you allow it in System Settings › Privacy & Security › Open Anyway (`docs/README-macos.md`). CI now builds and tests the whole workspace on a macOS runner, captures live on `lo0` and drives the app bundle through a replay with a plotted signal; a pull request that changes the release workflow builds every platform without publishing.
 
 ## v0.1.78 — 2026-12-17
 

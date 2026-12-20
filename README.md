@@ -3,7 +3,7 @@
 **A free, open-source automotive Ethernet analyzer.** RadEAU decodes SOME/IP
 against your AUTOSAR ARXML, plots signals without dropping a sample, tests
 ECUs over DoIP, simulates the rest-bus, and an AI agent can drive all of it
-over MCP. Windows and Linux, MIT licensed.
+over MCP. Windows, Linux and macOS, MIT licensed.
 
 ![Two Signals panes plotting decoded SOME/IP signals live](docs/images/signals.png)
 
@@ -50,8 +50,9 @@ simulator.
 
 ## Quick start (no car needed)
 
-1. Download `RadEAU-<version>-win64.zip` (Windows) or the Linux AppImage and
-   tarball from the [latest release](https://github.com/CynaCons/RadEAU/releases/latest),
+1. Download `RadEAU-<version>-win64.zip` (Windows), the Linux AppImage and
+   tarball, or the macOS `.dmg` and tarball from the
+   [latest release](https://github.com/CynaCons/RadEAU/releases/latest),
    and unzip.
 2. Start the simulator next to the app — a PTP-synchronized SOME/IP
    sensor-fusion network (camera, radar, lidar, dynamics, fusion):
@@ -74,7 +75,8 @@ No simulator at hand? **Settings › Interface › pcap file** replays the bundl
 - Tested against the bundled simulator, synthetic ARXML, ODX and DEXT files
   and recorded captures. Real-world extracts and real ECUs will find
   gaps: please [open an issue](https://github.com/CynaCons/RadEAU/issues).
-- The Linux build has had less bench time than the Windows one.
+- The Linux build has had less bench time than the Windows one; the macOS
+  build is new, checked on CI runners only, and not notarized by Apple.
 - One maintainer; no commercial support.
 
 ## Status and documentation
@@ -100,6 +102,13 @@ Each [release](https://github.com/CynaCons/RadEAU/releases) ships:
   and the catalog extract. Live capture binds your distribution's `libpcap`
   at runtime and needs the usual packet-capture privileges. The Linux build
   is produced by CI and has had less bench time than the Windows one.
+- **macOS 13+ (Apple Silicon and Intel)** — `RadEAU_<version>_universal.dmg`,
+  plus `RadEAU-<version>-macos-universal.tar.gz` with the same helpers,
+  fixture and catalog. Ad-hoc signed, not notarized: the first open is
+  blocked by Gatekeeper until you allow it in *System Settings › Privacy &
+  Security › Open Anyway*. Live capture uses the system libpcap and needs
+  access to `/dev/bpf*` (Wireshark's ChmodBPF, or `sudo`). Details:
+  [docs/README-macos.md](docs/README-macos.md).
 
 Releases are built and published by [`.github/workflows/release.yml`](.github/workflows/release.yml)
 when main's version (`package.json`) has no `v<version>` tag yet: merging a

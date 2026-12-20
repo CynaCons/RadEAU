@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**401 requirements** — Implemented 4 · Superseded 13 · Verified 384
+**407 requirements** — Implemented 7 · Superseded 13 · Verified 387
 
 ## SRS_analysis.md
 
@@ -314,6 +314,17 @@ trace. Implemented-without-test is the open verification gap listed below.
 | HL-006 | Verified | SIGTERM, SIGINT and `app_shutdown` stop the rest-bus and the capture, close the recording and exit 0 within… | `crates/radeau-engine/src/host.rs`<br>`crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/lifecycle.rs`<br>`crates/radeau-headless/tests/portability.rs` |
 | HL-007 | Verified | One Linux x64 binary built on Ubuntu 22.04 (runs on glibc 2.35 and newer), shipped in the Linux release tar… | `crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/portability.rs` |
 
+## SRS_macos.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| MO-001 | Verified | The whole workspace (desktop app, radeau-headless, ecu-netsim, radeau-mcp, radeau-relay, doip-ecu-sim) buil… | `src-tauri/src/main.rs` | `scripts/e2e-macos.mjs` |
+| MO-002 | Verified | Live capture loads the system libpcap (`/usr/lib/libpcap.A.dylib`, in the dyld shared cache since macOS 11)… | `crates/radeau-livecap/src/ffi.rs` | `crates/radeau-livecap/src/ffi.rs`<br>`scripts/e2e-macos.mjs` |
+| MO-003 | Implemented | Without read access to `/dev/bpf*` a live capture fails with a remedy that names Wireshark's ChmodBPF (the … | `crates/radeau-engine/src/deps.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.ts` | `crates/radeau-headless/tests/portability.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.test.ts` |
+| MO-004 | Implemented | The web bundle targets the WKWebView of macOS 13 (Safari 16) besides Chromium; the app bundle declares macO… | `src-tauri/src/main.rs` | — |
+| MO-005 | Verified | CI builds the macOS app bundle and drives it: the desktop app replays the 5 s fixture with the example cata… | `src-tauri/src/main.rs` | `scripts/e2e-macos.mjs` |
+| MO-006 | Implemented | Gatekeeper: the app and the helpers are ad-hoc signed (Apple Silicon refuses unsigned code), not notarized;… | `src-tauri/src/main.rs` | — |
+
 ## SRS_restbus.md
 
 | ID | Status | Requirement | Implementation | Tests |
@@ -472,7 +483,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (1): VU-012.
+Implemented requirements with no test trace yet (3): MO-004, MO-006, VU-012.
 
 ## Untraced source files
 
