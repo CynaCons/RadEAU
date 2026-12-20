@@ -1,4 +1,5 @@
-//! MO-001 (RB-015 on macOS): precise wake-ups for a timing thread.
+//! MO-001: precise wake-ups for a timing thread on macOS (the rest-bus
+//! loops RB-015, the DoIP tester's TesterPresent cadence DG-020).
 //!
 //! macOS coalesces the timers of ordinary threads: measured on a macOS
 //! runner, `sleep(1 ms)` lasted 5 ms and `sleep(10 ms)` 27..34 ms (median),

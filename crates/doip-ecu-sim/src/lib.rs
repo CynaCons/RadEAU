@@ -704,7 +704,7 @@ impl Inner {
 
 // MO-001: scripted delays (P2 just inside or outside its limit) must keep
 // their timing on macOS, which coalesces the timers of ordinary threads.
-// Same as radeau_restbus::timing (this crate has no RadEAU dependencies).
+// Same as radeau_proto::timing (this crate has no RadEAU dependencies).
 /// Asks for precise timer wake-ups on the calling thread. Returns whether
 /// the platform granted them; elsewhere than macOS this is a no-op (Windows
 /// raises the timer resolution itself, Linux sleeps precisely).
