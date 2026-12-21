@@ -41,6 +41,12 @@ pub(crate) fn accept(
     loop {
         match listener.accept() {
             Ok((mut stream, _)) => {
+                // MO-001: on macOS (BSD) an accepted socket inherits the
+                // listener's O_NONBLOCK, so the writer and inject reader
+                // would fail with WouldBlock at once; both block by design.
+                if stream.set_nonblocking(false).is_err() {
+                    continue;
+                }
                 // AU-034: the same connection carries inject records back.
                 if let Ok(reader) = stream.try_clone() {
                     let inject = inject.clone();

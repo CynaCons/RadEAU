@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   browserDependencyRows,
@@ -121,7 +121,7 @@ describe("dependencyDisplay row model", () => {
       {
         id: "libpcap",
         name: "libpcap",
-        enables: "Linux live capture",
+        enables: "Linux and macOS live capture",
         status: "not-applicable",
         version: null,
         path: null,
@@ -141,5 +141,17 @@ describe("dependencyDisplay row model", () => {
 
     expect(liveCaptureDependency(null)).toBeNull();
     expect(liveCaptureDependency(browserDependencyRows())?.id).toBe("npcap");
+  });
+
+  it("MO-003: WebKit on macOS is a libpcap platform when no rows are loaded", () => {
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    });
+    try {
+      expect(liveCapturePlatform(null)).toBe("linux");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

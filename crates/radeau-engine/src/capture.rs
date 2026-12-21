@@ -556,13 +556,14 @@ fn flush_remaining(
         if !pending || stop.load(Ordering::Relaxed) {
             return;
         }
-        let mut attempts = 0;
+        // A deadline, not a count of sleeps: a sleep can overrun (macOS
+        // coalesces timers), and the wait must stay near 100 ms (MO-001).
+        let deadline = Instant::now() + CREDIT_WAIT * CREDIT_ATTEMPTS;
         while !take_credit(credits) {
             if stop.load(Ordering::Relaxed) {
                 return;
             }
-            attempts += 1;
-            if attempts >= CREDIT_ATTEMPTS {
+            if Instant::now() + CREDIT_WAIT >= deadline {
                 let _ = emit_pending_batch(events, accumulator, seq, stats);
                 return;
             }

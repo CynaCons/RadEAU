@@ -1502,7 +1502,9 @@ mod tests {
             err.contains("Npcap is not installed")
                 || err.contains("interface not found")
                 || err.contains("live capture could not be opened")
-                || err.contains("libpcap is not installed"),
+                || err.contains("libpcap is not installed")
+                // MO-003: macOS without /dev/bpf access fails before the lookup.
+                || err.contains("ChmodBPF"),
             "unexpected live diagnostic: {err}"
         );
     }

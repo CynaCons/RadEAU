@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**401 requirements** — Implemented 4 · Superseded 13 · Verified 384
+**407 requirements** — Implemented 6 · Superseded 13 · Verified 388
 
 ## SRS_analysis.md
 
@@ -134,7 +134,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DG-017 | Verified | Messages up to a configurable cap (default 64 KiB), checked against the entity's max data size when known | `crates/radeau-doip/src/config.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/tests/sim.rs` |
 | DG-018 | Verified | `uds_cancel` frees the queue without sending anything | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs` |
 | DG-019 | Verified | Functional requests collect every response for P2, per-responder 0x78 extension | `crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/core_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
-| DG-020 | Verified | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`src/runtime/doipDisplay.ts`<br>`src/runtime/doipStore.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs`<br>`src/views/DoipPage.render.test.tsx` |
+| DG-020 | Verified | TesterPresent on/off, period, addressing, suppress bit; functional on a fixed cadence, physical only after … | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-proto/src/timing.rs`<br>`src/runtime/doipDisplay.ts`<br>`src/runtime/doipStore.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs`<br>`src/views/DoipPage.render.test.tsx` |
 | DG-021 | Verified | Switching TesterPresent off returns after the loop cancelled the deadline; none leaves after the reply | `crates/radeau-doip/src/core.rs`<br>`crates/radeau-doip/src/runner.rs`<br>`crates/radeau-doip/src/supervise.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`src/runtime/doipStore.ts` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
 | DG-022 | Verified | Silent mode: TesterPresent off, no reconnect, no probe, no UDP; only alive-check answers and explicit reque… | `crates/radeau-doip/src/supervise.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`src/runtime/doipStore.ts` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs`<br>`src/views/DoipPage.render.test.tsx` |
 | DG-023 | Verified | An entity idle close is reported `idleClosedByEntity` and never followed by an automatic reconnect | `crates/radeau-doip/src/config.rs`<br>`crates/radeau-doip/src/core.rs` | `crates/radeau-doip/src/tests/supervise_tests.rs`<br>`crates/radeau-doip/tests/sim.rs` |
@@ -314,6 +314,17 @@ trace. Implemented-without-test is the open verification gap listed below.
 | HL-006 | Verified | SIGTERM, SIGINT and `app_shutdown` stop the rest-bus and the capture, close the recording and exit 0 within… | `crates/radeau-engine/src/host.rs`<br>`crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/lifecycle.rs`<br>`crates/radeau-headless/tests/portability.rs` |
 | HL-007 | Verified | One Linux x64 binary built on Ubuntu 22.04 (runs on glibc 2.35 and newer), shipped in the Linux release tar… | `crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/portability.rs` |
 
+## SRS_macos.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| MO-001 | Verified | The whole workspace (desktop app, radeau-headless, ecu-netsim, radeau-mcp, radeau-relay, doip-ecu-sim) buil… | `crates/doip-ecu-sim/src/lib.rs`<br>`crates/ecu-netsim/src/monitor.rs`<br>`crates/radeau-doip/src/runner.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-proto/src/timing.rs`<br>`crates/radeau-relay/src/server.rs`<br>`src-tauri/src/main.rs` | `crates/radeau-proto/src/timing.rs`<br>`scripts/e2e-macos.mjs` |
+| MO-002 | Verified | Live capture loads the system libpcap (`/usr/lib/libpcap.A.dylib`, in the dyld shared cache since macOS 11)… | `crates/radeau-livecap/src/ffi.rs` | `crates/radeau-livecap/src/ffi.rs`<br>`scripts/e2e-macos.mjs` |
+| MO-003 | Verified | Without read access to `/dev/bpf*` a live capture fails with a remedy that names Wireshark's ChmodBPF (the … | `crates/radeau-engine/src/deps.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.ts` | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-headless/tests/portability.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.test.ts` |
+| MO-004 | Implemented | The web bundle targets the WKWebView of macOS 13 (Safari 16) besides Chromium; the app bundle declares macO… | `src-tauri/src/main.rs` | — |
+| MO-005 | Verified | CI builds the macOS app bundle and drives it: the desktop app replays the 5 s fixture with the example cata… | `src-tauri/src/main.rs` | `scripts/e2e-macos.mjs` |
+| MO-006 | Implemented | Gatekeeper: the app and the helpers are ad-hoc signed (Apple Silicon refuses unsigned code), not notarized;… | `src-tauri/src/main.rs` | — |
+
 ## SRS_restbus.md
 
 | ID | Status | Requirement | Implementation | Tests |
@@ -332,7 +343,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | RB-012 | Verified | NIC transmit through the runtime-loaded Npcap/libpcap (`pcap_sendpacket`) on a dedicated transmit handle th… | `crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-livecap/src/ffi.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
 | RB-013 | Verified | Virtual bus: transmitting to `virtual` feeds an in-process bounded queue read by the `virtual` capture sour… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/restbus.rs`<br>`src/runtime/captureSource.ts` | `crates/radeau-engine/src/restbus.rs` |
 | RB-014 | Verified | Frames the rest-bus transmits on a NIC are tagged TX when a live capture on the same NIC sees them again (b… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/restbus.rs` | `crates/radeau-engine/src/restbus.rs` |
-| RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-relay/src/server.rs` | `crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-headless/tests/restbus.rs` |
+| RB-015 | Implemented | Timing loop: sleep until shortly before the next deadline, then yield-spin; Windows raises the timer resolu… | `crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-proto/src/timing.rs`<br>`crates/radeau-relay/src/server.rs` | `crates/radeau-engine/src/restbus.rs`<br>`crates/radeau-headless/tests/restbus.rs` |
 | RB-016 | Verified | Automation methods `restbus_load {path \| text \| example}`, `restbus_start {target}`, `restbus_stop`, `restb… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-headless/tests/restbus.rs` |
 | RB-018 | Verified | Messages built from signals: a `udp`, `someipEvent` or container-PDU payload is encoded from named physical… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/engine.rs`<br>`crates/radeau-restbus/src/signals.rs` | `crates/radeau-restbus/src/lib.rs`<br>`crates/radeau-restbus/src/signals.rs` |
 | RB-019 | Verified | E2E Profile 6 stamping (§1): CRC-16/CCITT-FALSE, Length and Counter per send over request ID .. return code… | `crates/radeau-restbus/src/config.rs`<br>`crates/radeau-restbus/src/e2e.rs`<br>`crates/radeau-restbus/src/engine.rs` | `crates/radeau-restbus/src/e2e.rs`<br>`crates/radeau-restbus/src/lib.rs` |
@@ -472,7 +483,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (1): VU-012.
+Implemented requirements with no test trace yet (3): MO-004, MO-006, VU-012.
 
 ## Untraced source files
 

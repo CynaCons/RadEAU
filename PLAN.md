@@ -578,6 +578,17 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Desktop app on Linux with sd_ecu.py: picker, sets, default after restart, start with capture, a failed auto-start shown [agent: claude]
 - [x] Version bump to 0.1.78; CHANGELOG section v0.1.78 [agent: claude]
 
+### v0.1.79 — macOS support
+**Goal:** Constantin (2026-12-20): "Well need to add macOS support too." Make RadEAU build, capture and run on macOS, and ship it from the release workflow; say what only a real Mac can confirm. IDs: MO-001..MO-006 (new docs/SRS_macos.md).
+- [x] Live capture: system libpcap path, BSD `timeval`/`sockaddr`/`nfds_t` layouts (MO-002) [agent: claude]
+- [x] /dev/bpf permission remedy (ChmodBPF or sudo), libpcap dependency row on macOS, live source offered (MO-003) [agent: claude]
+- [x] Bundle: .icns, macOS 13 minimum, ad-hoc signing; web target safari16 (MO-004, MO-006) [agent: claude]
+- [x] CI job on macos-latest: web + Rust unit tests, clippy, app bundle, live capture on lo0 and app smoke (`scripts/e2e-macos.mjs`) (MO-001, MO-005) [agent: claude]
+- [x] Release: universal .dmg + helper tarball with README-macos.md; release workflow builds on its own pull requests (MO-005) [agent: claude]
+- [x] macOS-only bugs found by the CI run: ecu-netsim monitor sockets non-blocking, DoIP EINPROGRESS 36, timer coalescing on timing threads (time-constraint policy) (MO-001) [agent: claude]
+- [ ] A real Mac: Gatekeeper first open, ChmodBPF route, a USB Ethernet adapter, WebGL2 on a real GPU: not checked [agent: claude]
+- [x] Version bump to 0.1.79; CHANGELOG section v0.1.79 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.

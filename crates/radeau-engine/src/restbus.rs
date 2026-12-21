@@ -25,6 +25,8 @@ const MAX_SLEEP: Duration = Duration::from_millis(5);
 /// Below this remaining time the runner yields instead of sleeping (OS timer granularity).
 #[cfg(windows)]
 const SPIN_NS: u64 = 1_500_000;
+// MO-001: macOS sleeps precisely once the loop has asked for precise
+// wake-ups, and a longer spin would overrun its 0.5 ms computation budget.
 #[cfg(not(windows))]
 const SPIN_NS: u64 = 200_000;
 /// Recently transmitted frame signatures kept for TX tagging on live capture.
@@ -379,6 +381,8 @@ impl Drop for TimerResolution {
 fn run_loop(engine: &Arc<Mutex<Engine>>, mut sink: Sink, stop: &AtomicBool, clock: Instant) {
     #[cfg(windows)]
     let _resolution = TimerResolution::raise();
+    // MO-001: macOS coalesces the timers of ordinary threads.
+    radeau_restbus::timing::precise_wakeups();
     while !stop.load(Ordering::Relaxed) {
         let now = elapsed_ns(clock);
         let due = engine.lock().ok().and_then(|e| e.next_due());

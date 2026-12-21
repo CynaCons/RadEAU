@@ -5,6 +5,10 @@
 //! C-layout structures. Winsock `timeval` uses two 32-bit fields; 64-bit Linux
 //! uses two 64-bit fields. Npcap extends `pcap_stat`, so stats are received into
 //! a zeroed 64-byte, u32-aligned buffer before its common prefix is read.
+//! MO-002: macOS (BSD) differs in three places: `timeval.tv_usec` is a 32-bit
+//! `suseconds_t` (padded to 16 bytes, so `caplen`/`len` keep their offsets),
+//! `sockaddr` starts with a length byte and a one-byte family, and `poll`
+//! takes an unsigned 32-bit `nfds_t`.
 
 use std::ffi::{c_char, c_int, c_uchar, c_uint, c_void, CStr, CString};
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -15,7 +19,7 @@ use libloading::Library;
 
 use crate::{Device, Packet, Stats, DEFAULT_FILTER};
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub const PCAP_ERROR_PERM_DENIED: i32 = -8;
 const PCAP_IF_LOOPBACK: u32 = 1;
 const PCAP_IF_UP: u32 = 2;
@@ -46,10 +50,24 @@ struct PcapAddr {
     dstaddr: *mut SockAddr,
 }
 
+/// Winsock and Linux: a 16-bit family. BSD/macOS: `sa_len` then an 8-bit
+/// family; [`SockAddr::family`] reads the right one.
 #[repr(C)]
 struct SockAddr {
-    family: u16,
+    head: [u8; 2],
     data: [u8; 14],
+}
+
+impl SockAddr {
+    #[cfg(target_os = "macos")]
+    fn family(&self) -> i32 {
+        i32::from(self.head[1])
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn family(&self) -> i32 {
+        i32::from(u16::from_ne_bytes(self.head))
+    }
 }
 
 #[cfg(windows)]
@@ -59,11 +77,20 @@ struct TimeVal {
     tv_usec: i32,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 #[repr(C)]
 struct TimeVal {
     tv_sec: i64,
     tv_usec: i64,
+}
+
+/// MO-002: Darwin's `suseconds_t` is 32 bits; reading it as 64 bits would
+/// pull the padding into the microseconds.
+#[cfg(target_os = "macos")]
+#[repr(C)]
+struct TimeVal {
+    tv_sec: i64,
+    tv_usec: i32,
 }
 
 #[repr(C)]
@@ -119,9 +146,14 @@ struct PollFd {
 #[cfg(unix)]
 const POLLIN: std::ffi::c_short = 1;
 
+#[cfg(target_os = "macos")]
+type NfdsT = c_uint;
+#[cfg(all(unix, not(target_os = "macos")))]
+type NfdsT = std::ffi::c_ulong;
+
 #[cfg(unix)]
 extern "C" {
-    fn poll(fds: *mut PollFd, nfds: std::ffi::c_ulong, timeout: c_int) -> c_int;
+    fn poll(fds: *mut PollFd, nfds: NfdsT, timeout: c_int) -> c_int;
 }
 
 struct Api {
@@ -246,7 +278,21 @@ fn library_candidates() -> Vec<std::ffi::OsString> {
         .collect()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// MO-002: macOS ships libpcap with the system; since macOS 11 it lives in
+/// the dyld shared cache, so the path resolves without a file on disk.
+#[cfg(target_os = "macos")]
+fn library_candidates() -> Vec<std::ffi::OsString> {
+    [
+        "/usr/lib/libpcap.A.dylib",
+        "libpcap.A.dylib",
+        "libpcap.dylib",
+    ]
+    .into_iter()
+    .map(Into::into)
+    .collect()
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn library_candidates() -> Vec<std::ffi::OsString> {
     Vec::new()
 }
@@ -331,17 +377,19 @@ fn render_sockaddr(address: *mut SockAddr) -> Option<String> {
         return None;
     }
     // SAFETY: the pointer belongs to the live pcap device list. IPv4 and IPv6
-    // address byte offsets are identical in Winsock and Linux sockaddr types.
+    // address byte offsets are identical in Winsock, Linux and BSD sockaddr types.
     unsafe {
         let bytes = address.cast::<u8>();
-        let family = (*address).family as i32;
+        let family = (*address).family();
         if family == 2 {
             let octets = std::slice::from_raw_parts(bytes.add(4), 4);
             return Some(Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]).to_string());
         }
         #[cfg(windows)]
         const AF_INET6_VALUE: i32 = 23;
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        const AF_INET6_VALUE: i32 = 30;
+        #[cfg(not(any(windows, target_os = "macos")))]
         const AF_INET6_VALUE: i32 = 10;
         if family == AF_INET6_VALUE {
             let octets: [u8; 16] = std::slice::from_raw_parts(bytes.add(8), 16)
@@ -720,5 +768,49 @@ impl Drop for RawCapture {
             unsafe { (self.api.close)(self.handle) };
             self.handle = ptr::null_mut();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    /// MO-002: header offsets as libpcap writes them on this platform.
+    #[test]
+    fn mo_002_packet_header_matches_the_platform_abi() {
+        // caplen and len follow the timeval; the header pointer from
+        // pcap_next_ex is read with these offsets.
+        #[cfg(windows)]
+        let (ts, caplen) = (8, 8);
+        #[cfg(not(windows))]
+        let (ts, caplen) = (16, 16);
+        assert_eq!(size_of::<TimeVal>(), ts);
+        assert_eq!(offset_of!(PcapPkthdr, caplen), caplen);
+        assert_eq!(offset_of!(PcapPkthdr, len), caplen + 4);
+        assert_eq!(size_of::<SockAddr>(), 16);
+    }
+
+    /// MO-002: Linux/Winsock 16-bit family vs BSD length + 8-bit family.
+    #[test]
+    fn mo_002_sockaddr_family_follows_the_platform_layout() {
+        let mut addr = SockAddr {
+            head: [0; 2],
+            data: [0; 14],
+        };
+        #[cfg(target_os = "macos")]
+        {
+            addr.head = [16, 2]; // sa_len 16, AF_INET
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            addr.head = 2u16.to_ne_bytes();
+        }
+        addr.data[2..6].copy_from_slice(&[192, 168, 1, 7]);
+        assert_eq!(addr.family(), 2);
+        assert_eq!(
+            render_sockaddr(&mut addr as *mut SockAddr).as_deref(),
+            Some("192.168.1.7")
+        );
     }
 }

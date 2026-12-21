@@ -13,6 +13,7 @@ pub mod engine;
 pub mod hints;
 pub mod secoc;
 pub mod signals;
+pub use radeau_proto::timing;
 
 pub use config::{parse, validate, Problem, RestbusConfig};
 pub use engine::{Engine, MessageSignals, MessageStatus, SignalInput};
