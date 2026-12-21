@@ -913,6 +913,9 @@ fn udp_loop(inner: &Arc<Inner>, udp: &UdpSocket) {
 }
 
 fn conn_loop(inner: &Arc<Inner>, conn: &Arc<Conn>, mut stream: TcpStream) {
+    // MO-001: arrivals are stamped when this thread runs; on a loaded Mac an
+    // ordinary thread can wake several ms late (DG-020 measures ±5 ms).
+    precise_wakeups();
     let _ = stream.set_read_timeout(Some(Duration::from_millis(5)));
     let mut buf = vec![0u8; 64 * 1024];
     let mut acc: Vec<u8> = Vec::new();
