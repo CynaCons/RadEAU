@@ -35,6 +35,7 @@ jobs:
         run: |
           mkdir -p _site/images
           cp site/index.html _site/
+          if [ -d site/media ]; then cp -r site/media _site/; fi
           cp docs/images/*.png _site/images/
           cp src/assets/radeau-mark.png _site/images/
       - uses: actions/configure-pages@v5

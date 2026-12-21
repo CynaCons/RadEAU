@@ -43,7 +43,7 @@ const BROWSER_META: ReadonlyArray<{
   enables: string;
 }> = [
   { id: "npcap", name: "Npcap", enables: "Windows live capture" },
-  { id: "libpcap", name: "libpcap", enables: "Linux live capture" },
+  { id: "libpcap", name: "libpcap", enables: "Linux and macOS live capture" },
   {
     id: "vxlapi",
     name: "Vector XL Driver Library",
@@ -115,7 +115,8 @@ export function dependencyPathLine(row: DependencyRow): string | null {
 }
 
 /**
- * Platform live-capture dependency row (Npcap on Windows, libpcap on Linux).
+ * Platform live-capture dependency row (Npcap on Windows, libpcap on Linux
+ * and macOS).
  * Prefers the row that is not `not-applicable`; falls back to npcap then libpcap.
  */
 export function liveCaptureDependency(
@@ -138,7 +139,8 @@ export function liveCapturePlatform(
   if (dep?.id === "npcap") return "windows";
   if (typeof navigator !== "undefined") {
     const ua = navigator.userAgent.toLowerCase();
-    if (ua.includes("linux")) return "linux";
+    // MO-003: macOS captures through libpcap like Linux.
+    if (ua.includes("linux") || ua.includes("mac os")) return "linux";
     if (ua.includes("win")) return "windows";
   }
   return "other";

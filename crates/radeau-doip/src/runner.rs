@@ -278,6 +278,9 @@ impl Drop for TimerResolution {
 fn run(poll: Poll, rx: mpsc::Receiver<Cmd>, shared: Arc<Shared>, spec: ConnectSpec) {
     #[cfg(windows)]
     let _timer = TimerResolution::raise();
+    // MO-001: on macOS the poll timeouts (TesterPresent cadence, P2) would
+    // otherwise be coalesced by several ms.
+    radeau_proto::timing::precise_wakeups();
     let mut tester = Tester::new(spec.config.clone());
     tester.set_seq_source(next_event_seq);
     let mut lp = Loop {
@@ -590,9 +593,15 @@ fn open_socket(entity: SocketAddr, local_ip: Option<IpAddr>) -> std::io::Result<
     Ok(TcpStream::from_std(socket.into()))
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn in_progress() -> i32 {
     115 // EINPROGRESS on Linux
+}
+
+/// MO-001: BSD numbering.
+#[cfg(target_os = "macos")]
+fn in_progress() -> i32 {
+    36 // EINPROGRESS on macOS
 }
 
 #[cfg(windows)]

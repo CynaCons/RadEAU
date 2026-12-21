@@ -1062,12 +1062,22 @@ mod tests {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "script_run",
                           "params": {"path": "/tmp/x.py"}})
         .to_string();
-        write!(
-            stream,
+        let request = format!(
             "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.invalid\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{body}\n",
             body.len() + 1
-        )
-        .unwrap();
+        );
+        // The server may close after the request line while the rest is
+        // still being written (macOS then fails the write with a broken
+        // pipe): that is the refusal under test, not an error.
+        match stream.write_all(request.as_bytes()) {
+            Ok(()) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                ) => {}
+            Err(e) => panic!("write: {e}"),
+        }
         let mut reader = BufReader::new(stream);
         let mut first = String::new();
         reader.read_line(&mut first).unwrap();

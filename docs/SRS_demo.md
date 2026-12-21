@@ -8,7 +8,7 @@ terminal, from any release bundle (the Windows zip, the bare AppImage and the
 Linux tarball), and the empty state should make clear that capture and ARXML
 files can be dropped on the window.
 
-Before v0.1.79 the simulator was only a separate program (`ecu-netsim`, not
+Before v0.1.80 the simulator was only a separate program (`ecu-netsim`, not
 inside the AppImage), and the window took no dropped files at all
 (`dragDropEnabled` is off so signal drags work; PLAN backlog "ARXML import via
 window drag-drop").
@@ -58,7 +58,7 @@ it feeds is the Simulator link of [SRS_capture.md](SRS_capture.md).
   WebKitGTK gives an HTML5 drop no files, so `tauri.linux.conf.json` turns the
   native drop handler on: it only takes drags of file URIs (signal drags in the
   app still reach the page, checked on the running app) and hands over the
-  files' own paths, with no copy and no size limit. macOS is not built yet.
+  files' own paths, with no copy and no size limit. macOS (built since v0.1.79) keeps HTML5 drag and drop like Windows and takes the same route; a drop on a Mac has not been checked.
 
 ## 2. Requirements
 

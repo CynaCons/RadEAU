@@ -5,6 +5,10 @@ name: Release
 #   - Windows: the portable zip (scripts/build-portable.mjs) — RadEAU-<v>-win64.zip
 #   - Linux:   the Tauri AppImage plus a tarball with ecu-netsim, the fixture
 #              and the catalog extract — RadEAU-<v>-linux-x64.tar.gz
+#   - macOS:   a universal (Apple Silicon + Intel) .dmg of the app, plus a
+#              tarball of the same helpers — RadEAU-<v>-macos-universal.tar.gz.
+#              Ad-hoc signed, not notarized (no Apple Developer ID): Gatekeeper
+#              blocks the first open until the user allows it (README-macos.md).
 # The release body is the version's CHANGELOG.md section.
 #
 # What starts it:
@@ -13,15 +17,19 @@ name: Release
 #     manual step (a push that leaves the version alone does nothing);
 #   - "Run workflow" on main: the same, on request (e.g. after a failed run);
 #   - pushing a v* tag by hand: as before;
-#   - "Run workflow" on any other branch: a preview build. The Windows zip and
-#     the Linux bundle are left as run artifacts to try by hand; nothing is
-#     published and no tag is made.
+#   - a pull request that changes this workflow: every platform is built and
+#     uploaded as run artifacts, nothing is published (MO-005).
+#   - "Run workflow" on any other branch: a preview build. The Windows zip,
+#     the Linux bundle and the macOS bundle are left as run artifacts to try
+#     by hand; nothing is published and no tag is made.
 # A version is published once: when its tag exists, pushes to main skip.
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -67,12 +75,16 @@ jobs:
             tag="v$pkg"
             publish=false
           fi
+          build=$publish
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "Pull request changing the release workflow: build every platform, publish nothing."
+            build=true
+          fi
           if [ "$publish" = true ]; then
             # No notes, no release: fail here, before an hour of builds.
             node scripts/release-notes.mjs "$tag" > /dev/null
           fi
           # Preview: "Run workflow" on a branch builds without publishing.
-          build=$publish
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
@@ -165,8 +177,52 @@ jobs:
             RadEAU-*-linux-x64.tar.gz
           if-no-files-found: error
 
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Universal app and dmg
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+      - name: Helpers + fixture tarball
+        run: |
+          bins="ecu-netsim radeau-mcp radeau-relay doip-ecu-sim radeau-headless"
+          pkgs=""; for b in $bins; do pkgs="$pkgs -p $b"; done
+          cargo build --release --locked --target aarch64-apple-darwin $pkgs
+          cargo build --release --locked --target x86_64-apple-darwin $pkgs
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          stage="RadEAU-$v-macos-universal"
+          mkdir -p "$stage"
+          for b in $bins; do
+            lipo -create -output "$stage/$b" "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
+            # Apple Silicon refuses unsigned code: an ad-hoc signature, as the linker gives.
+            codesign --force --sign - "$stage/$b"
+            lipo -archs "$stage/$b"
+          done
+          cp fixtures/pcap/sensor-fusion-5s.pcap catalog/sensor-fusion.arxml "$stage/"
+          cp docs/README-macos.md "$stage/"
+          tar -czf "$stage.tar.gz" "$stage"
+          ls -l "$stage.tar.gz" target/universal-apple-darwin/release/bundle/dmg/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundle
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            RadEAU-*-macos-universal.tar.gz
+          if-no-files-found: error
+
   publish:
-    needs: [plan, windows, linux]
+    needs: [plan, windows, linux, macos]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     env:
@@ -185,7 +241,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=$(find assets -type f \( -name '*.zip' -o -name '*.AppImage' -o -name '*.tar.gz' \) | sort)
+          files=$(find assets -type f \( -name '*.zip' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.dmg' \) | sort)
           echo "$files"
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [[ "$GITHUB_REF" != refs/tags/* ]]; then

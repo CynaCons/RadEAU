@@ -83,7 +83,7 @@ vi.mock("./desktop", () => ({
     {
       id: "libpcap",
       name: "libpcap",
-      enables: "Linux live capture",
+      enables: "Linux and macOS live capture",
       status: "not-applicable",
       version: null,
       path: null,

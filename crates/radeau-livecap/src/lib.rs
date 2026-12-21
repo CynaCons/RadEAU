@@ -88,13 +88,20 @@ impl std::error::Error for OpenError {}
 
 #[cfg(windows)]
 const NOT_INSTALLED: &str = "Npcap is not installed — install it from https://npcap.com/#download (leave 'Restrict Npcap driver's access to Administrators only' unchecked)";
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+const NOT_INSTALLED: &str =
+    "libpcap could not be loaded — macOS ships it in /usr/lib; check that the system library is intact";
+#[cfg(not(any(windows, target_os = "macos")))]
 const NOT_INSTALLED: &str =
     "libpcap is not installed — install the libpcap package for this Linux distribution";
 #[cfg(windows)]
 const NPCAP_RESTRICTED: &str = "Npcap is restricted to administrators — reinstall Npcap without that option or run RadEAU as administrator";
 #[cfg(target_os = "linux")]
 const LINUX_CAPS: &str = "run: sudo setcap cap_net_raw,cap_net_admin+eip <path to radeau>";
+/// MO-003: macOS captures through /dev/bpf*, which only root may open until
+/// the access_bpf group (Wireshark's ChmodBPF package) grants it.
+#[cfg(target_os = "macos")]
+const MACOS_BPF: &str = "no access to /dev/bpf* — install Wireshark's ChmodBPF package (adds you to the access_bpf group; log out and in), or run RadEAU with sudo";
 const NOT_FOUND: &str = "interface not found — refresh the interface list";
 const BUSY: &str = "device is in use by another capture";
 
@@ -132,6 +139,14 @@ fn remedy_for(message: &str, status: Option<i32>) -> &'static str {
         || lower.contains("permission denied")
     {
         return LINUX_CAPS;
+    }
+    #[cfg(target_os = "macos")]
+    if status == Some(ffi::PCAP_ERROR_PERM_DENIED)
+        || lower.contains("operation not permitted")
+        || lower.contains("permission denied")
+        || lower.contains("/dev/bpf")
+    {
+        return MACOS_BPF;
     }
     let _ = status;
     "live capture could not be opened — check the interface and capture-driver diagnostics"
@@ -291,6 +306,15 @@ mod tests {
             remedy_for("Operation not permitted", Some(ffi::PCAP_ERROR_PERM_DENIED)),
             LINUX_CAPS
         );
+        // MO-003: the BPF permission failure names ChmodBPF or sudo.
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            remedy_for(
+                "(cannot open BPF device) /dev/bpf0: Permission denied",
+                Some(ffi::PCAP_ERROR_PERM_DENIED)
+            ),
+            MACOS_BPF
+        );
     }
 
     #[test]
@@ -350,6 +374,13 @@ mod tests {
             Ok(_) => panic!("bogus capture device unexpectedly opened"),
             Err(error) => error,
         };
+        // MO-003: macOS opens /dev/bpf* before it looks up the interface, so
+        // without BPF access the permission remedy comes first.
+        #[cfg(target_os = "macos")]
+        if error.remedy() == MACOS_BPF {
+            eprintln!("no /dev/bpf access: the permission remedy comes before the lookup");
+            return;
+        }
         assert_eq!(error.remedy(), NOT_FOUND, "raw error: {}", error.message());
     }
 

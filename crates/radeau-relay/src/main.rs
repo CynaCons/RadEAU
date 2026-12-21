@@ -22,7 +22,8 @@ MODES (pick one):
     --raw <INTERFACE>     Inject whole frames (MACs, VLAN tag, IPs as configured)
                           through libpcap. Needs cap_net_raw on Linux:
                             sudo setcap cap_net_raw+ep $(command -v radeau-relay)
-                          or Npcap on Windows.
+                          Npcap on Windows, or /dev/bpf access on macOS
+                          (Wireshark's ChmodBPF, or run with sudo).
 
 OPTIONS:
     --listen <ADDR>       TCP address RadEAU connects to [default: 127.0.0.1:47800].
@@ -40,7 +41,7 @@ OPTIONS:
                           on any interface of this host the relay may open
                           (needs cap_net_raw,cap_net_admin on Linux:
                             sudo setcap cap_net_raw,cap_net_admin+ep $(command -v radeau-relay)
-                          ), with rules that drop or cut streams before they
+                          ; /dev/bpf access on macOS), with rules that drop or cut streams before they
                           are sent (see docs/relay.md).
     --list-interfaces     List interfaces usable with --raw or capture and exit.
     -h, --help            Show this help.

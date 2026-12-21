@@ -252,13 +252,42 @@ fn probe_libpcap() -> DependencyRow {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// MO-003: macOS ships libpcap in the dyld shared cache (no file on disk), so
+/// "installed" means it loads. Capturing also needs read access to /dev/bpf*,
+/// which only root has until Wireshark's ChmodBPF grants the access_bpf group.
+#[cfg(target_os = "macos")]
+fn probe_libpcap() -> DependencyRow {
+    let version = radeau_livecap::library_version().ok();
+    let bpf = Path::new("/dev/bpf0");
+    let readable = std::fs::File::open(bpf).is_ok();
+    let detail = if readable {
+        "Part of macOS. /dev/bpf* is readable by this user, so live capture can open interfaces."
+    } else {
+        "Part of macOS. Live capture needs read access to /dev/bpf*: install Wireshark's ChmodBPF package (it adds you to the access_bpf group; log out and in) or start RadEAU with sudo."
+    };
+    DependencyRow {
+        id: "libpcap",
+        name: "libpcap",
+        enables: "Live capture on a physical or virtual Ethernet adapter",
+        status: if version.is_some() {
+            "installed"
+        } else {
+            "missing"
+        },
+        version,
+        path: Some("/usr/lib/libpcap.A.dylib".into()),
+        detail: Some(detail.into()),
+        download_url: LIBPCAP_URL,
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn probe_libpcap() -> DependencyRow {
     not_applicable(
         "libpcap",
         "libpcap",
         "Live capture on a physical or virtual Ethernet adapter",
-        "Linux only",
+        "Linux and macOS only",
         LIBPCAP_URL,
     )
 }

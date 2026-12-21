@@ -20,6 +20,7 @@ pub mod ipv4;
 pub mod ipv6;
 pub mod sd;
 pub mod someip;
+pub mod timing;
 pub mod udp;
 
 pub const CRATE_NAME: &str = "radeau-proto";
