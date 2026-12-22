@@ -173,6 +173,15 @@ export class CatalogStore {
       return;
     }
     if (path === null) return;
+    await this.importPath(path);
+  }
+
+  /**
+   * Imports the ARXML at `path` (the dialog's pick or a dropped file, DM-004).
+   * Resolves false on rejection, which keeps the previous catalog and
+   * surfaces lastError.
+   */
+  async importPath(path: string): Promise<boolean> {
     try {
       const summary = await catalogImport(path);
       this.lastError = null;
@@ -185,8 +194,10 @@ export class CatalogStore {
       this.publish();
       // catalog:state from the core refreshes names + authoritative counts.
       void this.refreshModel();
+      return true;
     } catch (err) {
       this.setLastError(errMessage(err));
+      return false;
     }
   }
 

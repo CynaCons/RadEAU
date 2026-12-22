@@ -32,6 +32,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | HL- | Headless mode (`radeau-headless`) and the engine split | SRS_headless.md | 001–007 | 008 |
 | SC- | SOME/IP-SD client: subscriptions RadEAU sends (v0.1.76, v0.1.78) | SRS_sd_client.md | 001–014 | 015 |
 | MO- | macOS support: build, system libpcap, packaging (v0.1.79) | SRS_macos.md | 001–006 | 007 |
+| DM- | One-click demo and files dropped on the window (v0.1.80) | SRS_demo.md | 001–006 | 007 |
 
 ## E2E test numbers
 

@@ -19,6 +19,9 @@ name: Release
 #   - pushing a v* tag by hand: as before;
 #   - a pull request that changes this workflow: every platform is built and
 #     uploaded as run artifacts, nothing is published (MO-005).
+#   - "Run workflow" on any other branch: a preview build. The Windows zip,
+#     the Linux bundle and the macOS bundle are left as run artifacts to try
+#     by hand; nothing is published and no tag is made.
 # A version is published once: when its tag exists, pushes to main skip.
 
 on:
@@ -81,6 +84,8 @@ jobs:
             # No notes, no release: fail here, before an hour of builds.
             node scripts/release-notes.mjs "$tag" > /dev/null
           fi
+          # Preview: "Run workflow" on a branch builds without publishing.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then build=true; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"

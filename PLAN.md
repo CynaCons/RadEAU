@@ -589,6 +589,18 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] A real Mac: Gatekeeper first open, ChmodBPF route, a USB Ethernet adapter, WebGL2 on a real GPU: not checked [agent: claude]
 - [x] Version bump to 0.1.79; CHANGELOG section v0.1.79 [agent: claude]
 
+### v0.1.80 — One-click demo and file drop
+**Goal:** Constantin's launch-readiness spec (2026-12-20), section 1: a first-time user sees decoded SOME/IP signals plotted live in one click, with no terminal, from the Windows zip, the AppImage or the tarball; and the empty state says which files can be dropped. The simulator was a separate binary (`ecu-netsim`, absent from the bare AppImage) and the window took no dropped files at all. IDs: DM-001..DM-006 (new `SRS_demo.md`).
+- [x] ecu-netsim becomes a library + binary; `spawn_embedded` runs the built-in scenario on a background thread (monitor 5560, control 5561, free ports when taken) (DM-001) [agent: claude]
+- [x] `demo_start`: in-process simulator once per app run, embedded sensor-fusion catalog active (DM-001) [agent: claude]
+- [x] Try demo: ends an opened file or a running capture, starts a Simulator link capture, plots speeds and ranges in two panes, opens Signals (DM-001, DM-002) [agent: claude]
+- [x] Welcome panel on the stopped, empty Trace: Try demo, the droppable file kinds, Open capture / Import ARXML buttons (DM-003, DM-005) [agent: claude]
+- [x] Files dropped anywhere on the window: overlay while dragging, .pcap/.pcapng/.cap(.gz) open in the Trace, .arxml becomes the network description, result chip (DM-004) [agent: claude]
+- [x] Review fix: Start on a silent loopback Simulator link (the demo's remembered source after a restart) starts the in-process simulator there (DM-006) [agent: claude]
+- [x] Unit and render tests; desktop app on Linux: demo time to first plotted sample, drop of the fixture pcap and ARXML [agent: claude]
+- [ ] Windows zip by hand: Try demo, drop a pcap and an ARXML
+- [x] Version bump to 0.1.80 (v0.1.79 went to macOS support, merged first); CHANGELOG section v0.1.80 [agent: claude]
+
 ## v0.2 — Graphing
 
 > **Stale (2026-12-10).** The v0.2–v0.8 roadmap below predates the v0.1.x bench ladder; many of its unchecked tasks were built under v0.1.13–v0.1.47 and the rest are re-planned as v0.1.48–v0.1.67 above. Kept for history; do not build from it.
@@ -914,6 +926,6 @@ release.
 - Evaluate the autosar-data crate as a schema-aware importer backend (verify license compatibility first)
 - Windows NIC-driver VLAN stripping: document + detect (Intel/Realtek 'Priority & VLAN' / MonitorModeEnabled) so tagged frames reach Npcap on the pcap path — promote into v0.1.6 docs if users report it
 - Bootstrap captures: public or synthetic pcapng samples of VLAN-tagged and tunnelled traffic, and of tool-exported ARXML — settles VLAN, port, classic-vs-adaptive questions from the audit
-- ARXML import via window drag-drop (the picker and popover import landed in v0.1.8; drop-target UX pending)
+- ~~ARXML import via window drag-drop~~ built in v0.1.80 (DM-004)
 - Release-bundle E2E smoke phase (launch the built release exe against frontendDist, assert shell + a pcap replay) — release build compiles since v0.1.6, the phase itself is pending
 - Headless mode (`radeau --headless`): agents capture, record and replay through radeau-mcp with no window — for CI and overnight runs (deferred 2026-10-12: v0.1.15 ships the GUI-hosted bridge first)

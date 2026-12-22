@@ -12,6 +12,7 @@ use tauri::Manager;
 // Capture, decoding, recording, replay, rest-bus, DoIP and the automation
 // port live in the radeau-engine crate (HL-001); this crate is the window.
 mod commands;
+mod demo;
 // VU-032: Linux only. MO-001: on macOS the .app bundle carries the icon and
 // the dock entry; MO-004: it declares macOS 13 (tauri.conf.json
 // bundle.macOS), the web bundle targets its WKWebView (vite.config.ts
@@ -159,6 +160,8 @@ fn main() {
             commands::nodes_list,
             commands::sd_state,
             commands::ptp_state,
+            demo::demo_start,
+            demo::dropped_file_save,
         ])
         .build(tauri::generate_context!())
         .expect("error while building RadEAU");

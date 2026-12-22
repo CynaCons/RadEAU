@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde = { version = "1", features = ["derive"] }
 radeau-engine = { path = "../crates/radeau-engine" }
 radeau-proto = { path = "../crates/radeau-proto" }
 radeau-catalog = { path = "../crates/radeau-catalog" }
@@ -19,6 +20,8 @@ radeau-diagdb = { path = "../crates/radeau-diagdb" }
 radeau-restbus = { path = "../crates/radeau-restbus" }
 radeau-view = { path = "../crates/radeau-view" }
 tauri-plugin-dialog = "2"
+# DM-001: the demo runs the companion simulator in-process.
+ecu-netsim = { path = "../crates/ecu-netsim" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

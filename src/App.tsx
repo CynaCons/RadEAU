@@ -9,6 +9,7 @@ import { NavRail } from "./shell/NavRail";
 import { ViewHost } from "./shell/ViewHost";
 import { AboutDialog } from "./shell/AboutDialog";
 import { ReplayTimeBar } from "./shell/ReplayTimeBar";
+import { FileDropLayer } from "./shell/FileDropLayer";
 import { navigationStore } from "./shell/navigationStore";
 import { PerfZone } from "./runtime/perfProbe";
 import { useStoreSelector } from "./runtime/useStoreSelector";
@@ -59,6 +60,8 @@ export function App() {
         </Box>
       </Box>
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {/* DM-004: files dropped anywhere on the window. */}
+      <FileDropLayer />
     </ThemeProvider>
   );
 }

@@ -57,14 +57,15 @@ simulator.
    tarball, or the macOS `.dmg` and tarball from the
    [latest release](https://github.com/CynaCons/RadEAU/releases/latest),
    and unzip.
-2. Start the simulator next to the app — a PTP-synchronized SOME/IP
-   sensor-fusion network (camera, radar, lidar, dynamics, fusion):
-   `ecu-netsim --monitor-port 5560`
-3. Run `radeau`, choose **Settings › Interface › Simulator link**
-   (`127.0.0.1:5560`) and press **Start** in the app bar.
-4. Open **Trace** and expand a SOME/IP frame; drag signals from the
+2. Run `radeau` and press **Try demo** on the first screen. The app starts its
+   built-in simulator — a PTP-synchronized SOME/IP sensor-fusion network
+   (camera, radar, lidar, dynamics, fusion) — loads its ARXML and opens
+   **Signals** with decoded signals plotting live. No terminal needed.
+3. Open **Trace** and expand a SOME/IP frame; drag more signals from the
    **Signals** tree into the plot; look at **Protocols › SOME/IP-SD** and
    **PTP**.
+4. Drop your own `.pcap` / `.pcapng` capture or `.arxml` file anywhere on
+   the window to open it.
 5. Point it at your own network: install [Npcap](https://npcap.com/#download)
    on Windows, pick your NIC in **Settings › Interface**, and load your
    extract with **Import ARXML…** in the Trace view.

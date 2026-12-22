@@ -85,7 +85,9 @@ while it is connected.
 ## How to run
 
 1. Double-click \`radeau.exe\`.
-2. Optional local demo without a bench: in a terminal next to these files,
+2. Local demo without a bench: press **Try demo** on the first screen (the
+   simulator runs inside the app). Or run the simulator yourself, in a
+   terminal next to these files,
    \`\`\`
    ecu-netsim.exe --monitor-port 5560 --udp-target 127.0.0.1
    \`\`\`

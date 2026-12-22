@@ -128,8 +128,18 @@ fn rb031_relay_runs_the_schedule_and_applies_live_edits() {
     drain(&rx, 60);
     assert_eq!(drain(&rx, 150), Vec::<Vec<u8>>::new());
 
-    // Counters come back in Status records.
-    let status = client.status().expect("status pushed");
+    // Counters come back in Status records, pushed every STATUS_INTERVAL_MS
+    // by an ordinary thread: wait for the push that follows the one-shot
+    // send (on a loaded macOS runner it can come late) instead of reading
+    // whichever status arrived last.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let status = loop {
+        let status = client.status().expect("status pushed");
+        if status.messages.get(1).is_some_and(|m| m.sent >= 1) || Instant::now() >= deadline {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
     assert_eq!(status.messages.len(), 3);
     assert!(status.messages[0].sent >= 40, "{status:?}");
     assert_eq!(status.messages[1].sent, 1);

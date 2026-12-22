@@ -228,7 +228,8 @@ export const TRACE_STATE_PROBE = `(() => {
     tablePresent: !!table,
     rowCount: totalAttr != null ? Number(totalAttr) : 0,
     visibleRowCount: table ? table.querySelectorAll("tbody tr").length : 0,
-    emptyShown: !!q("trace-empty"),
+    // DM-003: a stopped, empty Trace shows the welcome panel instead.
+    emptyShown: !!q("trace-empty") || !!q("welcome-panel"),
     mode: table ? table.getAttribute("data-trace-mode") : null,
     cellFingerprint: cells.map((c) => c.textContent || "").join("|").slice(0, 800),
   };
