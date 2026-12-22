@@ -1,6 +1,7 @@
 # Design — CAN, CAN FD, DBC and LIN
 
-Design for review, 2026-12-22. No code yet. Requirements:
+Design, 2026-12-22. Approved to build: release 1 (v0.1.90 to v0.1.98), which
+cannot send. v0.1.99 onwards, LIN included, needs a new approval. Requirements:
 [SRS_can.md](SRS_can.md) (CN-) and [SRS_lin.md](SRS_lin.md) (LN-). Tasks:
 `PLAN.md` v0.1.90 to v0.1.105. Section 9 briefs each work package so it can be
 picked up from this file alone.
@@ -279,6 +280,11 @@ Checks: `npm run ci`, `npm run lint:trace`, `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets --locked -- -D warnings`. UI work needs a
 screenshot from the running app. Public text names no vendor or product; only
 synthetic data. One package is one pull request.
+
+A merge to `main` that changes the version in `package.json` publishes a release
+by itself. So v0.1.90 to v0.1.97 leave the version alone and collect their notes
+under "Unreleased" in the CHANGELOG; only the v0.1.98 pull request bumps it, and
+it is merged after Constantin has tried a build of it.
 
 ```mermaid
 flowchart TB
