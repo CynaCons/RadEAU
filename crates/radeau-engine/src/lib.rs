@@ -42,6 +42,7 @@ pub mod sd_client;
 pub mod sd_state;
 pub mod settings;
 pub mod signals;
+pub mod simctl;
 pub mod simlink;
 pub mod someip_stream;
 pub mod tcp_stream;

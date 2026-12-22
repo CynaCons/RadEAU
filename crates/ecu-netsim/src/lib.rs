@@ -14,6 +14,7 @@ mod control;
 mod diagnostic;
 mod faults;
 mod frames;
+mod fusion;
 mod gptp_clock;
 mod monitor;
 mod scenario;
@@ -37,7 +38,7 @@ use scenario::Scenario;
 use sim::{run, write_pcap};
 use std::{
     net::{Ipv4Addr, SocketAddr, TcpListener},
-    sync::{atomic::AtomicBool, mpsc, Arc},
+    sync::{atomic::AtomicBool, Arc},
 };
 use udp_emit::UdpEmitter;
 
@@ -114,9 +115,7 @@ pub fn cli_main() {
                     .map(|a| a.to_string())
                     .unwrap_or_default();
                 println!("control channel listening on {bound}");
-                let (tx, rx) = mpsc::channel();
-                control::start(listener, config.clone(), tx);
-                Some(rx)
+                Some(control::start(listener, config.clone()))
             }
             Err(e) => {
                 eprintln!(
@@ -183,16 +182,14 @@ pub fn spawn_embedded(monitor_port: u16, control_port: u16) -> std::io::Result<E
     };
     let listener = bind(monitor_port)?;
     let monitor = listener.local_addr()?;
-    let (control, calls) = match bind(control_port) {
+    let (control, link) = match bind(control_port) {
         Ok(control_listener) => {
             let addr = control_listener.local_addr().ok();
             let config = control::ControlConfig {
                 port: addr.map(|a| a.port()).unwrap_or(control_port),
                 ..control::ControlConfig::default()
             };
-            let (tx, rx) = mpsc::channel();
-            control::start(control_listener, config, tx);
-            (addr, Some(rx))
+            (addr, Some(control::start(control_listener, config)))
         }
         Err(_) => (None, None),
     };
@@ -200,7 +197,7 @@ pub fn spawn_embedded(monitor_port: u16, control_port: u16) -> std::io::Result<E
     let flag = running.clone();
     std::thread::Builder::new()
         .name("ecu-netsim".into())
-        .spawn(move || run(listener, &Scenario::builtin(), flag, &catalog, None, calls))?;
+        .spawn(move || run(listener, &Scenario::builtin(), flag, &catalog, None, link))?;
     Ok(Embedded {
         monitor,
         control,

@@ -59,8 +59,14 @@ fn rb_016_rest_bus_through_radeau_mcp() {
     let s1 = call("restbus_status", json!({}));
     let v1 = message(&s1, "Gateway_VehicleState");
     let sent1 = v1["sent"].as_u64().unwrap();
-    // 10 ms message, ~2 s: about 200 sends.
-    assert!((180..=215).contains(&sent1), "{v1}");
+    // 10 ms message: one send per cycle of the time it really ran (a busy
+    // machine sleeps longer than the 2 s asked for).
+    let ran_s = s1["elapsedS"].as_f64().unwrap();
+    assert!(ran_s >= 1.9, "{ran_s} s");
+    assert!(
+        (sent1 as f64 - ran_s * 100.0).abs() <= 2.0,
+        "{sent1} sends in {ran_s} s: {v1}"
+    );
     assert_eq!(v1["errors"], 0);
     // The virtual capture started with it and saw the frames.
     let cap = call("capture_status", json!({}));
@@ -117,7 +123,7 @@ fn rb_016_rest_bus_through_radeau_mcp() {
         total
     );
     eprintln!(
-        "RB-016: {sent1} sends of the 10 ms message in 2 s; {new_sends} at 50 ms in {waited:.3} s; total {total}"
+        "RB-016: {sent1} sends of the 10 ms message in {ran_s:.3} s; {new_sends} at 50 ms in {waited:.3} s; total {total}"
     );
 }
 

@@ -2,6 +2,7 @@
 //! ARP, ICMPv6 Router Solicitation and the runt frame.
 
 use crate::{
+    fusion::Fused,
     gptp_clock,
     topology::{Node, NODES},
 };
@@ -35,7 +36,9 @@ pub(crate) fn next_noise(state: &mut u64) -> u8 {
 /// Encodes only catalog-defined signal bytes; the fixed frame-size tail remains
 /// zero except for the PT-003 sample stamp (PTP-corrected node time) in its
 /// last 8 bytes when `stamp` is given. The seed only affects bounded latency
-/// jitter, never arbitrary bytes.
+/// jitter, never arbitrary bytes. `fused` (the fusion ECU only) replaces the
+/// values that depend on the sensors (NS-008).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn event(
     node: Node,
     method: u16,
@@ -44,13 +47,17 @@ pub(crate) fn event(
     ident: &mut u16,
     catalog: &Catalog,
     stamp: Option<u64>,
+    fused: Option<&Fused>,
 ) -> Vec<u8> {
     // NS-001: simulator events are fully serialized Ethernet II / IPv4 / UDP frames.
     let mut payload = vec![0u8; node.size];
     if let Some(event) = catalog.event(node.service, method) {
         let phase = session as f64 / 20.0;
         for signal in &event.signals {
-            let physical = waveform(signal, phase, rng);
+            let mut physical = waveform(signal, phase, rng);
+            if let Some(fused) = fused {
+                physical = fused.value(&signal.name, physical);
+            }
             encode_signal(signal, physical, &mut payload);
         }
     }

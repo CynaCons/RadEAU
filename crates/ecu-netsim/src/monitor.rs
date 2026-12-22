@@ -19,6 +19,19 @@ pub(crate) const QUEUE: usize = 4096;
 
 pub(crate) const HANDSHAKE: &str = "{\"link\":\"ecu-netsim-monitor\",\"version\":1,\"scenario\":\"sensor-fusion\",\"ports\":[{\"id\":1,\"name\":\"camera\",\"ip\":\"10.42.0.11\"},{\"id\":2,\"name\":\"radar\",\"ip\":\"10.42.0.12\"},{\"id\":3,\"name\":\"lidar\",\"ip\":\"10.42.0.13\"},{\"id\":4,\"name\":\"dynamics\",\"ip\":\"10.42.0.14\"},{\"id\":5,\"name\":\"fusion\",\"ip\":\"10.42.0.20\"},{\"id\":6,\"name\":\"tester\",\"ip\":\"10.42.0.99\"}]}\n";
 
+/// NS-007: the handshake line, naming the control channel's port when it has
+/// one that answers without a token.
+pub(crate) fn handshake(control_port: Option<u16>) -> String {
+    match control_port {
+        Some(port) => HANDSHAKE.replacen(
+            "\"ports\":",
+            &format!("\"controlPort\":{port},\"ports\":"),
+            1,
+        ),
+        None => HANDSHAKE.to_string(),
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Record {
     // PT-007: virtual switch timestamp in ns, serialized on the monitor link and pcap export.
@@ -37,6 +50,7 @@ pub(crate) fn accept(
     listener: &TcpListener,
     clients: &mut Vec<Client>,
     inject: &mpsc::SyncSender<Vec<u8>>,
+    handshake: &str,
 ) {
     loop {
         match listener.accept() {
@@ -56,7 +70,7 @@ pub(crate) fn accept(
                 // particular, a peer that does not read its handshake cannot
                 // delay either the virtual switch or other monitor clients.
                 let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE);
-                if tx.try_send(HANDSHAKE.as_bytes().to_vec()).is_ok() {
+                if tx.try_send(handshake.as_bytes().to_vec()).is_ok() {
                     thread::spawn(move || {
                         while let Ok(bytes) = rx.recv() {
                             if stream.write_all(&bytes).is_err() {
