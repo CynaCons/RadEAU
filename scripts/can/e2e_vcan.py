@@ -148,6 +148,19 @@ def recorded(directory):
     return frames
 
 
+def tshark_reads(directory, frames):
+    """CN-006: tshark opens a recording and finds every frame, warning nothing."""
+    path = next(os.path.join(directory, e) for e in sorted(os.listdir(directory)) if e.endswith(".pcapng"))
+    with open(path, "rb") as recording:
+        # Through a pipe: a confined tshark cannot open the workspace's files.
+        run = subprocess.run(["tshark", "-r", "-", "-T", "fields", "-e", "can.id"],
+                             stdin=recording, capture_output=True, text=True, timeout=60)
+    rows = run.stdout.splitlines()
+    warnings = [line for line in run.stderr.splitlines() if "Running as user" not in line]
+    check("tshark reads the recording", run.returncode == 0 and len(rows) == frames and not warnings,
+          rows=len(rows), want=frames, warnings=warnings)
+
+
 def start(rpc, mcp, directory):
     rpc.call("recording_start", {"path": os.path.join(directory, "capture.pcapng")})
     mcp.tool("capture_start",
@@ -186,6 +199,7 @@ def fidelity(rpc, mcp, senders, directory):
         want = [expected for _, expected in sent]
         check(f"frames on {name} arrive identical", got[name] == want,
               got=[p.hex() for p in got[name]], want=[p.hex() for p in want])
+    tshark_reads(directory, len(CHANNELS) * len(sent))
 
 
 def load(rpc, mcp, senders, directory, rate, seconds):

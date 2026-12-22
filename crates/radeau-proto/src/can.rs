@@ -112,6 +112,7 @@ mod tests {
         }
     }
 
+    /// CN-002.
     #[test]
     fn cn_002_byte_vectors() {
         let fd_data = [0x5A; 12];
@@ -167,6 +168,7 @@ mod tests {
         }
     }
 
+    /// CN-003.
     #[test]
     fn cn_003_short_and_over_long_records_are_refused() {
         assert_eq!(parse(&[0; 7]), Err(ParseError::Truncated));

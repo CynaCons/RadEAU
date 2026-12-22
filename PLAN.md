@@ -672,8 +672,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.98 — Release 1 of CAN: read, decode, plot, record
 **Goal:** One published release with CAN and DBC, unable to send. Test levels 1 to 5 of the design complete.
-- [ ] Full test campaign; every release 1 requirement Verified or named as open in the release notes
-- [ ] README and site: supported files and systems with their support labels, no vendor names
+- [x] Full test campaign; every release 1 requirement Verified or named as open in the release notes
+- [x] README and site: supported files and systems with their support labels, no vendor names
 - [ ] Constantin tries it on his own computer
 - [ ] Version bump, CHANGELOG, release
 

@@ -359,6 +359,74 @@ mod tests {
         assert!(fd.messages.iter().any(|m| m.fd && m.length == 64));
     }
 
+    /// CN-021.
+    #[test]
+    fn cn_021_every_message_and_signal_equals_cantools() {
+        let fields: Vec<serde_json::Value> =
+            serde_json::from_slice(&fixture("dbc-fields.json")).expect("fields");
+        let files = ["vehicle-chassis", "vehicle-powertrain-fd"];
+        let databases = files.map(|name| database(&format!("{name}.dbc")));
+        assert_eq!(
+            fields.len(),
+            databases.iter().map(|d| d.messages.len()).sum::<usize>()
+        );
+        for want in &fields {
+            let db = want["db"].as_str().unwrap();
+            let at = files.iter().position(|f| f.ends_with(db)).expect(db);
+            let id = u32::try_from(want["id"].as_u64().unwrap()).unwrap();
+            let frame = id
+                | if want["extended"] == true {
+                    0x8000_0000
+                } else {
+                    0
+                };
+            let message = databases[at]
+                .messages
+                .iter()
+                .find(|m| m.frame == frame)
+                .unwrap_or_else(|| panic!("{want}"));
+            let name = &message.name;
+            assert_eq!(want["name"], name.as_str());
+            assert_eq!(want["length"], u64::from(message.length), "{name}");
+            assert_eq!(want["fd"], message.fd, "{name}");
+            assert_eq!(want["sender"].as_str(), message.sender.as_deref(), "{name}");
+            let cycle = want["cycle"].as_u64().filter(|&c| c > 0);
+            assert_eq!(cycle, message.cycle_ms.map(u64::from), "{name}");
+            let text = |c: Option<&str>| c.unwrap_or_default().to_string();
+            assert_eq!(
+                text(want["comment"].as_str()),
+                text(message.comment.as_deref()),
+                "{name}"
+            );
+            let signals = want["signals"].as_array().unwrap();
+            assert_eq!(signals.len(), message.signals.len(), "{name}");
+            for want in signals {
+                let signal = message
+                    .signals
+                    .iter()
+                    .find(|s| want["name"] == s.name.as_str())
+                    .unwrap_or_else(|| panic!("{name}: {want}"));
+                let of = format!("{name}.{}", signal.name);
+                if let Some(bits) = signal.bits {
+                    assert_eq!(want["bits"], u64::from(bits.bit_len), "{of}");
+                } else {
+                    assert_eq!(want["bits"], signal.byte_len as u64 * 8, "{of}");
+                }
+                assert_eq!(want["factor"].as_f64(), Some(signal.factor), "{of}");
+                assert_eq!(want["offset"].as_f64(), Some(signal.offset), "{of}");
+                assert_eq!(want["unit"], signal.unit.as_str(), "{of}");
+                let choices: std::collections::BTreeMap<i64, String> = want["choices"]
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(k, v)| (k.parse().unwrap(), v.as_str().unwrap().to_string()))
+                    .collect();
+                assert_eq!(choices, signal.value_table, "{of}");
+            }
+        }
+    }
+
+    /// CN-022.
     #[test]
     fn cn_022_each_planted_error_is_a_diagnostic_and_the_rest_loads() {
         let (db, diagnostics) = from_dbc_bytes("broken", &fixture("broken.dbc")).expect("import");

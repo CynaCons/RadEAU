@@ -1,6 +1,6 @@
 # RadEAU
 
-**Measure, simulate and diagnose Automotive Ethernet, in one free tool.**
+**Measure, simulate and diagnose Automotive Ethernet, and read CAN, in one free tool.**
 RadEAU is not another trace viewer: it is a measurement, simulation and
 diagnostics suite. Drop in your AUTOSAR ARXML and SOME/IP becomes named
 signals; plot every sample on the GPU; simulate the rest-bus; test ECUs over
@@ -22,6 +22,10 @@ Linux and macOS, MIT licensed.
   relay. 29 protocol classes with layered dissection; SOME/IP payloads become
   named signals with units and compu texts, straight from the ARXML extract
   (service-based and signal-based events, E2E, SecOC, SOME/IP-TP).
+- **CAN and CAN FD with your DBC, read-only.** Frames in the same Trace and
+  plots as Ethernet, decoded with DBC files: bus load, error frames and each
+  message's cycle and gaps, and the senders of each bus in the network view.
+  RadEAU cannot send on a CAN bus yet.
 - **Signals, every sample, on the GPU.** A WebGL2 plot that never
   decimates, with split panes, cursors, sample-and-hold, FFT and CSV export.
   Replays follow a playhead.
@@ -36,7 +40,7 @@ Linux and macOS, MIT licensed.
   E2E Profile 6 and SecOC, edited live, on a NIC, a virtual bus or a remote
   relay.
 - **Built for agents and test benches.** A free, open-source MCP server
-  (91 methods) lets Claude Code, Codex or any MCP client capture, replay,
+  (92 methods) lets Claude Code, Codex or any MCP client capture, replay,
   query the trace, plot signals, send UDS, drive the rest-bus and trigger
   faults in the simulator, while you watch it happen in the UI. A headless binary runs the same engine on a
   bench machine with no screen.
@@ -75,8 +79,9 @@ No simulator at hand? **Settings › Interface › pcap file** replays the bundl
 
 ## What it doesn't do yet
 
-- Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no bus-interface
-  hardware from tool vendors.
+- CAN is read-only: no sending and no rest-bus on CAN. No LIN or FlexRay.
+  Live Ethernet and CAN in the same session is not possible (a recording
+  that holds both opens).
 - ARXML: imports AUTOSAR Adaptive extracts (R19-11 and later; signal-based
   events from R22-11) and Classic System Descriptions (R4.0 and later,
   through the SoAd PDU routes), built against the AUTOSAR schema and tested
@@ -101,6 +106,19 @@ changes in [CHANGELOG.md](CHANGELOG.md).
 - Software specifications: [docs/](docs/) (`SRS_<functionality>.md`)
 - Implementation plan: [PLAN.md](PLAN.md)
 - Contributing and reporting problems: [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## CAN support
+
+| What | Where | Status |
+|---|---|---|
+| pcap and pcapng with SocketCAN frames, ASC and BLF logs, `candump -L` logs | Windows, Linux, macOS | Tested on synthetic files |
+| Live capture through SocketCAN (`can*`, `vcan*`), classical and FD | Linux | Tested on virtual channels |
+| Live capture from an adapter | Windows, macOS | Not supported yet |
+| Sending | all | Not supported yet |
+
+No adapter has been checked on real hardware. CAN databases are DBC files.
+Where a file or source states no bit rate, bus load assumes 500 kbit/s and
+2 Mbit/s and says so.
 
 ## Download
 
@@ -217,7 +235,7 @@ statistics, export decoded JSONL. Specification:
 The running app serves a loopback automation endpoint (`127.0.0.1:5555`);
 `radeau-mcp` (shipped next to `radeau` in the release zip / tarball, built with
 `cargo build --release -p radeau-mcp`) is the MCP server an agent talks to over
-stdio, with 91 methods. Start RadEAU first, then register the bridge with your agent:
+stdio, with 92 methods. Start RadEAU first, then register the bridge with your agent:
 
 Claude Code:
 

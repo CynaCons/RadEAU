@@ -129,6 +129,39 @@ def decode_vectors(databases):
     return vectors
 
 
+def dbc_fields(databases):
+    """CN-021: what cantools reads of every message and signal."""
+    out = []
+    for db_name, db in databases.items():
+        for message in db.messages:
+            out.append(
+                {
+                    "db": db_name,
+                    "id": message.frame_id,
+                    "extended": message.is_extended_frame,
+                    "name": message.name,
+                    "length": message.length,
+                    "fd": message.is_fd,
+                    "sender": message.senders[0] if message.senders else None,
+                    "cycle": message.cycle_time,
+                    "comment": message.comment,
+                    "signals": [
+                        {
+                            "name": s.name,
+                            "bits": s.length,
+                            "factor": s.conversion.scale,
+                            "offset": s.conversion.offset,
+                            "unit": s.unit or "",
+                            "comment": s.comment,
+                            "choices": {str(k): str(v) for k, v in (s.conversion.choices or {}).items()},
+                        }
+                        for s in sorted(message.signals, key=lambda s: s.name)
+                    ],
+                }
+            )
+    return out
+
+
 # --- the drive: a schedule of frames ----------------------------------------
 
 
@@ -346,6 +379,8 @@ def generate(folder):
     vectors = decode_vectors(databases)
     lines = ",\n".join(json.dumps(v, separators=(",", ":")) for v in vectors)
     (folder / "decode-vectors.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8")
+    fields = ",\n".join(json.dumps(m, separators=(",", ":"), ensure_ascii=False) for m in dbc_fields(databases))
+    (folder / "dbc-fields.json").write_text(f"[\n{fields}\n]\n", encoding="utf-8")
     (folder / "can-classic.pcap").write_bytes(pcap(classic_capture(databases)))
     (folder / "can-fd.pcapng").write_bytes(pcapng([("can1", LINK_CAN)], [(0, t, d) for t, d in fd_records(databases)]))
     (folder / "mixed-eth-can.pcapng").write_bytes(mixed_capture(databases))

@@ -136,6 +136,8 @@
     </div>
 
     <div class="grid">
+      <div class="card"><h3>CAN and CAN FD</h3><p>Open CAN captures and logs, decode them with DBC files and
+        plot beside SOME/IP; bus load, error frames and message cycles. Read-only for now.</p></div>
       <div class="card"><h3>Never decimates</h3><p>The WebGL2 plot draws every captured sample, with
         split panes, cursors, sample-and-hold, FFT and CSV export.</p></div>
       <div class="card"><h3>Record and replay</h3><p>pcapng recording with rotation, replay with play,
@@ -147,7 +149,7 @@
 
   <section id="agents">
     <h2>Built to be driven by an agent</h2>
-    <p class="sub">Register the bundled open-source MCP server (91 methods) with Claude Code, Codex or any MCP client. The agent
+    <p class="sub">Register the bundled open-source MCP server (92 methods) with Claude Code, Codex or any MCP client. The agent
       can capture, record, replay, query and filter the trace, plot signals, send UDS and run the
       rest-bus. Everything it does shows in the UI, and an Agent chip tells you it is connected.</p>
 <pre>claude mcp add radeau -- /path/to/RadEAU/radeau-mcp
@@ -166,23 +168,24 @@
     <h2>Where it fits</h2>
     <p class="sub">A packet viewer shows you frames. A licensed vehicle-network suite measures,
       simulates and diagnoses, per seat. RadEAU does the second job for Automotive Ethernet, free,
-      on any laptop. It does not cover CAN, LIN or FlexRay yet.</p>
+      on any laptop. It reads CAN and CAN FD but cannot send on them yet, and does not cover LIN or FlexRay.</p>
     <table>
       <tr><th></th><th>Packet viewer</th><th>Licensed network suite</th><th>RadEAU</th></tr>
       <tr><td>Price</td><td>Free</td><td>Per seat, often tied to hardware</td><td>Free, MIT</td></tr>
       <tr><td>SOME/IP payloads decoded from your ARXML</td><td>Hand-written dissector config</td><td>Yes</td><td>Yes</td></tr>
       <tr><td>Signal plots</td><td>No</td><td>Yes</td><td>Yes, every sample</td></tr>
       <tr><td>DoIP tester, rest-bus</td><td>No</td><td>Yes</td><td>Yes</td></tr>
-      <tr><td>CAN, LIN, FlexRay</td><td>Some</td><td>Yes</td><td>Not yet</td></tr>
-      <tr><td>AI agent access</td><td>Community add-ons</td><td>Varies by vendor and licence</td><td>Free, open-source MCP server, 91 methods</td></tr>
+      <tr><td>CAN and CAN FD with DBC</td><td>Some</td><td>Yes</td><td>Read and plot; live on Linux only, tested on virtual channels</td></tr>
+      <tr><td>Sending on CAN, LIN, FlexRay</td><td>No</td><td>Yes</td><td>Not yet</td></tr>
+      <tr><td>AI agent access</td><td>Community add-ons</td><td>Varies by vendor and licence</td><td>Free, open-source MCP server, 92 methods</td></tr>
     </table>
   </section>
 
   <section>
     <h2>What it doesn't do yet</h2>
     <ul class="limits">
-      <li>Ethernet only: no CAN, CAN FD, LIN or FlexRay, and no bus-interface hardware from tool
-        vendors.</li>
+      <li>CAN is read-only: files on every system, live capture through SocketCAN on Linux (tested on
+        virtual channels, no adapter checked on hardware). No sending, no LIN, no FlexRay.</li>
       <li>Imports AUTOSAR Adaptive extracts (R19-11 and later) and Classic System Descriptions
         (R4.0 and later), built against the AUTOSAR schema and tested on synthetic extracts.
         Classic secured, container and multiplexed PDUs and transformer-serialized signals are

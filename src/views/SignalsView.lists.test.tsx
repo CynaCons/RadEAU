@@ -7,6 +7,7 @@ import { SIGNAL_DRAG_TYPE } from "../graph/ChartPane";
 import { plotStore } from "../graph/plotState";
 import { panelWidthsSetting, paneSplitSetting } from "../graph/signalsSettings";
 import { PLOTTED_DRAG_TYPE } from "../graph/signalLists";
+import { canServices } from "../runtime/canServices";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService } from "../runtime/desktop";
 import { signalId, type PlotSignal } from "../runtime/signalSeries";
@@ -58,10 +59,10 @@ function dragEvent(type: string, data: Record<string, string>, effectAllowed = "
   return ev;
 }
 
-async function render() {
+async function render(services: CatalogService[] = catalog()) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   (window as unknown as Record<string, unknown>)["__TAURI_INTERNALS__"] = {};
-  catalogStore.applyModelForTest({ loaded: true, source: "test.arxml", services: catalog() });
+  catalogStore.applyModelForTest({ loaded: true, source: "test.arxml", services });
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -83,6 +84,21 @@ afterEach(async () => {
 });
 
 describe("SignalsView side lists", () => {
+  it("CN-030: a CAN database is listed as a group beside the services, with its signals", async () => {
+    const database = {
+      id: 1,
+      name: "vehicle-chassis",
+      messages: [{ frame: 0x100, name: "VehicleMotion", signals: [sig("YawRate")] }],
+    } as unknown as Parameters<typeof canServices>[0][number];
+    const { container, root } = await render([...catalog(), ...canServices([database])]);
+    cleanup = async () => act(async () => {
+      suspendView("signals");
+      root.unmount();
+    });
+    expect(container.textContent).toContain("vehicle-chassis");
+    expect(container.textContent).toContain("CAN1 msg");
+  });
+
   it("search narrows to names containing every word; Escape restores the list (GR-011)", async () => {
     const { root, q } = await render();
     cleanup = async () => act(async () => {

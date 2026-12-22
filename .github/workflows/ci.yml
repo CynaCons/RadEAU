@@ -72,6 +72,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p radeau-headless -p radeau-mcp
+      - name: tshark
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
       - name: Capture on vcan0 and vcan1
         run: scripts/e2e-can.sh
 

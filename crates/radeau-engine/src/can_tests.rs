@@ -138,6 +138,7 @@ fn cn_012_can_fields_filter_the_trace() {
     assert_eq!(query(&state, "ip").total, 0);
 }
 
+/// CN-005.
 #[test]
 fn cn_005_capture_interfaces_become_channels() {
     let state = ring_of("mixed-eth-can.pcapng");
@@ -170,6 +171,7 @@ fn cn_013_the_detail_lists_the_header_fields() {
     assert!(value("Data").is_some_and(|d| d.starts_with("AB AB")));
 }
 
+/// CN-004.
 #[test]
 fn cn_004_a_minute_of_two_buses_stays_in_the_ring() {
     const FRAMES: u64 = 240_000;
