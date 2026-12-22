@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 16 · Planned 35 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 23 · Planned 28 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -76,18 +76,18 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-005 | Implemented | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/frameModel.ts` | — |
 | CN-006 | Implemented | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and r… | `crates/radeau-engine/src/recording.rs`<br>`crates/radeau-pcap/src/lib.rs` | — |
 | CN-007 | Planned | ASC, BLF and candump `-L` logs open like a capture file. Objects RadEAU does not read are counted by kind a… | — | — |
-| CN-010 | Implemented | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/wireCodes.ts` | `crates/radeau-engine/src/bus_tests.rs` |
+| CN-010 | Implemented | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/runtime/traceStore.ts`<br>`src/runtime/wireCodes.ts` | `crates/radeau-engine/src/bus_tests.rs` |
 | CN-011 | Implemented | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An… | `crates/radeau-engine/src/msgstats.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`src/runtime/frameModel.ts` | `crates/radeau-engine/src/can_tests.rs` |
 | CN-012 | Implemented | The Trace filter accepts `can.id`, `can.channel`, `can.fd`, `can.dlc`, `can.error` and `can.name`, in the U… | `crates/radeau-engine/src/filter_expr.rs`<br>`src/runtime/filterExpr.ts` | `src/runtime/filterExpr.test.ts` |
-| CN-013 | Implemented | Expanding a CAN row shows the header fields, the data bytes and, with a DBC, the decoded signal table used … | `crates/radeau-engine/src/dissect.rs` | — |
-| CN-020 | Planned | A DBC file imports by menu, by drop on the window and by `catalog_import`. A loaded ARXML stays active: ARX… | — | — |
-| CN-021 | Planned | Import covers messages (11 and 29-bit, FD lengths), senders, signals of 1 to 64 bits in both byte orders, s… | — | — |
-| CN-022 | Planned | A signal outside its message, a duplicate identifier, an unknown multiplexer or a multiplexer loop is a dia… | — | — |
-| CN-023 | Planned | Decoded raw and physical values equal cantools for every vector, including signals that span nine bytes; a … | — | — |
-| CN-024 | Planned | Each database applies to all channels or to the channels the user picks; when two databases describe the sa… | — | — |
-| CN-025 | Planned | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | — | — |
-| CN-030 | Planned | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | — | — |
-| CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | `crates/radeau-engine/src/rows.rs` | — |
+| CN-013 | Implemented | Expanding a CAN row shows the header fields, the data bytes and, with a DBC, the decoded signal table used … | `crates/radeau-engine/src/dissect.rs` | `crates/radeau-engine/src/can_tests.rs` |
+| CN-020 | Implemented | A DBC file imports by menu, by drop on the window and by `catalog_import`. A loaded ARXML stays active: ARX… | `crates/radeau-catalog/src/dbc.rs`<br>`crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/catalog.rs`<br>`src/runtime/catalogStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/fileDrop.ts`<br>`src/views/CanDatabaseList.tsx` | — |
+| CN-021 | Implemented | Import covers messages (11 and 29-bit, FD lengths), senders, signals of 1 to 64 bits in both byte orders, s… | `crates/radeau-catalog/src/dbc.rs` | — |
+| CN-022 | Implemented | A signal outside its message, a duplicate identifier, an unknown multiplexer or a multiplexer loop is a dia… | `crates/radeau-catalog/src/dbc.rs`<br>`crates/radeau-engine/src/catalog.rs` | — |
+| CN-023 | Implemented | Decoded raw and physical values equal cantools for every vector, including signals that span nine bytes; a … | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/dbc.rs` |
+| CN-024 | Implemented | Each database applies to all channels or to the channels the user picks; when two databases describe the sa… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/catalogStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameModel.ts`<br>`src/views/CanDatabaseList.tsx` | `crates/radeau-engine/src/can_tests.rs`<br>`src/views/CanDatabaseList.render.test.tsx` |
+| CN-025 | Implemented | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | `crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/settings.rs` | `crates/radeau-engine/src/can_tests.rs` |
+| CN-030 | Implemented | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/catalogStore.ts`<br>`src/views/SignalsView.tsx` | — |
+| CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | `crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/rows.rs` | — |
 | CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
 | CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
 | CN-040 | Planned | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | — | — |
@@ -553,7 +553,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (9): CN-002, CN-003, CN-004, CN-005, CN-006, CN-013, MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (12): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 

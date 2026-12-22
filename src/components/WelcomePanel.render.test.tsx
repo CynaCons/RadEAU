@@ -67,7 +67,7 @@ describe("WelcomePanel", () => {
     expect(zone?.textContent).toContain(".pcap .pcapng");
     expect(zone?.textContent).toContain(".arxml");
     expect(q(el, "welcome-open-capture")?.textContent).toBe("Open capture…");
-    expect(q(el, "welcome-import-arxml")?.textContent).toBe("Import ARXML…");
+    expect(q(el, "welcome-import-arxml")?.textContent).toBe("Import ARXML or DBC…");
   });
 
   it("dm_003 shows the start in progress and a failure", () => {

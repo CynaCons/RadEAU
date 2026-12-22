@@ -9,7 +9,9 @@ use std::{
 };
 
 mod classic;
+mod dbc;
 mod signal_based;
+pub use dbc::{decode_dbc_text, from_dbc_bytes};
 
 pub const MAX_ARXML_BYTES: usize = 64 * 1024 * 1024;
 
@@ -206,6 +208,19 @@ pub struct Signal {
     /// fixed offset.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<Step>,
+    /// CN-023: present only while another signal selects it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mux: Option<Mux>,
+}
+
+/// A multiplexed signal's condition. The selector is held by value, so a
+/// nested multiplexer is a chain and a loop cannot exist.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Mux {
+    pub selector: Box<Signal>,
+    /// Inclusive raw values of the selector.
+    pub ranges: Vec<(u64, u64)>,
 }
 fn one() -> f64 {
     1.0
@@ -366,6 +381,50 @@ pub(crate) fn deployment_eventgroups<'a>(
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     pub services: Vec<Service>,
+    /// CN-020: CAN databases, next to the one ARXML; the first that knows an
+    /// identifier on a channel decodes it (CN-024).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub databases: Vec<FrameDb>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FrameDbKind {
+    #[default]
+    Dbc,
+}
+
+/// The messages of one DBC file.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameDb {
+    /// Stable while the database is loaded; signal keys name it.
+    pub id: u16,
+    pub name: String,
+    /// The file it came from; empty for text given inline.
+    pub source: String,
+    pub kind: FrameDbKind,
+    /// The CAN channels it applies to; all when absent (CN-024).
+    pub channels: Option<Vec<u8>>,
+    pub nodes: Vec<String>,
+    pub messages: Vec<BusMessage>,
+}
+
+/// One message of a [`FrameDb`].
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BusMessage {
+    /// The CAN identifier; bit 31 set for a 29-bit one, as in DBC files.
+    pub frame: u32,
+    pub name: String,
+    pub length: u8,
+    pub fd: bool,
+    pub cycle_ms: Option<u32>,
+    pub sender: Option<String>,
+    pub comment: Option<String>,
+    pub signals: Vec<Signal>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub signal_comments: BTreeMap<String, String>,
 }
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1603,6 +1662,7 @@ impl<'a> Layout<'a, '_> {
             bitfield: c.bitfield,
             bits: None,
             steps: self.steps.clone(),
+            mux: None,
         });
         self.at += len;
     }
@@ -1631,6 +1691,7 @@ impl<'a> Layout<'a, '_> {
             bitfield: c.bitfield,
             bits: Some(slice),
             steps: self.steps.clone(),
+            mux: None,
         });
         self.bits += usize::from(width);
     }
@@ -1904,6 +1965,7 @@ fn apply_e2e(signals: &mut Vec<Signal>, e2e: &E2eProtection) {
             bitfield: Vec::new(),
             bits: None,
             steps: Vec::new(),
+            mux: None,
         })
         .collect();
     let at = first_shifted.unwrap_or(signals.len());
@@ -2468,7 +2530,13 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         m.severity = Severity::Info;
         ds.insert(0, m);
     }
-    Ok((Catalog { services }, ds))
+    Ok((
+        Catalog {
+            services,
+            databases: Vec::new(),
+        },
+        ds,
+    ))
 }
 
 /// Reads `b` as an unsigned integer in `order`.
@@ -2558,6 +2626,14 @@ fn walk(steps: &[Step], payload: &[u8], pos: &mut usize, end: &mut usize) -> Opt
 /// counted bytes behind its length field. `None` when the message does not
 /// carry the whole field (missing, never partial: SP-005, SP-035).
 fn field<'p>(s: &Signal, payload: &'p [u8]) -> Option<&'p [u8]> {
+    if let Some(mux) = &s.mux {
+        // CN-023: a signal that is not selected is missing in this message.
+        let selector = &mux.selector;
+        let value = raw_bits(selector, field(selector, payload)?)?;
+        if !mux.ranges.iter().any(|(a, b)| (*a..=*b).contains(&value)) {
+            return None;
+        }
+    }
     let (mut pos, mut end) = (0usize, payload.len());
     walk(&s.steps, payload, &mut pos, &mut end)?;
     let at = pos.checked_add(s.byte_offset)?;
@@ -2577,7 +2653,7 @@ fn field<'p>(s: &Signal, payload: &'p [u8]) -> Option<&'p [u8]> {
         Some(b)
             if b.bit_len == 0
                 || usize::from(b.bit_offset) + usize::from(b.bit_len) > s.byte_len * 8
-                || s.byte_len > 8 =>
+                || s.byte_len > 16 =>
         {
             None
         }
@@ -2590,19 +2666,29 @@ fn field<'p>(s: &Signal, payload: &'p [u8]) -> Option<&'p [u8]> {
 /// The raw bits of a numeric signal, a bit slice sign-extended to 64 bits
 /// when its base type is signed (SP-022).
 fn raw_bits(s: &Signal, bytes: &[u8]) -> Option<u64> {
-    let u = read_uint(bytes, s.byte_order);
     let Some(b) = s.bits else {
-        return Some(u);
+        return Some(read_uint(bytes, s.byte_order));
     };
-    if matches!(s.base, BaseType::F32 | BaseType::F64 | BaseType::String) {
-        return None;
+    match s.base {
+        BaseType::F32 if b.bit_len != 32 => return None,
+        BaseType::F64 if b.bit_len != 64 => return None,
+        BaseType::String => return None,
+        _ => {}
     }
+    // CN-023: a 64-bit signal that starts inside a byte spans nine bytes.
+    let u = match s.byte_order {
+        ByteOrder::Big => bytes.iter().fold(0u128, |v, &x| v << 8 | u128::from(x)),
+        ByteOrder::Little => bytes
+            .iter()
+            .rev()
+            .fold(0u128, |v, &x| v << 8 | u128::from(x)),
+    };
     let lsb = match s.byte_order {
         ByteOrder::Big => bytes.len() * 8 - usize::from(b.bit_offset) - usize::from(b.bit_len),
         ByteOrder::Little => usize::from(b.bit_offset),
     };
     let width = u32::from(b.bit_len);
-    let v = (u >> lsb) & (u64::MAX >> (64 - width));
+    let v = (u >> lsb) as u64 & (u64::MAX >> (64 - width.min(64)));
     let signed = matches!(
         s.base,
         BaseType::I8 | BaseType::S16 | BaseType::I32 | BaseType::I64
@@ -2751,7 +2837,59 @@ pub fn decode_scaled(s: &Signal, payload: &[u8]) -> Option<f64> {
     Some(raw * s.factor + s.offset)
 }
 
+/// Signal sources are `(service, event)` pairs. SOME/IP ones are 16-bit; a
+/// CAN database's group is `CAN_SOURCE_BASE + database id`, and its events
+/// are the messages' identifiers (bit 31 for 29-bit).
+pub const CAN_SOURCE_BASE: u32 = 0x1_0000;
+
+/// The signals of one SOME/IP event or one CAN message.
+#[derive(Debug, Clone, Copy)]
+pub struct SignalGroup<'a> {
+    pub service: u32,
+    pub event: u32,
+    pub service_name: &'a str,
+    pub event_name: &'a str,
+    pub signals: &'a [Signal],
+}
+
 impl Catalog {
+    /// CN-030: every group of signals a plot can name, ARXML first.
+    pub fn signal_groups(&self) -> impl Iterator<Item = SignalGroup<'_>> {
+        let events = self.services.iter().flat_map(|s| {
+            s.events.iter().map(move |e| SignalGroup {
+                service: u32::from(s.service_id),
+                event: u32::from(e.event_id),
+                service_name: &s.name,
+                event_name: &e.name,
+                signals: &e.signals,
+            })
+        });
+        let messages = self.databases.iter().flat_map(|db| {
+            db.messages.iter().map(move |m| SignalGroup {
+                service: CAN_SOURCE_BASE + u32::from(db.id),
+                event: m.frame,
+                service_name: &db.name,
+                event_name: &m.name,
+                signals: &m.signals,
+            })
+        });
+        events.chain(messages)
+    }
+
+    /// CN-024: the message `frame` (bit 31 = 29-bit) on CAN channel
+    /// `channel`, and the database that decodes it: the first that applies.
+    pub fn message(&self, channel: u8, frame: u32) -> Option<(&FrameDb, &BusMessage)> {
+        self.databases
+            .iter()
+            .filter(|db| db.channels.as_ref().is_none_or(|c| c.contains(&channel)))
+            .find_map(|db| {
+                db.messages
+                    .iter()
+                    .find(|m| m.frame == frame)
+                    .map(|m| (db, m))
+            })
+    }
+
     pub fn event(&self, service_id: u16, event_id: u16) -> Option<&Event> {
         self.services
             .iter()
@@ -2957,6 +3095,7 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
             bitfield: Vec::new(),
             bits: None,
             steps: Vec::new(),
+            mux: None,
         };
         assert_eq!(
             decode(&[mk(BaseType::I32)], &(-7i32).to_be_bytes())[0].raw_dec,
@@ -2984,6 +3123,7 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
             bitfield: Vec::new(),
             bits: None,
             steps: Vec::new(),
+            mux: None,
         };
         assert!(decode(std::slice::from_ref(&signal), &[0]).is_empty());
         let decoded = decode(&[signal], &[0, 0x01, 0x2c]);
@@ -3019,6 +3159,7 @@ MapHorizon#1202@1|HorizonSegment#8001[SegmentId@0:U16:1:0:,SpeedLimit@2:U8:1:0:k
                 bitfield: Vec::new(),
                 bits: None,
                 steps: Vec::new(),
+                mux: None,
             };
             let payload = [0x00, 0x3f, 0x80, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
             // SP-031: both byte orders agree with the detail path.
@@ -3213,6 +3354,7 @@ Objects[0].Class@24:U8,Objects[1].PosX@25:S16,Objects[1].Class@27:U8,Crc@284:U16
             bitfield: Vec::new(),
             bits: None,
             steps: Vec::new(),
+            mux: None,
         }];
         signals.push(Signal {
             name: "B".into(),

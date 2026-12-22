@@ -84,7 +84,7 @@ import {
 import { nearestIndex } from "../graph/viewport";
 import { CompuScalePanel } from "../graph/CompuScalePanel";
 import { valueLabel, valueTableOf, type ValueTable } from "../graph/valueLabels";
-import { catalogStore } from "../runtime/catalogStore";
+import { catalogStore, CAN_SOURCE_BASE } from "../runtime/catalogStore";
 import type { CatalogService, SignalKey } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
@@ -93,6 +93,12 @@ import { pressedBarSx } from "../theme/stateCues";
 
 const hex4 = (v: number) => `0x${v.toString(16).toUpperCase().padStart(4, "0")}`;
 const hexKey = (v: number) => v.toString(16).padStart(4, "0");
+/** CN-030: a CAN identifier as written: 3 hex digits, or 8 for a 29-bit one. */
+function canIdLabel(frame: number, format: "hex" | "dec"): string {
+  const id = frame % 0x8000_0000;
+  if (format === "dec") return String(id);
+  return `0x${id.toString(16).toUpperCase().padStart(frame >= 0x8000_0000 ? 8 : 3, "0")}`;
+}
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 /** VU-040: "Not restored, not in the network description any more:" and one path per line. */
@@ -441,13 +447,13 @@ function SignalExplorer(props: {
                 {svc.name}
               </Typography>
               <Typography sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary", ...fixedCellSx }}>
-                {fmtId(svc.serviceId)}
+                {svc.serviceId >= CAN_SOURCE_BASE ? "CAN" : fmtId(svc.serviceId)}
               </Typography>
               <Typography
                 data-testid={`signals-explorer-service-count-${svcHex}`}
                 sx={{ ...monoSx, fontSize: 11, color: "var(--text-tertiary)", ...fixedCellSx }}
               >
-                {events.length} ev
+                {events.length} {svc.serviceId >= CAN_SOURCE_BASE ? "msg" : "ev"}
               </Typography>
             </ButtonBase>
             {svcOpen
@@ -482,7 +488,9 @@ function SignalExplorer(props: {
                         <Typography
                           sx={{ ml: "auto", ...monoSx, fontSize: 12, color: "text.secondary", ...fixedCellSx }}
                         >
-                          {fmtId(ev.eventId)}
+                          {svc.serviceId >= CAN_SOURCE_BASE
+                            ? canIdLabel(ev.eventId, format)
+                            : fmtId(ev.eventId)}
                         </Typography>
                       </ButtonBase>
                       {evOpen

@@ -117,7 +117,7 @@ export function FileDropLayer() {
               Drop to open
             </Typography>
             <Typography sx={{ fontSize: 14, color: "var(--text-secondary)", mt: 0.5 }}>
-              .pcap / .pcapng: the capture opens in the Trace · .arxml: the network description
+              .pcap / .pcapng: the capture opens in the Trace · .arxml: the network description · .dbc: a CAN database
             </Typography>
           </Box>
         </Box>

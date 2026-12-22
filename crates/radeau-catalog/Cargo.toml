@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+can-dbc = "10.0.0"
 quick-xml = "0.42"
 serde = { version = "1", features = ["derive"] }
 

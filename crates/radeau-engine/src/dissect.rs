@@ -365,10 +365,27 @@ pub fn dissect_bus(
     }
     let mut layers = Vec::new();
     let mut payload_offset = 0;
+    let mut decoded = None;
     match (bus.kind, can::parse(wire)) {
         (BusKind::Can, Ok(frame)) => {
             payload_offset = can::HEADER_LEN;
-            layers.push(can_layer(bus, &frame));
+            let mut layer = can_layer(bus, &frame);
+            // CN-013: the database's name and signals.
+            let id = frame.id | if frame.extended { 1 << 31 } else { 0 };
+            let known = catalog
+                .filter(|_| !frame.error && !frame.remote)
+                .and_then(|c| c.message(bus.channel, id));
+            if let Some((db, message)) = known {
+                layer.summary = format!("{} · {}", message.name, layer.summary);
+                layer.fields.push(field(
+                    "Message",
+                    format!("{} ({})", message.name, db.name),
+                    0,
+                    4,
+                ));
+                decoded = Some(radeau_catalog::decode(&message.signals, frame.data));
+            }
+            layers.push(layer);
         }
         (BusKind::Can, Err(error)) => layers.push(malformed("CAN", error)),
         _ => layers.push(FrameLayer {
@@ -385,7 +402,7 @@ pub fn dissect_bus(
         payload_offset,
         layers,
         bytes: wire.iter().map(|b| format!("{b:02X}")).collect(),
-        decoded: None,
+        decoded,
     }
 }
 

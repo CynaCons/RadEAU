@@ -93,6 +93,8 @@ fn main() {
             commands::catalog_import,
             commands::catalog_reload,
             commands::catalog_diagnostics,
+            commands::catalog_database_remove,
+            commands::catalog_database_channels,
             commands::diag_db_import,
             commands::diag_db_status,
             commands::diag_services,

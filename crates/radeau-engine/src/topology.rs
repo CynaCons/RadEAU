@@ -751,6 +751,7 @@ mod tests {
             0,
         );
         let catalog = Catalog {
+            databases: Vec::new(),
             services: vec![radeau_catalog::Service {
                 service_id: 0x1101,
                 name: "FrontCamera".into(),

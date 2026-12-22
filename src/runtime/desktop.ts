@@ -629,10 +629,30 @@ export interface CatalogService {
   eventgroups?: CatalogEventgroup[];
 }
 
+/** CN-020: one message of a CAN database. `frame` has bit 31 set for a 29-bit identifier. */
+export interface CatalogBusMessage {
+  frame: number;
+  name: string;
+  length: number;
+  signals: CatalogSignal[];
+}
+
+/** CN-020: a loaded DBC file. */
+export interface CatalogDatabase {
+  id: number;
+  name: string;
+  source: string;
+  /** CN-024: the CAN channels it applies to; all when absent. */
+  channels?: number[] | null;
+  messages: CatalogBusMessage[];
+}
+
 export interface CatalogModel {
   loaded: boolean;
   source: string;
   services: CatalogService[];
+  /** Absent from older cores. */
+  databases?: CatalogDatabase[];
 }
 
 export type CatalogSourceKind = "embedded" | "file" | "env";
@@ -652,6 +672,8 @@ export interface CatalogImportSummary {
   services: number;
   signals: number;
   diagnostics: CatalogDiagnostic[];
+  /** CN-020: set when a DBC file was imported. */
+  database?: { id: number; name: string };
 }
 
 export interface CatalogStateEvent {
@@ -747,9 +769,19 @@ export function catalogDiagnostics(): Promise<CatalogDiagnostic[]> {
   return invoke<CatalogDiagnostic[]>("catalog_diagnostics");
 }
 
+/** CN-020: removes a CAN database. */
+export function catalogDatabaseRemove(id: number): Promise<void> {
+  return invoke<void>("catalog_database_remove", { id });
+}
+
+/** CN-024: the CAN channels a database applies to; null is every channel. */
+export function catalogDatabaseChannels(id: number, channels: number[] | null): Promise<void> {
+  return invoke<void>("catalog_database_channels", { id, channels });
+}
+
 /**
- * Native open dialog for `.arxml`. Returns null on cancel; rejects when the
- * dialog cannot run (browser / plugin unavailable).
+ * Native open dialog for `.arxml` and `.dbc`. Returns null on cancel; rejects
+ * when the dialog cannot run (browser / plugin unavailable).
  */
 export async function pickArxmlFile(): Promise<string | null> {
   if (!isDesktop()) {
@@ -759,7 +791,7 @@ export async function pickArxmlFile(): Promise<string | null> {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
-      filters: [{ name: "AUTOSAR", extensions: ["arxml"] }],
+      filters: [{ name: "AUTOSAR or CAN database", extensions: ["arxml", "dbc"] }],
     });
     if (typeof selected === "string") return selected;
     return null;

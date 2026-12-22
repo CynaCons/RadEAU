@@ -257,6 +257,7 @@ WebView localStorage (`radeau.*`).
 | Rest-bus config last loaded, edits included (VU-031; snapshot in `restbus-last.json`) | `restbus.last` | none | core at start |
 | Network description file (VU-031) | `catalogPath` | embedded example | core at start, 1st |
 | Diagnostic database file (VU-037) | `diagDbPath` | none | core at start, 2nd |
+| CAN databases (CN-025) | `canDatabases` | none | core at start, after the network description |
 | Settings › Recording › recordings folder (CP-033) | `recording.dir` | app data folder | core at start |
 | Settings › Recording › rotation size (CP-033) | `recording.rotateMib` | no rotation | core at start |
 | DoIP saved connections (DG-008) | `doip.connections` | none | core at start |

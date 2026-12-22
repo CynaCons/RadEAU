@@ -824,8 +824,8 @@ fn signal_samples_schema() -> Value {
                     "type": "object",
                     "required": ["service", "event", "signal"],
                     "properties": {
-                        "service": { "type": "integer", "minimum": 0, "maximum": 65535 },
-                        "event": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                        "service": { "type": "integer", "minimum": 0, "maximum": 131_071 },
+                        "event": { "type": "integer", "minimum": 0, "maximum": 4_294_967_295_u32 },
                         "signal": { "type": "string", "description": "Signal name as catalog_signals lists it" }
                     }
                 }
@@ -923,8 +923,8 @@ fn plot_signal_ref_schema() -> Value {
                 "type": "object",
                 "required": ["service", "event", "signal"],
                 "properties": {
-                    "service": { "type": "integer", "minimum": 0, "maximum": 65535 },
-                    "event": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "service": { "type": "integer", "minimum": 0, "maximum": 131_071 },
+                    "event": { "type": "integer", "minimum": 0, "maximum": 4_294_967_295_u32 },
                     "signal": { "type": "string", "description": "Signal name as catalog_signals lists it" },
                     "visible": { "type": "boolean", "description": "false plots the signal hidden (its eye off); default true" }
                 }
@@ -998,8 +998,8 @@ fn catalog_signals_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "serviceId": { "type": "integer", "minimum": 0, "maximum": 65535 },
-            "eventId": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "serviceId": { "type": "integer", "minimum": 0, "maximum": 131_071 },
+            "eventId": { "type": "integer", "minimum": 0, "maximum": 4_294_967_295_u32 },
             "name": { "type": "string", "description": "Case-insensitive substring of Service.Event.Signal" },
             "limit": { "type": "integer", "minimum": 1, "maximum": 20000, "description": "Maximum signals returned (default 500)" }
         },
@@ -1604,17 +1604,17 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "catalog_import",
-        description: "Import a network description (AUTOSAR ARXML: an adaptive communication extract, or a classic System Description whose SOME/IP PDU routes lead to I-signal I-PDUs) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
+        description: "Import a network description (AUTOSAR ARXML: an adaptive communication extract, or a classic System Description whose SOME/IP PDU routes lead to I-signal I-PDUs) from `path` or inline `text` and make it the active catalog for decoding, analysis and the rest-bus. A .dbc file (or inline DBC text) is added beside the ARXML instead, as a CAN database named after the file. Returns the source, service and signal counts and every import diagnostic. A failed import returns an error naming the first error diagnostics and keeps the previously active catalog.",
         schema: catalog_import_schema,
     },
     MethodSpec {
         name: "catalog_status",
-        description: "Active catalog: loaded, source, counts, errors/warnings, last import error, the first 200 diagnostics, and per service its id, instance, interface version, methods and events (event id, kind, byte order, payload length, whether the layout is complete, signal count, E2E profile/data id/offset).",
+        description: "Active catalog: loaded, source, counts, errors/warnings, last import error, the first 200 diagnostics, and per service its id, instance, interface version, methods and events (event id, kind, byte order, payload length, whether the layout is complete, signal count, E2E profile/data id/offset). `databases` lists the CAN databases with their channels and counts.",
         schema: empty_object_schema,
     },
     MethodSpec {
         name: "catalog_signals",
-        description: "Signal layout of the active catalog, filtered by serviceId, eventId and/or a name substring of Service.Event.Signal: per event the byte order, payload length and E2E protection, and per signal its name (element path), byteOffset, byteLen, base type, byteOrder, factor, offset, unit, value table and bitfield. E2E header fields are the leading E2E_* signals.",
+        description: "Signal layout of the active catalog, filtered by serviceId, eventId and/or a name substring of Service.Event.Signal (CAN: Database.Message.Signal, serviceId 65536 plus the database id, eventId the identifier with bit 31 set for a 29-bit one): per event the byte order, payload length and E2E protection, and per signal its name (element path), byteOffset, byteLen, base type, byteOrder, factor, offset, unit, value table and bitfield. E2E header fields are the leading E2E_* signals.",
         schema: catalog_signals_schema,
     },
     MethodSpec {
@@ -1624,7 +1624,7 @@ const METHODS: &[MethodSpec] = &[
     },
     MethodSpec {
         name: "signal_subscribe",
-        description: "Subscribe to up to 64 catalog signals (paths Service.Event.Signal or {service, event, signal}) of the live capture or replay: RadEAU then pushes their newly decoded values, at most one update per minIntervalMs (default 100 ms), keeping the latest value per signal. Returns the subscription id `sub`, intervalMs and the resolved signals with units. Read the updates with signal_poll; end with signal_unsubscribe. Values are the same as signal_samples on the retained frames; only frames arriving after the call are reported.",
+        description: "Subscribe to up to 64 catalog signals (paths Service.Event.Signal, for CAN Database.Message.Signal, or {service, event, signal}) of the live capture or replay: RadEAU then pushes their newly decoded values, at most one update per minIntervalMs (default 100 ms), keeping the latest value per signal. Returns the subscription id `sub`, intervalMs and the resolved signals with units. Read the updates with signal_poll; end with signal_unsubscribe. Values are the same as signal_samples on the retained frames; only frames arriving after the call are reported.",
         schema: signal_subscribe_schema,
     },
     MethodSpec {

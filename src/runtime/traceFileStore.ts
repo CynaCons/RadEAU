@@ -16,7 +16,7 @@ import {
   type FilePage,
   type ReplayInfo,
 } from "./desktop";
-import { projectRow, type TraceFrame } from "./frameModel";
+import { onCanNames, projectRow, renameCanRow, type TraceFrame } from "./frameModel";
 import { sessionStore } from "./sessionStore";
 import type { DisplayRows } from "./traceDisplay";
 import {
@@ -167,6 +167,8 @@ export class TraceFileStore {
   constructor(private readonly readPage: PageReader = traceFilePage, listen = true) {
     this.snapshot = this.build();
     if (listen) {
+      // CN-010: pages read before a DBC was loaded take its names.
+      onCanNames(() => this.renameCanRows());
       // TR-025: replay_open (Recorder, a dropped file or an agent) lists the file.
       onReplayOpened((info) => this.open(info));
       // CP-044: a closed file leaves the Trace (no "List file" offer either).
@@ -310,6 +312,19 @@ export class TraceFileStore {
     const d = await traceFileDistinct({ path: this.path, column });
     const rows = projectPage(d);
     return distinctValues(rows, column, d.counts);
+  }
+
+  private renameCanRows(): void {
+    let changed = false;
+    for (const [page, rows] of this.pages) {
+      const next = rows.map(renameCanRow);
+      if (next.every((row, i) => row === rows[i])) continue;
+      this.pages.set(page, next);
+      changed = true;
+    }
+    if (!changed) return;
+    this.version += 1;
+    this.publish();
   }
 
   private reset(): void {

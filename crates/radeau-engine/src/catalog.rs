@@ -12,7 +12,16 @@ struct Inner {
     source: String,
     kind: String,
     diagnostics: Vec<Diagnostic>,
+    /// CN-022: each CAN database's import diagnostics, by its id.
+    database_diagnostics: std::collections::BTreeMap<u16, Vec<Diagnostic>>,
     last_error: Option<String>,
+}
+impl Inner {
+    fn all_diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.diagnostics
+            .iter()
+            .chain(self.database_diagnostics.values().flatten())
+    }
 }
 pub struct CatalogState {
     inner: RwLock<Inner>,
@@ -23,6 +32,8 @@ pub struct CatalogModel {
     loaded: bool,
     source: String,
     services: Vec<radeau_catalog::Service>,
+    /// CN-020: the CAN databases, with their messages and signals.
+    databases: Vec<radeau_catalog::FrameDb>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +42,35 @@ pub struct CatalogImport {
     services: usize,
     signals: usize,
     diagnostics: Vec<Diagnostic>,
+    /// CN-020: set when a DBC file was imported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database: Option<DatabaseSummary>,
+}
+impl CatalogImport {
+    pub fn database_id(&self) -> Option<u16> {
+        self.database.as_ref().map(|d| d.id)
+    }
+}
+/// One loaded CAN database, for `catalog_status`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSummary {
+    pub id: u16,
+    pub name: String,
+    pub source: String,
+    pub channels: Option<Vec<u8>>,
+    pub messages: usize,
+    pub signals: usize,
+}
+fn summary(db: &radeau_catalog::FrameDb) -> DatabaseSummary {
+    DatabaseSummary {
+        id: db.id,
+        name: db.name.clone(),
+        source: db.source.clone(),
+        channels: db.channels.clone(),
+        messages: db.messages.len(),
+        signals: db.messages.iter().map(|m| m.signals.len()).sum(),
+    }
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,9 +101,9 @@ pub struct ImportParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SignalQuery {
     #[serde(default)]
-    pub service_id: Option<u16>,
+    pub service_id: Option<u32>,
     #[serde(default)]
-    pub event_id: Option<u16>,
+    pub event_id: Option<u32>,
     /// Case-insensitive substring of `Service.Event.Signal`.
     #[serde(default)]
     pub name: Option<String>,
@@ -111,13 +151,14 @@ pub struct CatalogStatus {
     /// The first 200 import diagnostics.
     diagnostics: Vec<Diagnostic>,
     services: Vec<ServiceSummary>,
+    databases: Vec<DatabaseSummary>,
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventSignals {
-    service_id: u16,
+    service_id: u32,
     service: String,
-    event_id: u16,
+    event_id: u32,
     event: String,
     byte_order: radeau_catalog::ByteOrder,
     payload_length: usize,
@@ -138,6 +179,46 @@ pub struct SignalsResult {
     events: Vec<EventSignals>,
 }
 
+pub enum DatabaseChange {
+    Remove,
+    Channels(Option<Vec<u8>>),
+}
+/// CN-024: the identifiers of database `at` that an earlier one decodes on a
+/// channel both apply to.
+fn shadowed(databases: &[radeau_catalog::FrameDb], at: usize) -> Vec<Diagnostic> {
+    let db = &databases[at];
+    let overlaps = |other: &radeau_catalog::FrameDb| match (&db.channels, &other.channels) {
+        (Some(a), Some(b)) => a.iter().any(|c| b.contains(c)),
+        _ => true,
+    };
+    db.messages
+        .iter()
+        .filter_map(|m| {
+            let (first, theirs) = databases[..at]
+                .iter()
+                .filter(|other| overlaps(other))
+                .find_map(|other| {
+                    let found = other.messages.iter().find(|o| o.frame == m.frame)?;
+                    Some((other, found))
+                })?;
+            Some(Diagnostic {
+                severity: Severity::Warn,
+                path: format!("{}.{}", db.name, m.name),
+                message: format!(
+                    "identifier 0x{:X} is already {}.{}, which is first in the list and decodes it",
+                    m.frame & 0x1fff_ffff,
+                    first.name,
+                    theirs.name
+                ),
+            })
+        })
+        .collect()
+}
+fn is_dbc(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dbc"))
+}
 fn counts(c: &Catalog) -> (usize, usize) {
     (
         c.services.len(),
@@ -174,6 +255,7 @@ fn embedded() -> Inner {
             source: SOURCE.into(),
             kind: "embedded".into(),
             diagnostics,
+            database_diagnostics: Default::default(),
             last_error: None,
         },
         Err(e) => Inner {
@@ -182,6 +264,7 @@ fn embedded() -> Inner {
             source: SOURCE.into(),
             kind: "embedded".into(),
             diagnostics: vec![],
+            database_diagnostics: Default::default(),
             last_error: Some(e.to_string()),
         },
     }
@@ -224,6 +307,7 @@ impl CatalogState {
             loaded: i.loaded,
             source: i.source.clone(),
             services: i.catalog.services.clone(),
+            databases: i.catalog.databases.clone(),
         }
     }
     fn event(&self) -> CatalogEvent {
@@ -236,14 +320,12 @@ impl CatalogState {
             source: i.source.clone(),
             source_kind: i.kind.clone(),
             errors: i
-                .diagnostics
-                .iter()
+                .all_diagnostics()
                 .filter(|d| d.severity == Severity::Error)
                 .count()
                 + usize::from(i.last_error.is_some()),
             warnings: i
-                .diagnostics
-                .iter()
+                .all_diagnostics()
                 .filter(|d| d.severity == Severity::Warn)
                 .count(),
             last_error: i.last_error.clone(),
@@ -265,9 +347,13 @@ impl CatalogState {
                     services,
                     signals,
                     diagnostics: diagnostics.clone(),
+                    database: None,
                 };
                 if let Ok(mut i) = self.inner.write() {
+                    // CN-020: CAN databases stay beside a new ARXML.
+                    let databases = std::mem::take(&mut i.catalog.databases);
                     i.catalog = catalog;
+                    i.catalog.databases = databases;
                     i.loaded = true;
                     i.source = source;
                     i.kind = kind.into();
@@ -284,6 +370,85 @@ impl CatalogState {
             }
         }
     }
+    /// CN-020: adds a DBC file beside the ARXML, or replaces the database
+    /// read from the same source. A refused file changes nothing (CN-022).
+    pub fn add_database(&self, source: &str, bytes: &[u8]) -> Result<CatalogImport, String> {
+        // A signal path is `Database.Message.Signal`: no dots in the name.
+        let name = std::path::Path::new(source).file_stem().map_or_else(
+            || "database".into(),
+            |s| s.to_string_lossy().replace('.', "_"),
+        );
+        let parsed = radeau_catalog::from_dbc_bytes(&name, bytes).map_err(|e| e.message);
+        let mut i = self.inner.write().map_err(|e| e.to_string())?;
+        let (mut db, diagnostics) = match parsed {
+            Ok(ok) => ok,
+            Err(e) => {
+                i.last_error = Some(e.clone());
+                return Err(e);
+            }
+        };
+        db.source = source.to_string();
+        let databases = &mut i.catalog.databases;
+        let same = databases.iter().position(|d| d.source == source);
+        match same {
+            Some(at) => {
+                db.id = databases[at].id;
+                db.channels = databases[at].channels.clone();
+                databases[at] = db;
+            }
+            None => {
+                db.id = databases.iter().map(|d| d.id + 1).max().unwrap_or(1);
+                databases.push(db);
+            }
+        }
+        let at = same.unwrap_or(databases.len() - 1);
+        let mut diagnostics = diagnostics;
+        diagnostics.extend(shadowed(databases, at));
+        let database = summary(&databases[at]);
+        i.database_diagnostics
+            .insert(database.id, diagnostics.clone());
+        let (services, signals) = counts(&i.catalog);
+        i.loaded = true;
+        i.last_error = None;
+        Ok(CatalogImport {
+            source: source.to_string(),
+            services,
+            signals,
+            diagnostics,
+            database: Some(database),
+        })
+    }
+    /// Removes a CAN database, or sets the channels it applies to.
+    pub fn change_database(&self, id: u16, change: DatabaseChange) -> Result<(), String> {
+        let mut i = self.inner.write().map_err(|e| e.to_string())?;
+        let databases = &mut i.catalog.databases;
+        let at = databases
+            .iter()
+            .position(|d| d.id == id)
+            .ok_or_else(|| format!("no CAN database {id}"))?;
+        match change {
+            DatabaseChange::Remove => {
+                databases.remove(at);
+                i.database_diagnostics.remove(&id);
+            }
+            DatabaseChange::Channels(channels) => databases[at].channels = channels,
+        }
+        Ok(())
+    }
+    /// The file and channels of each database read from a file (CN-025).
+    pub fn database_files(&self) -> Vec<(String, Option<Vec<u8>>)> {
+        self.inner
+            .read()
+            .map(|i| {
+                i.catalog
+                    .databases
+                    .iter()
+                    .filter(|d| !d.source.is_empty())
+                    .map(|d| (d.source.clone(), d.channels.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
     /// DM-001: makes the embedded sensor-fusion catalog active again (the
     /// demo's simulator follows it). Not remembered for the next start.
     pub fn use_embedded(&self, app: &Engine) -> Result<CatalogImport, String> {
@@ -295,6 +460,13 @@ impl CatalogState {
     /// AU-012: the automation `catalog_import`, from a file or inline text.
     pub fn import_blocking(&self, params: ImportParams) -> Result<CatalogImport, String> {
         let (source, kind, result) = match (params.path, params.text) {
+            (Some(path), None) if is_dbc(&path) => {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+                return self.add_database(&path, &bytes);
+            }
+            (None, Some(text)) if text.trim_start().starts_with("VERSION") => {
+                return self.add_database("inline.dbc", text.as_bytes());
+            }
             (Some(path), None) => {
                 let result = std::fs::read(&path)
                     .map_err(|e| format!("{path}: {e}"))
@@ -319,9 +491,9 @@ impl CatalogState {
             errors: event.errors,
             warnings: event.warnings,
             last_error: event.last_error,
+            databases: i.catalog.databases.iter().map(summary).collect(),
             diagnostics: i
-                .diagnostics
-                .iter()
+                .all_diagnostics()
                 .take(MAX_STATUS_DIAGNOSTICS)
                 .cloned()
                 .collect(),
@@ -366,50 +538,60 @@ impl CatalogState {
         let mut events = Vec::new();
         let mut total = 0usize;
         let mut truncated = false;
-        for s in &i.catalog.services {
-            if q.service_id.is_some_and(|id| id != s.service_id) {
+        // CN-031: ARXML events, then the messages of the CAN databases.
+        for group in i.catalog.signal_groups() {
+            if q.service_id.is_some_and(|id| id != group.service)
+                || q.event_id.is_some_and(|id| id != group.event)
+            {
                 continue;
             }
-            for e in &s.events {
-                if q.event_id.is_some_and(|id| id != e.event_id) {
-                    continue;
-                }
-                let signals: Vec<radeau_catalog::Signal> = e
-                    .signals
-                    .iter()
-                    .filter(|sig| {
-                        needle.as_ref().is_none_or(|n| {
-                            format!("{}.{}.{}", s.name, e.name, sig.name)
-                                .to_lowercase()
-                                .contains(n.as_str())
-                        })
+            let signals: Vec<radeau_catalog::Signal> = group
+                .signals
+                .iter()
+                .filter(|sig| {
+                    needle.as_ref().is_none_or(|n| {
+                        format!("{}.{}.{}", group.service_name, group.event_name, sig.name)
+                            .to_lowercase()
+                            .contains(n.as_str())
                     })
-                    .cloned()
-                    .collect();
-                if signals.is_empty() && needle.is_some() {
-                    continue;
-                }
-                if total + signals.len() > limit {
-                    truncated = true;
-                    break;
-                }
-                total += signals.len();
-                events.push(EventSignals {
-                    service_id: s.service_id,
-                    service: s.name.clone(),
-                    event_id: e.event_id,
-                    event: e.name.clone(),
-                    byte_order: e.byte_order,
-                    payload_length: e.payload_length,
-                    layout_complete: e.layout_complete,
-                    e2e: e.e2e.clone(),
-                    pdu: e.pdu.clone(),
-                    signals,
-                });
+                })
+                .cloned()
+                .collect();
+            if signals.is_empty() && needle.is_some() {
+                continue;
             }
-            if truncated {
+            if total + signals.len() > limit {
+                truncated = true;
                 break;
             }
+            total += signals.len();
+            let event = u16::try_from(group.service)
+                .ok()
+                .zip(u16::try_from(group.event).ok())
+                .and_then(|(s, e)| i.catalog.event(s, e));
+            events.push(EventSignals {
+                service_id: group.service,
+                service: group.service_name.to_string(),
+                event_id: group.event,
+                event: group.event_name.to_string(),
+                byte_order: event.map(|e| e.byte_order).unwrap_or_default(),
+                payload_length: match event {
+                    Some(e) => e.payload_length,
+                    None => i
+                        .catalog
+                        .databases
+                        .iter()
+                        .find(|d| {
+                            radeau_catalog::CAN_SOURCE_BASE + u32::from(d.id) == group.service
+                        })
+                        .and_then(|d| d.messages.iter().find(|m| m.frame == group.event))
+                        .map_or(0, |m| usize::from(m.length)),
+                },
+                layout_complete: event.is_none_or(|e| e.layout_complete),
+                e2e: event.and_then(|e| e.e2e.clone()),
+                pdu: event.and_then(|e| e.pdu.clone()),
+                signals,
+            });
         }
         Ok(SignalsResult {
             loaded: i.loaded,
@@ -432,6 +614,19 @@ pub fn emit_initial(state: &CatalogState, app: &Engine) {
 }
 pub fn catalog_model(state: State<CatalogState>) -> CatalogModel {
     state.model()
+}
+/// CN-024: removes a CAN database or sets its channels, and remembers it.
+pub fn catalog_database_change(
+    id: u16,
+    change: DatabaseChange,
+    state: State<CatalogState>,
+    app: Engine,
+) -> Result<(), String> {
+    state.change_database(id, change)?;
+    app.state::<crate::settings::SettingsState>()
+        .remember_databases(state.database_files());
+    state.emit(&app);
+    Ok(())
 }
 pub fn catalog_load(state: State<CatalogState>, app: Engine) {
     if let Ok(mut i) = state.inner.write() {
@@ -458,6 +653,17 @@ pub async fn catalog_import(
     state: State<'_, CatalogState>,
     app: Engine,
 ) -> Result<CatalogImport, String> {
+    if is_dbc(&path) {
+        let out = std::fs::read(&path)
+            .map_err(|e| format!("{path}: {e}"))
+            .and_then(|bytes| state.add_database(&path, &bytes));
+        state.emit(&app);
+        if out.is_ok() {
+            app.state::<crate::settings::SettingsState>()
+                .remember_databases(state.database_files());
+        }
+        return out;
+    }
     let result = import_path(PathBuf::from(&path)).await;
     let out = state.install(path.clone(), "file", result);
     state.emit(&app);
@@ -481,7 +687,9 @@ pub async fn catalog_reload(
             Ok((catalog, diagnostics)) => {
                 let (services, signals) = counts(&catalog);
                 if let Ok(mut i) = state.inner.write() {
+                    let databases = std::mem::take(&mut i.catalog.databases);
                     i.catalog = catalog;
+                    i.catalog.databases = databases;
                     i.diagnostics = diagnostics.clone();
                     i.last_error = None
                 }
@@ -491,6 +699,7 @@ pub async fn catalog_reload(
                     services,
                     signals,
                     diagnostics,
+                    database: None,
                 })
             }
             Err(e) => {
@@ -510,7 +719,7 @@ pub fn catalog_diagnostics(state: State<CatalogState>) -> Vec<Diagnostic> {
     state
         .inner
         .read()
-        .map(|i| i.diagnostics.clone())
+        .map(|i| i.all_diagnostics().cloned().collect())
         .unwrap_or_default()
 }
 
