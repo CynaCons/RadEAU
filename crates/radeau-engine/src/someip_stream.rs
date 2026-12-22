@@ -153,10 +153,12 @@ impl SomeIpStreams {
     /// Cheap pre-filter on a classified frame: could it matter here?
     pub fn wants(frame: &crate::frame::GenFrame) -> bool {
         use crate::codes::{PROTO_SOMEIP, PROTO_TCP, SOMEIP_TY_FLAG_TCP, SOMEIP_TY_FLAG_TP};
-        (frame.proto == PROTO_SOMEIP
-            && frame.msg_type != crate::codes::SOMEIP_TY_OTHER
-            && frame.msg_type & (SOMEIP_TY_FLAG_TP | SOMEIP_TY_FLAG_TCP) != 0)
-            || frame.proto == PROTO_TCP
+        // CN-001: only Ethernet frames carry SOME/IP.
+        frame.bus.is_ethernet()
+            && ((frame.proto == PROTO_SOMEIP
+                && frame.msg_type != crate::codes::SOMEIP_TY_OTHER
+                && frame.msg_type & (SOMEIP_TY_FLAG_TP | SOMEIP_TY_FLAG_TCP) != 0)
+                || frame.proto == PROTO_TCP)
     }
 
     /// One frame, `t_ns` its capture time.

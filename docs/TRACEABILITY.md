@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 6 · Planned 45 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 8 · Planned 43 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -69,12 +69,12 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
-| CN-001 | Planned | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | — | — |
+| CN-001 | Implemented | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/frame.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/topology.rs` | `crates/radeau-engine/src/bus_tests.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` |
 | CN-002 | Planned | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | — | — |
 | CN-003 | Planned | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | — | — |
 | CN-004 | Planned | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | — | — |
 | CN-005 | Planned | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | — | — |
-| CN-006 | Planned | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and r… | — | — |
+| CN-006 | Implemented | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and r… | `crates/radeau-engine/src/recording.rs`<br>`crates/radeau-pcap/src/lib.rs` | — |
 | CN-007 | Planned | ASC, BLF and candump `-L` logs open like a capture file. Objects RadEAU does not read are counted by kind a… | — | — |
 | CN-010 | Planned | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | — | — |
 | CN-011 | Planned | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An… | — | — |
@@ -553,7 +553,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (3): MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (4): CN-006, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 

@@ -257,6 +257,7 @@ mod tests {
 
     fn someip(svc: u16, method: u16, src_ip: u32) -> GenFrame {
         GenFrame {
+            bus: Default::default(),
             idx: 0,
             t_s: 0.0,
             dir: 1,

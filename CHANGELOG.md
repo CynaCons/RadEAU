@@ -7,6 +7,10 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU_<version>_universal.dmg` plus `RadEAU-<version>-macos-universal.tar.gz`
 (macOS), built by the release workflow.
 
+## Unreleased
+
+- **Groundwork for CAN (CN-001, CN-006).** Every frame now carries its bus kind (Ethernet, CAN or LIN) and a channel number from the source to the Trace buffer, the recorder and replay, and everything that reads Ethernet headers ignores frames of another bus. Recordings can hold one pcapng interface per channel; an Ethernet recording is byte for byte what it was. The simulator link's version 2 carries the bus, and version 1 is still accepted. Nothing visible changes yet: no source delivers CAN frames until the next steps.
+
 ## v0.1.81 — 2026-12-22
 
 - **Agents can trigger faults in the simulator (AU-036, AU-037).** The simulator could already stop a service, drop or delay events, disturb a clock, reboot or pause an ECU and take a link down, but only through its own control port, which RadEAU's MCP server did not reach. `sim_fault` now triggers these faults and `sim_status` shows the simulator's nodes, services and applied faults, so you can press **Try demo** and ask an agent to break something, find out from the traffic what happened and plot the signals it affects. The answer to `sim_fault` gives the trace position just before the fault (`trace.afterIdx`), so the next query starts at its consequences. Both methods talk to the simulator being captured, the one inside the app or a separate `ecu-netsim`, on whatever ports it uses (NS-007), and never to a real network. The MCP server has 91 methods.

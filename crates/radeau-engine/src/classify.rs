@@ -2,7 +2,7 @@
 use crate::{
     codes::*,
     endpoints::{ipv4_u32, EndpointKey, EndpointTable},
-    frame::{GenFrame, SNAP_LEN},
+    frame::{Bus, GenFrame, SNAP_LEN},
 };
 use radeau_proto::{
     arp, avtp, dhcp, dns, doip, eapol,
@@ -177,6 +177,47 @@ pub fn classify_frame(
     classify_captured(frame, frame.len() as u32, idx, t_s, dir, endpoints)
 }
 
+/// CN-001: classifies a frame of any bus. Only Ethernet bytes reach the
+/// Ethernet parsers; a frame of another bus keeps its bus and length and is
+/// "other" until that bus has its own classifier.
+pub fn classify_bus(
+    bus: Bus,
+    wire: &[u8],
+    orig_len: u32,
+    idx: u64,
+    t_s: f64,
+    dir: u8,
+    endpoints: &mut EndpointTable,
+) -> GenFrame {
+    if bus.is_ethernet() {
+        return classify_captured(wire, orig_len, idx, t_s, dir, endpoints);
+    }
+    let mut snap = [0; SNAP_LEN];
+    let n = wire.len().min(SNAP_LEN);
+    snap[..n].copy_from_slice(&wire[..n]);
+    GenFrame {
+        bus,
+        idx,
+        t_s,
+        dir,
+        // A CAN or LIN frame names no sender.
+        src_ep: usize::from(crate::codes::ENDPOINT_OVERFLOW),
+        proto: PROTO_OTHER,
+        svc: 0,
+        method: 0,
+        msg_type: 0,
+        session: -1,
+        wire_len: orig_len,
+        snap,
+        src_ip: 0,
+        dst_ip: 0,
+        src_mac: 0,
+        vlan: -1,
+        payload_off: 0,
+        rc: -1,
+    }
+}
+
 /// Classifies the captured bytes `frame` of a frame `orig_len` bytes long on
 /// the wire. CP-026: `wire_len` of the result is the length on the wire, so
 /// sizes and data rates count what was sent, not what was captured. CP-027:
@@ -197,6 +238,7 @@ pub fn classify_captured(
         0
     };
     let malformed = |src_ep| GenFrame {
+        bus: Default::default(),
         idx,
         t_s,
         dir,
@@ -230,6 +272,7 @@ pub fn classify_captured(
     let vlan = eth.vlan.map_or(-1, |v| v.vid as i16);
     let l2off = eth.header_len;
     let mut base = GenFrame {
+        bus: Default::default(),
         idx,
         t_s,
         dir,

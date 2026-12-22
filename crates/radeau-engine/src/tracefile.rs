@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::capture::FrameBatch;
-use crate::classify::classify_captured;
+use crate::classify::classify_bus;
 use crate::codes::*;
 use crate::endpoints::{EndpointDto, EndpointTable};
 use crate::frame::GenFrame;
@@ -211,7 +211,8 @@ pub(crate) fn classify(
     frame: &FileFrame,
     endpoints: &mut EndpointTable,
 ) -> GenFrame {
-    classify_captured(
+    classify_bus(
+        crate::frame::Bus::of_link(frame.record.link_type),
         &frame.record.wire,
         frame.record.orig_len,
         frame.n + 1,
@@ -427,7 +428,8 @@ pub fn trace_file_frame(
         )
     })?;
     let record = &read.record;
-    let mut detail = crate::dissect::dissect_captured(
+    let mut detail = crate::dissect::dissect_bus(
+        crate::frame::Bus::of_link(record.link_type),
         frame,
         t_s(&index, record.ts_ns),
         &record.wire,

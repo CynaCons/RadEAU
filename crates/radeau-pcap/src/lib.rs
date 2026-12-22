@@ -53,6 +53,8 @@ pub const LINKTYPE_LOOP: u16 = 108;
 pub const LINKTYPE_LINUX_SLL: u16 = 113;
 pub const LINKTYPE_IPV4: u16 = 228;
 pub const LINKTYPE_IPV6: u16 = 229;
+pub const LINKTYPE_LIN: u16 = 212;
+pub const LINKTYPE_SOCKETCAN: u16 = 227;
 pub const LINKTYPE_LINUX_SLL2: u16 = 276;
 
 /// CP-038: link types read (all as Ethernet II).
@@ -876,6 +878,7 @@ impl<W: Write> PcapWriter<W> {
 pub struct PcapngWriter<W: Write> {
     inner: W,
     bytes_written: u64,
+    interfaces: u32,
 }
 
 impl<W: Write> PcapngWriter<W> {
@@ -884,15 +887,36 @@ impl<W: Write> PcapngWriter<W> {
     }
 
     pub fn with_comment(inner: W, comment: Option<&str>) -> io::Result<Self> {
+        Self::with_interfaces(inner, comment, &[("radeau0", LINKTYPE_ETHERNET)])
+    }
+
+    /// CN-006: one interface description per `(name, link type)`, numbered
+    /// from 0 in this order. `with_comment` is one Ethernet interface.
+    pub fn with_interfaces(
+        inner: W,
+        comment: Option<&str>,
+        interfaces: &[(&str, u16)],
+    ) -> io::Result<Self> {
         let mut writer = Self {
             inner,
             bytes_written: 0,
+            interfaces: 0,
         };
         // CP-017/CP-018/CP-019/PT-008: pcapng recordings use ns timestamps, SHB metadata,
         // Ethernet IDB, and complete block lengths for standalone rotated files.
         writer.write_section_header(comment)?;
-        writer.write_interface_description("radeau0")?;
+        for (name, link_type) in interfaces {
+            writer.add_interface(name, *link_type)?;
+        }
         Ok(writer)
+    }
+
+    /// CN-006: describes one more interface, also between packets, and
+    /// returns its number.
+    pub fn add_interface(&mut self, name: &str, link_type: u16) -> io::Result<u32> {
+        self.write_interface_description(name, link_type)?;
+        self.interfaces += 1;
+        Ok(self.interfaces - 1)
     }
 
     pub fn write_record(&mut self, ts_ns: u64, dir: u8, wire: &[u8]) -> io::Result<()> {
@@ -907,6 +931,24 @@ impl<W: Write> PcapngWriter<W> {
         wire: &[u8],
         orig_len: u32,
     ) -> io::Result<()> {
+        self.write_record_on(0, ts_ns, dir, wire, orig_len)
+    }
+
+    /// CN-006: a packet of interface `interface`.
+    pub fn write_record_on(
+        &mut self,
+        interface: u32,
+        ts_ns: u64,
+        dir: u8,
+        wire: &[u8],
+        orig_len: u32,
+    ) -> io::Result<()> {
+        if interface >= self.interfaces {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("interface {interface} is not described"),
+            ));
+        }
         if wire.len() > MAX_RECORD_LEN {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -914,7 +956,7 @@ impl<W: Write> PcapngWriter<W> {
             ));
         }
         let mut body = Vec::with_capacity(28 + ((wire.len() + 3) & !3) + 12);
-        pcapng_put32(&mut body, 0);
+        pcapng_put32(&mut body, interface);
         pcapng_put32(&mut body, (ts_ns >> 32) as u32);
         pcapng_put32(&mut body, ts_ns as u32);
         pcapng_put32(&mut body, wire.len() as u32);
@@ -956,9 +998,9 @@ impl<W: Write> PcapngWriter<W> {
         self.write_block(0x0a0d_0d0a, &body)
     }
 
-    fn write_interface_description(&mut self, name: &str) -> io::Result<()> {
+    fn write_interface_description(&mut self, name: &str, link_type: u16) -> io::Result<()> {
         let mut body = Vec::new();
-        pcapng_put16(&mut body, 1);
+        pcapng_put16(&mut body, link_type);
         pcapng_put16(&mut body, 0);
         pcapng_put32(&mut body, MAX_RECORD_LEN as u32);
         pcapng_option(&mut body, 2, name.as_bytes());

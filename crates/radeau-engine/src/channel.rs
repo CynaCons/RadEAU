@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 #[cfg(debug_assertions)]
 use crate::devgen::{DevGen, RateProfile};
+use crate::frame::Bus;
 use crate::simctl::SimControl;
 use crate::simlink::{read_handshake_line, validate_handshake_line, MonitorRecord, RecordDeframer};
 
@@ -103,6 +104,7 @@ pub enum ChannelRead {
     Frame {
         ts_ns: u64,
         dir: u8,
+        bus: Bus,
         wire: Vec<u8>,
         orig_len: u32,
     },
@@ -453,6 +455,7 @@ impl DevgenSource {
             return ChannelRead::Frame {
                 ts_ns: self.epoch_ns.saturating_add((frame.t_s * 1e9) as u64),
                 dir: frame.dir,
+                bus: frame.bus,
                 orig_len: wire.len() as u32,
                 wire,
             };
@@ -524,6 +527,7 @@ impl SimSource {
             .set_read_timeout(Some(READ_TIMEOUT))
             .map_err(|e| format!("set_read_timeout: {e}"))?;
         let handshake = validate_handshake_line(&line)?;
+        let version = handshake.version;
         self.set_control(match (handshake.control_port, stream.peer_addr()) {
             (Some(port), Ok(peer)) => SimControl::At(SocketAddr::new(peer.ip(), port)),
             _ => SimControl::Unavailable,
@@ -540,7 +544,7 @@ impl SimSource {
                     .map(|ip| (u32::from(ip), port.name))
             })
             .collect();
-        self.deframer = RecordDeframer::new();
+        self.deframer = RecordDeframer::for_version(version);
         self.deframer.push(&leftover);
         if let Ok(mut writer) = self.writer.lock() {
             *writer = stream.try_clone().ok().inspect(|w| {
@@ -583,6 +587,7 @@ impl SimSource {
                 Ok(Some(MonitorRecord::Frame {
                     switch_time_ns,
                     direction,
+                    bus,
                     frame,
                     ..
                 })) => {
@@ -592,6 +597,7 @@ impl SimSource {
                             .epoch_ns
                             .saturating_add(switch_time_ns.saturating_sub(first)),
                         dir: crate::classify::sim_direction(direction),
+                        bus,
                         orig_len: frame.len() as u32,
                         wire: frame,
                     };
@@ -801,6 +807,7 @@ impl PcapSource {
         ChannelRead::Frame {
             ts_ns: record.ts_ns,
             dir: record.dir,
+            bus: Bus::of_link(record.link_type),
             wire: record.wire,
             orig_len: record.orig_len,
         }
@@ -864,6 +871,7 @@ impl PcapStreamSource {
                     return ChannelRead::Frame {
                         ts_ns: record.ts_ns,
                         dir: record.dir,
+                        bus: Bus::of_link(record.link_type),
                         wire: record.wire,
                         orig_len: record.orig_len,
                     };
@@ -940,6 +948,7 @@ impl VirtualSource {
             Ok((ts_ns, wire)) => ChannelRead::Frame {
                 ts_ns,
                 dir: crate::codes::DIR_TX,
+                bus: Bus::ETHERNET,
                 orig_len: wire.len() as u32,
                 wire,
             },
@@ -1028,6 +1037,7 @@ impl LiveSource {
                 ChannelRead::Frame {
                     ts_ns: packet.ts_ns,
                     dir,
+                    bus: Bus::ETHERNET,
                     wire,
                     orig_len,
                 }
@@ -1111,6 +1121,7 @@ impl RemoteSource {
                 ChannelRead::Frame {
                     ts_ns,
                     dir,
+                    bus: Bus::ETHERNET,
                     orig_len,
                     wire: data,
                 }
@@ -1481,7 +1492,7 @@ mod tests {
             ),
             (
                 "version",
-                br#"{"link":"ecu-netsim-monitor","version":2,"scenario":"x","ports":[]}"#.to_vec(),
+                br#"{"link":"ecu-netsim-monitor","version":3,"scenario":"x","ports":[]}"#.to_vec(),
                 "handshake version",
             ),
             ("eof", b"".to_vec(), "EOF before handshake newline"),

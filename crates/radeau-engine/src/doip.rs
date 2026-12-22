@@ -974,6 +974,9 @@ impl WireIndex {
         };
         let mut found = Vec::new();
         let last = ring.visit_after(self.after, usize::MAX, |f| {
+            if !f.frame.bus.is_ethernet() {
+                return; // CN-001
+            }
             let Some((src, dst, payload)) = tcp_of(&f.wire) else {
                 return;
             };

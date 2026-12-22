@@ -525,6 +525,7 @@ mod tests {
 
     fn frame(idx: u64, proto: u8, t_s: f64, dir: u8, name_seed: u16) -> GenFrame {
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir,

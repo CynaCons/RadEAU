@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     capture::CaptureState,
-    classify::classify_captured,
+    classify::classify_bus,
     codes::*,
     endpoints::EndpointTable,
     frame::GenFrame,
@@ -538,6 +538,10 @@ impl Analyzer {
     }
 
     fn process(&mut self, frame: &GenFrame, wire: &[u8]) {
+        // CN-001: the report reads Ethernet; other buses are not counted.
+        if !frame.bus.is_ethernet() {
+            return;
+        }
         let t_ns = seconds_to_ns(frame.t_s);
         if self.sections.overview {
             self.process_overview(frame, wire, t_ns);
@@ -922,7 +926,8 @@ pub(crate) fn for_each_file_frame(
             Ok(Some(record)) => {
                 let first = *first_ts.get_or_insert(record.ts_ns);
                 let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-                let frame = classify_captured(
+                let frame = classify_bus(
+                    crate::frame::Bus::of_link(record.link_type),
                     &record.wire,
                     record.orig_len,
                     idx,
@@ -1310,6 +1315,7 @@ pub fn timing_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::classify::classify_captured;
     use radeau_proto::{ethernet, ipv4::Ipv4Packet, udp::UdpDatagram};
 
     fn wire_someip(src: [u8; 4], dst: [u8; 4], h: someip::SomeIpHeader, payload: &[u8]) -> Vec<u8> {

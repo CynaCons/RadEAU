@@ -3,6 +3,7 @@
 //! pcapng file by a dedicated writer thread. The reader never blocks on
 //! disk — the hand-off queue drops oldest and counts what it dropped.
 
+use crate::frame::{Bus, BusKind};
 use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{BufWriter, Read};
@@ -53,6 +54,7 @@ impl Counters {
 }
 
 struct QueuedFrame {
+    bus: Bus,
     ts_ns: u64,
     dir: u8,
     wire: Vec<u8>,
@@ -77,12 +79,12 @@ impl RecordingHandle {
     #[cfg(test)]
     pub fn push(&self, ts_ns: u64, dir: u8, wire: Vec<u8>) {
         let orig_len = wire.len() as u32;
-        self.push_with_dir(ts_ns, dir, wire, orig_len);
+        self.push_with_dir(ts_ns, dir, Bus::ETHERNET, wire, orig_len);
     }
 
     /// Queues the captured bytes `wire` of a frame `orig_len` bytes long on
     /// the wire (CP-028).
-    pub fn push_with_dir(&self, ts_ns: u64, dir: u8, wire: Vec<u8>, orig_len: u32) {
+    pub fn push_with_dir(&self, ts_ns: u64, dir: u8, bus: Bus, wire: Vec<u8>, orig_len: u32) {
         let (lock, cv) = &*self.queue;
         if let Ok(mut q) = lock.lock() {
             if q.closed {
@@ -95,6 +97,7 @@ impl RecordingHandle {
             q.entries.push_back(QueuedFrame {
                 ts_ns,
                 dir,
+                bus,
                 wire,
                 orig_len,
             });
@@ -270,6 +273,9 @@ fn run_writer(run: WriterRun) {
     };
     let mut last_flush = Instant::now();
     let mut part_frames = 0_u64;
+    // CN-006: the pcapng interface of each bus, per part. Ethernet is the
+    // interface every part opens with.
+    let mut interfaces = vec![(Bus::ETHERNET, 0_u32)];
     let mut pending: Vec<QueuedFrame> = Vec::new();
     loop {
         let closed = {
@@ -322,10 +328,12 @@ fn run_writer(run: WriterRun) {
                     }
                 };
                 part_frames = 0;
+                interfaces.truncate(1);
             }
-            if let Err(e) =
-                writer.write_cut_record(frame.ts_ns, frame.dir, &frame.wire, frame.orig_len)
-            {
+            let written = interface_of(&mut writer, &mut interfaces, frame.bus).and_then(|id| {
+                writer.write_record_on(id, frame.ts_ns, frame.dir, &frame.wire, frame.orig_len)
+            });
+            if let Err(e) = written {
                 set_error(&run.error, format!("write pcapng record: {e}"));
                 return;
             }
@@ -375,6 +383,25 @@ fn run_writer(run: WriterRun) {
         );
         Ok(writer)
     }
+}
+
+/// CN-006: the interface `bus` is written on, described at its first frame.
+fn interface_of<W: std::io::Write>(
+    writer: &mut radeau_pcap::PcapngWriter<W>,
+    interfaces: &mut Vec<(Bus, u32)>,
+    bus: Bus,
+) -> std::io::Result<u32> {
+    if let Some((_, id)) = interfaces.iter().find(|(known, _)| *known == bus) {
+        return Ok(*id);
+    }
+    let (prefix, link_type) = match bus.kind {
+        BusKind::Ethernet => ("eth", radeau_pcap::LINKTYPE_ETHERNET),
+        BusKind::Can => ("can", radeau_pcap::LINKTYPE_SOCKETCAN),
+        BusKind::Lin => ("lin", radeau_pcap::LINKTYPE_LIN),
+    };
+    let id = writer.add_interface(&format!("{prefix}{}", bus.channel), link_type)?;
+    interfaces.push((bus, id));
+    Ok(id)
 }
 
 fn unix_ms(t: SystemTime) -> f64 {
@@ -1047,6 +1074,7 @@ mod tests {
             handle.push_with_dir(
                 1_700_000_000_000_000_000 + n * 1_000_000,
                 dir,
+                Bus::ETHERNET,
                 vec![n as u8; 60],
                 if n % 2 == 0 { 1514 } else { 60 },
             );
@@ -1071,6 +1099,52 @@ mod tests {
         let second = reader.next_record().unwrap().unwrap();
         assert_eq!((second.orig_len, second.caplen_truncated), (60, false));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn cn_006_each_bus_is_an_interface_of_its_link_type() {
+        let dir = temp_dir("cn006");
+        let (handle, writer, _, current_path) = spawn_writer(&dir, 16);
+        let can = Bus {
+            kind: BusKind::Can,
+            channel: 1,
+        };
+        let frame = [0x23, 0x01, 0, 0, 2, 0, 0, 0, 0xAA, 0xBB];
+        handle.push(1, radeau_pcap::DIR_RX, vec![0; 60]);
+        for ts in [2, 3] {
+            handle.push_with_dir(
+                ts,
+                radeau_pcap::DIR_RX,
+                can,
+                frame.to_vec(),
+                frame.len() as u32,
+            );
+        }
+        handle.close();
+        writer.join().unwrap();
+        let data = fs::read(&*current_path.lock().unwrap()).unwrap();
+        let _ = fs::remove_dir_all(dir);
+        // Walk the blocks: interfaces (name, link type) and packets.
+        let (mut interfaces, mut packets, mut at) = (Vec::new(), Vec::new(), 0);
+        while at + 8 <= data.len() {
+            let word = |i: usize| u32::from_le_bytes(data[i..i + 4].try_into().unwrap());
+            let (kind, len) = (word(at), word(at + 4) as usize);
+            if kind == 1 {
+                let link = u16::from_le_bytes([data[at + 8], data[at + 9]]);
+                let name_len = u16::from_le_bytes([data[at + 18], data[at + 19]]) as usize;
+                let name = String::from_utf8_lossy(&data[at + 20..at + 20 + name_len]);
+                interfaces.push((name.into_owned(), link));
+            }
+            if kind == 6 {
+                packets.push(word(at + 8));
+            }
+            at += len;
+        }
+        assert_eq!(
+            interfaces,
+            [("radeau0".to_string(), 1), ("can1".to_string(), 227)]
+        );
+        assert_eq!(packets, [0, 1, 1]);
     }
 
     #[test]

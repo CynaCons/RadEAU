@@ -1273,6 +1273,7 @@ mod tests {
             _ => 255,
         };
         let frame = GenFrame {
+            bus: Default::default(),
             idx: r["id"].as_u64().unwrap(),
             t_s: 0.0,
             dir,
@@ -1388,6 +1389,7 @@ mod tests {
     fn tr_027_and_binds_tighter_than_or_and_not_tightest() {
         // TR-027: precedence, independent of the corpus.
         let f = GenFrame {
+            bus: Default::default(),
             idx: 1,
             t_s: 0.0,
             dir: DIR_RX,

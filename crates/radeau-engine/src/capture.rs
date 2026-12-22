@@ -21,7 +21,7 @@ use serde::Serialize;
 
 pub use crate::channel::SourceSpec;
 use crate::channel::{Capabilities, ChannelRead, ChannelStatus, Source};
-use crate::classify::classify_captured;
+use crate::classify::classify_bus;
 use crate::dissect::{FrameDetail, FrameRing};
 use crate::endpoints::{EndpointDto, EndpointTable};
 use crate::frame::{GenFrame, SNAP_LEN};
@@ -807,6 +807,18 @@ impl CaptureState {
     }
 
     #[cfg(test)]
+    pub(crate) fn set_session_epoch_for_test(&self, epoch_ns: u64) {
+        if let Ok(mut ring) = self.frame_ring.lock() {
+            ring.set_session_epoch_ns(Some(epoch_ns));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn frame_ring_for_test(&self) -> &Mutex<FrameRing> {
+        &self.frame_ring
+    }
+
+    #[cfg(test)]
     pub(crate) fn retain_frame_for_test(&self, frame: GenFrame, wire: Vec<u8>) {
         retain_frame(&self.frame_ring, &frame, wire);
     }
@@ -954,6 +966,7 @@ fn reader_loop_core(
             ChannelRead::Frame {
                 ts_ns,
                 dir,
+                bus,
                 wire,
                 orig_len,
             } => {
@@ -967,13 +980,15 @@ fn reader_loop_core(
                 let idx = stats.received.load(Ordering::Relaxed);
                 let t_s = ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
                 // CP-026: sizes and rates use the length on the wire.
-                let mut frame = classify_captured(&wire, orig_len, idx, t_s, dir, &mut endpoints);
+                let mut frame = classify_bus(bus, &wire, orig_len, idx, t_s, dir, &mut endpoints);
                 // AU-035: a node's frame back from the channel shows its node.
-                let origin = nodes.and_then(|(hub, _)| hub.take_origin(&wire));
+                // Nodes speak Ethernet (CN-001).
+                let nodes_here = nodes.filter(|_| bus.is_ethernet());
+                let origin = nodes_here.and_then(|(hub, _)| hub.take_origin(&wire));
                 if let Some((serial, label)) = &origin {
                     frame.src_ep = endpoints.assign_node(*serial, label) as usize;
                 }
-                if let Some((hub, _)) = nodes {
+                if let Some((hub, _)) = nodes_here {
                     hub.fanout(
                         ts_ns,
                         dir,
@@ -991,7 +1006,7 @@ fn reader_loop_core(
                         // One copy, only while recording: the ring takes the
                         // frame by move (review R4a-4: an Arc for every frame
                         // would copy on the common, non-recording path).
-                        handle.push_with_dir(ts_ns, dir, wire.clone(), orig_len);
+                        handle.push_with_dir(ts_ns, dir, bus, wire.clone(), orig_len);
                     }
                 } else if recording_handle.is_some() {
                     recording_handle = None;
@@ -1469,9 +1484,73 @@ pub struct ExportSummary {
 }
 
 #[derive(Clone, Serialize)]
-struct ExportProgress {
+pub(crate) struct ExportProgress {
     done: usize,
     total: usize,
+}
+
+/// CP-006: the frame ring as a classic pcap file.
+pub(crate) fn write_ring_pcap(
+    ring: &Mutex<FrameRing>,
+    path: &str,
+    mut progress: impl FnMut(ExportProgress),
+) -> Result<ExportSummary, String> {
+    let (total, epoch) = ring
+        .lock()
+        .map(|guard| (guard.len(), guard.session_epoch_ns))
+        .map_err(|_| "frame buffer unavailable".to_string())?;
+    let epoch = epoch.ok_or_else(|| "capture has no session epoch".to_string())?;
+    let file = std::fs::File::create(path).map_err(|error| format!("create {path}: {error}"))?;
+    let mut writer = radeau_pcap::PcapWriter::new(std::io::BufWriter::new(file))
+        .map_err(|error| format!("write pcap header: {error}"))?;
+    let mut done = 0;
+    // CN-001: a classic pcap file has one link type, Ethernet, so
+    // frames of another bus are not written into it.
+    let mut written = 0;
+    let mut bytes = 0;
+    let mut first_ts_ms = 0.0;
+    let mut last_ts_ms = 0.0;
+    while done < total {
+        let chunk = ring
+            .lock()
+            .map_err(|_| "frame buffer unavailable".to_string())?
+            .snapshot_chunk(done, 1_024.min(total - done));
+        if chunk.is_empty() {
+            break;
+        }
+        for frame in &chunk {
+            if !frame.frame.bus.is_ethernet() {
+                done += 1;
+                continue;
+            }
+            let relative_ns = (frame.t_s.max(0.0) * 1_000_000_000.0) as u64;
+            // CP-028: the export keeps each frame's length on the wire.
+            writer
+                .write_cut_record(
+                    epoch.saturating_add(relative_ns),
+                    frame.wire.as_ref(),
+                    frame.frame.wire_len,
+                )
+                .map_err(|error| format!("write pcap record: {error}"))?;
+            if written == 0 {
+                first_ts_ms = frame.t_s * 1_000.0;
+            }
+            last_ts_ms = frame.t_s * 1_000.0;
+            bytes += frame.wire.len();
+            written += 1;
+            done += 1;
+        }
+        progress(ExportProgress { done, total });
+    }
+    writer
+        .flush()
+        .map_err(|error| format!("flush pcap: {error}"))?;
+    Ok(ExportSummary {
+        frames: written,
+        bytes,
+        first_ts_ms,
+        last_ts_ms,
+    })
 }
 
 pub fn export_ring(
@@ -1486,57 +1565,7 @@ pub fn export_ring(
     let ring = Arc::clone(&state.frame_ring);
     std::thread::Builder::new()
         .name("pcap-export".into())
-        .spawn(move || {
-            let (total, epoch) = ring
-                .lock()
-                .map(|guard| (guard.len(), guard.session_epoch_ns))
-                .map_err(|_| "frame buffer unavailable".to_string())?;
-            let epoch = epoch.ok_or_else(|| "capture has no session epoch".to_string())?;
-            let file =
-                std::fs::File::create(&path).map_err(|error| format!("create {path}: {error}"))?;
-            let mut writer = radeau_pcap::PcapWriter::new(std::io::BufWriter::new(file))
-                .map_err(|error| format!("write pcap header: {error}"))?;
-            let mut done = 0;
-            let mut bytes = 0;
-            let mut first_ts_ms = 0.0;
-            let mut last_ts_ms = 0.0;
-            while done < total {
-                let chunk = ring
-                    .lock()
-                    .map_err(|_| "frame buffer unavailable".to_string())?
-                    .snapshot_chunk(done, 1_024.min(total - done));
-                if chunk.is_empty() {
-                    break;
-                }
-                for frame in &chunk {
-                    let relative_ns = (frame.t_s.max(0.0) * 1_000_000_000.0) as u64;
-                    // CP-028: the export keeps each frame's length on the wire.
-                    writer
-                        .write_cut_record(
-                            epoch.saturating_add(relative_ns),
-                            frame.wire.as_ref(),
-                            frame.frame.wire_len,
-                        )
-                        .map_err(|error| format!("write pcap record: {error}"))?;
-                    if done == 0 {
-                        first_ts_ms = frame.t_s * 1_000.0;
-                    }
-                    last_ts_ms = frame.t_s * 1_000.0;
-                    bytes += frame.wire.len();
-                    done += 1;
-                }
-                app.emit_export(ExportProgress { done, total });
-            }
-            writer
-                .flush()
-                .map_err(|error| format!("flush pcap: {error}"))?;
-            Ok(ExportSummary {
-                frames: done,
-                bytes,
-                first_ts_ms,
-                last_ts_ms,
-            })
-        })
+        .spawn(move || write_ring_pcap(&ring, &path, |progress| app.emit_export(progress)))
         .map_err(|error| format!("failed to spawn export worker: {error}"))?
         .join()
         .map_err(|_| "export worker panicked".to_string())?
@@ -1685,6 +1714,7 @@ mod tests {
 
     fn test_frame(idx: u64) -> GenFrame {
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s: idx as f64,
             dir: crate::codes::DIR_RX,
@@ -1791,6 +1821,7 @@ mod tests {
     fn frame_batch_wire_format_matches_pre_optimization_fixture() {
         let frames = vec![
             GenFrame {
+                bus: Default::default(),
                 idx: 7,
                 t_s: 1.25,
                 dir: 1,
@@ -1810,6 +1841,7 @@ mod tests {
                 rc: -1,
             },
             GenFrame {
+                bus: Default::default(),
                 idx: 8,
                 t_s: 1.5,
                 dir: 0,
@@ -1829,6 +1861,7 @@ mod tests {
                 rc: -1,
             },
             GenFrame {
+                bus: Default::default(),
                 idx: 9,
                 t_s: 2.0,
                 dir: 1,
