@@ -112,6 +112,8 @@ pub struct CanSource {
     stop: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
     lost: Vec<u8>,
+    /// Nominal and data rate of the channels whose interface states them.
+    rates: Vec<crate::can_state::ChannelRates>,
     pub(crate) status: ChannelStatus,
     pub(crate) epoch_ns: u64,
 }
@@ -128,7 +130,19 @@ impl CanSource {
                 other => Err(format!("unknown CAN driver '{other}'")),
             })
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Self::from_ports(numbered(channels)?, ports, epoch_ns))
+        let names = numbered(channels)?;
+        let stated = interfaces();
+        let rates = names
+            .iter()
+            .zip(channels)
+            .filter_map(|((number, _), channel)| {
+                let found = stated.iter().find(|i| i.id == channel.id.trim())?;
+                Some((*number, found.bitrate, found.data_bitrate))
+            })
+            .collect();
+        let mut source = Self::from_ports(names, ports, epoch_ns);
+        source.rates = rates;
+        Ok(source)
     }
 
     fn from_ports(names: Vec<(u8, String)>, ports: Vec<CanPort>, epoch_ns: u64) -> Self {
@@ -158,6 +172,7 @@ impl CanSource {
             stop,
             readers,
             lost: Vec::new(),
+            rates: Vec::new(),
             status: ChannelStatus::Up,
             epoch_ns,
         }
@@ -171,6 +186,11 @@ impl CanSource {
                 .iter()
                 .map(|d| d.load(Ordering::Relaxed))
                 .sum::<u64>()
+    }
+
+    /// CN-032: the rates its interfaces state, and the channels lost.
+    pub(crate) fn marks(&self) -> (&[crate::can_state::ChannelRates], &[u8]) {
+        (&self.rates, &self.lost)
     }
 
     fn name_of(&self, channel: u8) -> &str {

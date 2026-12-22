@@ -67,13 +67,13 @@ describe("ProtocolsView", () => {
     expect(VIEWS.find((v) => v.id === "protocols")?.label).toBe("Protocols");
   });
 
-  it("lists DoIP, SOME/IP, SOME/IP-SD and PTP, all enabled, and opens on DoIP (VU-033, VU-034)", async () => {
+  it("lists DoIP, SOME/IP, SOME/IP-SD, PTP and CAN, all enabled, and opens on DoIP (VU-033, VU-034)", async () => {
     protocolPageStore.set(parseProtocolPage(null));
     const { container, root, q } = await renderProtocols();
     const entries = Array.from(
       container.querySelectorAll<HTMLElement>('[data-testid^="protocols-nav-"]:not([data-testid$="-caption"])'),
     ).map((el) => el.getAttribute("aria-label"));
-    expect(entries).toEqual(["DoIP", "SOME/IP", "SOME/IP-SD", "PTP"]);
+    expect(entries).toEqual(["DoIP", "SOME/IP", "SOME/IP-SD", "PTP", "CAN"]);
     expect(container.querySelectorAll("button[data-testid^=protocols-nav-]:disabled").length).toBe(0);
     expect(q("protocols-nav-doip")?.getAttribute("aria-current")).toBe("page");
     expect(q("doip-page")).not.toBeNull();

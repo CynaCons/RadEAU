@@ -353,6 +353,21 @@ impl Source {
         channel_list(reader)
     }
 
+    /// CN-032: tells the CAN model the names, rates and losses of the
+    /// channels.
+    pub(crate) fn note_can(&self, model: &mut crate::can_state::CanModel) {
+        model.set_names(self.can_channels());
+        if let Self::Can(source) = self {
+            let (rates, lost) = source.marks();
+            for &(channel, nominal, data) in rates {
+                model.set_rates(channel, nominal, data);
+            }
+            for &channel in lost {
+                model.set_lost(channel);
+            }
+        }
+    }
+
     pub fn endpoint_hints(&self) -> Vec<(u32, String)> {
         match self {
             Self::Sim(source) => source.hints.clone(),

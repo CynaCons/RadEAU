@@ -27,6 +27,7 @@ regex = "1"
 socket2 = { version = "0.6", features = ["all"] }
 
 [dev-dependencies]
+ecu-netsim = { path = "../ecu-netsim" }
 radeau-view = { path = "../radeau-view", features = ["inline"] }
 
 [target.'cfg(unix)'.dependencies]

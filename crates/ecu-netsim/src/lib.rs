@@ -9,6 +9,9 @@
 //! writer queues.
 
 mod can_bus;
+/// The schedule of the simulated CAN buses, for tests that check against it.
+pub use can_bus::CanBus;
+
 mod classic_traffic;
 mod cli;
 mod control;

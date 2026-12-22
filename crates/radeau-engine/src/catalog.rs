@@ -257,6 +257,9 @@ const DEMO_DATABASES: [(&str, &[u8]); 2] = [
         include_bytes!("../../../fixtures/can/vehicle-powertrain-fd.dbc"),
     ),
 ];
+pub(crate) fn is_demo_database(name: &str) -> bool {
+    DEMO_DATABASES.iter().any(|(demo, _)| *demo == name)
+}
 fn embedded() -> Inner {
     match radeau_catalog::from_arxml_bytes(EMBEDDED) {
         Ok((catalog, diagnostics)) => Inner {

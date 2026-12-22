@@ -2133,6 +2133,65 @@ export function ptpState(): Promise<PtpSnapshot> {
   return invoke<PtpSnapshot>("ptp_state", { path: null });
 }
 
+/** CN-032: one identifier seen on a CAN channel. */
+export interface CanIdRow {
+  readonly id: number;
+  readonly idHex: string;
+  readonly extended: boolean;
+  readonly fd: boolean;
+  readonly length: number;
+  readonly name: string | null;
+  readonly sender: string | null;
+  readonly count: number;
+  readonly expectedCycleMs: number | null;
+  readonly cycleMs: number | null;
+  readonly jitterMs: number | null;
+  readonly gaps: number;
+  readonly ageMs: number;
+}
+
+/** CN-033: a sender of a channel's databases, seen while its messages arrive. */
+export interface CanNode {
+  readonly name: string;
+  readonly seen: boolean;
+  readonly messages: number;
+}
+
+export type CanBusState = "active" | "warning" | "passive" | "bus-off" | "lost";
+
+export interface CanChannelState {
+  readonly channel: number;
+  readonly name: string;
+  readonly state: CanBusState;
+  readonly bitrate: number;
+  readonly dataBitrate: number;
+  /** The source states no rate, so the load rests on an assumed one. */
+  readonly ratesAssumed: boolean;
+  readonly loadPercent: number;
+  readonly averageLoadPercent: number;
+  readonly peakLoadPercent: number;
+  readonly frames: number;
+  readonly errors: number;
+  readonly droppedIds: number;
+  readonly ids: readonly CanIdRow[];
+  readonly nodes: readonly CanNode[];
+}
+
+export interface CanSnapshot {
+  readonly source: "live" | "file";
+  readonly path: string | null;
+  readonly live: boolean;
+  readonly channels: readonly CanChannelState[];
+}
+
+/** CN-032: the CAN channels of the current (or last) session. */
+export function canState(): Promise<CanSnapshot> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("the CAN state is derived by the desktop core"));
+  }
+  return invoke<CanSnapshot>("can_state", { path: null });
+}
+
 // AU-026..AU-028: the plotted signals, shared with the core so agents can set them.
 export interface PlotSyncSignal {
   id: string;
