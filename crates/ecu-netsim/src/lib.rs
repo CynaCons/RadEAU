@@ -14,6 +14,7 @@ mod control;
 mod diagnostic;
 mod faults;
 mod frames;
+mod fusion;
 mod gptp_clock;
 mod monitor;
 mod scenario;

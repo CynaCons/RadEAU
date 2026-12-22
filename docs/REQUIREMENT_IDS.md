@@ -21,7 +21,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 (v0.1.58), 037 (v0.1.74) | 038 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
-| NS- | Network simulator | SRS_ecu_netsim.md | 001–006, 007 (v0.1.81) | 008 |
+| NS- | Network simulator | SRS_ecu_netsim.md | 001–006, 007–008 (v0.1.81) | 009 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023, 024 reserved (v0.1.44), 025–026 (v0.1.45), 027–028 reserved (v0.1.59) | 029 |
 | CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 (v0.1.60), 044 (v0.1.69) | 045 |

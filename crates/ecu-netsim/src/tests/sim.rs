@@ -478,7 +478,9 @@ fn event_payload_is_catalog_decodable_and_zero_tailed_sp_004_sp_005() {
             .expect("checked-in extract");
     let mut noise = 7;
     let mut ident = 1;
-    let wire = event(NODES[1], 0x8001, 10, &mut noise, &mut ident, &catalog, None);
+    let wire = event(
+        NODES[1], 0x8001, 10, &mut noise, &mut ident, &catalog, None, None,
+    );
     let ethernet = EthernetFrame::parse(&wire).expect("ethernet");
     let ip = Ipv4Packet::parse(ethernet.payload).expect("ipv4");
     let udp = UdpDatagram::parse(ip.payload).expect("udp");
@@ -506,12 +508,16 @@ fn udp_destination_mapping_preserves_someip_payload_sp_008() {
     let mut noise = 7;
     let mut ident = 1;
 
-    let camera = event(NODES[0], 0x8001, 1, &mut noise, &mut ident, &catalog, None);
+    let camera = event(
+        NODES[0], 0x8001, 1, &mut noise, &mut ident, &catalog, None, None,
+    );
     let (port, payload) = udp_destination_and_payload(&camera).expect("camera UDP");
     assert_eq!(port, 30490);
     assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1101);
 
-    let lidar = event(NODES[2], 0x8001, 1, &mut noise, &mut ident, &catalog, None);
+    let lidar = event(
+        NODES[2], 0x8001, 1, &mut noise, &mut ident, &catalog, None, None,
+    );
     let (port, payload) = udp_destination_and_payload(&lidar).expect("VLAN lidar UDP");
     assert_eq!(port, 30501);
     assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1103);

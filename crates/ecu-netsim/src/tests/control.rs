@@ -273,6 +273,103 @@ fn delay_events_verb_ns_005() {
     assert!(late.windows(2).all(|w| w[0].time <= w[1].time));
 }
 
+/// (seconds, value) of signal `name` in node `node`'s 0x8001 events.
+fn signal(records: &[Record], node: usize, name: &str) -> Vec<(f64, f64)> {
+    let catalog = catalog();
+    let event = catalog.event(NODES[node].service, 0x8001).unwrap();
+    let signal = event.signals.iter().find(|s| s.name == name).unwrap();
+    events(records, node)
+        .iter()
+        .map(|(time, _, payload)| {
+            let value = radeau_catalog::decode_scaled(signal, payload).unwrap();
+            (*time as f64 / 1e9, value)
+        })
+        .collect()
+}
+
+fn fused(records: &[Record], name: &str) -> Vec<(f64, f64)> {
+    signal(records, 4, name)
+}
+
+fn at(series: &[(f64, f64)], t: f64) -> f64 {
+    series.iter().rev().find(|(s, _)| *s <= t).unwrap().1
+}
+
+// NS-008: with every sensor delivering, the lead is the radar's nearest
+// object measured from the rear axle.
+#[test]
+fn fused_lead_follows_the_radar_ns_008() {
+    let clean = records(10, vec![]);
+    let radar = signal(&clean, RADAR, "NearestRange");
+    for (t, range) in fused(&clean, "LeadRange").iter().filter(|(t, _)| *t > 1.0) {
+        let expected = at(&radar, *t) + crate::fusion::RADAR_TO_REAR_AXLE_M;
+        assert!((range - expected).abs() < 0.02, "{t}: {range}, {expected}");
+    }
+    assert!(fused(&clean, "QualityMean").iter().all(|(_, q)| *q >= 59.0));
+}
+
+// NS-008: any fault that keeps the radar's events from the fusion ECU loses
+// the lead after the coast, and the radar's return brings it back. One lost
+// event is ridden out; the camera's fault leaves the lead alone.
+#[test]
+fn sensor_faults_reach_the_fused_signals_ns_008() {
+    let clean = records(14, vec![]);
+    let ways = [
+        vec![
+            verb("stop_offer", json!({"service": "radar"}), 5.0),
+            verb("resume_offer", json!({"service": "radar"}), 7.0),
+        ],
+        vec![
+            verb("pause_node", json!({"node": "radar"}), 5.0),
+            verb("resume_node", json!({"node": "radar"}), 7.0),
+        ],
+        vec![verb("link_flap", json!({"port": "radar", "ms": 2000}), 5.0)],
+        vec![verb(
+            "drop_events",
+            json!({"service": "radar", "count": 40}),
+            5.0,
+        )],
+    ];
+    for faults in ways {
+        let name = faults[0].kind.verb();
+        let faulty = records(14, faults);
+        let range = fused(&faulty, "LeadRange");
+        assert!(at(&range, 5.3) > 0.0, "{name}: coasting");
+        assert_eq!(at(&range, 6.5), 0.0, "{name}: lost");
+        assert_eq!(at(&fused(&faulty, "LeadSpeed"), 6.5), 0.0, "{name}");
+        assert!(at(&fused(&faulty, "QualityMean"), 6.5) < 66.0, "{name}");
+        let radar = signal(&faulty, RADAR, "NearestRange");
+        for t in [9.0, 13.0] {
+            let expected = at(&radar, t) + crate::fusion::RADAR_TO_REAR_AXLE_M;
+            assert!(
+                (at(&range, t) - expected).abs() < 0.02,
+                "{name}: back at {t}"
+            );
+        }
+    }
+
+    let one = vec![verb(
+        "drop_events",
+        json!({"service": "radar", "count": 1}),
+        5.0,
+    )];
+    let one = fused(&records(14, one), "LeadRange");
+    assert!(one.iter().all(|(t, r)| *t < 1.0 || *r > 0.0));
+
+    let camera = records(14, vec![verb("pause_node", json!({"node": "camera"}), 5.0)]);
+    assert_eq!(fused(&camera, "LeadRange"), fused(&clean, "LeadRange"));
+    let change = |name: &str| {
+        (
+            at(&fused(&clean, name), 6.5),
+            at(&fused(&camera, name), 6.5),
+        )
+    };
+    let (before, after) = change("TrackCount");
+    assert_eq!(after, (before * 2.0 / 3.0).floor());
+    let (before, after) = change("QualityMean");
+    assert_eq!(after, before - 25.0);
+}
+
 // NS-005 clock_step: the node's payload stamps step by the call's µs (the
 // node's clock jumped), then the servo pulls the clock back in.
 #[test]

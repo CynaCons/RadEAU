@@ -32,6 +32,9 @@ use std::{
 
 // NS-004: wall-clock runtime uses scheduled event deadlines and a millisecond pacing loop.
 
+/// The fusion ECU in `NODES`.
+const FUSION: usize = 4;
+
 pub(crate) const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 
 pub(crate) fn write_pcap(
@@ -173,6 +176,8 @@ where
             if time_ms % scenario.cycles[i] == 0 && lifecycle.events_allowed(i, time_ms) {
                 let session = sessions[i];
                 let stamp = ptp.sample_stamp_ns(i, time);
+                let fused =
+                    (i == FUSION).then(|| plane.inputs.fuse(time, &scenario.cycles, catalog));
                 send(
                     &mut plane,
                     Record {
@@ -186,6 +191,7 @@ where
                             &mut ident,
                             catalog,
                             Some(stamp),
+                            fused.as_ref(),
                         ),
                     },
                 )?;
@@ -194,13 +200,21 @@ where
         }
         if time_ms % 1000 == 0 && lifecycle.events_allowed(4, time_ms) {
             let session = sessions[4];
+            let fused = plane.inputs.fuse(time, &scenario.cycles, catalog);
             send(
                 &mut plane,
                 Record {
                     time,
                     port: 5,
                     frame: event(
-                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                        NODES[4],
+                        0x8002,
+                        session,
+                        &mut rng,
+                        &mut ident,
+                        catalog,
+                        None,
+                        Some(&fused),
                     ),
                 },
             )?;
@@ -437,6 +451,8 @@ pub(crate) fn run(
                 let session = sessions[i];
                 let time = ns(start);
                 let stamp = ptp.sample_stamp_ns(i, time);
+                let fused =
+                    (i == FUSION).then(|| plane.inputs.fuse(time, &scenario.cycles, catalog));
                 emit(
                     &mut clients,
                     &mut udp,
@@ -452,6 +468,7 @@ pub(crate) fn run(
                             &mut ident,
                             catalog,
                             Some(stamp),
+                            fused.as_ref(),
                         ),
                     },
                 );
@@ -463,15 +480,24 @@ pub(crate) fn run(
             fusion_stats_at += Duration::from_secs(1);
         } else if now >= fusion_stats_at {
             let session = sessions[4];
+            let time = ns(start);
+            let fused = plane.inputs.fuse(time, &scenario.cycles, catalog);
             emit(
                 &mut clients,
                 &mut udp,
                 &mut plane,
                 Record {
-                    time: ns(start),
+                    time,
                     port: 5,
                     frame: event(
-                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                        NODES[4],
+                        0x8002,
+                        session,
+                        &mut rng,
+                        &mut ident,
+                        catalog,
+                        None,
+                        Some(&fused),
                     ),
                 },
             );
