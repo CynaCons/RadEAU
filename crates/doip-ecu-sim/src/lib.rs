@@ -337,15 +337,27 @@ const LOG_CAP: usize = 200_000;
 impl Sim {
     /// Starts the simulator. `listen` port 0 picks a free port (see [`Sim::addr`]).
     pub fn start(cfg: SimConfig, print: bool) -> std::io::Result<Self> {
-        let listener = bind_listener(cfg.listen)?;
-        let local = listener.local_addr()?;
-        let udp = if cfg.udp {
-            Some(UdpSocket::bind(SocketAddr::new(
-                cfg.listen.ip(),
-                local.port(),
-            ))?)
-        } else {
-            None
+        // TCP and UDP share one port number. With port 0 the system picks a
+        // free TCP port whose UDP twin can be taken by someone else, so a
+        // taken twin means: pick again.
+        let mut attempt = 0;
+        let (listener, local, udp) = loop {
+            let listener = bind_listener(cfg.listen)?;
+            let local = listener.local_addr()?;
+            if !cfg.udp {
+                break (listener, local, None);
+            }
+            match UdpSocket::bind(SocketAddr::new(cfg.listen.ip(), local.port())) {
+                Ok(udp) => break (listener, local, Some(udp)),
+                Err(error)
+                    if cfg.listen.port() == 0
+                        && error.kind() == std::io::ErrorKind::AddrInUse
+                        && attempt < 16 =>
+                {
+                    attempt += 1;
+                }
+                Err(error) => return Err(error),
+            }
         };
         let now = Instant::now();
         let ecus = cfg
