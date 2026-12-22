@@ -29,7 +29,8 @@ const EVENT_FILTER_PROGRESS: &str = "tracefile:filter";
 pub struct FileFilter {
     pub services: Option<Vec<String>>,
     pub names: Option<Vec<String>>,
-    pub protocols: Option<Vec<u8>>,
+    /// Protocol classes; CAN FD rows are `CAN_FD_FILTER_ID`.
+    pub protocols: Option<Vec<u16>>,
     pub dirs: Option<Vec<String>>,
     /// TR-027: the display filter expression, ANDed with the columns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,7 +60,9 @@ impl FileFilter {
         let has = |list: &Option<Vec<String>>, key: &str| {
             list.as_ref().is_none_or(|l| l.iter().any(|k| k == key))
         };
-        self.protocols.as_ref().is_none_or(|p| p.contains(&f.proto))
+        self.protocols
+            .as_ref()
+            .is_none_or(|p| p.contains(&protocol_filter_id(f)))
             && has(&self.dirs, crate::rows::dir_label(f.dir))
             && has(&self.services, &format!("{}:{}", f.svc, f.method))
             && has(&self.names, &name_filter_id(f))
@@ -87,6 +90,17 @@ fn expr_matches(expr: Option<&crate::filter_expr::FilterExpr>, f: &GenFrame) -> 
 }
 
 /// traceFilter.ts `nameFilterId`: the Name column's filter key.
+/// traceFilter.ts `CAN_FD_FILTER_ID`.
+const CAN_FD_FILTER_ID: u16 = 256 + PROTO_CAN as u16;
+
+fn protocol_filter_id(f: &GenFrame) -> u16 {
+    if f.proto == PROTO_CAN && f.msg_type & CAN_TY_FLAG_FD != 0 {
+        CAN_FD_FILTER_ID
+    } else {
+        u16::from(f.proto)
+    }
+}
+
 pub(crate) fn name_filter_id(f: &GenFrame) -> String {
     match f.proto {
         PROTO_DOIP => format!("doip:{}", f.msg_type),
@@ -132,6 +146,10 @@ pub(crate) struct FileCursor<'a> {
 }
 
 impl<'a> FileCursor<'a> {
+    pub(crate) fn channels(&self) -> Vec<crate::capture::ChannelDto> {
+        crate::capture::channel_dtos(crate::channel::channel_list(&self.reader))
+    }
+
     pub(crate) fn new(path: &'a str, index: &'a ReplayIndex) -> Self {
         Self {
             path,
@@ -212,7 +230,7 @@ pub(crate) fn classify(
     endpoints: &mut EndpointTable,
 ) -> GenFrame {
     classify_bus(
-        crate::frame::Bus::of_link(frame.record.link_type),
+        crate::frame::Bus::of_record(&frame.record),
         &frame.record.wire,
         frame.record.orig_len,
         frame.n + 1,
@@ -245,6 +263,8 @@ pub struct FilePage {
     pub(crate) batch: FrameBatch,
     /// The endpoint table of this page (the batch's `s` column indexes it).
     pub endpoints: Vec<EndpointDto>,
+    /// CN-010: names of the CAN channels read for this page.
+    pub channels: Vec<crate::capture::ChannelDto>,
     pub first_ts_ns: u64,
 }
 
@@ -339,6 +359,7 @@ pub fn trace_file_page(
         start: q.start,
         batch,
         endpoints: endpoints.to_dtos(),
+        channels: cursor.channels(),
         first_ts_ns: index.info.first_ts_ns,
     })
 }
@@ -358,6 +379,7 @@ pub struct FileDistinct {
     pub(crate) batch: FrameBatch,
     pub counts: Vec<u64>,
     pub endpoints: Vec<EndpointDto>,
+    pub channels: Vec<crate::capture::ChannelDto>,
 }
 
 /// The filter popover's options over the whole file.
@@ -368,7 +390,7 @@ pub fn trace_file_distinct(
     let key: fn(&GenFrame) -> String = match q.column.as_str() {
         "service" => |f| format!("{}:{}", f.svc, f.method),
         "name" => name_filter_id,
-        "protocol" => |f| f.proto.to_string(),
+        "protocol" => |f| protocol_filter_id(f).to_string(),
         "dir" => |f| crate::rows::dir_label(f.dir).to_string(),
         other => return Err(format!("unknown column {other}")),
     };
@@ -401,6 +423,7 @@ pub fn trace_file_distinct(
         batch,
         counts,
         endpoints: endpoints.to_dtos(),
+        channels: cursor.channels(),
     })
 }
 
@@ -429,7 +452,7 @@ pub fn trace_file_frame(
     })?;
     let record = &read.record;
     let mut detail = crate::dissect::dissect_bus(
-        crate::frame::Bus::of_link(record.link_type),
+        crate::frame::Bus::of_record(record),
         frame,
         t_s(&index, record.ts_ns),
         &record.wire,
@@ -466,7 +489,10 @@ pub fn trace_file_frame(
         );
     }
     let mut extra = Vec::new();
-    if record.link_type != radeau_pcap::LINKTYPE_ETHERNET {
+    // A CAN record is shown as it is: nothing was added in front of it.
+    if record.link_type != radeau_pcap::LINKTYPE_ETHERNET
+        && record.link_type != radeau_pcap::LINKTYPE_SOCKETCAN
+    {
         extra.push(crate::dissect::FrameLayer {
             protocol: "Link".into(),
             summary: format!(
@@ -779,7 +805,7 @@ mod tests {
         }
         assert!(!sd.is_empty());
         let filter = FileFilter {
-            protocols: Some(vec![PROTO_SD]),
+            protocols: Some(vec![u16::from(PROTO_SD)]),
             ..FileFilter::default()
         };
         let page = trace_file_page(
@@ -1162,7 +1188,7 @@ mod tests {
                 start: 0,
                 count: 200,
                 filter: Some(FileFilter {
-                    protocols: Some(vec![PROTO_SD]),
+                    protocols: Some(vec![u16::from(PROTO_SD)]),
                     ..FileFilter::default()
                 }),
             },

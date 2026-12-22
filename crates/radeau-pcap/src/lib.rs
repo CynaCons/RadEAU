@@ -32,6 +32,8 @@ pub struct Record {
     /// raw IP or loopback frame gets a synthesised 14-byte Ethernet header,
     /// and `orig_len` is then the Ethernet-equivalent length on the wire.
     pub link_type: u16,
+    /// CN-005: the CAN channel of the capture interface, 0 for other frames.
+    pub channel: u8,
     /// CP-039: the pcapng EPB comment (`opt_comment`), if any.
     pub comment: Option<String>,
     pub wire: Vec<u8>,
@@ -57,7 +59,8 @@ pub const LINKTYPE_LIN: u16 = 212;
 pub const LINKTYPE_SOCKETCAN: u16 = 227;
 pub const LINKTYPE_LINUX_SLL2: u16 = 276;
 
-/// CP-038: link types read (all as Ethernet II).
+/// CP-038: link types read: Ethernet-like ones as Ethernet II, and CAN
+/// (CN-005) as its own records.
 pub fn link_supported(link: u16) -> bool {
     matches!(
         link,
@@ -69,6 +72,7 @@ pub fn link_supported(link: u16) -> bool {
             | LINKTYPE_IPV4
             | LINKTYPE_IPV6
             | LINKTYPE_LINUX_SLL2
+            | LINKTYPE_SOCKETCAN
     )
 }
 
@@ -129,12 +133,34 @@ fn sll_source(hatype: u16, halen: u8, addr: &[u8]) -> [u8; 6] {
     src
 }
 
+/// CN-002: Linux pads a CAN record to 16 or 72 bytes; keep header and data.
+fn strip_can_padding(record: &mut Record) {
+    let [_, _, _, _, len, ..] = record.wire[..] else {
+        return;
+    };
+    // A remote frame states a length and carries no data.
+    let data = if record.wire[0] & 0x40 != 0 {
+        0
+    } else {
+        usize::from(len)
+    };
+    let end = 8 + data;
+    if data <= 64 && record.wire.len() > end {
+        record.wire.truncate(end);
+        record.orig_len = end as u32;
+    }
+}
+
 /// CP-038: rewrites `record` to Ethernet II. False when its link type is not
 /// read (the caller skips and counts it) or the link header is cut.
 fn to_ethernet(record: &mut Record) -> bool {
     let wire = &record.wire;
     let (bytes, link_header) = match record.link_type {
         LINKTYPE_ETHERNET => return true,
+        LINKTYPE_SOCKETCAN => {
+            strip_can_padding(record);
+            return true;
+        }
         LINKTYPE_LINUX_SLL => {
             if wire.len() < 16 {
                 return false;
@@ -267,6 +293,8 @@ pub struct PcapReader {
     section_comment: Option<String>,
     /// CP-041: every interface of every section, in file order.
     seen_interfaces: Vec<InterfaceSummary>,
+    /// CN-005: the CAN interface of each channel, by channel number.
+    can_channels: std::collections::BTreeMap<u8, String>,
     /// Sections seen minus one (the current section's number).
     section: u32,
     /// CP-038: frames skipped because their link type is not read, by link type.
@@ -295,6 +323,7 @@ impl PcapReader {
             header: Vec::new(),
             section_comment: None,
             seen_interfaces: Vec::new(),
+            can_channels: std::collections::BTreeMap::new(),
             section: 0,
             skipped: std::collections::BTreeMap::new(),
             oversize_cut: 0,
@@ -305,6 +334,29 @@ impl PcapReader {
     /// CP-041: every interface of every section read so far.
     pub fn interfaces(&self) -> &[InterfaceSummary] {
         &self.seen_interfaces
+    }
+
+    /// CN-005: the name of the capture interface of each CAN channel.
+    pub fn can_channels(&self) -> &std::collections::BTreeMap<u8, String> {
+        &self.can_channels
+    }
+
+    /// The channel of the CAN interface `name`: the number in `can<N>` when
+    /// it is free, else the lowest free one. A name keeps its channel across
+    /// pcapng sections.
+    fn can_channel(&mut self, name: &str) -> u8 {
+        if let Some((&channel, _)) = self.can_channels.iter().find(|(_, n)| *n == name) {
+            return channel;
+        }
+        let numbered = name
+            .strip_prefix("can")
+            .and_then(|n| n.parse().ok())
+            .filter(|n| !self.can_channels.contains_key(n));
+        let channel = numbered
+            .or_else(|| (0..=u8::MAX).find(|n| !self.can_channels.contains_key(n)))
+            .unwrap_or(u8::MAX);
+        self.can_channels.insert(channel, name.to_string());
+        channel
     }
 
     /// CP-038: frames skipped so far because of their link type, by link type.
@@ -402,11 +454,34 @@ impl PcapReader {
             if record.comment.is_some() {
                 self.comments += 1;
             }
+            if record.link_type == LINKTYPE_SOCKETCAN {
+                record.channel = self.channel_of(record.interface);
+            }
             if to_ethernet(&mut record) {
                 return Ok(Some(record));
             }
             *self.skipped.entry(record.link_type).or_default() += 1;
         }
+    }
+
+    /// The CAN channel of interface `number` of the current section.
+    fn channel_of(&self, number: u16) -> u8 {
+        let name = self
+            .seen_interfaces
+            .iter()
+            .filter(|i| i.section == self.section)
+            .nth(usize::from(number))
+            .map_or("can0", |i| {
+                if i.name == "pcap" {
+                    "can0"
+                } else {
+                    i.name.as_str()
+                }
+            });
+        self.can_channels
+            .iter()
+            .find(|(_, n)| *n == name)
+            .map_or(0, |(channel, _)| *channel)
     }
 
     /// Drops `n` bytes of the stream: buffered ones first, then incoming ones.
@@ -463,6 +538,9 @@ impl PcapReader {
                             link_type: link,
                             section: 0,
                         });
+                        if link == LINKTYPE_SOCKETCAN {
+                            self.can_channel("can0");
+                        }
                         self.header.extend_from_slice(&head);
                         self.offset += 24;
                         self.format = Format::Classic {
@@ -518,6 +596,7 @@ impl PcapReader {
                         orig_len: orig.max(cap) as u32,
                         ts_reused: false,
                         link_type: link,
+                        channel: 0,
                         comment: None,
                         wire,
                     }));
@@ -633,8 +712,12 @@ impl PcapReader {
                                     ts_offset_s,
                                     link_type: link,
                                 });
+                                let name = name.unwrap_or_else(|| format!("if{number}"));
+                                if link == LINKTYPE_SOCKETCAN {
+                                    self.can_channel(&name);
+                                }
                                 self.seen_interfaces.push(InterfaceSummary {
-                                    name: name.unwrap_or_else(|| format!("if{number}")),
+                                    name,
                                     link_type: link,
                                     section,
                                 });
@@ -689,6 +772,7 @@ impl PcapReader {
                                 orig_len: orig.max(cap) as u32,
                                 ts_reused: false,
                                 link_type: iface_info.link_type,
+                                channel: 0,
                                 comment,
                                 wire,
                             }));
@@ -723,6 +807,7 @@ impl PcapReader {
                             }
                             self.last_record_start = block_start;
                             return Ok(Some(Record {
+                                channel: 0,
                                 ts_ns: self.last_ts.unwrap_or(0),
                                 dir: DIR_UNKNOWN,
                                 interface: 0,
@@ -800,6 +885,7 @@ impl PcapReader {
             orig_len: orig.max(cap) as u32,
             ts_reused: false,
             link_type: iface_info.link_type,
+            channel: 0,
             comment: None,
             wire,
         }))

@@ -6,7 +6,7 @@
 
 import type { RateProfile } from "./devGenMirror";
 import type { DependencyStatus } from "./dependencyDisplay";
-import type { SessionEndpoint } from "./frameModel";
+import type { SessionChannel, SessionEndpoint } from "./frameModel";
 import { PROTO_CLASS_COUNT } from "./wireCodes";
 
 export type SourceKind =
@@ -68,6 +68,8 @@ export interface CaptureSessionInfo {
   sourceKind: SourceKind;
   scenario: string | null;
   endpoints: SessionEndpoint[];
+  /** CN-005: names of the CAN channels seen so far. */
+  channels?: SessionChannel[];
   /** Wall-clock ms of relative time 0; null when the source has no anchor. */
   sessionEpochMs: number | null;
   timestampSource: TimestampSource;

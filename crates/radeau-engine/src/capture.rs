@@ -104,6 +104,8 @@ pub(crate) struct FrameBatch {
     po: Vec<u16>,
     /// TR-027: SOME/IP return code, -1 when the row has none.
     rc: Vec<i16>,
+    /// CN-010: CAN channel (0 for Ethernet).
+    ch: Vec<u8>,
 }
 
 struct FrameAccumulator {
@@ -174,6 +176,7 @@ impl FrameBatch {
             vl: Vec::with_capacity(cap),
             po: Vec::with_capacity(cap),
             rc: Vec::with_capacity(cap),
+            ch: Vec::with_capacity(cap),
         }
     }
 
@@ -195,6 +198,7 @@ impl FrameBatch {
         self.vl.push(f.vlan);
         self.po.push(f.payload_off);
         self.rc.push(f.rc);
+        self.ch.push(f.bus.channel);
     }
 
     #[cfg(test)]
@@ -208,12 +212,27 @@ impl FrameBatch {
     }
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct ChannelDto {
+    pub channel: u8,
+    pub name: String,
+}
+
+pub(crate) fn channel_dtos(channels: Vec<(u8, String)>) -> Vec<ChannelDto> {
+    channels
+        .into_iter()
+        .map(|(channel, name)| ChannelDto { channel, name })
+        .collect()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CaptureSessionEvent {
     source_kind: &'static str,
     scenario: Option<String>,
     endpoints: Vec<EndpointDto>,
+    /// CN-010: the CAN channels' names, for the Trace's channel column.
+    channels: Vec<ChannelDto>,
     session_epoch_ms: Option<f64>,
     timestamp_source: &'static str,
     direction_known: bool,
@@ -338,6 +357,7 @@ fn emit_session(
     source_kind: &'static str,
     scenario: Option<String>,
     endpoints: Vec<EndpointDto>,
+    channels: Vec<(u8, String)>,
     session_epoch_ns: Option<u64>,
     caps: Capabilities,
 ) {
@@ -345,6 +365,7 @@ fn emit_session(
         source_kind,
         scenario,
         endpoints,
+        channels: channel_dtos(channels),
         session_epoch_ms: session_epoch_ns.map(|ns| ns as f64 / 1_000_000.0),
         timestamp_source: caps.timestamp_source,
         direction_known: caps.direction,
@@ -894,6 +915,8 @@ fn reader_loop_core(
     seed_names(&mut endpoints, &topology, source.endpoint_hints());
     let mut session_emitted = false;
     let mut endpoint_count = endpoints.len();
+    // CN-010: a CAN channel first seen mid-session repeats the session event.
+    let mut seen_channels = [false; 256];
     let mut previous_status: Option<ChannelStatus> = None;
     let mut batch_seq = 0;
     let mut stats_seq = 0;
@@ -940,6 +963,7 @@ fn reader_loop_core(
                 source_kind,
                 source.scenario(),
                 endpoints.to_dtos(),
+                source.can_channels(),
                 epoch,
                 caps,
             );
@@ -1019,13 +1043,18 @@ fn reader_loop_core(
                     push_frame(&accumulator, frame, &stats);
                 }
                 let grown = endpoints.len();
-                if session_emitted && grown > endpoint_count {
+                let new_channel = !bus.is_ethernet() && !seen_channels[usize::from(bus.channel)];
+                if new_channel {
+                    seen_channels[usize::from(bus.channel)] = true;
+                }
+                if session_emitted && (grown > endpoint_count || new_channel) {
                     endpoint_count = grown;
                     emit_session(
                         events,
                         source_kind,
                         source.scenario(),
                         endpoints.to_dtos(),
+                        source.can_channels(),
                         source.session_epoch_ns().or(first_ts_ns),
                         caps,
                     );
@@ -1882,7 +1911,7 @@ mod tests {
             },
         ];
         // PF-001: one frames:batch payload is columnar arrays, not row objects.
-        const EXPECTED: &str = r#"{"seq":12,"i":[7,8,9],"t":[1.25,1.5,2.0],"d":[1,0,1],"s":[2,3,0],"p":[0,1,2],"sv":[4353,65535,0],"m":[32769,33024,99],"ty":[0,0,0],"se":[42,-1,-1],"l":[128,90,58],"pb":[[0,1,2,3,4,5,6,7,8,9,10,11],[255,255,255,255,255,255,255,255,255,255,255,255],[0,0,0,0,0,0,0,0,0,0,0,0]],"sa":[170524683,170524684,0],"da":[170524692,4026531834,0],"sm":[2200130551819,2200130551820,2200130551809],"vl":[-1,17,-1],"po":[42,42,14],"rc":[-1,-1,-1]}"#;
+        const EXPECTED: &str = r#"{"seq":12,"i":[7,8,9],"t":[1.25,1.5,2.0],"d":[1,0,1],"s":[2,3,0],"p":[0,1,2],"sv":[4353,65535,0],"m":[32769,33024,99],"ty":[0,0,0],"se":[42,-1,-1],"l":[128,90,58],"pb":[[0,1,2,3,4,5,6,7,8,9,10,11],[255,255,255,255,255,255,255,255,255,255,255,255],[0,0,0,0,0,0,0,0,0,0,0,0]],"sa":[170524683,170524684,0],"da":[170524692,4026531834,0],"sm":[2200130551819,2200130551820,2200130551809],"vl":[-1,17,-1],"po":[42,42,14],"rc":[-1,-1,-1],"ch":[0,0,0]}"#;
         assert_eq!(
             serde_json::to_string(&FrameBatch::from_frames(12, &frames)).unwrap(),
             EXPECTED

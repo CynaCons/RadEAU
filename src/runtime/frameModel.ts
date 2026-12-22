@@ -10,6 +10,14 @@
  */
 
 import {
+  CAN_SV_EXTENDED,
+  CAN_TY_ERROR,
+  CAN_TY_FLAG_BRS,
+  CAN_TY_FLAG_ESI,
+  CAN_TY_KIND_MASK,
+  CAN_TY_REMOTE,
+  PROTO_CAN,
+  rowProtocol,
   ARP_TY_REPLY,
   ARP_TY_REQUEST,
   DHCP_TY_V6_OFFSET,
@@ -141,6 +149,8 @@ export interface TraceFrame {
   vl: number;
   /** TR-027: SOME/IP return code, -1 when the row has none. */
   rc: number;
+  /** CN-010: CAN channel number; absent or 0 for Ethernet. */
+  ch?: number;
 }
 
 /** The one batched frame event shape — arrays of primitives, never row objects. */
@@ -178,6 +188,44 @@ export interface FrameBatchRaw {
   po: number[];
   /** TR-027: SOME/IP header return code, -1 when absent (older cores send none). */
   rc?: number[];
+  /** CN-010: CAN channel (older cores send none). */
+  ch?: number[];
+}
+
+/** CN-005: a CAN channel's name, delivered by `capture:session`. */
+export interface SessionChannel {
+  channel: number;
+  name: string;
+}
+
+let sessionChannels: readonly SessionChannel[] = [];
+
+export function setSessionChannels(channels: readonly SessionChannel[] | null | undefined): void {
+  sessionChannels = channels ?? [];
+}
+
+/** The Ch column of a CAN row: the channel's name, "can<n>" until one is known. */
+export function channelName(
+  channel: number,
+  table: readonly SessionChannel[] = sessionChannels,
+): string {
+  return table.find((c) => c.channel === channel)?.name ?? `can${channel}`;
+}
+
+/** CN-010: the identifier of a CAN row: 3 hex digits, 8 when 29-bit. */
+export function canIdText(sv: number, m: number): string {
+  const id = (sv & ~CAN_SV_EXTENDED) * 0x10000 + m;
+  const digits = (sv & CAN_SV_EXTENDED) !== 0 ? 8 : 3;
+  return "0x" + id.toString(16).toUpperCase().padStart(digits, "0");
+}
+
+/** CN-010: the Type column of a CAN row. */
+function canTypeLabel(ty: number): string {
+  const kind = ty & CAN_TY_KIND_MASK;
+  let out = kind === CAN_TY_REMOTE ? "Remote" : kind === CAN_TY_ERROR ? "Error" : "Data";
+  if ((ty & CAN_TY_FLAG_BRS) !== 0) out += " · BRS";
+  if ((ty & CAN_TY_FLAG_ESI) !== 0) out += " · ESI";
+  return out;
 }
 
 /** Fallback endpoint table shared with the generator (10.42.0.11..15). */
@@ -716,6 +764,9 @@ export function frameKey(batch: FrameBatchRaw, k: number): string {
   const sm = batch.sm[k]!;
   const addr = srcAddrKey(sa, sm);
   switch (p) {
+    // CN-011: one key per channel and identifier (rows.rs frame_key).
+    case PROTO_CAN:
+      return `${p}:${batch.ch?.[k] ?? 0}:${sv}:${m}`;
     case PROTO_SOMEIP:
       return `0:${sv}:${m}`;
     case PROTO_SD:
@@ -1000,6 +1051,14 @@ function classDisplay(
       const kind = igmpTypeName(ty);
       return { protocol, serviceMethod: "--", name: kind, type: kind };
     }
+    case PROTO_CAN:
+      // The name is the database's (CN-010).
+      return {
+        protocol: rowProtocol(proto, ty),
+        serviceMethod: canIdText(sv, m),
+        name: "",
+        type: canTypeLabel(ty),
+      };
     case PROTO_DHCP: {
       const kind = dhcpKindName(ty);
       return {
@@ -1174,15 +1233,19 @@ export function projectRow(
   lastByKey: Map<string, number>,
   /** TR-025: a file page brings its own endpoint table. */
   endpoints?: readonly SessionEndpoint[],
+  channels?: readonly SessionChannel[],
 ): TraceFrame {
   const idx = batch.i[k]!;
   const t = batch.t[k]!;
   const dir = dirOf(batch.d[k]!);
   const srcEp = batch.s[k]!;
   const ep = endpoints === undefined ? resolveEndpoint(srcEp) : resolveEndpoint(srcEp, endpoints);
-  const source = ep.label;
-  const sourceTitle = ep.title;
   const proto = batch.p[k]!;
+  const ch = batch.ch?.[k] ?? 0;
+  const isCan = proto === PROTO_CAN;
+  // A CAN frame names no sender.
+  const source = isCan ? "--" : ep.label;
+  const sourceTitle = isCan ? "--" : ep.title;
   const sv = batch.sv[k]!;
   const m = batch.m[k]!;
   const ty = batch.ty[k]!;
@@ -1223,10 +1286,11 @@ export function projectRow(
     // DoIP / §7 classes reuse `se` for a secondary id; Session stays blank.
     session: sessionIsSecondary(proto) || se < 0 ? "--" : String(se),
     length: String(len),
-    payload: payloadPreview(batch.pb[k]!, len, po),
+    // A CAN row's `l` is its data length, so the preview starts at 0 of it.
+    payload: payloadPreview(batch.pb[k]!, len, isCan ? 0 : po),
     deltaGlobal: prevT === null ? "--" : (t - prevT).toFixed(4),
     deltaKey: lastByKey.get(key) === undefined ? "--" : (t - (lastByKey.get(key) as number)).toFixed(4),
-    channel: "1",
+    channel: isCan ? channelName(ch, channels) : "1",
     key,
     proto,
     sv,
@@ -1239,5 +1303,6 @@ export function projectRow(
     sm,
     vl,
     rc,
+    ch,
   };
 }

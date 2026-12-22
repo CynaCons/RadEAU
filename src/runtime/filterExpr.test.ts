@@ -40,6 +40,8 @@ interface CorpusRow {
   pb: number[];
   name: string;
   info: string;
+  /** CAN rows only. */
+  ch?: number;
 }
 
 interface Corpus {
@@ -47,6 +49,8 @@ interface Corpus {
   valid: { expr: string; match: number[] }[];
   invalid: { expr: string; message: string; pos: number }[];
   regex: { pattern: string; js?: string; refused?: string }[];
+  canRows: CorpusRow[];
+  can: { expr: string; match: number[] }[];
 }
 
 const corpus = JSON.parse(readFileSync(join(repoRoot, "fixtures", "filter-corpus.json"), "utf8")) as Corpus;
@@ -78,7 +82,8 @@ function traceRow(r: CorpusRow): TraceFrame {
     type: r.info,
     session: "",
     length: String(r.len),
-    payload: preview(r.pb, r.len, r.po),
+    // A CAN row's length is its data length, so its preview starts at 0.
+    payload: preview(r.pb, r.len, r.p === 29 ? 0 : r.po),
     deltaGlobal: "--",
     deltaKey: "--",
     channel: "1",
@@ -94,6 +99,7 @@ function traceRow(r: CorpusRow): TraceFrame {
     sm: macNum(r.sm),
     vl: r.vl,
     rc: r.rc ?? -1,
+    ch: r.ch ?? 0,
   };
 }
 
@@ -106,6 +112,15 @@ describe("filterExpr — the shared corpus (TR-027)", () => {
       const p = parseFilterExpr(c.expr);
       if (!p.ok) throw new Error(`${c.expr}: ${formatFilterError(p.error)}`);
       expect(rows.filter((r) => p.test(r)).map((r) => r.id), c.expr).toEqual(c.match);
+    }
+  });
+
+  it("CN-012: every CAN expression matches exactly its listed rows", () => {
+    const canRows = corpus.canRows.map(traceRow);
+    for (const c of corpus.can) {
+      const p = parseFilterExpr(c.expr);
+      if (!p.ok) throw new Error(`${c.expr}: ${formatFilterError(p.error)}`);
+      expect(canRows.filter((r) => p.test(r)).map((r) => r.id), c.expr).toEqual(c.match);
     }
   });
 

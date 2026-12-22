@@ -21,6 +21,8 @@ pub const MAX_MESSAGES: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct MessageKey {
+    /// CN-011: the CAN channel.
+    channel: u8,
     proto: u8,
     svc: u16,
     method: u16,
@@ -34,6 +36,7 @@ struct MessageKey {
 impl MessageKey {
     fn of(frame: &GenFrame) -> Self {
         Self {
+            channel: frame.bus.channel,
             proto: frame.proto,
             svc: frame.svc,
             // The gPTP classifier keeps the sequence id in `method` for the

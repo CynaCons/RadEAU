@@ -9,10 +9,10 @@ import { PROTO_CLASS_COUNT, PROTO_LABELS } from "./wireCodes";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RUST_CODES = join(repoRoot, "crates", "radeau-engine", "src", "codes.rs");
 
-/** Extract `pub const NAME: u8|usize = N;` bindings from codes.rs. */
+/** Extract `pub const NAME: u8|u16|usize = N;` bindings from codes.rs. */
 function parseRustConsts(src: string): Map<string, number> {
   const out = new Map<string, number>();
-  const re = /pub const ([A-Z0-9_]+):\s*(?:u8|usize)\s*=\s*(\d+)\s*;/g;
+  const re = /pub const ([A-Z0-9_]+):\s*(?:u8|u16|usize)\s*=\s*(\d+)\s*;/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     out.set(m[1]!, Number(m[2]!));
@@ -37,7 +37,7 @@ describe("wireCodes ↔ codes.rs mirror", () => {
   it("parses every Rust pub const from codes.rs", () => {
     expect(rust.size).toBeGreaterThan(20);
     expect(rust.get("PROTO_SOMEIP")).toBe(0);
-    expect(rust.get("PROTO_CLASS_COUNT")).toBe(29);
+    expect(rust.get("PROTO_CLASS_COUNT")).toBe(31);
     expect(rust.get("PROTO_SNMP")).toBe(28);
     expect(rust.get("DIR_UNKNOWN")).toBe(2);
     expect(rust.get("ENDPOINT_OVERFLOW")).toBe(255);

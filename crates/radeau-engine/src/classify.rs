@@ -2,10 +2,10 @@
 use crate::{
     codes::*,
     endpoints::{ipv4_u32, EndpointKey, EndpointTable},
-    frame::{Bus, GenFrame, SNAP_LEN},
+    frame::{Bus, BusKind, GenFrame, SNAP_LEN},
 };
 use radeau_proto::{
-    arp, avtp, dhcp, dns, doip, eapol,
+    arp, avtp, can, dhcp, dns, doip, eapol,
     ethernet::{self, EthernetFrame},
     gptp, http, icmp, icmpv6, igmp,
     ipv4::{self, Ipv4Packet},
@@ -177,6 +177,60 @@ pub fn classify_frame(
     classify_captured(frame, frame.len() as u32, idx, t_s, dir, endpoints)
 }
 
+/// CN-010: a CAN record (link type 227) as row columns: the identifier in
+/// `svc << 16 | method`, the data length in `wire_len`, the first data bytes
+/// in `snap`. CN-003: a record that does not parse is a Malformed row.
+fn classify_can(bus: Bus, wire: &[u8], idx: u64, t_s: f64, dir: u8) -> GenFrame {
+    let mut out = GenFrame {
+        bus,
+        idx,
+        t_s,
+        dir,
+        // A CAN frame names no sender.
+        src_ep: usize::from(crate::codes::ENDPOINT_OVERFLOW),
+        proto: PROTO_MALFORMED,
+        svc: 0,
+        method: 0,
+        msg_type: 0,
+        session: -1,
+        wire_len: wire.len() as u32,
+        snap: [0; SNAP_LEN],
+        src_ip: 0,
+        dst_ip: 0,
+        src_mac: 0,
+        vlan: -1,
+        payload_off: 0,
+        rc: -1,
+    };
+    let Ok(frame) = can::parse(wire) else {
+        return out;
+    };
+    let n = frame.data.len().min(SNAP_LEN);
+    out.snap[..n].copy_from_slice(&frame.data[..n]);
+    out.proto = PROTO_CAN;
+    out.svc = (frame.id >> 16) as u16 | if frame.extended { CAN_SV_EXTENDED } else { 0 };
+    out.method = frame.id as u16;
+    out.msg_type = if frame.error {
+        CAN_TY_ERROR
+    } else if frame.remote {
+        CAN_TY_REMOTE
+    } else {
+        CAN_TY_DATA
+    };
+    for (set, flag) in [
+        (frame.fd, CAN_TY_FLAG_FD),
+        (frame.brs, CAN_TY_FLAG_BRS),
+        (frame.esi, CAN_TY_FLAG_ESI),
+    ] {
+        if set {
+            out.msg_type |= flag;
+        }
+    }
+    out.wire_len = u32::from(frame.len);
+    out.payload_off = can::HEADER_LEN as u16;
+    out
+}
+
 /// CN-001: classifies a frame of any bus. Only Ethernet bytes reach the
 /// Ethernet parsers; a frame of another bus keeps its bus and length and is
 /// "other" until that bus has its own classifier.
@@ -191,6 +245,9 @@ pub fn classify_bus(
 ) -> GenFrame {
     if bus.is_ethernet() {
         return classify_captured(wire, orig_len, idx, t_s, dir, endpoints);
+    }
+    if bus.kind == BusKind::Can {
+        return classify_can(bus, wire, idx, t_s, dir);
     }
     let mut snap = [0; SNAP_LEN];
     let n = wire.len().min(SNAP_LEN);

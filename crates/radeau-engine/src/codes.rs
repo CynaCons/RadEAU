@@ -86,7 +86,21 @@ pub const PROTO_SSH: u8 = 25;
 pub const PROTO_SCTP: u8 = 26;
 pub const PROTO_TFTP: u8 = 27;
 pub const PROTO_SNMP: u8 = 28;
-pub const PROTO_CLASS_COUNT: usize = 29;
+/// CN-010: classical CAN and CAN FD rows (`ty` says which).
+pub const PROTO_CAN: u8 = 29;
+pub const PROTO_LIN: u8 = 30;
+pub const PROTO_CLASS_COUNT: usize = 31;
+
+/// `ty` of a CAN row: Data, Remote or Error, plus the FD flags.
+pub const CAN_TY_DATA: u8 = 0;
+pub const CAN_TY_REMOTE: u8 = 1;
+pub const CAN_TY_ERROR: u8 = 2;
+pub const CAN_TY_KIND_MASK: u8 = 15;
+pub const CAN_TY_FLAG_FD: u8 = 16;
+pub const CAN_TY_FLAG_BRS: u8 = 32;
+pub const CAN_TY_FLAG_ESI: u8 = 64;
+/// Bit of `sv` set for a 29-bit identifier (`sv << 16 | m`).
+pub const CAN_SV_EXTENDED: u16 = 32768;
 
 /// DHCP message kinds (`ty` when `p == PROTO_DHCP`): DHCPv4 option 53
 /// values 1..8 as-is, DHCPv6 message types offset by 100.

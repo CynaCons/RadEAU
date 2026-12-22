@@ -28,6 +28,11 @@ pub struct FrameRow {
     pub key: String,
     pub src: String,
     pub dst: String,
+    /// CN-031: the bus channel and identifier of a CAN row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_id: Option<String>,
     /// AU-021: absolute time of the frame on the source clock, RFC 3339 UTC
     /// with ns. Set by `trace_query`; the JSONL export leaves it out.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,10 +150,12 @@ pub fn frame_row(frame: &GenFrame, endpoints: Option<&EndpointNames>) -> FrameRo
         t_ns: seconds_to_ns(frame.t_s),
         dir: dir_label(frame.dir),
         len: frame.wire_len,
-        protocol: protocol_label(frame.proto),
+        protocol: row_protocol(frame),
         name,
         r#type: type_name,
         key: frame_key(frame),
+        channel: (!frame.bus.is_ethernet()).then_some(frame.bus.channel),
+        can_id: (frame.proto == PROTO_CAN).then(|| can_id_text(frame)),
         src: endpoints
             .and_then(|names| names.get(frame.src_ep))
             .map(str::to_owned)
@@ -211,7 +218,7 @@ pub fn trace_stats_ring(state: &CaptureState) -> RingStats {
     let mut by_protocol = BTreeMap::new();
     for retained in &frames {
         *by_protocol
-            .entry(protocol_label(retained.frame.proto).to_string())
+            .entry(row_protocol(&retained.frame).to_string())
             .or_insert(0) += 1;
     }
     RingStats {
@@ -295,6 +302,41 @@ pub(crate) fn dir_label(dir: u8) -> &'static str {
     }
 }
 
+/// The Protocol column of a row: CAN FD rows share CAN's class.
+pub(crate) fn row_protocol(frame: &GenFrame) -> &'static str {
+    if frame.proto == PROTO_CAN && frame.msg_type & CAN_TY_FLAG_FD != 0 {
+        "CAN FD"
+    } else {
+        protocol_label(frame.proto)
+    }
+}
+
+/// CN-010: the identifier of a CAN row: 3 hex digits, 8 when 29-bit.
+pub(crate) fn can_id_text(frame: &GenFrame) -> String {
+    let id = u32::from(frame.svc & !CAN_SV_EXTENDED) << 16 | u32::from(frame.method);
+    if frame.svc & CAN_SV_EXTENDED != 0 {
+        format!("0x{id:08X}")
+    } else {
+        format!("0x{id:03X}")
+    }
+}
+
+/// CN-010: the Type column of a CAN row.
+fn can_type_label(ty: u8) -> String {
+    let mut out = match ty & CAN_TY_KIND_MASK {
+        CAN_TY_REMOTE => "Remote",
+        CAN_TY_ERROR => "Error",
+        _ => "Data",
+    }
+    .to_string();
+    for (flag, label) in [(CAN_TY_FLAG_BRS, " · BRS"), (CAN_TY_FLAG_ESI, " · ESI")] {
+        if ty & flag != 0 {
+            out.push_str(label);
+        }
+    }
+    out
+}
+
 pub(crate) fn protocol_label(proto: u8) -> &'static str {
     match proto {
         PROTO_SOMEIP => "SOME/IP",
@@ -326,12 +368,16 @@ pub(crate) fn protocol_label(proto: u8) -> &'static str {
         PROTO_SCTP => "SCTP",
         PROTO_TFTP => "TFTP",
         PROTO_SNMP => "SNMP",
+        PROTO_CAN => "CAN",
+        PROTO_LIN => "LIN",
         _ => "Unknown",
     }
 }
 
 fn display_name_and_type(frame: &GenFrame) -> (String, String) {
     match frame.proto {
+        // The name is the database's (CN-010).
+        PROTO_CAN => (String::new(), can_type_label(frame.msg_type)),
         PROTO_SOMEIP => (
             format!("Service 0x{:04X}.0x{:04X}", frame.svc, frame.method),
             someip_type_label(frame),
@@ -382,6 +428,12 @@ fn display_name_and_type(frame: &GenFrame) -> (String, String) {
 fn frame_key(frame: &GenFrame) -> String {
     let addr = source_addr_key(frame);
     match frame.proto {
+        // CN-011: one key per channel and identifier; bit 15 of `svc` keeps
+        // a 29-bit identifier apart from the 11-bit one of the same value.
+        PROTO_CAN => format!(
+            "{}:{}:{}:{}",
+            frame.proto, frame.bus.channel, frame.svc, frame.method
+        ),
         PROTO_SOMEIP => format!("0:{}:{}", frame.svc, frame.method),
         PROTO_SD => format!("1:{addr}"),
         PROTO_GPTP => format!("2:{addr}:{}", frame.msg_type),
@@ -416,7 +468,9 @@ fn source_addr_key(frame: &GenFrame) -> u64 {
 }
 
 fn source_key(frame: &GenFrame) -> String {
-    if frame.src_ip == 0 {
+    if !frame.bus.is_ethernet() {
+        String::new()
+    } else if frame.src_ip == 0 {
         mac(frame.src_mac)
     } else {
         ipv4(frame.src_ip)
@@ -662,12 +716,13 @@ mod tests {
     #[test]
     fn au_005_evicted_frames_are_absent() {
         let state = CaptureState::default();
-        for idx in 0..65_538 {
+        let cap = crate::dissect::FRAME_RING_CAP as u64;
+        for idx in 0..cap + 2 {
             state
                 .retain_frame_for_test(frame(idx, PROTO_TCP, idx as f64, DIR_RX, 100), vec![0; 64]);
         }
         let result = trace_query(&state, &TraceQuery::default()).unwrap();
-        assert_eq!(result.ring.frames, 65_536);
+        assert_eq!(result.ring.frames, cap);
         assert_eq!(result.ring.first_idx, Some(2));
         assert!(!result.rows.iter().any(|row| row.idx < 2));
     }

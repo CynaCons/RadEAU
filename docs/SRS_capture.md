@@ -13,7 +13,7 @@ the streaming bounds in [SRS_streaming.md](SRS_streaming.md). ID prefix: `CP-`.
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
 | CP-001 | One channel enumeration with static dispatch (no trait object on the read path), one generic reader loop for every backend, per-backend capability flags (direction, timestamp source, transmit) and stable selection ids | Must | Verified | devgen and sim behave identically before and after the refactor (E2E unchanged); a stub backend keeps driverless CI green |
-| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link types Ethernet, Linux SLL/SLL2, raw IP and loopback (CP-038, v0.1.45); an interface of any other link type is skipped and counted, never a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
+| CP-002 | pcap and pcapng files are read in both byte orders, µs and ns resolution, link types Ethernet, Linux SLL/SLL2, raw IP, loopback (CP-038, v0.1.45) and SocketCAN (CN-005, v0.1.92); an interface of any other link type is skipped and counted, never a garbage trace; a truncated tail delivers every complete record and reports the cut | Must | Verified | Fixture corpus (classic µs, classic ns, swapped, pcapng with `if_tsresol`, truncated tail, Linux SLL) reads or refuses exactly as specified |
 | CP-003 | A pcap/pcapng record stream over TCP uses the same parser; backpressure is TCP flow control; end of stream ends the session like end of file | Must | Verified | `tcpdump -w -` piped through a socket renders in Trace with the remote wire timestamps |
 | CP-004 | File replay never drops a frame: real-time pacing by record timestamps (50 ms sleep cap) or as-fast-as-possible throttled by the accumulator high-water mark | Must | Verified | A 100k-frame fixture replayed fast yields exactly 100k rows and zero accumulator drops in `capture:stats` |
 | CP-005 | End of file/stream ends the session honestly: final stats, link `closed` with the detail `end of file · n frames`, the run control returns to stopped, the trace and frame ring stay inspectable | Must | Verified | E2E: after the fixture ends the app-bar shows Start, rows remain, a row still dissects |
@@ -322,7 +322,7 @@ already handles classic pcap and pcapng in both byte orders with
   protocol field or the IP version) so classification and every decoder run
   unchanged; the frame detail's first layer names the original link type and
   the synthesised bytes are not counted in lengths. An interface of any other
-  link type (802.11, USB, Bluetooth, CAN) is skipped; its frames are counted
+  link type (802.11, USB, Bluetooth) is skipped; its frames are counted
   in the open summary, the file is not refused.
 - **pcapng variety.** Several sections and several IDBs per file,
   `if_tsresol` and `if_tsoffset` per interface, Name Resolution, Interface

@@ -1145,6 +1145,18 @@ mod tests {
             [("radeau0".to_string(), 1), ("can1".to_string(), 227)]
         );
         assert_eq!(packets, [0, 1, 1]);
+        // Reading it back gives the channel, bytes, direction and time.
+        let mut reader = radeau_pcap::PcapReader::new();
+        reader.push(&data);
+        reader.finish();
+        let can: Vec<_> = std::iter::from_fn(|| reader.next_record().ok().flatten())
+            .filter(|r| r.link_type == radeau_pcap::LINKTYPE_SOCKETCAN)
+            .collect();
+        assert_eq!(can.len(), 2);
+        for (record, ts) in can.iter().zip([2, 3]) {
+            assert_eq!((record.channel, record.ts_ns, record.dir), (1, ts, 1));
+            assert_eq!(record.wire, frame);
+        }
     }
 
     #[test]

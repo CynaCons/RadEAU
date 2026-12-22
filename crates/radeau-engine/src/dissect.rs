@@ -5,15 +5,17 @@ use std::collections::VecDeque;
 
 use crate::host::State;
 use radeau_proto::{
-    arp, avtp, dhcp, dns, doip, eapol, ethernet, gptp, http, icmp, icmpv6, igmp, ipv4, ipv6, lldp,
-    macsec, ntp, sctp, snmp, someip, ssdp, ssh, tcp, tftp, tls, udp, ParseError,
+    arp, avtp, can, dhcp, dns, doip, eapol, ethernet, gptp, http, icmp, icmpv6, igmp, ipv4, ipv6,
+    lldp, macsec, ntp, sctp, snmp, someip, ssdp, ssh, tcp, tftp, tls, udp, ParseError,
 };
 use serde::Serialize;
 
 use crate::frame::{Bus, BusKind, GenFrame};
 
 /// Maximum retained frames; byte capacity is enforced independently.
-pub const FRAME_RING_CAP: usize = 65_536;
+/// CN-004: 60 s of two half-loaded 500 kbit/s CAN buses is about 240,000
+/// frames. Ethernet frames reach the byte limit first.
+pub const FRAME_RING_CAP: usize = 262_144;
 /// Maximum retained raw-wire bytes (96 MiB).
 pub const FRAME_RING_BYTES: usize = 96 * 1024 * 1024;
 
@@ -349,7 +351,7 @@ pub fn dissect_with_catalog(
 }
 
 /// CN-001: detail of a frame of any bus. A frame of another bus than
-/// Ethernet is one layer of its bytes until that bus has its own dissector.
+/// Ethernet is one layer: the CAN header fields (CN-013), or LIN bytes.
 pub fn dissect_bus(
     bus: Bus,
     idx: u64,
@@ -361,23 +363,71 @@ pub fn dissect_bus(
     if bus.is_ethernet() {
         return dissect_captured(idx, t_s, wire, orig_len, catalog);
     }
-    let name = match bus.kind {
-        BusKind::Lin => "LIN",
-        _ => "CAN",
-    };
+    let mut layers = Vec::new();
+    let mut payload_offset = 0;
+    match (bus.kind, can::parse(wire)) {
+        (BusKind::Can, Ok(frame)) => {
+            payload_offset = can::HEADER_LEN;
+            layers.push(can_layer(bus, &frame));
+        }
+        (BusKind::Can, Err(error)) => layers.push(malformed("CAN", error)),
+        _ => layers.push(FrameLayer {
+            protocol: "LIN".into(),
+            summary: format!("channel {} · {} bytes", bus.channel, wire.len()),
+            fields: Vec::new(),
+        }),
+    }
     FrameDetail {
         idx,
         t_s,
         wire_len: wire.len(),
-        orig_len,
-        payload_offset: 0,
-        layers: vec![FrameLayer {
-            protocol: name.into(),
-            summary: format!("channel {} · {} bytes", bus.channel, wire.len()),
-            fields: Vec::new(),
-        }],
+        orig_len: wire.len(),
+        payload_offset,
+        layers,
         bytes: wire.iter().map(|b| format!("{b:02X}")).collect(),
         decoded: None,
+    }
+}
+
+/// CN-013: the header fields and data of a CAN frame.
+fn can_layer(bus: Bus, frame: &can::CanFrame) -> FrameLayer {
+    let id = if frame.extended {
+        format!("0x{:08X} (29-bit)", frame.id)
+    } else {
+        format!("0x{:03X} (11-bit)", frame.id)
+    };
+    let kind = if frame.error {
+        "Error"
+    } else if frame.remote {
+        "Remote"
+    } else {
+        "Data"
+    };
+    let protocol = if frame.fd { "CAN FD" } else { "CAN" };
+    let mut fields = vec![
+        field("Channel", bus.channel.to_string(), 0, 0),
+        field("Identifier", id.clone(), 0, 4),
+        field("Type", kind.into(), 0, 1),
+        field("Length", frame.len.to_string(), 4, 1),
+    ];
+    if frame.fd {
+        let yes = |set: bool| if set { "yes" } else { "no" }.to_string();
+        fields.push(field("Bit rate switch", yes(frame.brs), 5, 1));
+        fields.push(field("Error state indicator", yes(frame.esi), 5, 1));
+    }
+    if !frame.data.is_empty() {
+        let data: Vec<String> = frame.data.iter().map(|b| format!("{b:02X}")).collect();
+        fields.push(field(
+            "Data",
+            data.join(" "),
+            can::HEADER_LEN,
+            frame.data.len(),
+        ));
+    }
+    FrameLayer {
+        protocol: protocol.into(),
+        summary: format!("{kind} · {id} · {} bytes", frame.len),
+        fields,
     }
 }
 
