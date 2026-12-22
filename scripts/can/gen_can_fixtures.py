@@ -403,11 +403,16 @@ def tshark():
     problems = []
     for name in ["can-classic.pcap", "can-fd.pcapng", "mixed-eth-can.pcapng", "drive.pcapng"]:
         path = FIXTURES / name
-        shown = subprocess.run(
+        run = subprocess.run(
             ["tshark", "-r", str(path), "-Y", "can || canfd", "-T", "fields", "-E", "separator=;",
              "-e", "can.id", "-e", "can.flags.xtd", "-e", "can.len", "-e", "can.flags.err"],
-            check=True, capture_output=True, text=True,
-        ).stdout.split("\n")
+            capture_output=True, text=True,
+        )
+        if run.returncode:
+            # Say what tshark said: its field names differ between versions.
+            problems.append(f"{name}: tshark exit {run.returncode}: {run.stderr.strip()}")
+            continue
+        shown = run.stdout.split("\n")
         got = []
         for line in filter(None, shown):
             identifier, extended, length, error = (f.split(",")[0] for f in line.split(";")[:4])
