@@ -86,11 +86,15 @@ fn cn_007_a_damaged_log_keeps_the_frames_before_the_damage_and_says_where() {
                 .unwrap_or_else(|| panic!("{name} read to its end"));
             let unit = if suffix == "blf" { "byte " } else { "line " };
             assert!(stopped.starts_with(unit), "{name}: {stopped}");
-            assert!(
-                !got.is_empty() && got.len() < want.len(),
-                "{name}: {}",
-                got.len()
-            );
+            assert!(got.len() < want.len(), "{name}: {}", got.len());
+            if name == "garbage.blf" {
+                // Its one compressed block fails its check, and a block that
+                // does may hold invented frames: none of it is shown.
+                assert!(stopped.ends_with("its frames are left out"), "{stopped}");
+                assert!(got.is_empty(), "{name}: {}", got.len());
+                continue;
+            }
+            assert!(!got.is_empty(), "{name}");
             // The last frame of a cut text line may be a shorter valid one.
             let whole = got.len() - 1;
             assert_same(&got[..whole], &want[..whole], &name);

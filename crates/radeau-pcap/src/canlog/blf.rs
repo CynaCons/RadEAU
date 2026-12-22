@@ -301,12 +301,21 @@ pub(super) fn read(mut input: impl BufRead, sink: &mut Sink<impl Write>) -> io::
             match u16_at(&body, 0) {
                 Some(0) => objects.pending.extend_from_slice(data),
                 Some(2) => {
-                    // What inflates before a fault is kept.
-                    let inflated = flate2::read::ZlibDecoder::new(data)
+                    let mut inflated = Vec::new();
+                    let fault = flate2::read::ZlibDecoder::new(data)
                         .take(MAX_OBJECT as u64)
-                        .read_to_end(&mut objects.pending);
-                    if inflated.is_err() {
-                        failed.get_or_insert_with(|| stop("a compressed block is damaged"));
+                        .read_to_end(&mut inflated)
+                        .is_err();
+                    // A cut block inflates correctly as far as it goes. One
+                    // that fails its check may hold invented bytes anywhere,
+                    // so none of it is shown as frames.
+                    if !fault || cut {
+                        objects.pending.extend_from_slice(&inflated);
+                    }
+                    if fault {
+                        failed.get_or_insert_with(|| {
+                            stop("a compressed block is damaged; its frames are left out")
+                        });
                     }
                 }
                 _ => sink.skip("Container of unknown compression"),

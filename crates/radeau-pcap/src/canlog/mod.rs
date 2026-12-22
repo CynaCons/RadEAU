@@ -140,7 +140,8 @@ pub fn convert(
     output: impl Write,
     local_offset: impl Fn(i64) -> i64,
 ) -> io::Result<LogReport> {
-    let comment = format!("Converted from a {} log", format.name());
+    let article = if format == LogFormat::Asc { "an" } else { "a" };
+    let comment = format!("Converted from {article} {} log", format.name());
     let mut sink = Sink {
         writer: PcapngWriter::with_interfaces(output, Some(&comment), &[])?,
         interfaces: Vec::new(),
