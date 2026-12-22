@@ -27,7 +27,7 @@ use serde::Serialize;
 
 use crate::codes::*;
 use crate::frame::GenFrame;
-use crate::rows::protocol_label;
+use crate::rows::{protocol_label, row_protocol};
 
 /// A rejected expression: what is wrong and where (character offset from 0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +73,12 @@ enum Field {
     DoipTa,
     UdsSid,
     UdsNrc,
+    CanId,
+    CanChannel,
+    CanFd,
+    CanDlc,
+    CanError,
+    CanName,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,7 +98,7 @@ enum Kind {
 fn kind(f: Field) -> Kind {
     match f {
         Field::Proto | Field::Dir => Kind::StrEnum,
-        Field::Name | Field::Info => Kind::Text,
+        Field::Name | Field::Info | Field::CanName => Kind::Text,
         Field::Src | Field::Dst | Field::Addr => Kind::Addr,
         Field::SomeipType => Kind::NumEnum,
         _ => Kind::Num,
@@ -131,6 +137,12 @@ fn lookup(word: &str) -> Option<Lookup> {
         "doip.ta" | "doip.target_address" => DoipTa,
         "uds.sid" => UdsSid,
         "uds.nrc" => UdsNrc,
+        "can.id" => CanId,
+        "can.channel" => CanChannel,
+        "can.fd" | "canfd" => CanFd,
+        "can.dlc" | "can.len" => CanDlc,
+        "can.error" => CanError,
+        "can.name" => CanName,
         "someip.rc" | "someip.returncode" => SomeipRc,
         "ip" => return Some(Lookup::Ip),
         "uds" => return Some(Lookup::Uds),
@@ -143,7 +155,7 @@ fn lookup(word: &str) -> Option<Lookup> {
     Some(Lookup::Field(f))
 }
 
-const PROTO_COUNT: u8 = 29;
+const PROTO_COUNT: u8 = 31;
 
 /// `SOME/IP` → `someip`, `gPTP` → `gptp`: how protocol names compare.
 fn normalize_proto(s: &str) -> String {
@@ -532,7 +544,7 @@ impl Parser {
             Lookup::Uds if op.is_none() && !is_in => return Ok(Expr::Has(Field::UdsSid)),
             _ => return err(format!("'{word}' takes no comparison"), next.pos),
         };
-        if matches!(field, Field::Name | Field::Info) {
+        if matches!(field, Field::Name | Field::Info | Field::CanName) {
             self.uses_text = true;
         }
         if is_in {
@@ -1106,6 +1118,20 @@ fn nums(field: Field, f: &GenFrame) -> Vec<u64> {
             let shown = (f.wire_len as usize).saturating_sub(usize::from(f.payload_off));
             one(uds_sid(f) == Some(0x7f) && shown > 6, u64::from(f.snap[6]))
         }
+        Field::CanId => one(
+            f.proto == PROTO_CAN,
+            u64::from(f.svc & !CAN_SV_EXTENDED) << 16 | u64::from(f.method),
+        ),
+        Field::CanChannel => one(f.proto == PROTO_CAN, u64::from(f.bus.channel)),
+        Field::CanFd => one(
+            f.proto == PROTO_CAN,
+            u64::from(f.msg_type & CAN_TY_FLAG_FD != 0),
+        ),
+        Field::CanDlc => one(f.proto == PROTO_CAN, u64::from(f.wire_len)),
+        Field::CanError => one(
+            f.proto == PROTO_CAN,
+            u64::from(f.msg_type & CAN_TY_KIND_MASK == CAN_TY_ERROR),
+        ),
         _ => Vec::new(),
     }
 }
@@ -1126,13 +1152,14 @@ fn mac_text(v: u64) -> String {
 /// The text a `contains` / `matches` / text `==` reads; empty when absent.
 fn texts(field: Field, f: &GenFrame, t: &RowText) -> Vec<String> {
     match field {
-        Field::Proto => vec![protocol_label(f.proto).to_string()],
+        Field::Proto => vec![row_protocol(f).to_string()],
+        Field::CanName if f.proto == PROTO_CAN && !t.name.is_empty() => vec![t.name.to_string()],
         Field::Dir => vec![crate::rows::dir_label(f.dir).to_string()],
         Field::Name => vec![t.name.to_string()],
         Field::Info => vec![t.info.to_string()],
-        Field::Src => vec![src_text(f)],
+        Field::Src if f.bus.is_ethernet() => vec![src_text(f)],
         Field::Dst => ips(Field::Dst, f).into_iter().map(ipv4_text).collect(),
-        Field::Addr => {
+        Field::Addr if f.bus.is_ethernet() => {
             let mut v = vec![src_text(f)];
             v.extend(ips(Field::Dst, f).into_iter().map(ipv4_text));
             v
@@ -1167,12 +1194,17 @@ fn ips(field: Field, f: &GenFrame) -> Vec<u32> {
 
 fn macs(field: Field, f: &GenFrame) -> Vec<u64> {
     match field {
+        _ if !f.bus.is_ethernet() => Vec::new(),
         Field::Src | Field::Addr => vec![f.src_mac],
         _ => Vec::new(),
     }
 }
 
 fn present(field: Field, f: &GenFrame, t: &RowText) -> bool {
+    // CN-012: `can.fd` and `can.error` alone are flags.
+    if matches!(field, Field::CanFd | Field::CanError) {
+        return nums(field, f) == [1];
+    }
     match kind(field) {
         Kind::Num | Kind::NumEnum => !nums(field, f).is_empty(),
         _ => !texts(field, f, t).is_empty(),
@@ -1183,7 +1215,7 @@ fn equals(field: Field, v: &Val, f: &GenFrame, t: &RowText) -> bool {
     match v {
         Val::Num(n) => nums(field, f).contains(n),
         Val::Text(s) => texts(field, f, t).iter().any(|x| x.to_lowercase() == *s),
-        Val::Proto(s) => normalize_proto(protocol_label(f.proto)) == *s,
+        Val::Proto(s) => normalize_proto(row_protocol(f)) == *s,
         Val::Ip { addr, mask } => ips(field, f).iter().any(|ip| ip & mask == *addr),
         Val::Mac(m) => macs(field, f).contains(m),
     }
@@ -1272,13 +1304,22 @@ mod tests {
             "tx" => DIR_TX,
             _ => 255,
         };
+        let proto = r["p"].as_u64().unwrap() as u8;
+        let bus = if proto == PROTO_CAN {
+            crate::frame::Bus {
+                kind: crate::frame::BusKind::Can,
+                channel: r["ch"].as_u64().unwrap() as u8,
+            }
+        } else {
+            Default::default()
+        };
         let frame = GenFrame {
-            bus: Default::default(),
+            bus,
             idx: r["id"].as_u64().unwrap(),
             t_s: 0.0,
             dir,
             src_ep: 0,
-            proto: r["p"].as_u64().unwrap() as u8,
+            proto,
             svc: r["sv"].as_u64().unwrap() as u16,
             method: r["m"].as_u64().unwrap() as u16,
             msg_type: r["ty"].as_u64().unwrap() as u8,
@@ -1322,6 +1363,22 @@ mod tests {
                 .map(|v| v.as_u64().unwrap())
                 .collect();
             assert_eq!(got, want, "{src}");
+        }
+    }
+
+    #[test]
+    fn cn_012_corpus_can_expressions_match_the_listed_rows() {
+        let c = corpus();
+        let rows: Vec<_> = c["canRows"].as_array().unwrap().iter().map(row).collect();
+        for case in c["can"].as_array().unwrap() {
+            let src = case["expr"].as_str().unwrap();
+            let expr = parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+            let got: Vec<u64> = rows
+                .iter()
+                .filter(|(_, f, name, info)| expr.matches(f, &RowText { name, info }))
+                .map(|(id, ..)| *id)
+                .collect();
+            assert_eq!(serde_json::json!(got), case["match"], "{src}");
         }
     }
 

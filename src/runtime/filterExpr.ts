@@ -31,6 +31,13 @@ import {
   PROTO_DOIP,
   PROTO_HTTP,
   PROTO_LABELS,
+  CAN_SV_EXTENDED,
+  CAN_TY_ERROR,
+  CAN_TY_FLAG_FD,
+  CAN_TY_KIND_MASK,
+  PROTO_CAN,
+  PROTO_LIN,
+  rowProtocol,
   PROTO_NTP,
   PROTO_SCTP,
   PROTO_SD,
@@ -49,7 +56,6 @@ import {
   SOMEIP_TY_REQUEST,
   SOMEIP_TY_REQUEST_NO_RETURN,
   SOMEIP_TY_RESPONSE,
-  protoLabel,
 } from "./wireCodes";
 
 /** A rejected expression: what is wrong and where (character offset from 0). */
@@ -61,7 +67,7 @@ export interface FilterError {
 /** The fields a filter reads: a Trace row. */
 export type FilterRow = Pick<
   TraceFrame,
-  "proto" | "dir" | "length" | "sv" | "m" | "ty" | "se" | "sa" | "da" | "sm" | "vl" | "rc" | "name" | "type" | "payload"
+  "proto" | "dir" | "length" | "sv" | "m" | "ty" | "se" | "sa" | "da" | "sm" | "vl" | "rc" | "ch" | "name" | "type" | "payload"
 >;
 
 export type FilterPredicate = (row: FilterRow) => boolean;
@@ -106,7 +112,13 @@ type Field =
   | "doip.sa"
   | "doip.ta"
   | "uds.sid"
-  | "uds.nrc";
+  | "uds.nrc"
+  | "can.id"
+  | "can.channel"
+  | "can.fd"
+  | "can.dlc"
+  | "can.error"
+  | "can.name";
 
 type Kind = "num" | "numEnum" | "strEnum" | "text" | "addr";
 
@@ -133,6 +145,12 @@ const KIND: Readonly<Record<Field, Kind>> = {
   "doip.ta": "num",
   "uds.sid": "num",
   "uds.nrc": "num",
+  "can.id": "num",
+  "can.channel": "num",
+  "can.fd": "num",
+  "can.dlc": "num",
+  "can.error": "num",
+  "can.name": "text",
 };
 
 function kindOf(f: Field): Kind {
@@ -183,6 +201,14 @@ const FIELD_NAMES: Readonly<Record<string, Field>> = {
   "doip.target_address": "doip.ta",
   "uds.sid": "uds.sid",
   "uds.nrc": "uds.nrc",
+  "can.id": "can.id",
+  "can.channel": "can.channel",
+  "can.fd": "can.fd",
+  canfd: "can.fd",
+  "can.dlc": "can.dlc",
+  "can.len": "can.dlc",
+  "can.error": "can.error",
+  "can.name": "can.name",
 };
 
 /** `SOME/IP` → `someip`, `gPTP` → `gptp`: how protocol names compare. */
@@ -777,6 +803,17 @@ function num1(field: Field, r: FilterRow): number | null {
       return udsSid(r);
     case "uds.nrc":
       return udsSid(r) === 0x7f ? previewByte6(r.payload) : null;
+    case "can.id":
+      return r.proto === PROTO_CAN ? (r.sv & ~CAN_SV_EXTENDED) * 0x10000 + r.m : null;
+    case "can.channel":
+      return r.proto === PROTO_CAN ? (r.ch ?? 0) : null;
+    case "can.fd":
+      return r.proto === PROTO_CAN ? Number((r.ty & CAN_TY_FLAG_FD) !== 0) : null;
+    case "can.dlc":
+      return r.proto === PROTO_CAN ? Number(r.length) : null;
+    case "can.error":
+      return r.proto === PROTO_CAN ? Number((r.ty & CAN_TY_KIND_MASK) === CAN_TY_ERROR) : null;
+    case "can.name":
     case "port": // two values: see nums / someNum
     case "proto":
     case "dir":
@@ -820,6 +857,10 @@ function srcText(r: FilterRow): string {
   return r.sa !== 0 ? ipv4Text(r.sa >>> 0) : macText(r.sm);
 }
 
+function isEthernetRow(r: FilterRow): boolean {
+  return r.proto !== PROTO_CAN && r.proto !== PROTO_LIN;
+}
+
 function ips(field: Field, r: FilterRow): readonly number[] {
   const out: number[] = [];
   if ((field === "src" || field === "addr") && r.sa !== 0) out.push(r.sa >>> 0);
@@ -828,24 +869,28 @@ function ips(field: Field, r: FilterRow): readonly number[] {
 }
 
 function macs(field: Field, r: FilterRow): readonly number[] {
+  if (!isEthernetRow(r)) return NONE;
   return field === "src" || field === "addr" ? [r.sm] : NONE;
 }
 
 function texts(field: Field, r: FilterRow): readonly string[] {
   switch (field) {
     case "proto":
-      return [protoLabel(r.proto)];
+      return [rowProtocol(r.proto, r.ty)];
     case "dir":
       return [r.dir];
     case "name":
       return [r.name];
     case "info":
       return [r.type];
+    case "can.name":
+      return r.proto === PROTO_CAN && r.name !== "" ? [r.name] : [];
     case "src":
-      return [srcText(r)];
+      return isEthernetRow(r) ? [srcText(r)] : [];
     case "dst":
       return r.da !== 0 ? [ipv4Text(r.da >>> 0)] : [];
     case "addr":
+      if (!isEthernetRow(r)) return [];
       return r.da !== 0 ? [srcText(r), ipv4Text(r.da >>> 0)] : [srcText(r)];
     case "someip.type": {
       const w = someipWire(r);
@@ -865,11 +910,18 @@ function texts(field: Field, r: FilterRow): readonly string[] {
     case "doip.ta":
     case "uds.sid":
     case "uds.nrc":
+    case "can.id":
+    case "can.channel":
+    case "can.fd":
+    case "can.dlc":
+    case "can.error":
       return [];
   }
 }
 
 function present(field: Field, r: FilterRow): boolean {
+  // CN-012: `can.fd` and `can.error` alone are flags.
+  if (field === "can.fd" || field === "can.error") return nums(field, r)[0] === 1;
   const k = kindOf(field);
   return k === "num" || k === "numEnum" ? nums(field, r).length > 0 : texts(field, r).length > 0;
 }
@@ -881,7 +933,7 @@ function equalsFn(field: Field, v: Val): FilterPredicate {
     case "text":
       return (r) => texts(field, r).some((x) => x.toLowerCase() === v.s);
     case "proto":
-      return (r) => normalizeProto(protoLabel(r.proto)) === v.s;
+      return (r) => normalizeProto(rowProtocol(r.proto, r.ty)) === v.s;
     case "ip":
       return (r) => ips(field, r).some((ip) => ((ip & v.mask) >>> 0) === v.addr);
     case "mac":

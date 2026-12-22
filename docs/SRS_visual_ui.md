@@ -484,7 +484,7 @@ column set serves the Ethernet frame model of PRD §3.4):
 | Direction | 70 px | left | ui, colored token |
 | Source | 90 px | left | ui |
 | Protocol | 90 px | left | ui token (SOME/IP, SD, gPTP, …) |
-| Service:Method | 130 px | right | mono, `0x` + zero-padded uppercase hex pair |
+| Service:Method / ID | 170 px | right | mono, `0x` + zero-padded uppercase hex pair; a CAN row shows its identifier (3 hex digits, 8 when 29-bit) |
 | Name | 200 px | left | ui, ellipsized |
 | Type | 70 px | left | ui token |
 | Session | 70 px | right | mono |

@@ -35,7 +35,21 @@ export const PROTO_SSH = 25;
 export const PROTO_SCTP = 26;
 export const PROTO_TFTP = 27;
 export const PROTO_SNMP = 28;
-export const PROTO_CLASS_COUNT = 29;
+/** CN-010: classical CAN and CAN FD rows (`ty` says which). */
+export const PROTO_CAN = 29;
+export const PROTO_LIN = 30;
+export const PROTO_CLASS_COUNT = 31;
+
+// `ty` when `p === PROTO_CAN`: the kind, plus the FD flags.
+export const CAN_TY_DATA = 0;
+export const CAN_TY_REMOTE = 1;
+export const CAN_TY_ERROR = 2;
+export const CAN_TY_KIND_MASK = 15;
+export const CAN_TY_FLAG_FD = 16;
+export const CAN_TY_FLAG_BRS = 32;
+export const CAN_TY_FLAG_ESI = 64;
+/** Bit of `sv` set for a 29-bit identifier (`sv << 16 | m`). */
+export const CAN_SV_EXTENDED = 32768;
 
 export const DHCP_TY_V6_OFFSET = 100;
 
@@ -156,7 +170,14 @@ export const PROTO_LABELS: readonly string[] = [
   "SCTP",
   "TFTP",
   "SNMP",
+  "CAN",
+  "LIN",
 ];
+
+/** The Protocol column of a row: CAN FD rows share CAN's class. */
+export function rowProtocol(p: number, ty: number): string {
+  return p === PROTO_CAN && (ty & CAN_TY_FLAG_FD) !== 0 ? "CAN FD" : protoLabel(p);
+}
 
 export function protoLabel(p: number): string {
   return PROTO_LABELS[p] ?? `Unknown (${p})`;

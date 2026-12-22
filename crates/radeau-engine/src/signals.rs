@@ -428,7 +428,7 @@ fn scan_file(
         let first = *cursor.first_ts.get_or_insert(record.ts_ns);
         let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
         let frame = crate::classify::classify_bus(
-            crate::frame::Bus::of_link(record.link_type),
+            crate::frame::Bus::of_record(&record),
             &record.wire,
             record.orig_len,
             idx,
@@ -1005,7 +1005,7 @@ mod tests {
         state.set_file(path.to_str().unwrap());
         let (t, v, pages) = read_all(&state, &cat);
         assert_eq!(t.len() as u64, n);
-        assert_eq!(pages, 2);
+        assert_eq!(pages as u64, n.div_ceil(FILE_SCAN_LIMIT as u64));
         assert_eq!(t[0], 0.0);
         assert!((t[t.len() - 1] - (n - 1) as f64 / 1000.0).abs() < 1e-9);
         assert_eq!(v[1234], Some(234.0));

@@ -166,8 +166,8 @@ const BASE_COLUMNS: ColumnDef[] = [
   },
   {
     id: "svcmethod",
-    label: "Service:Method",
-    width: 140,
+    label: "Service:Method / ID",
+    width: 170,
     align: "right",
     filter: {
       testId: "trace-filter-btn-service",

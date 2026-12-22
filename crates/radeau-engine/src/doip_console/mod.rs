@@ -439,7 +439,7 @@ fn read_file(side: &FileSide, db: Option<Arc<DiagDb>>) {
                 let f = *first.get_or_insert(record.ts_ns);
                 let t_ns = record.ts_ns.saturating_sub(f);
                 last_t = last_t.max(t_ns);
-                if crate::frame::Bus::of_link(record.link_type).is_ethernet()
+                if crate::frame::Bus::of_record(&record).is_ethernet()
                     && core::is_doip_frame(&record.wire)
                 {
                     batch.push((idx, t_ns, record.wire));

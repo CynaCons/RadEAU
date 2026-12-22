@@ -89,7 +89,11 @@ fn capture_of(frames: &[(GenFrame, Vec<u8>)]) -> CaptureState {
 fn cn_001_only_ethernet_frames_reach_ethernet_parsers() {
     let mixed = frames(true);
     for (frame, _) in mixed.iter().filter(|(f, _)| !f.bus.is_ethernet()) {
-        assert_eq!(frame.proto, crate::codes::PROTO_OTHER);
+        // CN-010: a CAN record is a CAN or Malformed row, never Ethernet's.
+        assert!(matches!(
+            frame.proto,
+            crate::codes::PROTO_OTHER | crate::codes::PROTO_CAN | crate::codes::PROTO_MALFORMED
+        ));
         assert_eq!((frame.src_ip, frame.dst_ip, frame.src_mac), (0, 0, 0));
         assert!(!SomeIpStreams::wants(frame));
     }

@@ -123,16 +123,17 @@ function pendingRow(frame: number): TraceFrame {
     sm: 0,
     vl: -1,
     rc: -1,
+    ch: 0,
   };
 }
 
 /** Projects a page; Δ columns run within the page (the previous row of a page start is not known). */
-export function projectPage(page: Pick<FilePage, "batch" | "endpoints">): TraceFrame[] {
+export function projectPage(page: Pick<FilePage, "batch" | "endpoints"> & Partial<Pick<FilePage, "channels">>): TraceFrame[] {
   const rows: TraceFrame[] = [];
   const lastByKey = new Map<string, number>();
   let prevT: number | null = null;
   for (let k = 0; k < page.batch.i.length; k += 1) {
-    const row = projectRow(page.batch, k, prevT, lastByKey, page.endpoints);
+    const row = projectRow(page.batch, k, prevT, lastByKey, page.endpoints, page.channels);
     // The time column of a file is relative to its first frame.
     lastByKey.set(row.key, row.tS);
     prevT = row.tS;

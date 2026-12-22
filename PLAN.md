@@ -626,12 +626,12 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.92 — CAN files in the Trace
 **Goal:** A capture with CAN or CAN FD frames opens and reads like an Ethernet one. IDs: CN-002..CN-006, CN-010..CN-013.
-- [ ] CAN frame codec with byte vectors and a property test (CN-002, CN-003)
-- [ ] Link type 227 read from pcap and pcapng, also mixed with Ethernet (CN-005)
-- [ ] Trace rows, fixed-mode key, Channel column, row detail (CN-010, CN-011, CN-013)
-- [ ] can.* filter fields in both evaluators (CN-012)
-- [ ] Ring holds 60 s of two half-loaded buses (CN-004)
-- [ ] Done when: rows equal tshark's for the three fixtures; screenshot from the app
+- [x] CAN frame codec with byte vectors and a property test (CN-002, CN-003)
+- [x] Link type 227 read from pcap and pcapng, also mixed with Ethernet (CN-005)
+- [x] Trace rows, fixed-mode key, Channel column, row detail (CN-010, CN-011, CN-013)
+- [x] can.* filter fields in both evaluators (CN-012)
+- [x] Ring holds 60 s of two half-loaded buses (CN-004)
+- [x] Done when: rows equal tshark's for the three fixtures; screenshot from the app
 
 ### v0.1.93 — DBC import and CAN signals
 **Goal:** Drop a DBC file and see names, values and plots. IDs: CN-020..CN-025, CN-030, CN-031.

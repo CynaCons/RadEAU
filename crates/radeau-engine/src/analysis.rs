@@ -927,7 +927,7 @@ pub(crate) fn for_each_file_frame(
                 let first = *first_ts.get_or_insert(record.ts_ns);
                 let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
                 let frame = classify_bus(
-                    crate::frame::Bus::of_link(record.link_type),
+                    crate::frame::Bus::of_record(&record),
                     &record.wire,
                     record.orig_len,
                     idx,

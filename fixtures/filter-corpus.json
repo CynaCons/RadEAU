@@ -1832,5 +1832,30 @@
    "pattern": "(a+){1}",
    "js": "(\\u{61}+){1}"
   }
+ ],
+ "canRows": [
+  {"id": 101, "p": 29, "dir": "rx", "len": 3, "sv": 0, "m": 291, "ty": 0, "se": -1, "sa": "", "da": "", "sm": "00:00:00:00:00:00", "vl": -1, "po": 8, "pb": [1, 2, 3], "name": "", "info": "Data", "ch": 0},
+  {"id": 102, "p": 29, "dir": "rx", "len": 24, "sv": 39612, "m": 56833, "ty": 48, "se": -1, "sa": "", "da": "", "sm": "00:00:00:00:00:00", "vl": -1, "po": 8, "pb": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "name": "", "info": "Data · BRS", "ch": 1},
+  {"id": 103, "p": 29, "dir": "rx", "len": 8, "sv": 0, "m": 1280, "ty": 1, "se": -1, "sa": "", "da": "", "sm": "00:00:00:00:00:00", "vl": -1, "po": 8, "pb": [], "name": "", "info": "Remote", "ch": 0},
+  {"id": 104, "p": 29, "dir": "rx", "len": 8, "sv": 0, "m": 32, "ty": 2, "se": -1, "sa": "", "da": "", "sm": "00:00:00:00:00:00", "vl": -1, "po": 8, "pb": [0, 0, 0, 0, 0, 0, 0, 0], "name": "", "info": "Error", "ch": 1},
+  {"id": 105, "p": 4, "dir": "rx", "len": 60, "sv": 5000, "m": 123, "ty": 0, "se": 5, "sa": "10.42.0.11", "da": "10.42.0.20", "sm": "02:00:00:00:00:11", "vl": -1, "rc": 0, "po": 58, "pb": [0, 100], "name": "Vehicle.Speed", "info": "Notification"}
+ ],
+ "can": [
+  {"expr": "can", "match": [101, 102, 103, 104]},
+  {"expr": "can.id == 0x123", "match": [101]},
+  {"expr": "can.id == 0x1abcde01", "match": [102]},
+  {"expr": "can.id > 0x200", "match": [102, 103]},
+  {"expr": "can.channel == 1", "match": [102, 104]},
+  {"expr": "canfd", "match": [102]},
+  {"expr": "can.fd", "match": [102]},
+  {"expr": "can.fd == 0", "match": [101, 103, 104]},
+  {"expr": "can.dlc >= 8", "match": [102, 103, 104]},
+  {"expr": "can.error", "match": [104]},
+  {"expr": "not can.error and can", "match": [101, 102, 103]},
+  {"expr": "proto == \"CAN FD\"", "match": [102]},
+  {"expr": "proto == CAN", "match": [101, 103, 104]},
+  {"expr": "can.id in {0x123 0x500}", "match": [101, 103]},
+  {"expr": "ip", "match": [105]},
+  {"expr": "info contains brs", "match": [102]}
  ]
 }

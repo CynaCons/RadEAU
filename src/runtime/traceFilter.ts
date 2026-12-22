@@ -26,7 +26,9 @@ import {
   PROTO_SSH,
   PROTO_TFTP,
   PROTO_TLS,
-  protoLabel,
+  CAN_TY_FLAG_FD,
+  PROTO_CAN,
+  rowProtocol,
 } from "./wireCodes";
 
 export type TraceFilterDir = "rx" | "tx" | "unknown";
@@ -80,6 +82,13 @@ export interface TraceFilterOption {
 /** Stable (service, method) id pair used by Service selections. */
 export function serviceMethodId(row: TraceFrame): string {
   return `${row.sv}:${row.m}`;
+}
+
+/** Protocol filter id of CAN FD rows (tracefile.rs CAN_FD_FILTER_ID). */
+export const CAN_FD_FILTER_ID = 256 + PROTO_CAN;
+
+export function protocolFilterId(row: TraceFrame): number {
+  return row.proto === PROTO_CAN && (row.ty & CAN_TY_FLAG_FD) !== 0 ? CAN_FD_FILTER_ID : row.proto;
 }
 
 /** Classes keyed by message kind for the Name filter (§7). */
@@ -159,7 +168,7 @@ export function isColumnFilterActive(
 export function matches(row: TraceFrame, f: TraceFilter): boolean {
   if (f.services !== null && !f.services.has(serviceMethodId(row))) return false;
   if (f.names !== null && !f.names.has(nameFilterId(row))) return false;
-  if (f.protocols !== null && !f.protocols.has(row.proto)) return false;
+  if (f.protocols !== null && !f.protocols.has(protocolFilterId(row))) return false;
   if (f.dirs !== null && !f.dirs.has(row.dir)) return false;
   // TR-027: the expression is ANDed with the column filters.
   const expr = activeExpr(f);
@@ -225,8 +234,8 @@ export function distinctValues(
         label = row.name;
         break;
       case "protocol":
-        key = String(row.proto);
-        label = protoLabel(row.proto);
+        key = String(protocolFilterId(row));
+        label = rowProtocol(row.proto, row.ty);
         break;
       case "dir":
         key = row.dir;

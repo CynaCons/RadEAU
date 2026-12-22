@@ -21,7 +21,7 @@ import {
   browserDependencyRows,
   type DependencyRow,
 } from "./dependencyDisplay";
-import { FrameBatchRaw, setSessionEndpoints, type SessionEndpoint } from "./frameModel";
+import { FrameBatchRaw, setSessionChannels, setSessionEndpoints, type SessionChannel, type SessionEndpoint } from "./frameModel";
 import type { CaptureSettings, RestbusPreset, SavedSettings } from "./savedSettings";
 import { DevGenMirror, profileRateAt, projectMirrorBatch, RateProfile } from "./devGenMirror";
 import { graphStats, type GraphStats } from "./graphStats";
@@ -298,6 +298,7 @@ class MirrorCapture {
     this.statsTimer = null;
     this.gen = null;
     setSessionEndpoints(null);
+    setSessionChannels(null);
     for (const cb of this.linkSubs) cb({ state: "closed", detail: null });
   }
 
@@ -408,6 +409,7 @@ export function stopCapture(): Promise<void> {
     return Promise.resolve();
   }
   setSessionEndpoints(null);
+    setSessionChannels(null);
   return invoke<void>("capture_stop");
 }
 
@@ -433,6 +435,7 @@ export function onCaptureSession(cb: (session: CaptureSessionInfo) => void): () 
   if (!isDesktop()) return mirror.subscribeSession(cb);
   return listenEvent<CaptureSessionInfo>(SESSION_EVENT, (session) => {
     setSessionEndpoints(session.endpoints);
+    setSessionChannels(session.channels);
     cb(session);
   });
 }
@@ -860,6 +863,7 @@ export interface FilePage {
   start: number;
   batch: FrameBatchRaw;
   endpoints: SessionEndpoint[];
+  channels?: SessionChannel[];
   firstTsNs: number;
 }
 
@@ -867,6 +871,7 @@ export interface FileDistinct {
   batch: FrameBatchRaw;
   counts: number[];
   endpoints: SessionEndpoint[];
+  channels?: SessionChannel[];
 }
 
 export function traceFilePage(query: {

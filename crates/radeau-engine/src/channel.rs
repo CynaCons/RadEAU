@@ -322,6 +322,16 @@ impl Source {
         }
     }
 
+    /// CN-005: the name of each CAN channel read so far, by channel number.
+    pub fn can_channels(&self) -> Vec<(u8, String)> {
+        let reader = match self {
+            Self::Pcap(source) => &source.reader,
+            Self::PcapStream(source) => &source.reader,
+            _ => return Vec::new(),
+        };
+        channel_list(reader)
+    }
+
     pub fn endpoint_hints(&self) -> Vec<(u32, String)> {
         match self {
             Self::Sim(source) => source.hints.clone(),
@@ -397,6 +407,14 @@ impl Source {
             source.client.stop(Duration::from_millis(500));
         }
     }
+}
+
+pub(crate) fn channel_list(reader: &radeau_pcap::PcapReader) -> Vec<(u8, String)> {
+    reader
+        .can_channels()
+        .iter()
+        .map(|(channel, name)| (*channel, name.clone()))
+        .collect()
 }
 
 fn now_ns() -> u64 {
@@ -807,7 +825,7 @@ impl PcapSource {
         ChannelRead::Frame {
             ts_ns: record.ts_ns,
             dir: record.dir,
-            bus: Bus::of_link(record.link_type),
+            bus: Bus::of_record(&record),
             wire: record.wire,
             orig_len: record.orig_len,
         }
@@ -871,7 +889,7 @@ impl PcapStreamSource {
                     return ChannelRead::Frame {
                         ts_ns: record.ts_ns,
                         dir: record.dir,
-                        bus: Bus::of_link(record.link_type),
+                        bus: Bus::of_record(&record),
                         wire: record.wire,
                         orig_len: record.orig_len,
                     };

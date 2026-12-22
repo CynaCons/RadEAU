@@ -30,16 +30,22 @@ impl Bus {
         self.kind == BusKind::Ethernet
     }
 
-    /// The bus of a captured record, by its pcap link type. Every link type
-    /// the reader turns into Ethernet II is Ethernet. CAN and LIN are
-    /// channel 0 until the reader numbers their capture interfaces.
-    pub fn of_link(link_type: u16) -> Bus {
-        let kind = match link_type {
+    /// The bus of a captured record. Every link type the reader turns into
+    /// Ethernet II is Ethernet; a CAN record keeps its channel.
+    pub fn of_record(record: &radeau_pcap::Record) -> Bus {
+        let kind = match record.link_type {
             radeau_pcap::LINKTYPE_SOCKETCAN => BusKind::Can,
             radeau_pcap::LINKTYPE_LIN => BusKind::Lin,
             _ => BusKind::Ethernet,
         };
-        Bus { kind, channel: 0 }
+        Bus {
+            kind,
+            channel: if kind == BusKind::Ethernet {
+                0
+            } else {
+                record.channel
+            },
+        }
     }
 }
 

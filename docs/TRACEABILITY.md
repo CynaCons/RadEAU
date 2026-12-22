@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 8 · Planned 43 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 16 · Planned 35 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -70,16 +70,16 @@ trace. Implemented-without-test is the open verification gap listed below.
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
 | CN-001 | Implemented | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/frame.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/topology.rs` | `crates/radeau-engine/src/bus_tests.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` |
-| CN-002 | Planned | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | — | — |
-| CN-003 | Planned | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | — | — |
-| CN-004 | Planned | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | — | — |
-| CN-005 | Planned | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | — | — |
+| CN-002 | Implemented | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | `crates/radeau-pcap/src/lib.rs`<br>`crates/radeau-proto/src/can.rs` | — |
+| CN-003 | Implemented | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-proto/src/can.rs` | — |
+| CN-004 | Implemented | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | `crates/radeau-engine/src/dissect.rs` | — |
+| CN-005 | Implemented | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/frameModel.ts` | — |
 | CN-006 | Implemented | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and r… | `crates/radeau-engine/src/recording.rs`<br>`crates/radeau-pcap/src/lib.rs` | — |
 | CN-007 | Planned | ASC, BLF and candump `-L` logs open like a capture file. Objects RadEAU does not read are counted by kind a… | — | — |
-| CN-010 | Planned | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | — | — |
-| CN-011 | Planned | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An… | — | — |
-| CN-012 | Planned | The Trace filter accepts `can.id`, `can.channel`, `can.fd`, `can.dlc`, `can.error` and `can.name`, in the U… | — | — |
-| CN-013 | Planned | Expanding a CAN row shows the header fields, the data bytes and, with a DBC, the decoded signal table used … | — | — |
+| CN-010 | Implemented | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | `crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/codes.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`src/runtime/frameModel.ts`<br>`src/runtime/wireCodes.ts` | `crates/radeau-engine/src/bus_tests.rs` |
+| CN-011 | Implemented | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An… | `crates/radeau-engine/src/msgstats.rs`<br>`crates/radeau-engine/src/rows.rs`<br>`src/runtime/frameModel.ts` | `crates/radeau-engine/src/can_tests.rs` |
+| CN-012 | Implemented | The Trace filter accepts `can.id`, `can.channel`, `can.fd`, `can.dlc`, `can.error` and `can.name`, in the U… | `crates/radeau-engine/src/filter_expr.rs`<br>`src/runtime/filterExpr.ts` | `src/runtime/filterExpr.test.ts` |
+| CN-013 | Implemented | Expanding a CAN row shows the header fields, the data bytes and, with a DBC, the decoded signal table used … | `crates/radeau-engine/src/dissect.rs` | — |
 | CN-020 | Planned | A DBC file imports by menu, by drop on the window and by `catalog_import`. A loaded ARXML stays active: ARX… | — | — |
 | CN-021 | Planned | Import covers messages (11 and 29-bit, FD lengths), senders, signals of 1 to 64 bits in both byte orders, s… | — | — |
 | CN-022 | Planned | A signal outside its message, a duplicate identifier, an unknown multiplexer or a multiplexer loop is a dia… | — | — |
@@ -87,7 +87,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-024 | Planned | Each database applies to all channels or to the channels the user picks; when two databases describe the sa… | — | — |
 | CN-025 | Planned | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | — | — |
 | CN-030 | Planned | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | — | — |
-| CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | — | — |
+| CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | `crates/radeau-engine/src/rows.rs` | — |
 | CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
 | CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
 | CN-040 | Planned | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | — | — |
@@ -553,7 +553,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (4): CN-006, MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (9): CN-002, CN-003, CN-004, CN-005, CN-006, CN-013, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 
