@@ -403,16 +403,17 @@ def tshark():
     problems = []
     for name in ["can-classic.pcap", "can-fd.pcapng", "mixed-eth-can.pcapng", "drive.pcapng"]:
         path = FIXTURES / name
+        # The capture goes in through a pipe: a packaged tshark can be confined
+        # to a few folders (Ubuntu 26.04) and then may not open the file itself.
         run = subprocess.run(
-            ["tshark", "-r", str(path), "-Y", "can || canfd", "-T", "fields", "-E", "separator=;",
+            ["tshark", "-r", "-", "-Y", "can || canfd", "-T", "fields", "-E", "separator=;",
              "-e", "can.id", "-e", "can.flags.xtd", "-e", "can.len", "-e", "can.flags.err"],
-            capture_output=True, text=True,
+            input=path.read_bytes(), capture_output=True,
         )
         if run.returncode:
-            # Say what tshark said: its field names differ between versions.
-            problems.append(f"{name}: tshark exit {run.returncode}: {run.stderr.strip()}")
+            problems.append(f"{name}: tshark exit {run.returncode}: {run.stderr.decode(errors='replace').strip()}")
             continue
-        shown = run.stdout.split("\n")
+        shown = run.stdout.decode().split("\n")
         got = []
         for line in filter(None, shown):
             identifier, extended, length, error = (f.split(",")[0] for f in line.split(";")[:4])
