@@ -23,6 +23,8 @@ export interface CaptureSettings {
   relayInterface: string;
   relayFilter: string;
   relayRules: string;
+  /** CN-043: the chosen CAN interfaces. */
+  canChannels: string[];
 }
 
 export interface LastRestbus {
@@ -61,7 +63,7 @@ export interface RestbusPreset {
   error: string | null;
 }
 
-const SOURCE_KINDS: readonly SourceKind[] = ["devgen", "sim", "pcap", "pcapStream", "live", "remote", "virtual"];
+const SOURCE_KINDS: readonly SourceKind[] = ["devgen", "sim", "pcap", "pcapStream", "live", "remote", "virtual", "can"];
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -87,6 +89,9 @@ export function parseCaptureSettings(v: unknown): CaptureSettings | null {
     relayInterface: str(o.relayInterface),
     relayFilter: str(o.relayFilter),
     relayRules: str(o.relayRules),
+    canChannels: Array.isArray(o.canChannels)
+      ? o.canChannels.filter((c): c is string => typeof c === "string")
+      : [],
   };
 }
 
@@ -104,6 +109,7 @@ export function captureSettingsKey(c: CaptureSettings): string {
     c.relayInterface,
     c.relayFilter,
     c.relayRules,
+    c.canChannels,
   ]);
 }
 

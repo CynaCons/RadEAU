@@ -41,6 +41,12 @@ pub fn capture_list_interfaces() -> Result<Vec<radeau_engine::capture::Interface
     radeau_engine::capture::capture_list_interfaces()
 }
 
+/// CN-043: the CAN interfaces of this machine (none outside Linux).
+#[tauri::command]
+pub fn capture_list_can_interfaces() -> Vec<radeau_engine::can_source::CanInterfaceDto> {
+    radeau_engine::can_source::interfaces()
+}
+
 #[tauri::command]
 pub fn ack_frames(engine: tauri::State<'_, Engine>, n: u32) -> Result<(), String> {
     radeau_engine::capture::ack_frames(engine.state(), n)

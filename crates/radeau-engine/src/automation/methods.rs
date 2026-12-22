@@ -149,7 +149,11 @@ pub fn dispatch(
     match method {
         "capture_list_sources" => {
             let interfaces = crate::capture::list_interfaces().map_err(domain)?;
-            Ok(json!({ "kinds": capture_kinds(), "interfaces": interfaces }))
+            Ok(json!({
+                "kinds": capture_kinds(),
+                "interfaces": interfaces,
+                "canInterfaces": crate::can_source::interfaces(),
+            }))
         }
         "capture_start" => {
             let params: CaptureStartParams = parse(params)?;
@@ -811,6 +815,9 @@ fn capture_kinds() -> Vec<&'static str> {
     let mut kinds = vec!["sim", "pcap", "pcapStream", "live", "remote", "virtual"];
     #[cfg(debug_assertions)]
     kinds.push("devgen");
+    // CN-043: SocketCAN is part of Linux.
+    #[cfg(target_os = "linux")]
+    kinds.push("can");
     kinds
 }
 

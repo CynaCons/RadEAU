@@ -10,6 +10,7 @@ pub mod analysis;
 pub mod automation;
 #[cfg(test)]
 mod bus_tests;
+pub mod can_source;
 #[cfg(test)]
 mod can_tests;
 pub mod capfile;

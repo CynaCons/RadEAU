@@ -60,6 +60,9 @@ pub struct CaptureStatusDto {
     source: Option<SourceSpec>,
     session_info: serde_json::Value,
     stats: Option<CaptureStatsEvent>,
+    /// CN-044: the last link change of the session, so that an agent sees a
+    /// lost channel.
+    link: Option<CaptureLinkEvent>,
 }
 
 #[cfg(test)]
@@ -239,9 +242,9 @@ struct CaptureSessionEvent {
     transmit: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-struct CaptureLinkEvent {
+pub struct CaptureLinkEvent {
     state: &'static str,
     detail: Option<String>,
 }
@@ -299,6 +302,9 @@ impl CaptureEvents for Engine {
     }
 
     fn emit_link(&self, link: CaptureLinkEvent) {
+        if let Ok(mut last) = self.state::<CaptureState>().last_link.lock() {
+            *last = Some(link.clone());
+        }
         let _ = self.emit(EVENT_CAPTURE_LINK, &link);
     }
 
@@ -624,6 +630,7 @@ pub struct CaptureState {
     sim_control: Mutex<Option<crate::simctl::SimControlHandle>>,
     last_stats: Arc<Mutex<Option<CaptureStatsEvent>>>,
     message_stats: Arc<Mutex<crate::msgstats::MessageStats>>,
+    last_link: Mutex<Option<CaptureLinkEvent>>,
     next_session_id: AtomicU64,
     starting: AtomicBool,
 }
@@ -638,6 +645,7 @@ impl Default for CaptureState {
             sim_control: Mutex::new(None),
             last_stats: Arc::new(Mutex::new(None)),
             message_stats: Arc::default(),
+            last_link: Mutex::new(None),
             next_session_id: AtomicU64::new(1),
             starting: AtomicBool::new(false),
         }
@@ -676,6 +684,7 @@ impl CaptureState {
                 .and_then(|source| source.clone()),
             session_info: serde_json::Value::Null,
             stats: self.last_stats.lock().ok().and_then(|stats| stats.clone()),
+            link: self.last_link.lock().ok().and_then(|link| link.clone()),
         }
     }
 
@@ -1219,6 +1228,11 @@ fn recording_source_detail(source: &SourceSpec) -> String {
             rules.join(" | ")
         ),
         SourceSpec::Virtual => "virtual bus".into(),
+        SourceSpec::Can { channels } => channels
+            .iter()
+            .map(|c| format!("{}:{}", c.driver, c.id))
+            .collect::<Vec<_>>()
+            .join(", "),
         SourceSpec::Stub => "stub".into(),
     }
 }
@@ -1308,6 +1322,9 @@ pub(crate) fn start_session(
     if let Ok(mut last) = state.last_stats.lock() {
         *last = None;
     }
+    if let Ok(mut last) = state.last_link.lock() {
+        *last = None;
+    }
     let recording_started = std::time::SystemTime::now();
     let recording_meta = crate::recording::RecordingMeta {
         source_kind: source.source_kind().into(),
@@ -1315,6 +1332,7 @@ pub(crate) fn start_session(
         timestamp_source: source.capabilities().timestamp_source.into(),
         scenario: source.scenario(),
         started: recording_started,
+        can_names: source.can_channels(),
     };
     if let Err(error) = app
         .state::<crate::recording::RecordingState>()

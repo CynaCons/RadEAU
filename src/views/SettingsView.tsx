@@ -78,6 +78,7 @@ import {
 } from "../runtime/desktop";
 import { sessionStore } from "../runtime/sessionStore";
 import { RemoteCaptureFields } from "./RemoteCaptureFields";
+import { CanCaptureFields } from "./CanCaptureFields";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useUiSetting } from "../runtime/useUiSetting";
 import { transmitOnlySetting } from "../runtime/viewSettings";
@@ -211,8 +212,8 @@ export function SettingsView() {
   const desktop = isDesktop();
   const session = useStoreSelector(
     sessionStore,
-    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, stats, lastError }) =>
-      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, remoteCounters: stats?.remote, lastError }),
+    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, stats, lastError }) =>
+      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, remoteCounters: stats?.remote, lastError }),
     shallowEqual,
     active,
   );
@@ -249,6 +250,8 @@ export function SettingsView() {
   const liveDep = liveCaptureDependency(deps);
   const liveOk = liveSourceAvailable(desktop, liveDep?.status);
   const liveDisabledReason = liveSourceDisabledReason(liveCapturePlatform(deps));
+  // CN-043: SocketCAN is part of Linux.
+  const canOk = desktop && liveCapturePlatform(deps) === "linux";
 
   const loadDeps = useCallback(async () => {
     setDepsLoading(true);
@@ -343,6 +346,7 @@ export function SettingsView() {
                 if ((next === "pcap" || next === "pcapStream") && !pcapOk) return;
                 if (next === "live" && !liveOk) return;
                 if (next === "remote" && !simOk) return;
+                if (next === "can" && !canOk) return;
                 sessionStore.setSourceKind(next);
               }}
               data-testid="settings-source-select"
@@ -383,6 +387,14 @@ export function SettingsView() {
                 data-testid="settings-source-option-live"
               >
                 Physical interface
+              </MenuItem>
+              <MenuItem
+                value="can"
+                disabled={!canOk}
+                title={canOk ? undefined : "desktop app on Linux only"}
+                data-testid="settings-source-option-can"
+              >
+                CAN bus
               </MenuItem>
               <MenuItem
                 value="remote"
@@ -623,6 +635,9 @@ export function SettingsView() {
                 />
               </DisabledReason>
             </Stack>
+          ) : null}
+          {session.sourceKind === "can" ? (
+            <CanCaptureFields locked={controlsLocked} selected={session.canChannels} />
           ) : null}
           {showRemoteFields(session.sourceKind) ? (
             <RemoteCaptureFields

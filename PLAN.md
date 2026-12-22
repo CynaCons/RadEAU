@@ -652,9 +652,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.95 — Live CAN on Linux
 **Goal:** Capture from any adapter that has a Linux driver. IDs: CN-043..CN-045.
-- [ ] radeau-can crate with the port contract and the SocketCAN driver (CN-043)
-- [ ] Several channels in one capture; losing one keeps the rest (CN-044)
-- [ ] "CAN bus" source in Settings with support labels (CN-043)
+- [x] radeau-can crate with the port contract and the SocketCAN driver (CN-043)
+- [x] Several channels in one capture; losing one keeps the rest (CN-044)
+- [x] "CAN bus" source in Settings with support labels (CN-043)
 - [ ] CI job on virtual CAN, end to end through radeau-headless and MCP; 18,000 frames/s for 60 s without loss (CN-045)
 - [ ] Done when: the CI job is green
 

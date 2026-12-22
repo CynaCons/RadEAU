@@ -85,6 +85,7 @@ fn main() {
             commands::capture_stop,
             commands::capture_status,
             commands::capture_list_interfaces,
+            commands::capture_list_can_interfaces,
             commands::ack_frames,
             commands::export_ring,
             commands::catalog_model,

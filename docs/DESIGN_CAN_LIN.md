@@ -122,8 +122,9 @@ flowchart TB
   or nothing. `state` returns active, warning, passive, bus-off or lost, with
   counters where the driver has them.
 - `SourceSpec::Can { channels: Vec<{ driver, id, bitrate?, dataBitrate?, listenOnly = true, name? }> }`.
-- Timestamps: kernel or device clocks are mapped to the host clock at open and
-  checked every second; a jump over 1 ms is logged. Frames of several channels
+- Timestamps: device clocks are mapped to the host clock at open and
+  checked every second; a jump over 1 ms is logged. SocketCAN's receive times
+  are already the host clock, so there is nothing to map. Frames of several channels
   are delivered in arrival order.
 - Vendor libraries are loaded with `libloading`, on Windows only from the system
   directory (`LOAD_LIBRARY_SEARCH_SYSTEM32`), so a file next to a capture cannot

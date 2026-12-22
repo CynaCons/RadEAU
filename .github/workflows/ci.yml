@@ -63,6 +63,18 @@ jobs:
       - name: CAN port tests
         run: cargo test -p radeau-can --locked
 
+  # CN-043..CN-045: live capture on two virtual CAN interfaces, through
+  # radeau-headless and radeau-mcp, with frames sent by an independent tool.
+  can-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p radeau-headless -p radeau-mcp
+      - name: Capture on vcan0 and vcan1
+        run: scripts/e2e-can.sh
+
   # The CAN test data is what its generator writes, and tshark reads the
   # captures as written (docs/DESIGN_CAN_LIN.md section 5.1).
   can-fixtures:

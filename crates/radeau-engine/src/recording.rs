@@ -215,6 +215,8 @@ pub struct RecordingMeta {
     pub timestamp_source: String,
     pub scenario: Option<String>,
     pub started: SystemTime,
+    /// CN-044: what the source calls its CAN channels, by number.
+    pub can_names: Vec<(u8, String)>,
 }
 
 impl RecordingMeta {
@@ -222,6 +224,7 @@ impl RecordingMeta {
         Self {
             source_kind: "unknown".into(),
             source_detail: "capture".into(),
+            can_names: Vec::new(),
             timestamp_source: "reader-ts-ns".into(),
             scenario: None,
             started,
@@ -330,9 +333,11 @@ fn run_writer(run: WriterRun) {
                 part_frames = 0;
                 interfaces.truncate(1);
             }
-            let written = interface_of(&mut writer, &mut interfaces, frame.bus).and_then(|id| {
-                writer.write_record_on(id, frame.ts_ns, frame.dir, &frame.wire, frame.orig_len)
-            });
+            let names = &run.meta.can_names;
+            let written =
+                interface_of(&mut writer, &mut interfaces, frame.bus, names).and_then(|id| {
+                    writer.write_record_on(id, frame.ts_ns, frame.dir, &frame.wire, frame.orig_len)
+                });
             if let Err(e) = written {
                 set_error(&run.error, format!("write pcapng record: {e}"));
                 return;
@@ -390,6 +395,7 @@ fn interface_of<W: std::io::Write>(
     writer: &mut radeau_pcap::PcapngWriter<W>,
     interfaces: &mut Vec<(Bus, u32)>,
     bus: Bus,
+    can_names: &[(u8, String)],
 ) -> std::io::Result<u32> {
     if let Some((_, id)) = interfaces.iter().find(|(known, _)| *known == bus) {
         return Ok(*id);
@@ -399,7 +405,15 @@ fn interface_of<W: std::io::Write>(
         BusKind::Can => ("can", radeau_pcap::LINKTYPE_SOCKETCAN),
         BusKind::Lin => ("lin", radeau_pcap::LINKTYPE_LIN),
     };
-    let id = writer.add_interface(&format!("{prefix}{}", bus.channel), link_type)?;
+    // The channel's own name when the source has one, else prefix and number.
+    let name = can_names
+        .iter()
+        .find(|(channel, _)| bus.kind == BusKind::Can && *channel == bus.channel)
+        .map_or_else(
+            || format!("{prefix}{}", bus.channel),
+            |(_, name)| name.clone(),
+        );
+    let id = writer.add_interface(&name, link_type)?;
     interfaces.push((bus, id));
     Ok(id)
 }

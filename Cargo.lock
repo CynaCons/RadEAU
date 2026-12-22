@@ -2757,6 +2757,9 @@ dependencies = [
 [[package]]
 name = "radeau-can"
 version = "0.1.81"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "radeau-catalog"
@@ -2799,6 +2802,7 @@ dependencies = [
  "flate2",
  "libc",
  "open",
+ "radeau-can",
  "radeau-catalog",
  "radeau-diagdb",
  "radeau-doip",

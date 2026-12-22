@@ -7,3 +7,6 @@ publish = false
 description = "RadEAU's CAN ports: the in-process virtual bus (CN-042), device drivers to follow (docs/DESIGN_CAN_LIN.md §2.4)"
 
 [dependencies]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

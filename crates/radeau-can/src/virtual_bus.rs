@@ -100,19 +100,23 @@ mod tests {
 
     const WAIT: Duration = Duration::from_millis(100);
 
+    fn record(port: &mut CanPort, wait: Duration) -> Option<Vec<u8>> {
+        port.read(wait).unwrap().map(|r| r.record)
+    }
+
     #[test]
     fn cn_042_a_frame_reaches_every_other_port_in_order() {
         let bus = VirtualBus::default();
-        let (sender, first, second) = (bus.open(), bus.open(), bus.open());
+        let (mut sender, mut first, mut second) = (bus.open(), bus.open(), bus.open());
         for i in 0..10u8 {
             sender.write(&[i]).unwrap();
         }
-        for port in [&first, &second] {
+        for port in [&mut first, &mut second] {
             for i in 0..10u8 {
-                assert_eq!(port.read(WAIT).unwrap(), Some(vec![i]));
+                assert_eq!(record(port, WAIT), Some(vec![i]));
             }
         }
-        assert_eq!(sender.read(Duration::ZERO).unwrap(), None);
+        assert_eq!(record(&mut sender, Duration::ZERO), None);
     }
 
     #[test]
@@ -130,13 +134,10 @@ mod tests {
     #[test]
     fn cn_042_ports_work_across_threads() {
         let bus = VirtualBus::default();
-        let receiver = bus.open();
+        let mut receiver = bus.open();
         let sender = bus.open();
         let writer = std::thread::spawn(move || sender.write(&[7]));
-        assert_eq!(
-            receiver.read(Duration::from_secs(5)).unwrap(),
-            Some(vec![7])
-        );
+        assert_eq!(record(&mut receiver, Duration::from_secs(5)), Some(vec![7]));
         writer.join().unwrap().unwrap();
     }
 }
