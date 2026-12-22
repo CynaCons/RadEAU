@@ -1,0 +1,113 @@
+VERSION "1.0"
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	VAL_TABLE_
+	BA_DEF_DEF_
+	SIG_VALTYPE_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: Gateway Inverter Battery Thermal
+
+BO_ 128 MotorState: 16 Inverter
+ SG_ RotorSpeed : 0|32@1- (0.125,0) [-20000|20000] "rpm" Gateway
+ SG_ Torque : 39|16@0- (0.1,0) [-400|400] "Nm" Gateway
+ SG_ TorqueRequest : 48|32@1- (1,0) [0|0] "Nm" Gateway
+ SG_ StatorTemperature : 80|8@1+ (1,-40) [-40|200] "°C" Gateway
+ SG_ Mode : 88|3@1+ (1,0) [0|0] "" Gateway
+ SG_ Derating : 91|3@1- (1,0) [0|0] "" Gateway
+ SG_ DcVoltage : 96|12@1+ (0.25,0) [0|900] "V" Gateway
+ SG_ Counter : 112|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 144 InverterEnergy: 32 Inverter
+ SG_ Flags : 0|4@1+ (1,0) [0|0] "" Gateway
+ SG_ EnergyTotal : 4|64@1+ (1,0) [0|0] "mWs" Gateway
+ SG_ EnergyRecovered : 83|64@0+ (1,0) [0|0] "mWs" Gateway
+ SG_ EnergyBalance : 154|64@1- (1,0) [0|0] "mWs" Gateway
+ SG_ Quality : 240|8@1+ (1,0) [0|100] "%" Gateway
+
+BO_ 160 CellVoltages: 64 Battery
+ SG_ Cell00 : 0|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell01 : 16|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell02 : 32|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell03 : 48|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell04 : 64|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell05 : 80|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell06 : 96|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell07 : 112|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell08 : 128|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell09 : 144|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell10 : 160|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell11 : 176|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell12 : 192|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell13 : 208|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell14 : 224|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ Cell15 : 240|16@1+ (0.0001,0) [0|5] "V" Gateway
+ SG_ CellBalancing00 : 256|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing01 : 257|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing02 : 258|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing03 : 259|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing04 : 260|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing05 : 261|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing06 : 262|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing07 : 263|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing08 : 264|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing09 : 265|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing10 : 266|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing11 : 267|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing12 : 268|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing13 : 269|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing14 : 270|1@1+ (1,0) [0|0] "" Gateway
+ SG_ CellBalancing15 : 271|1@1+ (1,0) [0|0] "" Gateway
+ SG_ StringCurrent : 279|24@0- (0.001,0) [-800|800] "A" Gateway
+ SG_ LastByte : 504|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 176 Precision: 24 Gateway
+ SG_ Position : 0|64@1- (1,0) [0|0] "m" Gateway
+ SG_ Heading : 64|32@1- (1,0) [0|0] "rad" Gateway
+ SG_ ClockDrift : 103|32@0- (1,0) [0|0] "ppm" Gateway
+ SG_ Elapsed : 135|64@0- (1,0) [0|0] "s" Gateway
+
+BO_ 2399195392 ThermalLoop: 12 Thermal
+ SG_ CoolantInlet : 0|10@1+ (0.2,-40) [-40|120] "°C" Gateway
+ SG_ CoolantOutlet : 10|10@1+ (0.2,-40) [-40|120] "°C" Gateway
+ SG_ PumpDuty : 20|7@1+ (1,0) [0|100] "%" Gateway
+ SG_ ValvePosition : 39|9@0- (0.5,0) [-90|90] "deg" Gateway
+ SG_ FlowRate : 55|33@0+ (0.000001,0) [0|0] "l/min" Gateway
+
+BO_ 192 PedalRaw: 8 Gateway
+ SG_ PedalA : 0|12@1+ (0.025,0) [0|100] "%" Gateway
+ SG_ PedalB : 12|12@1+ (0.025,0) [0|100] "%" Gateway
+
+CM_ "Invented powertrain bus of the synthetic test vehicle.";
+CM_ BO_ 160 "Sixteen cells of one invented string.";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_ "BusType" STRING ;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "VFrameFormat" "StandardCAN";
+BA_DEF_DEF_ "BusType" "CAN";
+BA_ "BusType" "CAN FD";
+BA_ "GenMsgCycleTime" BO_ 128 10;
+BA_ "GenMsgCycleTime" BO_ 144 100;
+BA_ "GenMsgCycleTime" BO_ 160 100;
+BA_ "GenMsgCycleTime" BO_ 176 20;
+BA_ "GenMsgCycleTime" BO_ 2399195392 200;
+BA_ "GenMsgCycleTime" BO_ 192 10;
+BA_ "VFrameFormat" BO_ 128 14;
+BA_ "VFrameFormat" BO_ 144 14;
+BA_ "VFrameFormat" BO_ 160 14;
+BA_ "VFrameFormat" BO_ 176 14;
+BA_ "VFrameFormat" BO_ 2399195392 15;
+BA_ "VFrameFormat" BO_ 192 0;
+VAL_ 128 Mode 4 "Fault" 3 "Regenerating" 2 "Driving" 1 "Ready" 0 "Off" ;
+SIG_VALTYPE_ 128 TorqueRequest : 1;
+SIG_VALTYPE_ 176 Position : 2;
+SIG_VALTYPE_ 176 Heading : 1;
+SIG_VALTYPE_ 176 ClockDrift : 1;
+SIG_VALTYPE_ 176 Elapsed : 2;

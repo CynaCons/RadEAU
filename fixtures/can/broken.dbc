@@ -1,0 +1,44 @@
+VERSION "1.0"
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	VAL_TABLE_
+	BA_DEF_DEF_
+	SIG_VALTYPE_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: Gateway
+
+BO_ 256 Good: 8 Gateway
+ SG_ Fine : 0|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 257 TooShort: 2 Gateway
+ SG_ Inside : 0|8@1+ (1,0) [0|0] "" Gateway
+ SG_ Outside : 12|16@1+ (1,0) [0|0] "" Gateway
+
+BO_ 258 First: 8 Gateway
+ SG_ Kept : 0|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 258 DuplicateIdentifier: 8 Gateway
+ SG_ Dropped : 8|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 259 UnknownMultiplexer: 8 Gateway
+ SG_ Selector M : 0|8@1+ (1,0) [0|0] "" Gateway
+ SG_ Orphan m1 : 8|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 260 MultiplexerLoop: 8 Gateway
+ SG_ Left m0M : 0|8@1+ (1,0) [0|0] "" Gateway
+ SG_ Right m0M : 8|8@1+ (1,0) [0|0] "" Gateway
+ SG_ Plain : 16|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 261 AlsoGood: 4 Gateway
+ SG_ Value : 0|32@1+ (1,0) [0|0] "" Gateway
+
+SG_MUL_VAL_ 259 Orphan NoSuchSelector 1-1;
+SG_MUL_VAL_ 260 Left Right 0-0;
+SG_MUL_VAL_ 260 Right Left 0-0;

@@ -38,3 +38,4 @@ design-reference/
 perf/last-run.json
 coverage/
 docs/agents/context/
+!fixtures/can/*.log

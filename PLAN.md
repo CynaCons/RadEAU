@@ -619,9 +619,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.91 — CAN test data
 **Goal:** A synthetic vehicle described by two DBC files, with captures, logs and expected values made by an independent tool, so every later step has something to be checked against. Design §5.1.
-- [ ] vehicle-chassis.dbc and vehicle-powertrain-fd.dbc covering every feature of CN-021; broken.dbc with planted errors
-- [ ] gen_can_fixtures.py with pinned tools: captures, ASC, BLF, candump log, decode vectors, damaged files
-- [ ] CI job: regenerate and compare; read the captures with tshark
+- [x] vehicle-chassis.dbc and vehicle-powertrain-fd.dbc covering every feature of CN-021; broken.dbc with planted errors
+- [x] gen_can_fixtures.py with pinned tools: captures, ASC, BLF, candump log, decode vectors, damaged files
+- [x] CI job: regenerate and compare; read the captures with tshark
 - [ ] Done when: the CI job is green and the set is under 2 MB
 
 ### v0.1.92 — CAN files in the Trace
