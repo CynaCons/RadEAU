@@ -309,13 +309,31 @@ impl ControlConfig {
         Ok(())
     }
 
+    /// NS-007: the port the monitor link's handshake names, for a client on
+    /// this machine that has no token.
+    pub fn announced(&self, bound: u16) -> Option<u16> {
+        (self.token.is_none() && self.bind == IpAddr::V4(Ipv4Addr::LOCALHOST)).then_some(bound)
+    }
+
     fn admits(&self, peer: IpAddr) -> bool {
         peer.is_loopback() || self.allow.contains(&peer)
     }
 }
 
-/// Serves `listener` on background threads; calls go to `calls`.
-pub fn start(listener: TcpListener, config: ControlConfig, calls: mpsc::Sender<Request>) {
+/// The simulation loop's end of a running control channel.
+pub struct ControlLink {
+    pub calls: mpsc::Receiver<Request>,
+    /// NS-007: the port to name in the monitor link's handshake.
+    pub announce: Option<u16>,
+}
+
+/// Serves `listener` on background threads; calls arrive on the link.
+pub fn start(listener: TcpListener, config: ControlConfig) -> ControlLink {
+    let announce = listener
+        .local_addr()
+        .ok()
+        .and_then(|addr| config.announced(addr.port()));
+    let (calls, receiver) = mpsc::channel();
     let _ = thread::Builder::new()
         .name("control-listener".into())
         .spawn(move || {
@@ -334,6 +352,10 @@ pub fn start(listener: TcpListener, config: ControlConfig, calls: mpsc::Sender<R
                     .spawn(move || serve(stream, peer, &config, &calls));
             }
         });
+    ControlLink {
+        calls: receiver,
+        announce,
+    }
 }
 
 fn serve(

@@ -147,13 +147,16 @@
 
   <section id="agents">
     <h2>Built to be driven by an agent</h2>
-    <p class="sub">Register the bundled open-source MCP server (89 methods) with Claude Code, Codex or any MCP client. The agent
+    <p class="sub">Register the bundled open-source MCP server (91 methods) with Claude Code, Codex or any MCP client. The agent
       can capture, record, replay, query and filter the trace, plot signals, send UDS and run the
       rest-bus. Everything it does shows in the UI, and an Agent chip tells you it is connected.</p>
 <pre>claude mcp add radeau -- /path/to/RadEAU/radeau-mcp
 
 &gt; Record 10 seconds, then plot the radar's nearest range and tell me
-  when it dropped below 5 m.</pre>
+  when it dropped below 5 m.
+
+&gt; Trigger a fault on the radar in the simulator, work out from the
+  traffic what happened, and plot the signals it affects.</pre>
     <p class="sub">The automation port listens on loopback unless you configure a token and a client allowlist,
       refuses HTTP requests from web pages, and diagnostic methods are refused to remote clients
       unless you allow them.</p>
@@ -171,7 +174,7 @@
       <tr><td>Signal plots</td><td>No</td><td>Yes</td><td>Yes, every sample</td></tr>
       <tr><td>DoIP tester, rest-bus</td><td>No</td><td>Yes</td><td>Yes</td></tr>
       <tr><td>CAN, LIN, FlexRay</td><td>Some</td><td>Yes</td><td>Not yet</td></tr>
-      <tr><td>AI agent access</td><td>Community add-ons</td><td>Varies by vendor and licence</td><td>Free, open-source MCP server, 89 methods</td></tr>
+      <tr><td>AI agent access</td><td>Community add-ons</td><td>Varies by vendor and licence</td><td>Free, open-source MCP server, 91 methods</td></tr>
     </table>
   </section>
 

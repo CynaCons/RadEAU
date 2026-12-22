@@ -13,6 +13,7 @@
 //!   The nodes do not see the loss: their state machines run on.
 
 use crate::{
+    fusion::Inputs,
     monitor::Record,
     sd_lifecycle::{Fault, FaultKind},
     topology::NODES,
@@ -45,6 +46,8 @@ pub struct SwitchFaults {
     /// (delay ns, until switch time ns) per node's service.
     delay: [(u64, u64); 5],
     held: Vec<Record>,
+    /// NS-008: what reached the fusion ECU.
+    pub(crate) inputs: Inputs,
     pub counters: Counters,
 }
 
@@ -140,6 +143,7 @@ impl SwitchFaults {
                 self.counters.events_delayed += 1;
                 return None;
             }
+            self.inputs.delivered(port, record.time, &record.frame);
         }
         Some(record)
     }
@@ -147,7 +151,13 @@ impl SwitchFaults {
     /// Held events whose (moved) switch time is at or before `now`.
     pub fn release(&mut self, now: u64) -> Vec<Record> {
         let split = self.held.partition_point(|held| held.time <= now);
-        self.held.drain(..split).collect()
+        let released: Vec<Record> = self.held.drain(..split).collect();
+        // Only events are ever held.
+        for record in &released {
+            let node = usize::from(record.port).saturating_sub(1);
+            self.inputs.delivered(node, record.time, &record.frame);
+        }
+        released
     }
 }
 

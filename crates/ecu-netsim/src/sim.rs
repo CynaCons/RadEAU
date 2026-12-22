@@ -8,7 +8,7 @@ use crate::{
     faults::SwitchFaults,
     frames::{arp_frame, event, next_id, node_mac, router_solicitation, runt_frame},
     gptp_clock::{self, GM},
-    monitor::{accept, fanout, Client, Record, INJECT_PORT},
+    monitor::{accept, fanout, handshake, Client, Record, INJECT_PORT},
     scenario::Scenario,
     sd_lifecycle::{self, Fault, NODE_NAMES},
     someip_transport, standard_traffic,
@@ -31,6 +31,9 @@ use std::{
 };
 
 // NS-004: wall-clock runtime uses scheduled event deadlines and a millisecond pacing loop.
+
+/// The fusion ECU in `NODES`.
+const FUSION: usize = 4;
 
 pub(crate) const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 
@@ -173,6 +176,8 @@ where
             if time_ms % scenario.cycles[i] == 0 && lifecycle.events_allowed(i, time_ms) {
                 let session = sessions[i];
                 let stamp = ptp.sample_stamp_ns(i, time);
+                let fused =
+                    (i == FUSION).then(|| plane.inputs.fuse(time, &scenario.cycles, catalog));
                 send(
                     &mut plane,
                     Record {
@@ -186,6 +191,7 @@ where
                             &mut ident,
                             catalog,
                             Some(stamp),
+                            fused.as_ref(),
                         ),
                     },
                 )?;
@@ -194,13 +200,21 @@ where
         }
         if time_ms % 1000 == 0 && lifecycle.events_allowed(4, time_ms) {
             let session = sessions[4];
+            let fused = plane.inputs.fuse(time, &scenario.cycles, catalog);
             send(
                 &mut plane,
                 Record {
                     time,
                     port: 5,
                     frame: event(
-                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                        NODES[4],
+                        0x8002,
+                        session,
+                        &mut rng,
+                        &mut ident,
+                        catalog,
+                        None,
+                        Some(&fused),
                     ),
                 },
             )?;
@@ -288,7 +302,7 @@ pub(crate) fn run(
     running: Arc<AtomicBool>,
     catalog: &Catalog,
     mut udp: Option<UdpEmitter>,
-    control: Option<mpsc::Receiver<control::Request>>,
+    control: Option<control::ControlLink>,
 ) {
     let seed = scenario.seed;
     let faults = scenario.faults.clone();
@@ -297,6 +311,8 @@ pub(crate) fn run(
     if listener.set_nonblocking(true).is_err() {
         return;
     }
+    // NS-007: monitor clients learn where the control channel is.
+    let handshake = handshake(control.as_ref().and_then(|c| c.announce));
     let start = Instant::now();
     let mut clients = Vec::new();
     let mut next = NODES.map(|_| start);
@@ -318,7 +334,7 @@ pub(crate) fn run(
     // AU-034: frames injected by monitor clients (RadEAU's node plane).
     let (inject_tx, inject_rx) = mpsc::sync_channel::<Vec<u8>>(crate::monitor::QUEUE);
     while running.load(Ordering::Relaxed) {
-        accept(&listener, &mut clients, &inject_tx);
+        accept(&listener, &mut clients, &inject_tx, &handshake);
         while let Ok(frame) = inject_rx.try_recv() {
             emit(
                 &mut clients,
@@ -333,7 +349,7 @@ pub(crate) fn run(
         }
         // NS-005: control-channel calls, faults applied at the next millisecond.
         if let Some(control) = &control {
-            while let Ok(request) = control.try_recv() {
+            while let Ok(request) = control.calls.try_recv() {
                 let mut sim = Live {
                     scenario,
                     ms: diagnostic_ms,
@@ -435,6 +451,8 @@ pub(crate) fn run(
                 let session = sessions[i];
                 let time = ns(start);
                 let stamp = ptp.sample_stamp_ns(i, time);
+                let fused =
+                    (i == FUSION).then(|| plane.inputs.fuse(time, &scenario.cycles, catalog));
                 emit(
                     &mut clients,
                     &mut udp,
@@ -450,6 +468,7 @@ pub(crate) fn run(
                             &mut ident,
                             catalog,
                             Some(stamp),
+                            fused.as_ref(),
                         ),
                     },
                 );
@@ -461,15 +480,24 @@ pub(crate) fn run(
             fusion_stats_at += Duration::from_secs(1);
         } else if now >= fusion_stats_at {
             let session = sessions[4];
+            let time = ns(start);
+            let fused = plane.inputs.fuse(time, &scenario.cycles, catalog);
             emit(
                 &mut clients,
                 &mut udp,
                 &mut plane,
                 Record {
-                    time: ns(start),
+                    time,
                     port: 5,
                     frame: event(
-                        NODES[4], 0x8002, session, &mut rng, &mut ident, catalog, None,
+                        NODES[4],
+                        0x8002,
+                        session,
+                        &mut rng,
+                        &mut ident,
+                        catalog,
+                        None,
+                        Some(&fused),
                     ),
                 },
             );

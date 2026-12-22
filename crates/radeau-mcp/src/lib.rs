@@ -416,6 +416,28 @@ fn sd_state_schema() -> Value {
     })
 }
 
+fn sim_fault_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "verb": {
+                "type": "string",
+                "enum": ["stop_offer", "resume_offer", "drop_events", "delay_events", "clock_step", "clock_drift", "reboot_node", "pause_node", "resume_node", "link_flap"]
+            },
+            "service": {"type": ["string", "integer"], "description": "stop_offer, resume_offer, drop_events, delay_events: service name (RadarTargets), id (4354 or \"0x1102\") or its node's name (radar)."},
+            "node": {"type": "string", "enum": ["camera", "radar", "lidar", "dynamics", "fusion"], "description": "clock_step, clock_drift (not fusion, the gPTP grandmaster), reboot_node, pause_node, resume_node."},
+            "port": {"type": ["string", "integer"], "description": "link_flap: switch port 1..6 or its name (camera, radar, lidar, dynamics, fusion, tester)."},
+            "count": {"type": "integer", "minimum": 1, "maximum": 1_000_000, "description": "drop_events: how many of the service's next events are lost."},
+            "ms": {"type": "integer", "minimum": 1, "maximum": 60_000, "description": "delay_events: the delay, up to 10000; link_flap: how long the port is down."},
+            "durationMs": {"type": "integer", "minimum": 1, "maximum": 3_600_000, "description": "delay_events: how long events are delayed."},
+            "us": {"type": "integer", "minimum": -1_000_000, "maximum": 1_000_000, "description": "clock_step: the jump in microseconds, not 0."},
+            "ppm": {"type": "number", "minimum": -500, "maximum": 500, "description": "clock_drift: the clock's frequency error, not 0."}
+        },
+        "required": ["verb"],
+        "additionalProperties": false
+    })
+}
+
 fn sd_client_set_schema() -> Value {
     let id = json!({"type": ["integer", "string"], "description": "Number or \"0x...\" string"});
     json!({
@@ -1676,6 +1698,16 @@ const METHODS: &[MethodSpec] = &[
         schema: ptp_state_schema,
     },
     MethodSpec {
+        name: "sim_status",
+        description: "The simulator behind the running Simulator link capture (the Try demo one inside the app, or a separate ecu-netsim), read from its control channel: scenario (name, seed, simulated time, faultsApplied, faultsScheduled, counters of events dropped/delayed and frames lost), nodes (name, switch port, IP, MAC, running/paused, gPTP role, true clock offset in ns) and services (id, name, node, offering, eventsFlowing, cycleMs, subscribers, dropEventsLeft, delayMs). This is the simulator's ground truth, for checking a diagnosis; what a real bench would show is in sd_state, ptp_state, timing_report and trace_query.",
+        schema: empty_object_schema,
+    },
+    MethodSpec {
+        name: "sim_fault",
+        description: "Trigger one fault in the captured simulator (never on a real network), to see its consequence in the trace and the plots. stop_offer {service}: StopOffer, subscriptions end, no more events, until resume_offer {service}. drop_events {service, count}: the next events are lost. delay_events {service, ms, durationMs}: events arrive late. clock_step {node, us} and clock_drift {node, ppm}: the node's gPTP clock goes wrong, then the servo corrects it. reboot_node {node}: Service Discovery restarts with the reboot flag. pause_node {node}: the node falls silent until resume_node {node}. link_flap {port, ms}: the port carries nothing for ms. Returns {applied, trace: {afterIdx, tNs, utc}}: the trace position just before the fault, so trace_query {afterIdx} lists what followed. Then look at sd_state (services down, reboots), timing_report and message_stats (gaps), ptp_state (offsets), and plot the service's signals with plot_set.",
+        schema: sim_fault_schema,
+    },
+    MethodSpec {
         name: "sd_client_get",
         description: "The SOME/IP-SD client's saved config (local IPv4 address, SD port, SD group, and the subscriptions: name, serviceId, instanceId (0xFFFF any), eventgroupId, majorVersion (255 any), ttl in s, eventPort, enabled) and its status. The config is kept in settings.json and restored at start; the client itself never starts by itself.",
         schema: empty_object_schema,
@@ -1958,6 +1990,9 @@ mod tests {
         "sd_state",
         // NV-003: the gPTP sync tree.
         "ptp_state",
+        // AU-036, AU-037: the captured simulator and its faults.
+        "sim_status",
+        "sim_fault",
         // SC-008: the SOME/IP-SD client.
         "sd_client_get",
         "sd_client_set",

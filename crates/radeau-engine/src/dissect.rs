@@ -114,6 +114,12 @@ impl FrameRing {
         self.axis_zero_ns = None;
     }
 
+    /// The newest retained frame: its number and time on the trace axis, ns.
+    pub(crate) fn last_position(&self) -> Option<(u64, u64)> {
+        let frame = &self.frames.back()?.frame;
+        Some((frame.idx, (frame.t_s * 1e9).round().max(0.0) as u64))
+    }
+
     /// AU-023: drops the frames but keeps the session's time axis, so frames
     /// captured after the clear keep their place on it.
     pub fn clear_frames(&mut self) {

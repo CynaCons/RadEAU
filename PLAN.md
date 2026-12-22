@@ -601,6 +601,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Windows zip by hand: Try demo, drop a pcap and an ARXML
 - [x] Version bump to 0.1.80 (v0.1.79 went to macOS support, merged first); CHANGELOG section v0.1.80 [agent: claude]
 
+### v0.1.81 — Simulator faults for agents
+**Goal:** The launch demo Constantin approved on 2026-12-22: ask an agent to trigger a fault, diagnose it and plot the affected signals live. The simulator had the fault verbs (NS-005) but RadEAU's MCP server could not reach them. IDs: AU-036, AU-037, NS-007, NS-008.
+- [x] The monitor link's handshake names the simulator's control port (NS-007) [agent: claude]
+- [x] `sim_status` and `sim_fault` on the automation port and MCP, for the simulator being captured, in-process or separate (AU-036, AU-037) [agent: claude]
+- [x] The fused lead, track count and quality follow the sensors that deliver, so a radar fault shows in them (NS-008) [agent: claude]
+- [x] End-to-end test over radeau-mcp: stop a service, find it from the traffic, bring it back; a second simulator stays untouched [agent: claude]
+- [x] Desktop app on Linux: the demo from Try demo to the recovered signal, with screenshots [agent: claude]
+- [x] README demo prompt, method counts, CHANGELOG, version bump to 0.1.81 [agent: claude]
+
 ### v0.1.90 — Frames know their bus
 **Goal:** Constantin (2026-12-22): add CAN with DBC files, then LIN, fully designed and tested before release. Design: docs/DESIGN_CAN_LIN.md; requirements: docs/SRS_can.md, docs/SRS_lin.md. This step gives every frame a bus kind and a channel and changes nothing visible. IDs: CN-001, CN-006 (writer part).
 - [ ] Bus kind and channel through source, reader, ring, recorder, replay and simulator link (CN-001)
