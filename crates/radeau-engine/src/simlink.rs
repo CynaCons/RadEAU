@@ -12,6 +12,8 @@ use std::io::{self, Read};
 
 use serde::Deserialize;
 
+use crate::frame::{Bus, BusKind};
+
 #[cfg(test)]
 use crate::classify::{classify_frame, sim_direction};
 #[cfg(test)]
@@ -32,7 +34,10 @@ pub const CONTROL_PORT_ID: u16 = 0xFFFE;
 pub const CONTROL_DIRECTION: u8 = 0xFE;
 
 const LINK_NAME: &str = "ecu-netsim-monitor";
-const LINK_VERSION: u32 = 1;
+/// CN-001: version 2 puts `{u8 bus kind, u8 channel}` before the frame bytes
+/// of every frame record. Version 1 (Ethernet only) is still accepted. Gap
+/// records and the records sent to the simulator keep the version 1 layout.
+const LINK_VERSION: u32 = 2;
 
 /// One port from the monitor handshake.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -50,6 +55,7 @@ pub struct Handshake {
     /// NS-007: the simulator's control channel on the same host; `None` when
     /// it has none that answers without a token.
     pub control_port: Option<u16>,
+    pub version: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,7 +68,7 @@ struct HandshakeRaw {
     control_port: Option<u16>,
 }
 
-/// Reject anything that is not a v1 `ecu-netsim-monitor` handshake.
+/// Reject anything that is not a v1 or v2 `ecu-netsim-monitor` handshake.
 pub fn validate_handshake_line(line: &str) -> Result<Handshake, String> {
     let line = line.trim_end_matches(['\r', '\n']);
     let raw: HandshakeRaw =
@@ -73,9 +79,9 @@ pub fn validate_handshake_line(line: &str) -> Result<Handshake, String> {
             raw.link, LINK_NAME
         ));
     }
-    if raw.version != LINK_VERSION {
+    if !(1..=LINK_VERSION).contains(&raw.version) {
         return Err(format!(
-            "handshake version {}, expected {LINK_VERSION}",
+            "handshake version {}, expected 1 to {LINK_VERSION}",
             raw.version
         ));
     }
@@ -83,6 +89,7 @@ pub fn validate_handshake_line(line: &str) -> Result<Handshake, String> {
         scenario: raw.scenario,
         ports: raw.ports,
         control_port: raw.control_port.filter(|port| *port != 0),
+        version: raw.version,
     })
 }
 
@@ -93,6 +100,7 @@ pub enum MonitorRecord {
         switch_time_ns: u64,
         port_id: u16,
         direction: u8,
+        bus: Bus,
         frame: Vec<u8>,
     },
     Gap {
@@ -106,11 +114,21 @@ pub enum MonitorRecord {
 #[derive(Debug, Default)]
 pub struct RecordDeframer {
     buf: Vec<u8>,
+    /// Frame records carry a bus field (link version 2).
+    with_bus: bool,
 }
 
 impl RecordDeframer {
     pub fn new() -> Self {
-        Self { buf: Vec::new() }
+        Self::default()
+    }
+
+    /// The deframer for a link of handshake `version`.
+    pub fn for_version(version: u32) -> Self {
+        Self {
+            buf: Vec::new(),
+            with_bus: version >= 2,
+        }
     }
 
     pub fn push(&mut self, data: &[u8]) {
@@ -155,10 +173,31 @@ impl RecordDeframer {
                 span_ns,
             }
         } else {
+            let (bus, payload) = if self.with_bus {
+                let [kind, channel, rest @ ..] = payload else {
+                    return Err("frame record without its bus field".into());
+                };
+                let kind = match kind {
+                    0 => BusKind::Ethernet,
+                    1 => BusKind::Can,
+                    2 => BusKind::Lin,
+                    other => return Err(format!("unknown bus kind {other}")),
+                };
+                (
+                    Bus {
+                        kind,
+                        channel: *channel,
+                    },
+                    rest,
+                )
+            } else {
+                (Bus::ETHERNET, payload)
+            };
             MonitorRecord::Frame {
                 switch_time_ns,
                 port_id,
                 direction,
+                bus,
                 frame: payload.to_vec(),
             }
         };
@@ -232,6 +271,7 @@ impl FrameMapper {
                 switch_time_ns,
                 port_id: _,
                 direction,
+                bus: _,
                 frame,
             } => {
                 let first = *self.first_ns.get_or_insert(switch_time_ns);
@@ -331,7 +371,7 @@ mod tests {
         )
         .is_err());
         assert!(validate_handshake_line(
-            r#"{"link":"ecu-netsim-monitor","version":2,"scenario":"x","ports":[]}"#
+            r#"{"link":"ecu-netsim-monitor","version":3,"scenario":"x","ports":[]}"#
         )
         .is_err());
         assert!(validate_handshake_line("not-json").is_err());
@@ -563,6 +603,7 @@ mod tests {
         let mut mapper = FrameMapper::new();
         let f0 = mapper
             .map_record(MonitorRecord::Frame {
+                bus: Bus::ETHERNET,
                 switch_time_ns: 5_000_000_000,
                 port_id: 1,
                 direction: 0,
@@ -582,6 +623,7 @@ mod tests {
         assert_eq!(mapper.gap_dropped_total, 3);
         let f1 = mapper
             .map_record(MonitorRecord::Frame {
+                bus: Bus::ETHERNET,
                 switch_time_ns: 5_500_000_000,
                 port_id: 5,
                 direction: 0,
@@ -607,6 +649,7 @@ mod tests {
         let mut mapper = FrameMapper::new();
         let mapped = mapper
             .map_record(MonitorRecord::Frame {
+                bus: Bus::ETHERNET,
                 switch_time_ns: 0,
                 port_id: 1,
                 direction: 0,
@@ -643,5 +686,33 @@ mod tests {
         assert_eq!(out[2].proto, PROTO_SD);
         assert_eq!(out[0].wire_len as usize, someip_notification_frame().len());
         assert!(!out[0].snap.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn cn_001_version_2_records_carry_the_bus() {
+        let mut bytes = Vec::new();
+        encode_frame_record(5, 1, 0, &[1, 3, 0xAA, 0xBB], &mut bytes);
+        let mut deframer = RecordDeframer::for_version(2);
+        deframer.push(&bytes);
+        let Ok(Some(MonitorRecord::Frame { bus, frame, .. })) = deframer.next_record() else {
+            panic!("frame record");
+        };
+        assert_eq!((bus.kind, bus.channel), (BusKind::Can, 3));
+        assert_eq!(frame, [0xAA, 0xBB]);
+        // Version 1 reads the same bytes as an Ethernet frame.
+        let mut deframer = RecordDeframer::for_version(1);
+        deframer.push(&bytes);
+        let Ok(Some(MonitorRecord::Frame { bus, frame, .. })) = deframer.next_record() else {
+            panic!("frame record");
+        };
+        assert_eq!(bus, Bus::ETHERNET);
+        assert_eq!(frame.len(), 4);
+        for bad in [&[9, 0, 1][..], &[1][..]] {
+            let mut bytes = Vec::new();
+            encode_frame_record(0, 0, 0, bad, &mut bytes);
+            let mut deframer = RecordDeframer::for_version(2);
+            deframer.push(&bytes);
+            assert!(deframer.next_record().is_err());
+        }
     }
 }

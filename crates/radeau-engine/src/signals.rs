@@ -108,6 +108,9 @@ fn decode_frame(
     t: &mut Vec<f64>,
     values: &mut [Vec<Option<f64>>],
 ) {
+    if !frame.bus.is_ethernet() {
+        return; // CN-001
+    }
     if SomeIpStreams::wants(frame) {
         // SP-033, SP-034: TP segments and TCP segments go through the
         // reassembly; their messages decode where they became whole.
@@ -424,7 +427,8 @@ fn scan_file(
         // Same time base as a replay session: seconds since the first frame.
         let first = *cursor.first_ts.get_or_insert(record.ts_ns);
         let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-        let frame = crate::classify::classify_captured(
+        let frame = crate::classify::classify_bus(
+            crate::frame::Bus::of_link(record.link_type),
             &record.wire,
             record.orig_len,
             idx,
@@ -793,6 +797,7 @@ mod tests {
         let mut wire = vec![0u8; 42];
         wire.extend_from_slice(&udp_payload);
         let frame = GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir: crate::codes::DIR_UNKNOWN,

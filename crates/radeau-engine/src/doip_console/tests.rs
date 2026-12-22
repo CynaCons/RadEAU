@@ -1040,3 +1040,36 @@ fn dg_049_data_ahead_of_a_hole_is_held_up_to_64_kib_then_the_hole_is_skipped() {
     assert_eq!(w.console.counters.stream.gaps, 1);
     assert_eq!(w.rows().len(), sent / req.len());
 }
+
+#[test]
+fn cn_001_follower_reads_no_frame_of_another_bus() {
+    // CN-001: the same DoIP bytes, on Ethernet and tagged as CAN.
+    let rows = |bus: crate::frame::Bus| {
+        let capture = crate::capture::CaptureState::default();
+        let mut endpoints = crate::endpoints::EndpointTable::default();
+        let request = doip(0x8001, &diag(0x0E80, 0x1001, &[0x22, 0xF1, 0x90]));
+        let wire = tcp_frame(true, 1, PSH | ACK, &request);
+        let frame = crate::classify::classify_bus(
+            bus,
+            &wire,
+            wire.len() as u32,
+            0,
+            0.001,
+            crate::codes::DIR_RX,
+            &mut endpoints,
+        );
+        capture.retain_frame_for_test(frame, wire);
+        let state = DoipConsoleState::default();
+        let diagdb = crate::diagdb::DiagDbState::default();
+        while state.follow_ring(&capture, &diagdb) {}
+        state.ring_rows_for_test()
+    };
+    assert_eq!(rows(crate::frame::Bus::ETHERNET), 1);
+    assert_eq!(
+        rows(crate::frame::Bus {
+            kind: crate::frame::BusKind::Can,
+            channel: 0
+        }),
+        0
+    );
+}

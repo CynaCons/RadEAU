@@ -9,8 +9,8 @@ use crate::host::{Engine, State};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    classify::classify_captured,
-    dissect::{dissect_captured, FrameLayer},
+    classify::classify_bus,
+    dissect::{dissect_bus, FrameLayer},
     endpoints::EndpointTable,
     frame::GenFrame,
     rows,
@@ -179,7 +179,8 @@ fn export_file_jsonl(
             Ok(Some(record)) => {
                 let first = *first_ts.get_or_insert(record.ts_ns);
                 let t_s = record.ts_ns.saturating_sub(first) as f64 / 1_000_000_000.0;
-                let frame = classify_captured(
+                let frame = classify_bus(
+                    crate::frame::Bus::of_link(record.link_type),
                     &record.wire,
                     record.orig_len,
                     frames,
@@ -256,7 +257,14 @@ fn line_from_frame(
     wire: &[u8],
     catalog: Option<&radeau_catalog::Catalog>,
 ) -> ExportJsonlLine {
-    let detail = dissect_captured(frame.idx, frame.t_s, wire, frame.wire_len as usize, catalog);
+    let detail = dissect_bus(
+        frame.bus,
+        frame.idx,
+        frame.t_s,
+        wire,
+        frame.wire_len as usize,
+        catalog,
+    );
     let payload_start = detail
         .payload_offset
         .saturating_mul(2)

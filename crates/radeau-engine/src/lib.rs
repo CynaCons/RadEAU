@@ -8,6 +8,8 @@
 
 pub mod analysis;
 pub mod automation;
+#[cfg(test)]
+mod bus_tests;
 pub mod capfile;
 pub mod capture;
 pub mod catalog;

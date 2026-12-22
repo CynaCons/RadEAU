@@ -266,6 +266,9 @@ impl SdModel {
 
     /// Folds one classified frame (live ring or file) into the model.
     pub fn observe(&mut self, frame: &GenFrame, wire: &[u8]) {
+        if !frame.bus.is_ethernet() {
+            return; // CN-001
+        }
         if frame.t_s > self.last_t_s {
             self.advance(frame.t_s);
         }

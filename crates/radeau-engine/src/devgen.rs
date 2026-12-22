@@ -302,6 +302,7 @@ impl DevGen {
 
         let parsed = project_from_wire(wire);
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir: if s.tx { DIR_TX } else { DIR_RX },
@@ -392,6 +393,7 @@ impl DevGen {
         std::mem::swap(wire, &mut scratch.full);
         let parsed = project_from_wire(wire);
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir: DIR_RX,
@@ -442,6 +444,7 @@ impl DevGen {
             wire,
         );
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir: DIR_RX,

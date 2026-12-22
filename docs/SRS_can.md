@@ -7,7 +7,7 @@ the messages and signals. This document owns the `CN-` prefix
 the work packages are in [DESIGN_CAN_LIN.md](DESIGN_CAN_LIN.md); LIN is
 [SRS_lin.md](SRS_lin.md).
 
-Status of every row: **Planned** (2026-12-22, design for review, no code).
+Release 1 (v0.1.90 to v0.1.98) is being built; each row's Status says how far it is.
 
 ## 1. Scope
 
@@ -35,12 +35,12 @@ only with evidence recorded in §4.
 
 | ID | Requirement | Priority | Status | Verification |
 |---|---|---|---|---|
-| CN-001 | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Trace, recording and replay. Code that reads Ethernet headers never sees a frame of another bus | Must | Planned | Unit: a mixed ring of the three kinds through analysis, topology, DoIP console, SOME/IP streams and export; no CAN frame is reported as Ethernet. All existing Ethernet tests pass unchanged |
+| CN-001 | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Trace, recording and replay. Code that reads Ethernet headers never sees a frame of another bus | Must | Implemented (v0.1.90: sources, ring, recorder and Ethernet consumers; CAN rows in Trace and replay of CAN files from v0.1.92) | Unit: a mixed ring of the three kinds through analysis, topology, DoIP console, SOME/IP streams and export; no CAN frame is reported as Ethernet. All existing Ethernet tests pass unchanged |
 | CN-002 | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD flags) followed by its data without padding, the layout of pcap link type 227 | Must | Planned | Unit: byte vectors for 11-bit, 29-bit, remote, error, FD and FD with bit-rate switch; tshark reads the same identifiers, lengths and data |
 | CN-003 | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 64) is a Malformed row, never dropped and never a panic | Must | Planned | Unit and property test: random bytes of 0 to 80 through classify and dissect |
 | CN-004 | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | Must | Planned | Unit with generated frames; memory measured in the headless binary |
 | CN-005 | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes Ethernet and CAN interfaces; each capture interface becomes a channel with its name | Must | Planned | Fixtures `can-classic.pcap`, `can-fd.pcapng`, `mixed-eth-can.pcapng`: row count and every identifier equal to tshark's |
-| CN-006 | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and re-recording keeps every identifier, flag, byte, channel, direction and timestamp | Must | Planned | Round-trip unit test; tshark opens the recording without a warning |
+| CN-006 | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and re-recording keeps every identifier, flag, byte, channel, direction and timestamp | Must | Implemented (v0.1.90: the writer; the round trip needs CAN reading, v0.1.92) | Round-trip unit test; tshark opens the recording without a warning |
 | CN-007 | ASC, BLF and candump `-L` logs open like a capture file. Objects RadEAU does not read are counted by kind and shown in the open summary | Must | Planned | The same 1,000 synthetic frames in each format give the same rows as the pcapng; a damaged file reports the position where reading stopped and keeps the frames before it |
 | CN-010 | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-bit), the DBC message name, type (Data, Remote, Error, with BRS/ESI), data length and data bytes | Must | Planned | Render test on the fixture rows; screenshot from the running app |
 | CN-011 | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An 11-bit and a 29-bit identifier of equal value are different rows | Must | Planned | Unit on the key; render test |

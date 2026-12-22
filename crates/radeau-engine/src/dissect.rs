@@ -10,7 +10,7 @@ use radeau_proto::{
 };
 use serde::Serialize;
 
-use crate::frame::GenFrame;
+use crate::frame::{Bus, BusKind, GenFrame};
 
 /// Maximum retained frames; byte capacity is enforced independently.
 pub const FRAME_RING_CAP: usize = 65_536;
@@ -271,7 +271,8 @@ impl FrameRing {
         });
         let found = by_position.or_else(|| self.frames.iter().find(|frame| frame.idx == idx));
         if let Some(frame) = found {
-            let mut detail = dissect_captured(
+            let mut detail = dissect_bus(
+                frame.frame.bus,
                 frame.idx,
                 frame.t_s,
                 &frame.wire,
@@ -345,6 +346,39 @@ pub fn dissect_with_catalog(
     catalog: Option<&radeau_catalog::Catalog>,
 ) -> FrameDetail {
     dissect_captured(idx, t_s, wire, wire.len(), catalog)
+}
+
+/// CN-001: detail of a frame of any bus. A frame of another bus than
+/// Ethernet is one layer of its bytes until that bus has its own dissector.
+pub fn dissect_bus(
+    bus: Bus,
+    idx: u64,
+    t_s: f64,
+    wire: &[u8],
+    orig_len: usize,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> FrameDetail {
+    if bus.is_ethernet() {
+        return dissect_captured(idx, t_s, wire, orig_len, catalog);
+    }
+    let name = match bus.kind {
+        BusKind::Lin => "LIN",
+        _ => "CAN",
+    };
+    FrameDetail {
+        idx,
+        t_s,
+        wire_len: wire.len(),
+        orig_len,
+        payload_offset: 0,
+        layers: vec![FrameLayer {
+            protocol: name.into(),
+            summary: format!("channel {} · {} bytes", bus.channel, wire.len()),
+            fields: Vec::new(),
+        }],
+        bytes: wire.iter().map(|b| format!("{b:02X}")).collect(),
+        decoded: None,
+    }
 }
 
 /// Dissects the captured bytes `wire` of a frame `orig_len` bytes long on
@@ -2703,6 +2737,7 @@ mod tests {
 
     fn test_frame(idx: u64) -> GenFrame {
         GenFrame {
+            bus: Default::default(),
             idx,
             t_s: 0.0,
             dir: crate::codes::DIR_UNKNOWN,

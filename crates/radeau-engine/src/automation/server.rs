@@ -603,6 +603,7 @@ mod tests {
             let handler = Self::default();
             handler.capture.retain_frame_for_test(
                 GenFrame {
+                    bus: Default::default(),
                     idx: 7,
                     t_s: 0.001,
                     dir: DIR_RX,
@@ -931,6 +932,7 @@ mod tests {
             &[(raw >> 8) as u8, raw as u8, 0, 0],
         ));
         let frame = GenFrame {
+            bus: Default::default(),
             idx,
             t_s,
             dir: DIR_RX,

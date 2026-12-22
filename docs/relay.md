@@ -21,6 +21,9 @@ between the PC and the relay therefore cannot bunch cyclic PDUs. Counters
 (sent, missed, lateness, errors per message) come back four times a second
 and show on the Rest-bus page as usual.
 
+The relay carries Ethernet only, for the rest-bus and for capture: CAN is
+not forwarded.
+
 ## Quick start
 
 On the relay host:

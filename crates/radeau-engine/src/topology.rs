@@ -196,6 +196,10 @@ impl Topology {
     }
 
     pub fn observe(&mut self, frame: &GenFrame, wire: &[u8]) {
+        // CN-001: nodes and links are read from Ethernet headers.
+        if !frame.bus.is_ethernet() {
+            return;
+        }
         self.sd.observe(frame, wire);
         self.ptp.observe(frame, wire);
         let Ok(eth) = EthernetFrame::parse(wire) else {

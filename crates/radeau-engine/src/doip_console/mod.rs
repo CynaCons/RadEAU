@@ -177,6 +177,11 @@ impl DoipConsoleState {
         });
     }
 
+    #[cfg(test)]
+    pub(crate) fn ring_rows_for_test(&self) -> usize {
+        self.ring.lock().map_or(0, |side| side.console.rows().len())
+    }
+
     /// One bounded pass over new ring frames. Returns true when more wait.
     pub(crate) fn follow_ring(&self, capture: &CaptureState, diagdb: &DiagDbState) -> bool {
         let cursor = self.ring.lock().ok().and_then(|r| r.cursor);
@@ -198,7 +203,7 @@ impl DoipConsoleState {
                     first_idx.get_or_insert(f.idx);
                     let t_ns = secs_to_ns(f.t_s);
                     last_t = Some((f.idx, t_ns));
-                    if core::is_doip_frame(&f.wire) {
+                    if f.frame.bus.is_ethernet() && core::is_doip_frame(&f.wire) {
                         frames.push((f.idx, t_ns, f.wire.clone()));
                     }
                 });
@@ -434,7 +439,9 @@ fn read_file(side: &FileSide, db: Option<Arc<DiagDb>>) {
                 let f = *first.get_or_insert(record.ts_ns);
                 let t_ns = record.ts_ns.saturating_sub(f);
                 last_t = last_t.max(t_ns);
-                if core::is_doip_frame(&record.wire) {
+                if crate::frame::Bus::of_link(record.link_type).is_ethernet()
+                    && core::is_doip_frame(&record.wire)
+                {
                     batch.push((idx, t_ns, record.wire));
                 }
                 idx += 1;
