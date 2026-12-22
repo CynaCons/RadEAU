@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "doip-ecu-sim"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "serde",
  "serde_json",
@@ -813,7 +813,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecu-netsim"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "radeau-catalog",
  "radeau-engine",
@@ -2737,7 +2737,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "radeau"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "ecu-netsim",
  "libc",
@@ -2756,14 +2756,14 @@ dependencies = [
 
 [[package]]
 name = "radeau-can"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "radeau-catalog"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "can-dbc",
  "quick-xml 0.42.0",
@@ -2773,7 +2773,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-diagdb"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "flate2",
  "radeau-catalog",
@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-doip"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "doip-ecu-sim",
  "mio",
@@ -2796,7 +2796,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-engine"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "chrono",
  "ecu-netsim",
@@ -2823,7 +2823,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-headless"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "doip-ecu-sim",
  "ecu-netsim",
@@ -2835,14 +2835,14 @@ dependencies = [
 
 [[package]]
 name = "radeau-livecap"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "libloading 0.8.9",
 ]
 
 [[package]]
 name = "radeau-mcp"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "serde",
  "serde_json",
@@ -2850,18 +2850,18 @@ dependencies = [
 
 [[package]]
 name = "radeau-pcap"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "radeau-proto"
-version = "0.1.81"
+version = "0.1.98"
 
 [[package]]
 name = "radeau-relay"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "crc32fast",
  "radeau-livecap",
@@ -2873,7 +2873,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-restbus"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "aes",
  "cmac",
@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "radeau-view"
-version = "0.1.81"
+version = "0.1.98"
 dependencies = [
  "jaq-core",
  "jaq-json",

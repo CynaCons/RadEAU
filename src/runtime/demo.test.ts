@@ -105,6 +105,7 @@ beforeEach(() => {
 });
 
 describe("demoPanes", () => {
+  // CN-041.
   it("dm_002 cn_041 plots speeds and a CAN signal in pane 1, ranges in pane 2", () => {
     const panes = demoPanes(FUSION);
     expect(panes.map((p) => p.id)).toEqual(["pane-1", "pane-2"]);
