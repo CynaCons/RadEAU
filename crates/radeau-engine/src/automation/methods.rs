@@ -475,10 +475,10 @@ pub fn dispatch(
             let path = params.path.clone();
             let result = state.import_blocking(params);
             crate::catalog::emit_state(state.inner(), app);
-            if let (Ok(_), Some(path)) = (&result, path) {
-                // VU-031: imported again at the next start.
+            if let (Ok(imported), Some(path)) = (&result, path) {
+                // VU-031, CN-025: imported again at the next start.
                 app.state::<crate::settings::SettingsState>()
-                    .remember_catalog(&path);
+                    .remember_import(state.inner(), &path, imported);
             }
             serde_json::to_value(result.map_err(domain)?).map_err(encode)
         }
