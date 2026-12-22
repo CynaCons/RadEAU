@@ -8,7 +8,7 @@ use crate::{
     faults::SwitchFaults,
     frames::{arp_frame, event, next_id, node_mac, router_solicitation, runt_frame},
     gptp_clock::{self, GM},
-    monitor::{accept, fanout, Client, Record, INJECT_PORT},
+    monitor::{accept, fanout, handshake, Client, Record, INJECT_PORT},
     scenario::Scenario,
     sd_lifecycle::{self, Fault, NODE_NAMES},
     someip_transport, standard_traffic,
@@ -288,7 +288,7 @@ pub(crate) fn run(
     running: Arc<AtomicBool>,
     catalog: &Catalog,
     mut udp: Option<UdpEmitter>,
-    control: Option<mpsc::Receiver<control::Request>>,
+    control: Option<control::ControlLink>,
 ) {
     let seed = scenario.seed;
     let faults = scenario.faults.clone();
@@ -297,6 +297,8 @@ pub(crate) fn run(
     if listener.set_nonblocking(true).is_err() {
         return;
     }
+    // NS-007: monitor clients learn where the control channel is.
+    let handshake = handshake(control.as_ref().and_then(|c| c.announce));
     let start = Instant::now();
     let mut clients = Vec::new();
     let mut next = NODES.map(|_| start);
@@ -318,7 +320,7 @@ pub(crate) fn run(
     // AU-034: frames injected by monitor clients (RadEAU's node plane).
     let (inject_tx, inject_rx) = mpsc::sync_channel::<Vec<u8>>(crate::monitor::QUEUE);
     while running.load(Ordering::Relaxed) {
-        accept(&listener, &mut clients, &inject_tx);
+        accept(&listener, &mut clients, &inject_tx, &handshake);
         while let Ok(frame) = inject_rx.try_recv() {
             emit(
                 &mut clients,
@@ -333,7 +335,7 @@ pub(crate) fn run(
         }
         // NS-005: control-channel calls, faults applied at the next millisecond.
         if let Some(control) = &control {
-            while let Ok(request) = control.try_recv() {
+            while let Ok(request) = control.calls.try_recv() {
                 let mut sim = Live {
                     scenario,
                     ms: diagnostic_ms,

@@ -36,9 +36,9 @@ Linux and macOS, MIT licensed.
   E2E Profile 6 and SecOC, edited live, on a NIC, a virtual bus or a remote
   relay.
 - **Built for agents and test benches.** A free, open-source MCP server
-  (89 methods) lets Claude Code, Codex or any MCP client capture, replay,
-  query the trace, plot signals, send UDS and drive the rest-bus, while you
-  watch it happen in the UI. A headless binary runs the same engine on a
+  (91 methods) lets Claude Code, Codex or any MCP client capture, replay,
+  query the trace, plot signals, send UDS, drive the rest-bus and trigger
+  faults in the simulator, while you watch it happen in the UI. A headless binary runs the same engine on a
   bench machine with no screen.
 
 | | |
@@ -217,7 +217,7 @@ statistics, export decoded JSONL. Specification:
 The running app serves a loopback automation endpoint (`127.0.0.1:5555`);
 `radeau-mcp` (shipped next to `radeau` in the release zip / tarball, built with
 `cargo build --release -p radeau-mcp`) is the MCP server an agent talks to over
-stdio, with 89 methods. Start RadEAU first, then register the bridge with your agent:
+stdio, with 91 methods. Start RadEAU first, then register the bridge with your agent:
 
 Claude Code:
 
@@ -237,6 +237,18 @@ arguments). `RADEAU_AUTOMATION_PORT` overrides the port. Everything an agent
 does shows up in the UI — the run control, the record switch and the replay
 bar follow it, an **Agent** chip appears in the app bar while a client is
 connected, and every call is written to `radeau.log`.
+
+**A first thing to ask.** Press **Try demo** in the app, then give your agent
+this prompt:
+
+> Trigger a fault on the radar in the simulator. Then work out from the
+> traffic alone what happened, plot the signals it affects, and bring the
+> radar back.
+
+`sim_fault` can stop a service's offers, drop or delay its events, step or
+drift an ECU's gPTP clock, reboot or pause an ECU, or take a link down for a
+moment. It only ever reaches the simulator being captured, never a real
+network ([docs/SRS_automation.md](docs/SRS_automation.md) §6).
 
 Large answers can be filtered before they reach the agent's context: every
 method takes an optional `view`, for example

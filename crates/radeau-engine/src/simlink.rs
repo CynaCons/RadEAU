@@ -47,6 +47,9 @@ pub struct HandshakePort {
 pub struct Handshake {
     pub scenario: String,
     pub ports: Vec<HandshakePort>,
+    /// NS-007: the simulator's control channel on the same host; `None` when
+    /// it has none that answers without a token.
+    pub control_port: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +58,8 @@ struct HandshakeRaw {
     version: u32,
     scenario: String,
     ports: Vec<HandshakePort>,
+    #[serde(default, rename = "controlPort")]
+    control_port: Option<u16>,
 }
 
 /// Reject anything that is not a v1 `ecu-netsim-monitor` handshake.
@@ -77,6 +82,7 @@ pub fn validate_handshake_line(line: &str) -> Result<Handshake, String> {
     Ok(Handshake {
         scenario: raw.scenario,
         ports: raw.ports,
+        control_port: raw.control_port.filter(|port| *port != 0),
     })
 }
 
@@ -311,6 +317,11 @@ mod tests {
         assert_eq!(h.ports[4].name, "fusion");
         assert_eq!(h.ports[0].name, "camera");
         assert_eq!(h.ports[4].ip, "10.42.0.20");
+        // NS-007: optional, so simulators before it still connect.
+        assert_eq!(h.control_port, None);
+        let named = HANDSHAKE.replacen('{', "{\"controlPort\":5561,", 1);
+        let h = validate_handshake_line(&named).expect("valid");
+        assert_eq!(h.control_port, Some(5561));
     }
 
     #[test]

@@ -138,7 +138,7 @@ actionable text at the boundary. No bare string errors.
 | Capture reader | 1 per session | Owns the RX side of the active channel by move; receives, timestamps, classifies protocols, resolves names, feeds RX snapshot, appends to recording, accumulates the emit batch. Exits when an atomic running flag clears |
 | Cyclic transmit | 1 per task | Cyclic event publication / periodic frame injection; re-reads interval from an atomic and payload from a mutex each tick — live edits apply without restart |
 | Automation server | 1 + 1/client | JSON-RPC on port 5555 (default) |
-| Simulator control client | on demand | JSON-RPC client to `ecu-netsim` control port 5561 |
+| Simulator control client | on demand | JSON-RPC client to the captured simulator's control port (default 5561), for `sim_status` and `sim_fault` |
 | Replay worker | 1 while replaying | Paces frames from a recording into the live emit path |
 | Blocking pool | as needed | File indexing, bulk analysis decode, catalog and scenario parsing |
 

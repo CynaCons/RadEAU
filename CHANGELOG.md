@@ -7,6 +7,10 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU_<version>_universal.dmg` plus `RadEAU-<version>-macos-universal.tar.gz`
 (macOS), built by the release workflow.
 
+## v0.1.81 — 2026-12-22
+
+- **Agents can trigger faults in the simulator (AU-036, AU-037).** The simulator could already stop a service, drop or delay events, disturb a clock, reboot or pause an ECU and take a link down, but only through its own control port, which RadEAU's MCP server did not reach. `sim_fault` now triggers these faults and `sim_status` shows the simulator's nodes, services and applied faults, so you can press **Try demo** and ask an agent to break something, find out from the traffic what happened and plot the signals it affects. The answer to `sim_fault` gives the trace position just before the fault (`trace.afterIdx`), so the next query starts at its consequences. Both methods talk to the simulator being captured, the one inside the app or a separate `ecu-netsim`, on whatever ports it uses (NS-007), and never to a real network. The MCP server has 91 methods.
+
 ## v0.1.80 — 2026-12-21
 
 - **Try demo: live decoded signals in one click (DM-001..DM-003).** Seeing anything used to take a terminal (`ecu-netsim --monitor-port 5560`), the Simulator link source and Start, and the AppImage alone had no simulator at all. The first screen (a stopped, empty Trace) is now a welcome panel with a **Try demo** button: it starts the companion simulator inside the app, makes the sensor-fusion ARXML the active network description, captures from it and opens Signals with four decoded SOME/IP signals plotting live (vehicle and lead speeds in one pane, radar and lead ranges in the other). On a Linux test machine the first samples arrive 0.15 s after the press. It works the same from the Windows zip, the AppImage and the tarball, needs no second program and listens on loopback only (5560, and the control channel on 5561 for agents that want to stop a service; free ports when those are taken). After a restart, **Start** on the Simulator link the demo left selected brings the in-process simulator back when nothing else answers on that loopback port (DM-006).

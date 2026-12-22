@@ -457,6 +457,14 @@ pub fn dispatch(
             let capture = app.state::<crate::capture::CaptureState>();
             serde_json::to_value(capture.ptp_state(&params).map_err(domain)?).map_err(encode)
         }
+        // AU-036, AU-037: the captured simulator's state and its faults.
+        "sim_status" => {
+            crate::simctl::status(app.state::<crate::capture::CaptureState>().inner())
+        }
+        "sim_fault" => crate::simctl::fault(
+            app.state::<crate::capture::CaptureState>().inner(),
+            params,
+        ),
         // AU-012: the network description (ARXML catalog) through automation.
         "catalog_import" => {
             let params: crate::catalog::ImportParams = parse(params)?;

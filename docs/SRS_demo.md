@@ -36,8 +36,8 @@ it feeds is the Simulator link of [SRS_capture.md](SRS_capture.md).
   exits. It listens on loopback only: the monitor link on 5560 and the control
   channel on 5561 as the standalone simulator does, or free ports when those
   are taken (for example by a standalone simulator already running). No UDP is
-  emitted. Agents can use the control channel (`stop_offer`, `clock_step`, ...)
-  on the demo like on a standalone simulator.
+  emitted. Agents trigger faults on the demo (`stop_offer`, `clock_step`, ...)
+  with `sim_fault`, as on a standalone simulator (SRS_automation AU-037).
 - **One press.** Try demo ends an opened capture file (Close file, CP-044) and a
   running capture, makes the embedded sensor-fusion catalog active (the
   simulator's payloads follow it; not remembered for the next start), starts a

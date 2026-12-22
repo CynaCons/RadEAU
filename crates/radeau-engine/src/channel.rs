@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 #[cfg(debug_assertions)]
 use crate::devgen::{DevGen, RateProfile};
+use crate::simctl::SimControl;
 use crate::simlink::{read_handshake_line, validate_handshake_line, MonitorRecord, RecordDeframer};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -229,6 +230,14 @@ impl Source {
         match self {
             Self::Virtual(_) => Some(Injector::Virtual),
             Self::Sim(source) => Some(Injector::Sim(Arc::clone(&source.writer))),
+            _ => None,
+        }
+    }
+
+    /// AU-036: where the simulator link's peer takes control calls.
+    pub fn sim_control(&self) -> Option<crate::simctl::SimControlHandle> {
+        match self {
+            Self::Sim(source) => Some(Arc::clone(&source.control)),
             _ => None,
         }
     }
@@ -471,6 +480,8 @@ pub struct SimSource {
     stream: Option<TcpStream>,
     /// AU-034: the write half of the link, for node plane inject records.
     writer: Arc<std::sync::Mutex<Option<TcpStream>>>,
+    /// AU-036: the peer's control channel, known while the link is up.
+    control: crate::simctl::SimControlHandle,
     deframer: RecordDeframer,
     scratch: [u8; 8192],
     first_switch: Option<u64>,
@@ -487,6 +498,7 @@ impl SimSource {
             addr,
             stream: None,
             writer: Arc::default(),
+            control: Arc::default(),
             deframer: RecordDeframer::new(),
             scratch: [0; 8192],
             first_switch: None,
@@ -512,6 +524,10 @@ impl SimSource {
             .set_read_timeout(Some(READ_TIMEOUT))
             .map_err(|e| format!("set_read_timeout: {e}"))?;
         let handshake = validate_handshake_line(&line)?;
+        self.set_control(match (handshake.control_port, stream.peer_addr()) {
+            (Some(port), Ok(peer)) => SimControl::At(SocketAddr::new(peer.ip(), port)),
+            _ => SimControl::Unavailable,
+        });
         self.scenario = Some(handshake.scenario);
         let mut ports = handshake.ports;
         ports.sort_by_key(|port| port.id);
@@ -536,8 +552,14 @@ impl SimSource {
         self.status = ChannelStatus::Up;
         Ok(())
     }
+    fn set_control(&self, control: SimControl) {
+        if let Ok(mut slot) = self.control.lock() {
+            *slot = control;
+        }
+    }
     fn fail(&mut self, detail: String) {
         self.stream = None;
+        self.set_control(SimControl::Disconnected);
         if let Ok(mut writer) = self.writer.lock() {
             *writer = None;
         }

@@ -599,6 +599,8 @@ pub struct CaptureState {
     frame_ring: Arc<Mutex<FrameRing>>,
     topology: Arc<Mutex<crate::topology::Topology>>,
     current_source: Arc<Mutex<Option<SourceSpec>>>,
+    /// AU-036: the captured simulator's control channel (Simulator link only).
+    sim_control: Mutex<Option<crate::simctl::SimControlHandle>>,
     last_stats: Arc<Mutex<Option<CaptureStatsEvent>>>,
     message_stats: Arc<Mutex<crate::msgstats::MessageStats>>,
     next_session_id: AtomicU64,
@@ -612,6 +614,7 @@ impl Default for CaptureState {
             frame_ring: Arc::new(Mutex::new(FrameRing::default())),
             topology: Arc::new(Mutex::new(crate::topology::Topology::default())),
             current_source: Arc::new(Mutex::new(None)),
+            sim_control: Mutex::new(None),
             last_stats: Arc::new(Mutex::new(None)),
             message_stats: Arc::default(),
             next_session_id: AtomicU64::new(1),
@@ -632,6 +635,14 @@ impl CaptureState {
     /// The source of the running (or last) session.
     pub(crate) fn current_source(&self) -> Option<SourceSpec> {
         self.current_source.lock().ok().and_then(|s| s.clone())
+    }
+
+    /// AU-036: where the simulator of the running session takes control calls.
+    pub(crate) fn sim_control(&self) -> crate::simctl::SimControl {
+        let handle = self.sim_control.lock().ok().and_then(|h| h.clone());
+        handle
+            .and_then(|control| control.lock().ok().map(|c| *c))
+            .unwrap_or_default()
     }
 
     pub(crate) fn automation_status(&self) -> CaptureStatusDto {
@@ -1237,6 +1248,9 @@ pub(crate) fn start_session(
     }
     if let Ok(mut current) = state.current_source.lock() {
         *current = Some(source_spec.clone());
+    }
+    if let Ok(mut control) = state.sim_control.lock() {
+        *control = source.sim_control();
     }
     // GR-017: a replayed recording is analysed from its file; any other
     // source from the frame ring.

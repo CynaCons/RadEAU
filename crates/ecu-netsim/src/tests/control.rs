@@ -30,7 +30,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        Arc,
     },
     thread,
     time::{Duration, Instant},
@@ -532,8 +532,7 @@ fn control_channel_drives_the_live_simulator_ns_005() {
     let monitor_port = monitor.local_addr().unwrap().port();
     let control_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let control_port = control_listener.local_addr().unwrap().port();
-    let (tx, rx) = mpsc::channel();
-    control::start(control_listener, ControlConfig::default(), tx);
+    let link = control::start(control_listener, ControlConfig::default());
     let running = Arc::new(AtomicBool::new(true));
     let stop = Arc::clone(&running);
     let worker = thread::spawn(move || {
@@ -543,9 +542,18 @@ fn control_channel_drives_the_live_simulator_ns_005() {
             stop,
             &catalog(),
             None,
-            Some(rx),
+            Some(link),
         );
     });
+    // NS-007: the monitor link's handshake names the control port.
+    let handshake: Value = {
+        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, monitor_port)).unwrap();
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+    assert_eq!(handshake["controlPort"], control_port);
+    assert_eq!(handshake["ports"].as_array().unwrap().len(), 6);
     let mut monitor = Monitor::connect(monitor_port);
     let mut rpc = Rpc::connect(control_port);
 
@@ -638,17 +646,17 @@ fn control_bind_and_token_discipline_ns_005() {
     // Token on loopback: refused until authenticated.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    let (tx, rx) = mpsc::channel::<control::Request>();
-    control::start(
+    let link = control::start(
         listener,
         ControlConfig {
             token: Some(token.clone()),
             ..ControlConfig::default()
         },
-        tx,
     );
+    // NS-007: a channel that wants a token is not named in the handshake.
+    assert_eq!(link.announce, None);
     let answers = thread::spawn(move || {
-        if let Ok(request) = rx.recv_timeout(Duration::from_secs(5)) {
+        if let Ok(request) = link.calls.recv_timeout(Duration::from_secs(5)) {
             let _ = request.reply.send(Ok(json!({"scenario": "stub"})));
         }
     });
