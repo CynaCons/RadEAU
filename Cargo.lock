@@ -2850,6 +2850,9 @@ dependencies = [
 [[package]]
 name = "radeau-pcap"
 version = "0.1.81"
+dependencies = [
+ "flate2",
+]
 
 [[package]]
 name = "radeau-proto"

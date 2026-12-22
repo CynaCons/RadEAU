@@ -142,7 +142,7 @@ Versions and licences read from crates.io on 2026-12-22.
 | Linux | `socketcan` 4.0.0 | MIT | Widely used; or 200 lines of own code over `libc` if its dependencies are too many |
 | Serial | `serial2` 0.2.41 | BSD-2-Clause or Apache-2.0 | `serialport` is MPL-2.0: allowed here, but permissive is simpler |
 | USB | `nusb` 0.2.9 | MIT or Apache-2.0 | Pure Rust. The `gs_usb` crate is new, little used and built on libusb, so the protocol (about 600 lines) is written here |
-| ASC, BLF | `blf_asc` 0.2.0 | MIT or Apache-2.0 | Checked: 100 of 100 synthetic frames from each format, FD included. Young crate: wrapped behind our own reader so it can be replaced |
+| ASC, BLF, candump | own readers in `radeau-pcap` (`canlog`) | | `blf_asc` 0.2.0 reads the frames but drops other objects uncounted and reports no position of damage, both of which CN-007 asks for; python-can stays the reference for the fixtures |
 | LDF | own parser | | No suitable Rust crate found; the grammar is small |
 | Test reference only | cantools, ldfparser (MIT), python-can (LGPL-3.0), tshark (GPL) | | Run as tools to make or check fixtures. Never linked or shipped |
 

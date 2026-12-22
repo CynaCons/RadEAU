@@ -1,6 +1,6 @@
 /**
  * DM-004: files dropped anywhere on the window. A capture (.pcap, .pcapng,
- * .cap, or one of them gzip-compressed) opens in the Trace like Recorder ›
+ * .cap) or a CAN log (.asc, .blf, .log; CN-007), also gzip-compressed, opens in the Trace like Recorder ›
  * Replay; an .arxml becomes the network description and a .dbc a CAN database
  * beside it (CN-020), like the import button.
  *
@@ -22,7 +22,7 @@ export type DropKind = "capture" | "arxml" | "dbc";
 /** DM-004: what a dropped file is, by its name; null when the app cannot open it. */
 export function dropKind(name: string): DropKind | null {
   const n = name.toLowerCase();
-  if (/\.(pcap|pcapng|cap)(\.gz)?$/.test(n)) return "capture";
+  if (/\.(pcap|pcapng|cap|asc|blf|log)(\.gz)?$/.test(n)) return "capture";
   if (n.endsWith(".arxml")) return "arxml";
   if (n.endsWith(".dbc")) return "dbc";
   return null;

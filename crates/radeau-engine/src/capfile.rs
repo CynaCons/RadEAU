@@ -3,12 +3,17 @@
 //! magic, not its name, and inflated once into a cache file, so every reader
 //! (replay, seek, Trace file mode, Signals, analysis) reads and seeks a plain
 //! file. The cache is keyed by path, size and modification time.
+//!
+//! CN-007: a CAN log (ASC, BLF, `candump -L`), also gzip compressed, is
+//! converted to pcapng in the same way, and what the conversion could not read
+//! is kept beside it.
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use radeau_pcap::canlog::{self, LogFormat};
+use serde::{Deserialize, Serialize};
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 
@@ -36,8 +41,104 @@ fn cache_path(path: &str) -> io::Result<PathBuf> {
     Ok(cache_dir().join(format!("{:016x}.pcap", hasher.finish())))
 }
 
-/// The plain file to read for `path`: `path` itself, or its inflated copy.
+/// The capture file to read for `path`: `path` itself, its inflated copy, or
+/// the pcapng converted from a log.
 pub fn resolve(path: &str) -> Result<PathBuf, String> {
+    let plain = inflated(path)?;
+    match log_format(&plain) {
+        Some(format) => converted(path, &plain, format),
+        None => Ok(plain),
+    }
+}
+
+/// The log format of the file, by its first bytes.
+fn log_format(path: &Path) -> Option<LogFormat> {
+    let mut head = Vec::with_capacity(512);
+    File::open(path)
+        .ok()?
+        .take(512)
+        .read_to_end(&mut head)
+        .ok()?;
+    canlog::detect(&head)
+}
+
+/// The offset from UTC of the local wall-clock time `seconds`.
+fn local_offset(seconds: i64) -> i64 {
+    use chrono::{DateTime, Local, TimeZone};
+    DateTime::from_timestamp(seconds, 0)
+        .and_then(|wall| Local.from_local_datetime(&wall.naive_utc()).earliest())
+        .map_or(0, |local| i64::from(local.offset().local_minus_utc()))
+}
+
+fn report_path(target: &Path) -> PathBuf {
+    target.with_extension("json")
+}
+
+/// CN-007: `plain`, the log behind `path`, as pcapng in the cache.
+fn converted(path: &str, plain: &Path, format: LogFormat) -> Result<PathBuf, String> {
+    let target = cache_path(path)
+        .map_err(|e| format!("stat {path}: {e}"))?
+        .with_extension("pcapng");
+    if target.is_file() && report_path(&target).is_file() {
+        return Ok(target);
+    }
+    std::fs::create_dir_all(cache_dir()).map_err(|e| format!("log cache: {e}"))?;
+    let partial = target.with_extension(format!("part{}", std::process::id()));
+    let convert = || -> io::Result<()> {
+        let input = io::BufReader::new(File::open(plain)?);
+        let output = io::BufWriter::new(File::create(&partial)?);
+        let report = canlog::convert(input, format, output, local_offset)?;
+        let summary = LogSummary::from(report);
+        std::fs::write(report_path(&target), serde_json::to_vec(&summary)?)?;
+        std::fs::rename(&partial, &target)
+    };
+    convert().map_err(|e| {
+        let _ = std::fs::remove_file(&partial);
+        format!("read {} log {path}: {e}", format.name())
+    })?;
+    Ok(target)
+}
+
+/// CN-007: what reading a log left out, for the open summary.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSummary {
+    /// `ASC`, `BLF` or `candump`.
+    pub format: String,
+    pub skipped: Vec<LogSkipped>,
+    /// Where reading stopped before the end of a damaged file.
+    pub stopped: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogSkipped {
+    pub kind: String,
+    pub count: u64,
+}
+
+impl From<canlog::LogReport> for LogSummary {
+    fn from(report: canlog::LogReport) -> Self {
+        Self {
+            format: report.format.name().into(),
+            skipped: report
+                .skipped
+                .into_iter()
+                .map(|(kind, count)| LogSkipped { kind, count })
+                .collect(),
+            stopped: report.stopped,
+        }
+    }
+}
+
+/// The summary of the log at `path`, once [`resolve`] has converted it.
+pub fn log_summary(path: &str) -> Option<LogSummary> {
+    let target = cache_path(path).ok()?.with_extension("pcapng");
+    let bytes = std::fs::read(report_path(&target)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// `path` without its gzip compression.
+fn inflated(path: &str) -> Result<PathBuf, String> {
     if !is_gzip(path) {
         return Ok(PathBuf::from(path));
     }
@@ -482,6 +583,29 @@ mod tests {
 
     fn s(p: &Path) -> &str {
         p.to_str().unwrap()
+    }
+
+    #[test]
+    fn cn_007_a_log_opens_as_pcapng_and_says_what_it_left_out() {
+        let dir = std::env::temp_dir().join(format!("radeau-canlog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Compressed and misnamed: the content decides.
+        let path = dir.join("trace.bin");
+        let log = "(1.000000) can0 123#01\n(1.000001) can0 123###\nnot a line\n";
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        enc.write_all(log.as_bytes()).unwrap();
+        std::fs::write(&path, enc.finish().unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        open(s(&path)).unwrap().read_to_end(&mut bytes).unwrap();
+        assert_eq!(&bytes[..4], &[0x0a, 0x0d, 0x0d, 0x0a]);
+        let summary = log_summary(s(&path)).unwrap();
+        assert_eq!(summary.format, "candump");
+        assert_eq!(summary.skipped[0].count, 1);
+        assert_eq!(
+            summary.stopped.as_deref(),
+            Some("line 3: not a candump line")
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

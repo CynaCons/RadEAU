@@ -74,6 +74,9 @@ pub struct CaptureSummary {
     pub oversize_cut: u64,
     /// Frames carrying a pcapng comment.
     pub comments: u64,
+    /// CN-007: a CAN log that was converted, and what was left out of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<crate::capfile::LogSummary>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -132,6 +135,7 @@ pub(crate) fn capture_summary(
             .collect(),
         oversize_cut: reader.oversize_cut(),
         comments: reader.comments(),
+        log: crate::capfile::log_summary(path),
     }
 }
 

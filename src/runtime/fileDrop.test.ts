@@ -46,6 +46,13 @@ beforeEach(() => {
 });
 
 describe("dropKind", () => {
+  it("CN-007: CAN logs, also gzip-compressed, open like captures", () => {
+    for (const name of ["a.asc", "b.BLF", "candump.log", "a.asc.gz"]) {
+      expect(dropKind(name)).toBe("capture");
+    }
+    expect(dropKind("a.txt")).toBeNull();
+  });
+
   it("dm_004 knows captures and network descriptions by name", () => {
     for (const n of ["a.pcap", "B.PCAPNG", "c.cap", "d.pcapng.gz", "e.pcap.gz"]) {
       expect(dropKind(n)).toBe("capture");
