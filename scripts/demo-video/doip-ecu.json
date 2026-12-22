@@ -1,0 +1,16 @@
+{
+  "listen": "10.42.0.1:13400",
+  "vin": "RADEAUDEM00000001",
+  "logicalAddress": "0x1001",
+  "ecus": [
+    {
+      "address": "0x1A01",
+      "name": "BCM",
+      "dids": { "F190": "524144454155 44454D 3030303030303031", "0103": "04", "0100": "1C52" },
+      "rules": [
+        { "match": "19 02", "actions": [{ "respond": "59 02 FF 92 34 17 2F C1 00 87 2E" }] },
+        { "match": "31 03 02 01", "actions": [{ "pending": 3, "everyMs": 600 }, { "respond": "71 03 02 01 00" }] }
+      ]
+    }
+  ]
+}

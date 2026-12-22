@@ -718,7 +718,7 @@ function TraceConsole({ active }: { active: boolean }) {
     <RaisedPanel
       icon={<ListAltIcon sx={{ color: "var(--info)" }} />}
       title="Console"
-      subtitle="Every diagnostic request in the capture, from any tester (this page, an agent, CANoe, a flashing tool), paired with its acknowledgement, response pending (0x78) and final answer. Follows the running capture or replay; an opened recording or Wireshark file is read whole without playing it."
+      subtitle="Every diagnostic request in the capture, from any tester (this page, an agent, a flashing tool), paired with its acknowledgement, response pending (0x78) and final answer. Follows the running capture or replay; an opened recording or Wireshark file is read whole without playing it."
       testId="doip-trace-console"
     >
       <Stack spacing={1.25}>
