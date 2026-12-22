@@ -84,7 +84,8 @@ import {
 import { nearestIndex } from "../graph/viewport";
 import { CompuScalePanel } from "../graph/CompuScalePanel";
 import { valueLabel, valueTableOf, type ValueTable } from "../graph/valueLabels";
-import { catalogStore, CAN_SOURCE_BASE } from "../runtime/catalogStore";
+import { CAN_SOURCE_BASE } from "../runtime/canServices";
+import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService, SignalKey } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";

@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 23 · Planned 28 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 25 · Planned 26 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -69,7 +69,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
-| CN-001 | Implemented | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/frame.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/topology.rs` | `crates/radeau-engine/src/bus_tests.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` |
+| CN-001 | Implemented | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/frame.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/topology.rs` | `crates/ecu-netsim/src/tests/sim.rs`<br>`crates/radeau-engine/src/bus_tests.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` |
 | CN-002 | Implemented | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | `crates/radeau-pcap/src/lib.rs`<br>`crates/radeau-proto/src/can.rs` | — |
 | CN-003 | Implemented | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-proto/src/can.rs` | — |
 | CN-004 | Implemented | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | `crates/radeau-engine/src/dissect.rs` | — |
@@ -86,13 +86,13 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-023 | Implemented | Decoded raw and physical values equal cantools for every vector, including signals that span nine bytes; a … | `crates/radeau-catalog/src/lib.rs` | `crates/radeau-catalog/src/dbc.rs` |
 | CN-024 | Implemented | Each database applies to all channels or to the channels the user picks; when two databases describe the sa… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/catalogStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/frameModel.ts`<br>`src/views/CanDatabaseList.tsx` | `crates/radeau-engine/src/can_tests.rs`<br>`src/views/CanDatabaseList.render.test.tsx` |
 | CN-025 | Implemented | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/settings.rs` | `crates/radeau-engine/src/can_tests.rs`<br>`crates/radeau-engine/src/settings.rs` |
-| CN-030 | Implemented | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/catalogStore.ts`<br>`src/views/SignalsView.tsx` | — |
+| CN-030 | Implemented | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/canServices.ts`<br>`src/runtime/catalogStore.ts`<br>`src/views/SignalsView.tsx` | — |
 | CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | `crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/rows.rs` | — |
 | CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
 | CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
-| CN-040 | Planned | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | — | — |
-| CN-041 | Planned | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | — | — |
-| CN-042 | Planned | Without any adapter, an in-process virtual CAN bus carries frames between sending and capture on every plat… | — | — |
+| CN-040 | Implemented | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | `crates/ecu-netsim/src/can_bus.rs`<br>`crates/ecu-netsim/src/frames.rs`<br>`crates/ecu-netsim/src/lib.rs`<br>`crates/ecu-netsim/src/monitor.rs`<br>`crates/ecu-netsim/src/sd_lifecycle.rs`<br>`crates/ecu-netsim/src/sim.rs` | `crates/ecu-netsim/src/tests/can.rs`<br>`crates/radeau-catalog/tests/encode.rs` |
+| CN-041 | Implemented | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | `crates/radeau-engine/src/catalog.rs`<br>`src/runtime/demo.ts` | — |
+| CN-042 | Planned | Without any adapter, an in-process virtual CAN bus carries frames between sending and capture on every plat… | `crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/virtual_bus.rs` | — |
 | CN-043 | Planned | On Linux, RadEAU captures every SocketCAN interface (`can*`, `vcan*`), classical and FD, with error frames,… | — | — |
 | CN-044 | Planned | A capture opens one or more CAN channels at once; each frame shows its channel, and losing one channel leav… | — | — |
 | CN-045 | Planned | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | — | — |
@@ -553,7 +553,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (12): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (13): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, CN-041, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 

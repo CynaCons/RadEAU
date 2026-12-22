@@ -66,6 +66,9 @@ pub fn demo_start(engine: tauri::State<'_, Engine>) -> Result<DemoInfo, String> 
     engine
         .state::<CatalogState>()
         .use_embedded(engine.inner())?;
+    engine
+        .state::<CatalogState>()
+        .use_demo_databases(engine.inner())?;
     start_sim_once(MONITOR_PORT).map(|(_, info)| info)
 }
 

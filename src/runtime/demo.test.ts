@@ -105,13 +105,14 @@ beforeEach(() => {
 });
 
 describe("demoPanes", () => {
-  it("dm_002 plots speeds in pane 1 and ranges in pane 2", () => {
+  it("dm_002 cn_041 plots speeds and a CAN signal in pane 1, ranges in pane 2", () => {
     const panes = demoPanes(FUSION);
     expect(panes.map((p) => p.id)).toEqual(["pane-1", "pane-2"]);
     expect(panes[0]?.signals.map((s) => s.name)).toEqual(["VehicleSpeed", "LeadSpeed"]);
     expect(panes[1]?.signals.map((s) => s.name)).toEqual(["NearestRange", "LeadRange"]);
     expect(panes[0]?.signals[0]?.id).toBe(`${0x1104}:${0x8001}:VehicleSpeed`);
-    expect(DEMO_PLOT.flat()).toHaveLength(4);
+    expect(DEMO_PLOT.flat()).toHaveLength(5);
+    expect(DEMO_PLOT[0]?.[2]).toEqual(["vehicle-chassis", "VehicleMotion", "AccelX"]);
   });
 
   it("dm_002 leaves out names the catalog lacks and keeps one pane", () => {

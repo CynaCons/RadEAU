@@ -2837,6 +2837,52 @@ pub fn decode_scaled(s: &Signal, payload: &[u8]) -> Option<f64> {
     Some(raw * s.factor + s.offset)
 }
 
+/// The inverse of [`decode_scaled`] for a bit slice (every DBC signal is one):
+/// writes `physical` into `payload`, rounded and clamped to the slice, and
+/// leaves the other bits. `false` when the signal is not a bit slice, is not
+/// selected by its multiplexer or does not fit the payload.
+pub fn encode_scaled(s: &Signal, physical: f64, payload: &mut [u8]) -> bool {
+    let Some(b) = s.bits else { return false };
+    if s.factor == 0.0 || b.bit_len == 0 || b.bit_len > 64 || field(s, payload).is_none() {
+        return false;
+    }
+    let width = u32::from(b.bit_len);
+    let mask = u64::MAX >> (64 - width);
+    let raw = (physical - s.offset) / s.factor;
+    let raw = match s.base {
+        BaseType::F32 => u64::from((raw as f32).to_bits()),
+        BaseType::F64 => raw.to_bits(),
+        BaseType::I8 | BaseType::S16 | BaseType::I32 | BaseType::I64 => {
+            let max = (mask >> 1) as i64;
+            (raw.round() as i64).clamp(-max - 1, max) as u64
+        }
+        BaseType::String => return false,
+        _ => (raw.round() as u64).min(mask),
+    } & mask;
+    let start = s.byte_offset;
+    let Some(bytes) = payload.get_mut(start..start + s.byte_len) else {
+        return false;
+    };
+    let n = bytes.len();
+    let lsb = match s.byte_order {
+        ByteOrder::Big => n * 8 - usize::from(b.bit_offset) - usize::from(b.bit_len),
+        ByteOrder::Little => usize::from(b.bit_offset),
+    };
+    for bit in 0..b.bit_len {
+        let at = lsb + usize::from(bit);
+        let index = match s.byte_order {
+            ByteOrder::Big => n - 1 - at / 8,
+            ByteOrder::Little => at / 8,
+        };
+        if raw >> bit & 1 == 1 {
+            bytes[index] |= 1 << (at % 8);
+        } else {
+            bytes[index] &= !(1 << (at % 8));
+        }
+    }
+    true
+}
+
 /// Signal sources are `(service, event)` pairs. SOME/IP ones are 16-bit; a
 /// CAN database's group is `CAN_SOURCE_BASE + database id`, and its events
 /// are the messages' identifiers (bit 31 for 29-bit).

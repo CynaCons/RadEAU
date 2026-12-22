@@ -644,11 +644,11 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.94 — CAN in the simulator and the demo
 **Goal:** Anyone can see CAN in RadEAU without a device. IDs: CN-040..CN-042.
-- [ ] Classical and FD bus in ecu-netsim from the committed DBC files, with faults (CN-040)
-- [ ] The same signal on CAN and, through the gateway, on SOME/IP (CN-040)
-- [ ] In-process virtual CAN bus on every platform (CN-042)
-- [ ] Try demo shows CAN rows and one CAN signal (CN-041)
-- [ ] Done when: decoded values equal the simulated ones; demo screenshot
+- [x] Classical and FD bus in ecu-netsim from the committed DBC files, with faults (CN-040)
+- [x] The same signal on CAN and, through the gateway, on SOME/IP (CN-040)
+- [x] In-process virtual CAN bus on every platform (CN-042)
+- [x] Try demo shows CAN rows and one CAN signal (CN-041)
+- [x] Done when: decoded values equal the simulated ones; demo screenshot
 
 ### v0.1.95 — Live CAN on Linux
 **Goal:** Capture from any adapter that has a Linux driver. IDs: CN-043..CN-045.

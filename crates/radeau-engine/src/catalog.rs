@@ -247,6 +247,16 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), String> {
         }
     })
 }
+const DEMO_DATABASES: [(&str, &[u8]); 2] = [
+    (
+        "vehicle-chassis",
+        include_bytes!("../../../fixtures/can/vehicle-chassis.dbc"),
+    ),
+    (
+        "vehicle-powertrain-fd",
+        include_bytes!("../../../fixtures/can/vehicle-powertrain-fd.dbc"),
+    ),
+];
 fn embedded() -> Inner {
     match radeau_catalog::from_arxml_bytes(EMBEDDED) {
         Ok((catalog, diagnostics)) => Inner {
@@ -456,6 +466,28 @@ impl CatalogState {
         let out = self.install(SOURCE.into(), "embedded", result);
         self.emit(app);
         out
+    }
+    /// CN-041: the demo's two CAN databases, the classical bus's on channel 0
+    /// and the FD bus's on channel 1. They have no file, so they are not
+    /// remembered; a database of the same name that came from a file stays.
+    pub fn use_demo_databases(&self, app: &Engine) -> Result<(), String> {
+        self.load_demo_databases()?;
+        self.emit(app);
+        Ok(())
+    }
+    pub(crate) fn load_demo_databases(&self) -> Result<(), String> {
+        let mut i = self.inner.write().map_err(|e| e.to_string())?;
+        for (channel, (name, bytes)) in DEMO_DATABASES.iter().enumerate() {
+            let databases = &mut i.catalog.databases;
+            if databases.iter().any(|d| d.name == *name) {
+                continue;
+            }
+            let (mut db, _) = radeau_catalog::from_dbc_bytes(name, bytes).map_err(|e| e.message)?;
+            db.id = databases.iter().map(|d| d.id + 1).max().unwrap_or(1);
+            db.channels = Some(vec![channel as u8]);
+            databases.push(db);
+        }
+        Ok(())
     }
     /// AU-012: the automation `catalog_import`, from a file or inline text.
     pub fn import_blocking(&self, params: ImportParams) -> Result<CatalogImport, String> {

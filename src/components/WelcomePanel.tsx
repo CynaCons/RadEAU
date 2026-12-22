@@ -63,7 +63,7 @@ export function WelcomePanel() {
           </Button>
           <Typography sx={{ fontSize: 13, color: "var(--text-secondary)" }}>
             {demo.available
-              ? "Starts the built-in ECU simulator, loads its ARXML and plots live SOME/IP signals. No setup, no terminal."
+              ? "Starts the built-in ECU simulator, loads its ARXML and plots live SOME/IP and CAN signals. No setup, no terminal."
               : "The demo runs in the desktop app."}
           </Typography>
         </Stack>

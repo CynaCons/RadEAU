@@ -14,6 +14,7 @@
 //! with a token, every call before `authenticate` is refused and three wrong
 //! tokens close the connection.
 
+use crate::can_bus::{message_names, CHANNELS};
 use crate::{
     gptp_clock::GM,
     sd_lifecycle::{FaultKind, NODE_NAMES},
@@ -34,7 +35,7 @@ const MIN_TOKEN_LEN: usize = 16;
 const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The fault verbs, in SRS §7 order.
-pub const VERBS: [&str; 10] = [
+pub const VERBS: [&str; 14] = [
     "stop_offer",
     "resume_offer",
     "drop_events",
@@ -45,6 +46,10 @@ pub const VERBS: [&str; 10] = [
     "pause_node",
     "resume_node",
     "link_flap",
+    "can_missing",
+    "can_stuck",
+    "can_cycle",
+    "can_error_burst",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +131,9 @@ pub fn parse_verb(verb: &str, params: &Map<String, Value>) -> Result<(FaultKind,
         "clock_drift" => ("node", &["ppm"]),
         "reboot_node" | "pause_node" | "resume_node" => ("node", &[]),
         "link_flap" => ("port", &["ms"]),
+        "can_missing" | "can_stuck" => ("message", &["duration_ms"]),
+        "can_cycle" => ("message", &["ms", "duration_ms"]),
+        "can_error_burst" => ("channel", &["count"]),
         _ => {
             return Err(format!(
                 "unknown verb `{verb}` (expected one of {})",
@@ -151,6 +159,11 @@ pub fn parse_verb(verb: &str, params: &Map<String, Value>) -> Result<(FaultKind,
     let node = match target {
         "service" => service(value("service")?).map_err(|e| format!("service: {e}"))?,
         "node" => node(value("node")?).map_err(|e| format!("node: {e}"))?,
+        "message" => can_message(value("message")?).map_err(|e| format!("message: {e}"))?,
+        "channel" => value("channel")?
+            .as_u64()
+            .filter(|c| *c < CHANNELS as u64)
+            .ok_or("channel: must be 0 (classical) or 1 (CAN FD)")? as usize,
         _ => port(value("port")?).map_err(|e| format!("port: {e}"))?,
     };
     let int = |key: &str, lo: i64, hi: i64| -> Result<i64, String> {
@@ -174,6 +187,19 @@ pub fn parse_verb(verb: &str, params: &Map<String, Value>) -> Result<(FaultKind,
         "reboot_node" => FaultKind::RebootNode,
         "pause_node" => FaultKind::PauseNode,
         "resume_node" => FaultKind::ResumeNode,
+        "can_missing" => FaultKind::CanMissing {
+            duration_ms: int("duration_ms", 1, 3_600_000)? as u64,
+        },
+        "can_stuck" => FaultKind::CanStuck {
+            duration_ms: int("duration_ms", 1, 3_600_000)? as u64,
+        },
+        "can_cycle" => FaultKind::CanCycle {
+            cycle_ms: int("ms", 1, 60_000)? as u64,
+            duration_ms: int("duration_ms", 1, 3_600_000)? as u64,
+        },
+        "can_error_burst" => FaultKind::CanErrorBurst {
+            count: int("count", 1, 10_000)? as u32,
+        },
         "drop_events" => FaultKind::DropEvents {
             count: int("count", 1, 1_000_000)? as u32,
         },
@@ -235,6 +261,19 @@ fn service(v: &Value) -> Result<usize, String> {
     };
     id.and_then(|id| NODES.iter().position(|n| u64::from(n.service) == id))
         .ok_or_else(|| format!("unknown service {v} (expected one of {})", known()))
+}
+
+/// A CAN message of the schedule, by name; its index there.
+fn can_message(v: &Value) -> Result<usize, String> {
+    let names = message_names();
+    v.as_str()
+        .and_then(|s| names.iter().position(|n| n == s))
+        .ok_or_else(|| {
+            format!(
+                "unknown CAN message {v} (expected one of {})",
+                names.join(", ")
+            )
+        })
 }
 
 fn node(v: &Value) -> Result<usize, String> {
