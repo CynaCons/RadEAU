@@ -788,6 +788,11 @@ pub fn restore_at_start(app: &crate::host::Engine) {
         if settings.restore_diag_db(diagdb.inner()) {
             crate::diagdb::emit_state(diagdb.inner(), &app);
         }
+        // DM-007: a saved plot of the demo's CAN signals needs its databases,
+        // which are not remembered; they load at Start, too late for this.
+        if demo_plot_to_restore(&settings.get()) && catalog.load_demo_databases().is_ok() {
+            crate::catalog::emit_state(catalog.inner(), &app);
+        }
         let missing = crate::plot::restore_at_start(&app);
         if !missing.is_empty() {
             settings.note(format!(
@@ -796,6 +801,24 @@ pub fn restore_at_start(app: &crate::host::Engine) {
             ));
         }
     });
+}
+
+/// The remembered source is a simulator on this machine (the Try demo one)
+/// and the saved plot holds a CAN signal of the demo's databases.
+fn demo_plot_to_restore(settings: &Settings) -> bool {
+    let capture = settings.capture.as_ref();
+    let text = |key: &str| capture.and_then(|c| c.get(key)).and_then(|v| v.as_str());
+    let loopback = text("simAddr")
+        .and_then(|a| a.parse::<std::net::SocketAddr>().ok())
+        .is_some_and(|a| a.ip().is_loopback());
+    text("sourceKind") == Some("sim")
+        && loopback
+        && settings.plot.as_ref().is_some_and(|plot| {
+            plot.panes.iter().flat_map(|p| &p.signals).any(|s| {
+                s.service >= radeau_catalog::CAN_SOURCE_BASE
+                    && crate::catalog::is_demo_database(&s.service_name)
+            })
+        })
 }
 
 // ---------------------------------------------------------------- commands
@@ -1729,5 +1752,35 @@ mod tests {
         let status = serde_json::to_value(catalog2.status()).unwrap();
         assert_eq!(status["source"], arxml.as_str());
         assert_eq!(catalog2.database_files().len(), 2);
+    }
+
+    #[test]
+    fn dm_007_a_saved_demo_can_plot_asks_for_the_demo_databases() {
+        let saved = |kind: &str, addr: &str, service: u32, name: &str| -> Settings {
+            serde_json::from_value(serde_json::json!({
+                "capture": {"sourceKind": kind, "simAddr": addr},
+                "plot": {"panes": [{"id": "pane-1", "signals": [{
+                    "id": "s", "service": service, "event": 256, "signal": "AccelX",
+                    "name": "AccelX", "unit": "", "eventName": "VehicleMotion",
+                    "serviceName": name, "color": null, "visible": true
+                }]}]}
+            }))
+            .unwrap()
+        };
+        let can = radeau_catalog::CAN_SOURCE_BASE + 1;
+        assert!(demo_plot_to_restore(&saved(
+            "sim",
+            "127.0.0.1:5560",
+            can,
+            "vehicle-chassis"
+        )));
+        for other in [
+            saved("can", "127.0.0.1:5560", can, "vehicle-chassis"),
+            saved("sim", "192.168.1.5:5560", can, "vehicle-chassis"),
+            saved("sim", "127.0.0.1:5560", can, "my-bus"),
+            saved("sim", "127.0.0.1:5560", 0x1101, "vehicle-chassis"),
+        ] {
+            assert!(!demo_plot_to_restore(&other));
+        }
     }
 }

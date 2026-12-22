@@ -755,8 +755,10 @@ const LegendRow = memo(function LegendRow(props: {
   pane: number;
   showCursor: boolean;
   spectrum: boolean;
+  /** Another plotted signal has the same name: the row says where this one is from. */
+  namesake: boolean;
 }) {
-  const { signal, color, hidden, pane, showCursor, spectrum } = props;
+  const { signal, color, hidden, pane, showCursor, spectrum, namesake } = props;
   const table = useValueTable(signal);
   const [compuAnchor, setCompuAnchor] = useState<HTMLElement | null>(null);
   return (
@@ -832,6 +834,14 @@ const LegendRow = memo(function LegendRow(props: {
           <CloseIcon />
         </IconButton>
       </Stack>
+      {namesake ? (
+        <Typography
+          sx={{ pl: "36px", fontSize: 9.6, color: "text.secondary", ...ellipsisSx }}
+          data-testid={`signals-legend-origin-${kebab(signal.name)}`}
+        >
+          {signal.service >= CAN_SOURCE_BASE ? "CAN" : "SOME/IP"} · {signal.eventName}
+        </Typography>
+      ) : null}
       <Stack direction="row" alignItems="baseline" spacing={0.5} sx={{ pl: "36px", minWidth: 0 }}>
         <LiveValue signal={signal} />
         {showCursor ? (
@@ -930,6 +940,11 @@ export function SignalsView() {
 
   const split = plot.panes.length > 1;
   const panes = plot.panes;
+  // CN: a CAN and a SOME/IP signal can share a name; the legend then says which is which.
+  const namesakes = useMemo(() => {
+    const names = plot.panes.flatMap((p) => p.signals.map((sig) => sig.name));
+    return new Set(names.filter((name, i) => names.indexOf(name) !== i));
+  }, [plot.panes]);
 
   // MG-006: pane 1's share of the split, saved; a drag shows live.
   const [savedSplit, setSavedSplit] = useUiSetting(paneSplitSetting);
@@ -1310,6 +1325,7 @@ export function SignalsView() {
                   pane={pi + 1}
                   showCursor={cursorValues}
                   spectrum={plot.spectrum.has(s.id)}
+                  namesake={namesakes.has(s.name)}
                 />
               )),
             )

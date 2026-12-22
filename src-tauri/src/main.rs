@@ -163,6 +163,7 @@ fn main() {
             commands::nodes_list,
             commands::sd_state,
             commands::ptp_state,
+            commands::can_state,
             demo::demo_start,
             demo::dropped_file_save,
         ])

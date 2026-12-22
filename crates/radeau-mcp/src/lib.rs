@@ -549,6 +549,16 @@ fn ptp_state_schema() -> Value {
     })
 }
 
+fn can_state_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "Report on this whole capture file (pcap, pcapng, ASC, BLF or candump log) instead of the current session."}
+        },
+        "additionalProperties": false
+    })
+}
+
 fn capture_start_schema() -> Value {
     json!({
         "type": "object",
@@ -1718,6 +1728,11 @@ const METHODS: &[MethodSpec] = &[
         schema: sd_state_schema,
     },
     MethodSpec {
+        name: "can_state",
+        description: "The CAN channels of the current (or last) session, or of a whole capture file with `path`: per channel its name, controller state (active/warning/passive/bus-off/lost), bit rates (ratesAssumed when the source states none: 500 kbit/s and 2 Mbit/s), bus load in percent (last second, average and peak, counted from the real frame bits with stuff bits), frame and error counts; per identifier its database name and sender, count, expected (GenMsgCycleTime) and measured cycle, jitter, gaps and age; and the nodes of the databases, seen only while their messages arrive, since a CAN frame names no sender.",
+        schema: can_state_schema,
+    },
+    MethodSpec {
         name: "ptp_state",
         description: "The gPTP (802.1AS) domain RadEAU derived passively from the current (or last) session's gPTP traffic, or a whole capture file with `path`: the grandmaster (clock identity, MAC and name, Announce priorities, clock class/accuracy, time source, Sync count and mean interval), every clock (identity, MAC, name, role grandmaster/bridge/endStation, ports, state synced/converging/measuring/silent, offset to the grandmaster in ns, rate ratio in ppm, mean path delay in ns, the bridge port that measured it, and its offset/rate history as index-aligned arrays), the peer-delay links with their mean path delay, and message counts by type. Offsets come from Pdelay exchanges asked by a bridge port, t1/t4 at the capture point mapped to grandmaster time through Sync/Follow_Up, correction fields consumed. A live session's clock runs on past its last frame, so a clock that falls silent shows it.",
         schema: ptp_state_schema,
@@ -2013,6 +2028,8 @@ mod tests {
         "topology_snapshot",
         // NV-002: the SD state machine.
         "sd_state",
+        // CN-032: the CAN channels.
+        "can_state",
         // NV-003: the gPTP sync tree.
         "ptp_state",
         // AU-036, AU-037: the captured simulator and its faults.

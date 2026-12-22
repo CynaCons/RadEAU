@@ -582,6 +582,19 @@ pub fn sd_state(
     )
 }
 
+/// CN-032: the CAN page's channels and identifiers.
+#[tauri::command]
+pub fn can_state(
+    engine: tauri::State<'_, Engine>,
+    path: Option<String>,
+) -> Result<radeau_engine::can_state::CanSnapshot, String> {
+    radeau_engine::can_state::can_state(
+        engine.state(),
+        engine.state(),
+        radeau_engine::can_state::CanStateParams { path },
+    )
+}
+
 /// NV-003: the PTP page's gPTP model.
 #[tauri::command]
 pub fn ptp_state(

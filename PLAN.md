@@ -666,8 +666,8 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.97 — CAN page, network and agents
 **Goal:** Bus health at a glance. IDs: CN-032, CN-033.
-- [ ] Protocols › CAN: channel state, load, errors, cycle table; can_state for agents (CN-032)
-- [ ] CAN bus in the Network view (CN-033)
+- [x] Protocols › CAN: channel state, load, errors, cycle table; can_state for agents (CN-032)
+- [x] CAN bus in the Network view (CN-033)
 - [ ] Done when: periods and load match the simulator's schedule; screenshots
 
 ### v0.1.98 — Release 1 of CAN: read, decode, plot, record

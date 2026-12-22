@@ -836,6 +836,35 @@ impl CaptureState {
         Ok(snapshot)
     }
 
+    /// CN-032: the CAN channels of the current (or last) session, or of a
+    /// whole file. A live session's clock runs on past its last frame, so a
+    /// silent sender goes.
+    pub(crate) fn can_state(
+        &self,
+        params: &crate::can_state::CanStateParams,
+        catalog: Option<&radeau_catalog::Catalog>,
+    ) -> Result<crate::can_state::CanSnapshot, String> {
+        if let Some(path) = &params.path {
+            return crate::can_state::from_file(path, catalog);
+        }
+        let topology = self
+            .topology
+            .lock()
+            .map_err(|_| "CAN state unavailable".to_string())?;
+        let live = self.is_running()
+            && !matches!(self.current_source(), None | Some(SourceSpec::Pcap { .. }));
+        let extra = if live {
+            topology.can.wall_since_last().unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let mut snapshot = topology
+            .can
+            .snapshot(topology.can.last_t_s() + extra, catalog);
+        snapshot.live = live;
+        Ok(snapshot)
+    }
+
     #[cfg(test)]
     pub(crate) fn set_session_epoch_for_test(&self, epoch_ns: u64) {
         if let Ok(mut ring) = self.frame_ring.lock() {
@@ -955,6 +984,9 @@ fn reader_loop_core(
                 ChannelStatus::Down(detail) => emit_link(events, "error", Some(detail.clone())),
                 ChannelStatus::Ended => {}
             }
+            if let Ok(mut topology) = topology.lock() {
+                source.note_can(&mut topology.can);
+            }
             previous_status = Some(status);
         }
 
@@ -1055,6 +1087,9 @@ fn reader_loop_core(
                 let new_channel = !bus.is_ethernet() && !seen_channels[usize::from(bus.channel)];
                 if new_channel {
                     seen_channels[usize::from(bus.channel)] = true;
+                    if let Ok(mut topology) = topology.lock() {
+                        source.note_can(&mut topology.can);
+                    }
                 }
                 if session_emitted && (grown > endpoint_count || new_channel) {
                     endpoint_count = grown;

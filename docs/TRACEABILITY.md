@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`, the CAN end-to-end scripts). CI runs it with `--ch
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 25 · Planned 22 · Superseded 13 · Verified 402
+**463 requirements** — Implemented 26 · Planned 20 · Superseded 13 · Verified 404
 
 ## SRS_analysis.md
 
@@ -88,14 +88,14 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-025 | Implemented | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/settings.rs` | `crates/radeau-engine/src/can_tests.rs`<br>`crates/radeau-engine/src/settings.rs` |
 | CN-030 | Implemented | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | `crates/radeau-catalog/src/lib.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/canServices.ts`<br>`src/runtime/catalogStore.ts`<br>`src/views/SignalsView.tsx` | — |
 | CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | `crates/radeau-engine/src/catalog.rs`<br>`crates/radeau-engine/src/rows.rs` | — |
-| CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
-| CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
+| CN-032 | Verified | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-engine/src/can_state.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/topology.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/canStateStore.ts`<br>`src/runtime/desktop.ts`<br>`src/views/CanStatePanel.tsx` | `crates/radeau-mcp/src/lib.rs`<br>`src/views/CanStatePanel.render.test.tsx` |
+| CN-033 | Verified | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | `crates/radeau-engine/src/can_state.rs`<br>`src/runtime/canStateStore.ts`<br>`src/runtime/desktop.ts`<br>`src/views/CanBusPanel.tsx` | `src/views/CanStatePanel.render.test.tsx` |
 | CN-040 | Implemented | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | `crates/ecu-netsim/src/can_bus.rs`<br>`crates/ecu-netsim/src/frames.rs`<br>`crates/ecu-netsim/src/lib.rs`<br>`crates/ecu-netsim/src/monitor.rs`<br>`crates/ecu-netsim/src/sd_lifecycle.rs`<br>`crates/ecu-netsim/src/sim.rs` | `crates/ecu-netsim/src/tests/can.rs`<br>`crates/radeau-catalog/tests/encode.rs` |
 | CN-041 | Implemented | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | `crates/radeau-engine/src/catalog.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/demo.ts` | — |
 | CN-042 | Planned | Without any adapter, an in-process virtual CAN bus carries frames between sending and capture on every plat… | `crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/virtual_bus.rs` | — |
 | CN-043 | Verified | On Linux, RadEAU captures every SocketCAN interface (`can*`, `vcan*`), classical and FD, with error frames,… | `crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/link_info.rs`<br>`crates/radeau-can/src/socketcan.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/CanCaptureFields.tsx`<br>`src/views/SettingsView.tsx` | `scripts/can/e2e_vcan.py`<br>`scripts/e2e-can.sh`<br>`src/runtime/canCapture.test.ts`<br>`src/runtime/savedSettings.test.ts` |
 | CN-044 | Verified | A capture opens one or more CAN channels at once; each frame shows its channel, and losing one channel leav… | `crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/recording.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/CanCaptureFields.tsx` | `scripts/can/e2e_vcan.py`<br>`src/runtime/canCapture.test.ts` |
-| CN-045 | Verified | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | `crates/radeau-engine/src/can_source.rs` | `scripts/can/e2e_vcan.py`<br>`scripts/e2e-can.sh` |
+| CN-045 | Verified | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | `crates/radeau-engine/src/can_source.rs`<br>`src/views/SettingsView.tsx` | `scripts/can/e2e_vcan.py`<br>`scripts/e2e-can.sh` |
 | CN-046 | Planned | Serial-line adapters (slcan protocol) work on Windows, Linux and macOS: list, open with a bit rate, classic… | — | — |
 | CN-047 | Planned | USB adapters with the open `gs_usb` protocol work on Windows and macOS without an extra driver package from… | — | — |
 | CN-048 | Planned | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at… | — | — |
@@ -166,6 +166,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | DM-004 | Verified | Files dropped anywhere on the window open: `.pcap`, `.pcapng`, `.cap`, the CAN logs `.asc`, `.blf`, `.log` … | `src-tauri/src/demo.rs`<br>`src/App.tsx`<br>`src/runtime/catalogStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/fileDrop.ts`<br>`src/shell/FileDropLayer.tsx` | `src-tauri/src/demo.rs`<br>`src/runtime/fileDrop.test.ts` |
 | DM-005 | Verified | The welcome panel's drop target names the file kinds the window opens and offers the same as buttons: **Ope… | `src-tauri/src/demo.rs`<br>`src/components/WelcomePanel.tsx`<br>`src/runtime/desktop.ts` | `src/components/WelcomePanel.render.test.tsx` |
 | DM-006 | Verified | Starting a Simulator link capture from the window on a loopback address where nothing listens starts the in… | `src-tauri/src/commands.rs`<br>`src-tauri/src/demo.rs` | `src-tauri/src/demo.rs` |
+| DM-007 | Implemented | A plotted signal of the demo's CAN databases is there again after a restart: when the remembered source is … | `crates/radeau-engine/src/settings.rs` | — |
 
 ## SRS_diagnostics.md
 
@@ -553,7 +554,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (13): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, CN-041, MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (14): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, CN-041, DM-007, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 

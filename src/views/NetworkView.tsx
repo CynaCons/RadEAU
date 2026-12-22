@@ -25,6 +25,7 @@ import { useEffect, useMemo } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
 import { TopologyCanvas } from "../components/TopologyCanvas";
+import { CanBusPanel } from "./CanBusPanel";
 import { isDesktop } from "../runtime/desktop";
 import { TOPOLOGY_POLL_MS, topologyStore } from "../runtime/topologyStore";
 import { analysisStore } from "../runtime/analysisStore";
@@ -405,6 +406,8 @@ export function NetworkView() {
       <MovedPanelLinks />
 
       {/* NV-004 */}
+      <CanBusPanel active={active} running={session.running} />
+
       <RaisedPanel
         icon={<HubIcon sx={{ color: "var(--info)" }} />}
         title="Topology"

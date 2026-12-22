@@ -914,7 +914,7 @@ fn analyze_file(
 pub(crate) fn for_each_file_frame(
     path: &str,
     mut visit: impl FnMut(&GenFrame, &[u8]),
-) -> Result<(), String> {
+) -> Result<std::collections::BTreeMap<u8, String>, String> {
     let mut input = crate::capfile::open(path)?;
     let mut reader = radeau_pcap::PcapReader::new();
     let mut endpoints = EndpointTable::default();
@@ -952,7 +952,7 @@ pub(crate) fn for_each_file_frame(
                 if cut {
                     return Err("capture ended (truncated)".into());
                 }
-                return Ok(());
+                return Ok(reader.can_channels().clone());
             }
             Err(error) => return Err(format!("{path}: {error}")),
         }

@@ -79,6 +79,8 @@ pub struct Topology {
     pub(crate) sd: crate::sd_state::SdModel,
     /// NV-003: the passive gPTP model, fed the same frames.
     pub(crate) ptp: crate::ptp_state::PtpModel,
+    /// CN-032: the CAN channels, fed the same frames.
+    pub(crate) can: crate::can_state::CanModel,
     /// Bumped whenever a node, edge, address, name or role appears — the UI
     /// relayouts only when this changes; counters alone do not bump it.
     revision: u64,
@@ -196,6 +198,9 @@ impl Topology {
     }
 
     pub fn observe(&mut self, frame: &GenFrame, wire: &[u8]) {
+        if frame.bus.kind == crate::frame::BusKind::Can {
+            self.can.observe(frame.bus.channel, frame.t_s, wire);
+        }
         // CN-001: nodes and links are read from Ethernet headers.
         if !frame.bus.is_ethernet() {
             return;

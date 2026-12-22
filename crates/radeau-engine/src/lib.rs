@@ -11,6 +11,7 @@ pub mod automation;
 #[cfg(test)]
 mod bus_tests;
 pub mod can_source;
+pub mod can_state;
 #[cfg(test)]
 mod can_tests;
 pub mod capfile;

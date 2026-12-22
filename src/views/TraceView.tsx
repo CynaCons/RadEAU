@@ -146,6 +146,7 @@ interface ColumnDef {
 const BASE_COLUMNS: ColumnDef[] = [
   { id: "expand", label: "", width: 40, align: "center", resizable: false },
   { id: "time", label: "Time", width: 120, align: "right" },
+  { id: "channel", label: "Ch", width: 50, align: "right" },
   {
     id: "dir",
     label: "Dir",
@@ -189,7 +190,6 @@ const BASE_COLUMNS: ColumnDef[] = [
   { id: "payload", label: "Payload", width: 300, grow: true, align: "left" },
   { id: "dglobal", label: "Δ global", width: 100, align: "right" },
   { id: "dkey", label: "Δ per key", width: 100, align: "right" },
-  { id: "channel", label: "Ch", width: 50, align: "right" },
 ];
 
 const PIN_COLUMN: ColumnDef = { id: "pin", label: "Pin", width: 44, align: "center", resizable: false };
@@ -664,6 +664,7 @@ function TraceRowCells({ f, context }: { f: TraceFrame; context: TraceTableConte
           ? formatTraceTime(f.tS, context.timeMode, context.sessionEpochMs)
           : f.time}
       </td>
+      <td style={MONO_RIGHT}>{f.channel}</td>
       <td
         style={{
           color:
@@ -688,7 +689,6 @@ function TraceRowCells({ f, context }: { f: TraceFrame; context: TraceTableConte
       <td style={MONO}>{f.payload}</td>
       <td style={MONO_RIGHT}>{f.deltaGlobal}</td>
       <td style={MONO_RIGHT}>{f.deltaKey}</td>
-      <td style={MONO_RIGHT}>{f.channel}</td>
       {context?.mode === "fixed" ? (
         <td style={ROW_CENTER_STYLE}>
           <button

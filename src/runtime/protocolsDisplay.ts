@@ -7,7 +7,7 @@
 
 import { parseBool, unwrapJson, uiSetting } from "./uiSettings";
 
-export type ProtocolPageId = "doip" | "someip" | "sd" | "ptp";
+export type ProtocolPageId = "doip" | "someip" | "sd" | "ptp" | "can";
 
 export interface ProtocolPageInfo {
   readonly id: ProtocolPageId;
@@ -16,12 +16,13 @@ export interface ProtocolPageInfo {
   readonly unavailable?: string;
 }
 
-/** Rail order per §5.6: DoIP, SOME/IP, SOME/IP-SD, PTP. */
+/** Rail order per §5.6: DoIP, SOME/IP, SOME/IP-SD, PTP, then CAN. */
 export const PROTOCOL_PAGES: readonly ProtocolPageInfo[] = [
   { id: "doip", label: "DoIP" },
   { id: "someip", label: "SOME/IP" },
   { id: "sd", label: "SOME/IP-SD" },
   { id: "ptp", label: "PTP" },
+  { id: "can", label: "CAN" },
 ];
 
 export const PROTOCOLS_PAGE_KEY = "protocols.page";

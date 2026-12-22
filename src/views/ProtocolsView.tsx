@@ -27,6 +27,7 @@ import {
 } from "@mui/material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import CellTowerIcon from "@mui/icons-material/CellTower";
+import DirectionsCarIcon from "@mui/icons-material/DirectionsCar";
 import LanIcon from "@mui/icons-material/Lan";
 import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
@@ -58,6 +59,7 @@ import {
 import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
+import { CanStatePanel } from "./CanStatePanel";
 import { DoipPage } from "./DoipPage";
 import { PtpStatePanel } from "./PtpStatePanel";
 import { SdClientPanel } from "./SdClientPanel";
@@ -75,6 +77,7 @@ const ICONS: Record<ProtocolPageId, SvgIconComponent> = {
   someip: LanIcon,
   sd: CellTowerIcon,
   ptp: ScheduleIcon,
+  can: DirectionsCarIcon,
 };
 
 const RAIL_PAGES: readonly RailPage<ProtocolPageId>[] = PROTOCOL_PAGES.map((p) => ({
@@ -283,7 +286,7 @@ export function ProtocolsView() {
   const running = useStoreSelector(sessionStore, (s) => s.running, Object.is, true);
   const autoRefresh = useStoreSelector(autoRefreshStore, (v) => v, Object.is, true);
   const periodMs = useStoreSelector(refreshPeriodStore, (v) => v, Object.is, true);
-  const analysisPage = activePage !== "doip";
+  const analysisPage = activePage !== "doip" && activePage !== "can";
   useEffect(() => {
     refreshLoop.update({
       enabled: autoRefresh,
@@ -310,6 +313,8 @@ export function ProtocolsView() {
       >
         {activePage === "doip" ? (
           <DoipPage active={active} />
+        ) : activePage === "can" ? (
+          <CanStatePanel active={active} running={running} />
         ) : (
           <Stack spacing={2}>
             {activePage === "sd" ? <SdClientPanel active={active} /> : null}
