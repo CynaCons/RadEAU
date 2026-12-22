@@ -242,8 +242,8 @@ export function NetworkView() {
   );
   const session = useStoreSelector(
     sessionStore,
-    ({ running, sourceKind, simAddr, pcapPath, pcapStreamAddr, liveInterfaceId, relayAddr, relayInterface, linkStatus, sessionInfo }) =>
-      ({ running, sourceKind, simAddr, pcapPath, pcapStreamAddr, liveInterfaceId, relayAddr, relayInterface, linkStatus, sessionInfo }),
+    ({ running, sourceKind, simAddr, pcapPath, pcapStreamAddr, liveInterfaceId, relayAddr, relayInterface, linkStatus, sessionInfo, canChannels }) =>
+      ({ running, sourceKind, simAddr, pcapPath, pcapStreamAddr, liveInterfaceId, relayAddr, relayInterface, linkStatus, sessionInfo, canChannels }),
     shallowEqual,
     active,
   );
@@ -256,6 +256,7 @@ export function NetworkView() {
         pcapPath: session.pcapPath,
         pcapStreamAddr: session.pcapStreamAddr,
         liveInterfaceId: session.liveInterfaceId,
+        canChannels: session.canChannels,
         relayAddr: session.relayAddr,
         relayInterface: session.relayInterface,
         linkStatus: session.linkStatus,

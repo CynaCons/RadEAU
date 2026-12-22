@@ -130,6 +130,7 @@ function sourceAddress(input: {
   pcapPath?: string;
   pcapStreamAddr?: string;
   liveInterfaceId?: string;
+  canChannels?: readonly string[];
   /** Optional friendly label (description ?? name) for live NIC display. */
   liveInterfaceLabel?: string | null;
   relayAddr?: string;
@@ -158,6 +159,10 @@ function sourceAddress(input: {
       if (!addr) return null;
       return iface ? `${iface} on ${addr}` : addr;
     }
+    case "can": {
+      const channels = (input.canChannels ?? []).join(", ");
+      return channels || null;
+    }
     case "devgen":
     case "virtual":
       return null;
@@ -172,6 +177,7 @@ export function connectionPanelModel(input: {
   pcapPath?: string;
   pcapStreamAddr?: string;
   liveInterfaceId?: string;
+  canChannels?: readonly string[];
   liveInterfaceLabel?: string | null;
   relayAddr?: string;
   relayInterface?: string;

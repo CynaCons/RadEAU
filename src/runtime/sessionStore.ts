@@ -57,6 +57,8 @@ export interface SessionSnapshot {
   readonly relayFilter: string;
   /** Reduction rules as typed, one per line (CP-031). */
   readonly relayRules: string;
+  /** CN-043: the chosen CAN interfaces. */
+  readonly canChannels: readonly string[];
   readonly linkStatus: CaptureLinkStatus | null;
   readonly sessionInfo: CaptureSessionInfo | null;
   /** Live / last-session capture counters; null until the first stats event. */
@@ -80,6 +82,7 @@ export class SessionStore {
   private relayInterface = "";
   private relayFilter = "";
   private relayRules = "";
+  private canChannels: readonly string[] = [];
   private devgenProfile: RateProfile = DEFAULT_DEVGEN_PROFILE;
   private linkStatus: CaptureLinkStatus | null = null;
   private sessionInfo: CaptureSessionInfo | null = null;
@@ -175,6 +178,7 @@ export class SessionStore {
         this.relayInterface = saved.relayInterface;
         this.relayFilter = saved.relayFilter;
         this.relayRules = saved.relayRules;
+        this.canChannels = saved.canChannels;
       }
     } catch {
       /* no settings: first start or browser mode */
@@ -197,6 +201,7 @@ export class SessionStore {
       relayInterface: this.relayInterface,
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
+      canChannels: [...this.canChannels],
     };
   }
 
@@ -263,6 +268,7 @@ export class SessionStore {
       relayInterface: this.relayInterface,
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
+      canChannels: this.canChannels,
     });
   }
 
@@ -272,6 +278,15 @@ export class SessionStore {
     this.rememberSourceBeforeFile(kind);
     this.sourceKind = kind;
     if (kind === "devgen") this.linkStatus = null;
+    this.publish();
+  }
+
+  /** CN-044: adds or removes one channel of the CAN capture, in name order. */
+  setCanChannel(id: string, chosen: boolean): void {
+    if (this.running || chosen === this.canChannels.includes(id)) return;
+    this.canChannels = chosen
+      ? [...this.canChannels, id].sort()
+      : this.canChannels.filter((c) => c !== id);
     this.publish();
   }
 
@@ -412,6 +427,12 @@ export class SessionStore {
         detail: source.interfaceId || null,
       };
       this.publish();
+    } else if (source.kind === "can") {
+      this.linkStatus = {
+        state: "connecting",
+        detail: source.channels.map((c) => c.id).join(", ") || null,
+      };
+      this.publish();
     } else if (source.kind === "remote") {
       this.linkStatus = {
         state: "connecting",
@@ -529,6 +550,9 @@ export class SessionStore {
         break;
       case "virtual":
         break;
+      case "can":
+        this.canChannels = source.channels.map((c) => c.id);
+        break;
     }
   }
 
@@ -546,6 +570,7 @@ export class SessionStore {
       relayInterface: this.relayInterface,
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
+      canChannels: this.canChannels,
       linkStatus: this.linkStatus,
       sessionInfo: this.sessionInfo,
       stats: this.stats,

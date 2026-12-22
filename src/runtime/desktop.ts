@@ -14,6 +14,7 @@ import type {
   CaptureSessionInfo,
   CaptureSource,
   CaptureStats,
+  CanInterfaceInfo,
   InterfaceInfo,
 } from "./captureSource";
 import { emptyByClass } from "./captureSource";
@@ -386,10 +387,21 @@ export function startCapture(source: CaptureSource): Promise<boolean> {
     if (source.kind === "remote") {
       return Promise.reject(new Error("remote relay is desktop-app only"));
     }
+    if (source.kind === "can") {
+      return Promise.reject(new Error("CAN capture is desktop-app only"));
+    }
     mirror.start(source.profile);
     return Promise.resolve(true);
   }
   return invoke<boolean>("capture_start", { source });
+}
+
+/** CN-043: the CAN interfaces of this machine (none outside Linux). */
+export function listCanInterfaces(): Promise<CanInterfaceInfo[]> {
+  if (!isDesktop()) {
+    return Promise.reject(new Error("desktop app only"));
+  }
+  return invoke<CanInterfaceInfo[]>("capture_list_can_interfaces");
 }
 
 /**

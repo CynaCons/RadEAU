@@ -43,7 +43,7 @@ ns unless named `*EpochMs`. Results are JSON objects.
 
 | Method | Params | Result | Core function (same as the UI's) |
 |---|---|---|---|
-| `capture_list_sources` | — | `{kinds: [...], interfaces: [{id, name, description, addresses}]}` | `capture_list_interfaces` + available kinds |
+| `capture_list_sources` | — | `{kinds: [...], interfaces: [{id, name, description, addresses}], canInterfaces: [{driver, id, up, virtualBus, fd, bitrate, dataBitrate, listenOnly}]}` | `capture_list_interfaces` + `capture_list_can_interfaces` + available kinds (`can` on Linux, CN-043) |
 | `capture_start` | `{source: SourceSpec}` (as `capture_start`: `{kind:"sim", addr}`, `{kind:"pcap", path, pace}`, `{kind:"pcapStream", addr}`, `{kind:"live", interfaceId, filter?}`, `{kind:"remote", address, interface, filter?, rules?}` (AU-015, CP-030), `{kind:"virtual"}` (the rest-bus virtual bus), `{kind:"devgen", profile}` in dev builds) | `{started: true}` | `capture::start_session` |
 | `capture_stop` | — | `{stopped: true}` | `capture::stop_session` |
 | `capture_status` | — | `{running, source, sessionInfo, stats}` | session state + last `capture:stats` |

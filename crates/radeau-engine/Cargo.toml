@@ -11,6 +11,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", default-features = false, features = ["sync"] }
 radeau-proto = { path = "../radeau-proto" }
+radeau-can = { path = "../radeau-can" }
 radeau-catalog = { path = "../radeau-catalog" }
 radeau-diagdb = { path = "../radeau-diagdb" }
 radeau-pcap = { path = "../radeau-pcap" }

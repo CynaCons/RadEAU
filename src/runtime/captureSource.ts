@@ -16,7 +16,8 @@ export type SourceKind =
   | "pcapStream"
   | "live"
   | "remote"
-  | "virtual";
+  | "virtual"
+  | "can";
 
 export type PcapPace = "realtime" | "fast";
 
@@ -38,7 +39,65 @@ export type CaptureSource =
       rules: string[];
     }
   /** The rest-bus virtual bus (RB-013); started by the Simulation view. */
-  | { kind: "virtual" };
+  | { kind: "virtual" }
+  /** CN-043, CN-044: CAN interfaces, listened to only. */
+  | { kind: "can"; channels: CanChannel[] };
+
+export interface CanChannel {
+  driver?: string;
+  id: string;
+  name?: string;
+}
+
+/** Device row from `capture_list_can_interfaces` (CN-043). */
+export interface CanInterfaceInfo {
+  driver: string;
+  id: string;
+  up: boolean;
+  virtualBus: boolean;
+  fd: boolean;
+  bitrate: number | null;
+  dataBitrate: number | null;
+  listenOnly: boolean;
+}
+
+/** No adapter has been checked on real hardware yet. */
+export const SOCKETCAN_SUPPORT_LABEL = "Tested on virtual channels";
+
+/** CN-061: what RadEAU does and does not do on a Linux CAN interface. */
+export const CAN_LISTEN_NOTE =
+  "RadEAU only receives and never changes an interface. On Linux the system decides whether " +
+  "the adapter acknowledges frames: set listen-only with ip link if it must stay silent.";
+
+function rateText(bitsPerSecond: number): string {
+  return bitsPerSecond >= 1_000_000
+    ? `${bitsPerSecond / 1_000_000} Mbit/s`
+    : `${bitsPerSecond / 1000} kbit/s`;
+}
+
+/** One interface's settings, as the kernel has them. */
+export function canInterfaceSettings(i: CanInterfaceInfo): string {
+  const parts: string[] = [];
+  if (i.virtualBus) parts.push("virtual");
+  if (i.bitrate !== null) parts.push(rateText(i.bitrate));
+  if (i.dataBitrate !== null) parts.push(`data ${rateText(i.dataBitrate)}`);
+  if (i.fd) parts.push("FD");
+  if (i.listenOnly) parts.push("listen-only");
+  return parts.join(" · ");
+}
+
+/** The interfaces found, then the chosen ones that are not there. */
+export function canInterfaceRows(
+  found: readonly CanInterfaceInfo[],
+  selected: readonly string[],
+): { id: string; info: CanInterfaceInfo | null }[] {
+  return [
+    ...found.map((info) => ({ id: info.id, info })),
+    ...selected
+      .filter((id) => !found.some((i) => i.id === id))
+      .map((id) => ({ id, info: null })),
+  ];
+}
 
 /** Device row from `capture_list_interfaces` (CP-011). */
 export interface InterfaceInfo {
@@ -224,6 +283,7 @@ const DEGRADED_LINK_KINDS: ReadonlySet<SourceKind> = new Set([
   "pcapStream",
   "live",
   "remote",
+  "can",
 ]);
 
 /** Simulator link is a desktop-only source; browser mode keeps it disabled. */
@@ -280,8 +340,12 @@ export function buildCaptureSource(
     relayInterface?: string;
     relayFilter?: string;
     relayRules?: string;
+    canChannels?: readonly string[];
   } = {},
 ): CaptureSource {
+  if (kind === "can") {
+    return { kind: "can", channels: (opts.canChannels ?? []).map((id) => ({ id })) };
+  }
   if (kind === "remote") {
     const filter = (opts.relayFilter ?? "").trim();
     return {
@@ -384,6 +448,8 @@ export function sourceKindLabel(kind: SourceKind): string {
       return "Dev generator";
     case "virtual":
       return "Virtual bus";
+    case "can":
+      return "CAN bus";
   }
 }
 
@@ -464,6 +530,8 @@ export function captureButtonLabel(capturing: boolean, kind: SourceKind): string
       return "Start capture · dev generator";
     case "virtual":
       return "Start capture · virtual bus";
+    case "can":
+      return "Start capture · CAN bus";
   }
 }
 

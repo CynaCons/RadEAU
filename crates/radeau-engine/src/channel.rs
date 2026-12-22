@@ -62,6 +62,11 @@ pub enum SourceSpec {
     /// RB-013: the in-process virtual bus the rest-bus transmits into.
     #[serde(rename = "virtual")]
     Virtual,
+    /// CN-043, CN-044: one or more CAN interfaces, listened to only.
+    #[serde(rename = "can")]
+    Can {
+        channels: Vec<crate::can_source::CanChannelSpec>,
+    },
     #[serde(rename = "stub")]
     Stub,
 }
@@ -149,6 +154,7 @@ pub enum Source {
     Live(LiveSource),
     Remote(RemoteSource),
     Virtual(VirtualSource),
+    Can(crate::can_source::CanSource),
 }
 
 impl Source {
@@ -221,6 +227,10 @@ impl Source {
                 },
             )?)),
             SourceSpec::Virtual => Ok(Self::Virtual(VirtualSource::open())),
+            SourceSpec::Can { channels } => Ok(Self::Can(crate::can_source::CanSource::open(
+                channels,
+                now_ns(),
+            )?)),
             SourceSpec::Stub => Err("no link available".into()),
         }
     }
@@ -254,6 +264,7 @@ impl Source {
             Self::Live(source) => source.read(timeout),
             Self::Remote(source) => source.read(),
             Self::Virtual(source) => source.read(timeout),
+            Self::Can(source) => source.read(timeout),
         }
     }
 
@@ -267,6 +278,7 @@ impl Source {
             Self::Live(source) => source.status.clone(),
             Self::Remote(source) => source.status.clone(),
             Self::Virtual(_) => ChannelStatus::Up,
+            Self::Can(source) => source.status.clone(),
         }
     }
 
@@ -299,6 +311,13 @@ impl Source {
                 timestamp_source: "host",
                 transmit: true,
             },
+            // Kernel receive times; the direction of another program's
+            // frames is not known.
+            Self::Can(_) => Capabilities {
+                direction: false,
+                timestamp_source: "host",
+                transmit: false,
+            },
         }
     }
 
@@ -312,6 +331,7 @@ impl Source {
             Self::Live(_) => "live",
             Self::Remote(_) => "remote",
             Self::Virtual(_) => "virtual",
+            Self::Can(_) => "can",
         }
     }
 
@@ -327,6 +347,7 @@ impl Source {
         let reader = match self {
             Self::Pcap(source) => &source.reader,
             Self::PcapStream(source) => &source.reader,
+            Self::Can(source) => return source.names.clone(),
             _ => return Vec::new(),
         };
         channel_list(reader)
@@ -359,6 +380,7 @@ impl Source {
             Self::Live(source) => Some(source.epoch_ns),
             Self::Remote(source) => Some(source.epoch_ns),
             Self::Virtual(source) => Some(source.epoch_ns),
+            Self::Can(source) => Some(source.epoch_ns),
         }
     }
 
@@ -388,6 +410,7 @@ impl Source {
         match self {
             Self::Live(source) => source.kernel_drops(),
             Self::Remote(source) => source.client.counters().map(|c| c.lost()),
+            Self::Can(source) => Some(source.dropped()),
             _ => None,
         }
     }

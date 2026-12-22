@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**462 requirements** — Implemented 25 · Planned 26 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 28 · Planned 23 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -91,11 +91,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
 | CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
 | CN-040 | Implemented | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | `crates/ecu-netsim/src/can_bus.rs`<br>`crates/ecu-netsim/src/frames.rs`<br>`crates/ecu-netsim/src/lib.rs`<br>`crates/ecu-netsim/src/monitor.rs`<br>`crates/ecu-netsim/src/sd_lifecycle.rs`<br>`crates/ecu-netsim/src/sim.rs` | `crates/ecu-netsim/src/tests/can.rs`<br>`crates/radeau-catalog/tests/encode.rs` |
-| CN-041 | Implemented | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | `crates/radeau-engine/src/catalog.rs`<br>`src/runtime/demo.ts` | — |
+| CN-041 | Implemented | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | `crates/radeau-engine/src/catalog.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/demo.ts` | — |
 | CN-042 | Planned | Without any adapter, an in-process virtual CAN bus carries frames between sending and capture on every plat… | `crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/virtual_bus.rs` | — |
-| CN-043 | Planned | On Linux, RadEAU captures every SocketCAN interface (`can*`, `vcan*`), classical and FD, with error frames,… | — | — |
-| CN-044 | Planned | A capture opens one or more CAN channels at once; each frame shows its channel, and losing one channel leav… | — | — |
-| CN-045 | Planned | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | — | — |
+| CN-043 | Implemented | On Linux, RadEAU captures every SocketCAN interface (`can*`, `vcan*`), classical and FD, with error frames,… | `crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/link_info.rs`<br>`crates/radeau-can/src/socketcan.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/CanCaptureFields.tsx`<br>`src/views/SettingsView.tsx` | `src/runtime/canCapture.test.ts`<br>`src/runtime/savedSettings.test.ts` |
+| CN-044 | Implemented | A capture opens one or more CAN channels at once; each frame shows its channel, and losing one channel leav… | `crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/recording.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/CanCaptureFields.tsx` | `src/runtime/canCapture.test.ts` |
+| CN-045 | Implemented | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | `crates/radeau-engine/src/can_source.rs` | — |
 | CN-046 | Planned | Serial-line adapters (slcan protocol) work on Windows, Linux and macOS: list, open with a bit rate, classic… | — | — |
 | CN-047 | Planned | USB adapters with the open `gs_usb` protocol work on Windows and macOS without an extra driver package from… | — | — |
 | CN-048 | Planned | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at… | — | — |
@@ -103,7 +103,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-050 | Planned | Hardware checklist, per driver, on a terminated two-node bus: wrong and right bit rate, FD, listen-only lea… | — | — |
 | CN-051 | Planned | Virtual-channel checklist on a Windows PC with the vendor's free driver: list, open, send and receive betwe… | — | — |
 | CN-060 | Planned | Sending is off for every real channel until the user allows it for that channel in the running session; the… | — | — |
-| CN-061 | Planned | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where … | — | — |
+| CN-061 | Planned | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where … | `src/runtime/captureSource.ts`<br>`src/views/CanCaptureFields.tsx` | `src/runtime/canCapture.test.ts` |
 | CN-062 | Planned | The rest-bus sends CAN and CAN FD messages picked from the DBC: cycle, offset, signal values, counters, mul… | — | — |
 | CN-063 | Planned | A bus that goes bus-off or an adapter that is unplugged stops sending on that channel, says why, and does n… | — | — |
 
@@ -553,14 +553,15 @@ trace. Implemented-without-test is the open verification gap listed below.
 
 ## Verification gap
 
-Implemented requirements with no test trace yet (13): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, CN-041, MO-004, MO-006, VU-012.
+Implemented requirements with no test trace yet (14): CN-002, CN-003, CN-004, CN-005, CN-006, CN-020, CN-021, CN-022, CN-030, CN-041, CN-045, MO-004, MO-006, VU-012.
 
 ## Untraced source files
 
-Implementation files that reference no requirement (41). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (42). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/ecu-netsim/src/main.rs`
+- `crates/radeau-can/src/socketcan/linux.rs`
 - `crates/radeau-diagdb/src/common.rs`
 - `crates/radeau-diagdb/src/zip.rs`
 - `crates/radeau-doip/src/lib.rs`

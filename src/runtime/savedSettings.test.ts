@@ -28,11 +28,16 @@ describe("saved capture source (VU-031)", () => {
       relayInterface: "",
       relayFilter: "",
       relayRules: "",
+      canChannels: [],
     });
     expect(parseCaptureSettings({ sourceKind: "pcap", pcapPace: "warp" })?.pcapPace).toBe("realtime");
     expect(parseCaptureSettings(null)).toBeNull();
     expect(parseCaptureSettings("live")).toBeNull();
-    expect(parseCaptureSettings({ sourceKind: "can" })).toBeNull();
+    expect(parseCaptureSettings({ sourceKind: "modem" })).toBeNull();
+    // CN-043: the chosen CAN channels are kept; anything that is not a name is not.
+    expect(
+      parseCaptureSettings({ sourceKind: "can", canChannels: ["can0", 2, "vcan0"] })?.canChannels,
+    ).toEqual(["can0", "vcan0"]);
   });
 
   it("VU-031: the key changes only with the source fields", () => {

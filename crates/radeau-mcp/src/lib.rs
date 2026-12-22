@@ -607,6 +607,29 @@ fn source_spec_schema() -> Value {
                 },
                 "additionalProperties": false
             },
+            // CN-043, CN-044: CAN interfaces, listened to only.
+            {
+                "type": "object",
+                "required": ["kind", "channels"],
+                "properties": {
+                    "kind": { "const": "can" },
+                    "channels": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "required": ["id"],
+                            "properties": {
+                                "driver": { "const": "socketcan" },
+                                "id": { "type": "string", "description": "interface from capture_list_sources canInterfaces, e.g. can0" },
+                                "name": { "type": "string", "description": "channel name in the Trace and recordings; default is the interface name" }
+                            },
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "additionalProperties": false
+            },
             // AU-015: remote capture through radeau-relay.
             {
                 "type": "object",
@@ -1481,12 +1504,12 @@ fn object_schema(required_properties: &[(&str, Value)]) -> Value {
 const METHODS: &[MethodSpec] = &[
     MethodSpec {
         name: "capture_list_sources",
-        description: "List what RadEAU can capture from: the source kinds this build supports and the live network interfaces (id, name, description, addresses). Call this before capture_start with kind \"live\" to get a valid interfaceId.",
+        description: "List what RadEAU can capture from: the source kinds this build supports the live network interfaces (id, name, description, addresses) and, on Linux, the CAN interfaces (canInterfaces: id, up, fd, bit rates). Call this before capture_start with kind \"live\" or \"can\".",
         schema: empty_object_schema,
     },
     MethodSpec {
         name: "capture_start",
-        description: "Start a capture session from one source; only one session runs at a time (stop the current one first). Kinds: \"sim\" (the ECU network simulator, addr \"127.0.0.1:5560\"), \"pcap\" (replay a .pcap/.pcapng file; pace \"realtime\" or \"fast\" — prefer replay_open + replay_play for transport control), \"pcapStream\" (pcap records over TCP, addr host:port), \"live\" (a NIC from capture_list_sources, optional BPF filter), \"remote\" (capture on a radeau-relay host's interface, with rules that drop or cut streams on the relay before they cross a slow link; capture_status then carries the relay's counters under stats.remote, with lost packets), \"devgen\" (synthetic traffic, development builds only). Frames then appear in the trace (trace_query) and in the UI.",
+        description: "Start a capture session from one source; only one session runs at a time (stop the current one first). Kinds: \"sim\" (the ECU network simulator, addr \"127.0.0.1:5560\"), \"pcap\" (replay a .pcap/.pcapng file; pace \"realtime\" or \"fast\" — prefer replay_open + replay_play for transport control), \"pcapStream\" (pcap records over TCP, addr host:port), \"live\" (a NIC from capture_list_sources, optional BPF filter), \"can\" (Linux: one or more SocketCAN interfaces, classical and FD; RadEAU only listens and never changes an interface; a lost channel shows in capture_status under link), \"remote\" (capture on a radeau-relay host's interface, with rules that drop or cut streams on the relay before they cross a slow link; capture_status then carries the relay's counters under stats.remote, with lost packets), \"devgen\" (synthetic traffic, development builds only). Frames then appear in the trace (trace_query) and in the UI.",
         schema: capture_start_schema,
     },
     MethodSpec {
