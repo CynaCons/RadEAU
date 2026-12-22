@@ -177,6 +177,34 @@ pub fn utc_string(ns: u64) -> String {
 
 /// AU-005: filtered, paged rows straight from the core frame ring.
 pub fn trace_query(state: &CaptureState, q: &TraceQuery) -> Result<TraceQueryResult, String> {
+    trace_query_named(state, q, None)
+}
+
+/// CN-010: a CAN row's name is its message's in the loaded databases.
+pub(crate) fn frame_row_named(
+    frame: &GenFrame,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> FrameRow {
+    let mut row = frame_row(frame, None);
+    if frame.proto == PROTO_CAN && frame.msg_type & CAN_TY_KIND_MASK != CAN_TY_ERROR {
+        let id = u32::from(frame.svc & !CAN_SV_EXTENDED) << 16 | u32::from(frame.method);
+        let id = if frame.svc & CAN_SV_EXTENDED != 0 {
+            id | 1 << 31
+        } else {
+            id
+        };
+        if let Some((_, message)) = catalog.and_then(|c| c.message(frame.bus.channel, id)) {
+            row.name.clone_from(&message.name);
+        }
+    }
+    row
+}
+
+pub fn trace_query_named(
+    state: &CaptureState,
+    q: &TraceQuery,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> Result<TraceQueryResult, String> {
     let limit = q.limit.unwrap_or(100);
     if !(1..=500).contains(&limit) {
         return Err("limit must be 1..=500".into());
@@ -190,7 +218,7 @@ pub fn trace_query(state: &CaptureState, q: &TraceQuery) -> Result<TraceQueryRes
     let mut total = 0u64;
     let mut next_idx = None;
     for retained in &frames {
-        let row = frame_row(&retained.frame, None);
+        let row = frame_row_named(&retained.frame, catalog);
         if !filters.matches(&row, &retained.frame, q) {
             continue;
         }

@@ -60,6 +60,7 @@ import {
   rowMatchesExpansion,
   type TraceExpansion,
 } from "../runtime/frameDetail";
+import { CanDatabaseList } from "./CanDatabaseList";
 import {
   catalogBadgeGlyph,
   catalogBadgeTone,
@@ -1726,7 +1727,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
                     }}
                     data-testid="trace-catalog-import"
                   >
-                    Import ARXML…
+                    Import ARXML or DBC…
                   </Button>
                   <Button
                     size="small"
@@ -1754,6 +1755,7 @@ function ActiveTraceView({ active }: { active: boolean }) {
                   }
                   label={<Typography sx={{ fontSize: 14 }}>Decode</Typography>}
                 />
+                <CanDatabaseList databases={catalog.databases} />
                 <Box>
                   <Typography
                     sx={{ fontSize: 12, color: "text.secondary", mb: 0.5 }}

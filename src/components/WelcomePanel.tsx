@@ -101,7 +101,11 @@ export function WelcomePanel() {
                 <Box component="span" sx={{ fontFamily: "var(--font-mono)" }}>
                   .arxml
                 </Box>{" "}
-                becomes the network description
+                becomes the network description ·{" "}
+                <Box component="span" sx={{ fontFamily: "var(--font-mono)" }}>
+                  .dbc
+                </Box>{" "}
+                adds a CAN database
               </Typography>
             </Box>
           </Stack>
@@ -122,7 +126,7 @@ export function WelcomePanel() {
               onClick={() => void catalogStore.importArxml()}
               data-testid="welcome-import-arxml"
             >
-              Import ARXML…
+              Import ARXML or DBC…
             </Button>
           </Stack>
         </Box>

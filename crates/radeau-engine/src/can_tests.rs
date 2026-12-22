@@ -210,3 +210,114 @@ fn cn_003_random_bytes_are_a_row_and_a_detail() {
         );
     }
 }
+
+fn can_fixture(name: &str) -> String {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/can")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn cn_020_dbc_files_load_beside_the_arxml_and_come_back() {
+    use crate::catalog::{CatalogState, DatabaseChange, ImportParams};
+    let catalog = CatalogState::default();
+    let import = |path: String| {
+        catalog.import_blocking(ImportParams {
+            path: Some(path),
+            text: None,
+        })
+    };
+    let chassis = import(can_fixture("vehicle-chassis.dbc")).expect("chassis");
+    let fd = import(can_fixture("vehicle-powertrain-fd.dbc")).expect("fd");
+    assert_eq!(
+        (chassis.database_id(), fd.database_id()),
+        (Some(1), Some(2))
+    );
+    // CN-024: an identifier an earlier database decodes is reported.
+    let note = serde_json::to_string(&fd).expect("json");
+    assert!(
+        note.contains("vehicle-chassis.SteeringAngle, which is first"),
+        "{note}"
+    );
+    // The same file again replaces its database.
+    assert_eq!(
+        import(can_fixture("vehicle-chassis.dbc"))
+            .expect("again")
+            .database_id(),
+        Some(1)
+    );
+    assert!(import(can_fixture("garbage.log").replace(".log", ".dbc")).is_err());
+    catalog
+        .change_database(2, DatabaseChange::Channels(Some(vec![1])))
+        .expect("channels");
+    catalog.with_active(|active| {
+        let active = active.expect("loaded");
+        assert!(!active.services.is_empty(), "the ARXML stays");
+        assert!(active.message(1, 0x80).is_some());
+        assert!(active.message(0, 0x80).is_none(), "channel choice");
+        assert!(active.message(0, 0x100).is_some());
+    });
+    // CN-025: the files and their channels, restored into a new state.
+    let settings = crate::settings::SettingsState::default();
+    let dir = std::env::temp_dir().join(format!("radeau-cn020-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    settings.init(dir.clone());
+    let mut files = catalog.database_files();
+    files.push(("/nowhere/gone.dbc".into(), None));
+    settings.remember_databases(files);
+    let restored = CatalogState::default();
+    assert!(settings.restore_databases(&restored));
+    assert_eq!(restored.database_files(), catalog.database_files());
+    assert_eq!(settings.view().restore_notes.len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn cn_030_can_signals_are_plotted_and_decoded_like_someip() {
+    use crate::catalog::{CatalogState, ImportParams};
+    let catalog = CatalogState::default();
+    catalog
+        .import_blocking(ImportParams {
+            path: Some(can_fixture("vehicle-chassis.dbc")),
+            text: None,
+        })
+        .expect("dbc");
+    let state = ring_of("mixed-eth-can.pcapng");
+    catalog.with_active(|active| {
+        let active = active.expect("loaded");
+        let plotted = crate::plot::resolve(
+            Some(active),
+            &[crate::plot::SignalRef::Path(
+                "vehicle-chassis.VehicleMotion.VehicleSpeed".into(),
+            )],
+        )
+        .expect("path");
+        assert_eq!((plotted[0].service, plotted[0].event), (0x1_0001, 0x100));
+        let query: crate::signals::SignalQuery = serde_json::from_value(serde_json::json!({
+            "keys": [{"service": 0x1_0001, "event": 0x100, "signal": "VehicleSpeed"}]
+        }))
+        .expect("query");
+        let batch = state
+            .with_frame_ring(|ring| crate::signals::scan(ring, &query, Some(active)))
+            .expect("ring");
+        assert!(batch.unknown.is_empty());
+        let values: Vec<f64> = batch.values[0].iter().flatten().copied().collect();
+        assert!(values.len() > 3, "{}", values.len());
+        assert!(values.iter().all(|v| (0.0..=100.0).contains(v)));
+        // CN-013: the row detail names the message and decodes it.
+        let speed = query_one(&state, "can.id == 0x100");
+        let detail = state.frame_detail(speed, Some(active)).expect("detail");
+        assert!(detail.layers[0].summary.starts_with("VehicleMotion"));
+        assert!(detail
+            .decoded
+            .expect("signals")
+            .iter()
+            .any(|s| s.name == "VehicleSpeed"));
+    });
+}
+
+fn query_one(state: &CaptureState, filter: &str) -> u64 {
+    query(state, filter).rows[0].idx
+}

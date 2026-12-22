@@ -8,6 +8,8 @@
 
 import {
   catalogDiagnostics,
+  catalogDatabaseChannels,
+  catalogDatabaseRemove,
   catalogImport,
   catalogLoad,
   catalogReload,
@@ -16,12 +18,14 @@ import {
   onCatalogState,
   pickArxmlFile,
   type CatalogDiagnostic,
+  type CatalogDatabase,
   type CatalogModel,
   type CatalogService,
   type CatalogSourceKind,
   type CatalogStateEvent,
 } from "./desktop";
 import {
+  setCanNames,
   setCatalogNames,
   type CatalogNameEntry,
 } from "./frameModel";
@@ -38,12 +42,30 @@ export interface CatalogSnapshot {
   readonly warnings: number;
   readonly lastError: string | null;
   readonly diagnostics: readonly CatalogDiagnostic[];
-  /** Decodable services while decoding is on; empty otherwise. */
+  /**
+   * Decodable services while decoding is on; empty otherwise. CN-030: each
+   * CAN database follows as one service whose events are its messages.
+   */
   readonly services: readonly CatalogService[];
+  /** CN-020: the loaded CAN databases, in their order of precedence. */
+  readonly databases: readonly CatalogDatabase[];
 }
 
 function nameKey(serviceId: number, methodId: number): string {
   return `${serviceId}:${methodId}`;
+}
+
+/** CN-030: signal keys of a CAN database use service `CAN_SOURCE_BASE + id` (Rust). */
+export const CAN_SOURCE_BASE = 0x1_0000;
+
+function canServices(databases: readonly CatalogDatabase[]): CatalogService[] {
+  return databases.map((db) => ({
+    serviceId: CAN_SOURCE_BASE + db.id,
+    name: db.name,
+    instanceId: 0,
+    events: db.messages.map((m) => ({ eventId: m.frame, name: m.name, signals: m.signals })),
+    methods: [],
+  }));
 }
 
 function buildNameMap(
@@ -85,6 +107,7 @@ export class CatalogStore {
   private diagnostics: CatalogDiagnostic[] = [];
   private names = new Map<string, CatalogNameEntry>();
   private services: readonly CatalogService[] = [];
+  private databases: readonly CatalogDatabase[] = [];
   private listeners = new Set<() => void>();
   private snapshot: CatalogSnapshot;
   /** Monotonic generation so overlapping fetches apply last-write-wins. */
@@ -185,6 +208,14 @@ export class CatalogStore {
     try {
       const summary = await catalogImport(path);
       this.lastError = null;
+      // CN-020: a DBC adds to what is loaded; its counts and diagnostics
+      // arrive with `catalog:state`.
+      if (summary.database) {
+        this.publish();
+        void this.refreshModel();
+        void this.maybeFetchDiagnostics();
+        return true;
+      }
       this.diagnostics = summary.diagnostics.slice();
       this.source = summary.source;
       this.serviceCount = summary.services;
@@ -220,6 +251,26 @@ export class CatalogStore {
     }
   }
 
+  /** CN-020: takes a CAN database out. */
+  async removeDatabase(id: number): Promise<void> {
+    try {
+      await catalogDatabaseRemove(id);
+      void this.refreshModel();
+    } catch (err) {
+      this.setLastError(errMessage(err));
+    }
+  }
+
+  /** CN-024: the channels a database applies to; null is every channel. */
+  async setDatabaseChannels(id: number, channels: number[] | null): Promise<void> {
+    try {
+      await catalogDatabaseChannels(id, channels);
+      void this.refreshModel();
+    } catch (err) {
+      this.setLastError(errMessage(err));
+    }
+  }
+
   /**
    * Test seam: apply a model without going through the desktop bridge.
    * Clears when `model.loaded` is false.
@@ -233,9 +284,7 @@ export class CatalogStore {
     this.source = model.source;
     this.sourceKind = this.sourceKind || "file";
     this.serviceCount = model.services.length;
-    this.services = model.services;
-    this.names = buildNameMap(model.services);
-    setCatalogNames(this.names);
+    this.installDecoding(model);
     this.publish();
   }
 
@@ -274,10 +323,29 @@ export class CatalogStore {
 
   /** Unload decode without inventing a "cleared" source — names go, state stays. */
   private clearNamesOnly(): void {
+    this.dropDecoding();
+    this.publish();
+  }
+
+  /** Names and signals of the ARXML and of every CAN database (CN-020). */
+  private installDecoding(model: CatalogModel): void {
+    this.databases = model.databases ?? [];
+    this.services = [...model.services, ...canServices(this.databases)];
+    this.names = buildNameMap(model.services);
+    setCatalogNames(this.names);
+    setCanNames(
+      this.databases.map((db) => ({
+        channels: db.channels ?? null,
+        names: new Map(db.messages.map((m) => [m.frame, m.name])),
+      })),
+    );
+  }
+
+  private dropDecoding(): void {
     this.names = new Map();
     this.services = [];
     setCatalogNames(null);
-    this.publish();
+    setCanNames([]);
   }
 
   private clearModel(): void {
@@ -290,9 +358,8 @@ export class CatalogStore {
     this.warnings = 0;
     this.lastError = null;
     this.diagnostics = [];
-    this.names = new Map();
-    this.services = [];
-    setCatalogNames(null);
+    this.databases = [];
+    this.dropDecoding();
     this.publish();
   }
 
@@ -317,18 +384,14 @@ export class CatalogStore {
       if (gen !== this.refreshGen) return;
       if (!model.loaded) {
         this.loaded = false;
-        this.names = new Map();
-        this.services = [];
-        setCatalogNames(null);
+        this.dropDecoding();
         this.publish();
         return;
       }
       this.loaded = true;
       this.source = model.source || this.source;
       this.serviceCount = model.services.length;
-      this.services = model.services;
-      this.names = buildNameMap(model.services);
-      setCatalogNames(this.names);
+      this.installDecoding(model);
       this.publish();
     } catch {
       // Browser / desktop-not-ready: stay unloaded (static fallback).
@@ -348,6 +411,7 @@ export class CatalogStore {
       lastError: this.lastError,
       diagnostics: this.diagnostics,
       services: this.services,
+      databases: this.databases,
     };
   }
 

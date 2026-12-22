@@ -7,7 +7,9 @@
 
 import {
   FrameBatchRaw,
+  onCanNames,
   projectRow,
+  renameCanRow,
   TraceFrame,
 } from "./frameModel";
 
@@ -150,6 +152,24 @@ export class TraceStore {
     this.publish();
   }
 
+  /** CN-010: after the CAN databases changed. */
+  renameCanRows(): void {
+    let changed = false;
+    for (const list of [this.ring, this.staged]) {
+      for (let i = 0; i < list.length; i += 1) {
+        const row = list[i];
+        if (!row) continue;
+        const next = renameCanRow(row);
+        if (next === row) continue;
+        list[i] = next;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.epoch += 1;
+    this.publish();
+  }
+
   dispose(): void {
     if (this.flushTimer !== null) clearTimeout(this.flushTimer);
     this.flushTimer = null;
@@ -227,3 +247,4 @@ export class TraceStore {
 
 /** Application-wide trace store singleton. */
 export const traceStore = new TraceStore();
+onCanNames(() => traceStore.renameCanRows());

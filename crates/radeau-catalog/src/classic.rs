@@ -387,6 +387,7 @@ pub(super) fn pdu_layout_from(
             bitfield: c.bitfield,
             bits: slice,
             steps: Vec::new(),
+            mux: None,
         });
     }
     let end = signals

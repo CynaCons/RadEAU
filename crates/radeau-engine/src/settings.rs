@@ -63,6 +63,14 @@ pub struct RecordingSettings {
     pub rotate_mib: Option<u32>,
 }
 
+/// CN-025: one imported DBC file and the channels it applies to.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CanDatabaseFile {
+    pub path: String,
+    pub channels: Option<Vec<u8>>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -75,6 +83,8 @@ pub struct Settings {
     pub catalog_path: Option<String>,
     /// VU-037: last diagnostic database (ODX-D / DEXT) imported from a file.
     pub diag_db_path: Option<String>,
+    /// CN-025: the DBC files imported, with their channel choice.
+    pub can_databases: Vec<CanDatabaseFile>,
     pub recording: RecordingSettings,
     /// DG-007, DG-008: DoIP tester connections and the remote-client gate.
     pub doip: DoipSettings,
@@ -98,6 +108,7 @@ impl Default for Settings {
             restbus: RestbusSettings::default(),
             catalog_path: None,
             diag_db_path: None,
+            can_databases: Vec::new(),
             recording: RecordingSettings::default(),
             doip: DoipSettings::default(),
             sd_client: crate::sd_client::SdClientConfig::default(),
@@ -375,6 +386,31 @@ impl SettingsState {
         self.save_or_log(|s| s.catalog_path = Some(path.to_string()));
     }
 
+    /// What `catalog_import` over the automation port remembers: a DBC file
+    /// joins the CAN databases (CN-025) and leaves the remembered network
+    /// description alone; anything else is the network description (VU-031).
+    pub fn remember_import(
+        &self,
+        catalog: &crate::catalog::CatalogState,
+        path: &str,
+        imported: &crate::catalog::CatalogImport,
+    ) {
+        if imported.database_id().is_some() {
+            self.remember_databases(catalog.database_files());
+        } else {
+            self.remember_catalog(path);
+        }
+    }
+
+    /// CN-025: the CAN databases imported again at the next start.
+    pub fn remember_databases(&self, files: Vec<(String, Option<Vec<u8>>)>) {
+        let files: Vec<CanDatabaseFile> = files
+            .into_iter()
+            .map(|(path, channels)| CanDatabaseFile { path, channels })
+            .collect();
+        self.save_or_log(|s| s.can_databases = files.clone());
+    }
+
     /// VU-037: the diagnostic database file imported again at the next start.
     pub fn remember_diag_db(&self, path: &str) {
         self.save_or_log(|s| s.diag_db_path = Some(path.to_string()));
@@ -500,6 +536,32 @@ impl SettingsState {
                 true
             }
         }
+    }
+
+    /// CN-025: re-imports the DBC files. One that is gone becomes a restore
+    /// note and the others load.
+    pub fn restore_databases(&self, catalog: &crate::catalog::CatalogState) -> bool {
+        let files = self.get().can_databases;
+        for file in &files {
+            let added = std::fs::read(&file.path)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| catalog.add_database(&file.path, &bytes));
+            match added {
+                Ok(out) => {
+                    if let (Some(db), Some(channels)) = (out.database_id(), &file.channels) {
+                        let _ = catalog.change_database(
+                            db,
+                            crate::catalog::DatabaseChange::Channels(Some(channels.clone())),
+                        );
+                    }
+                }
+                Err(e) => self.note(format!(
+                    "The CAN database ({}) could not be imported: {e}",
+                    file.path
+                )),
+            }
+        }
+        !files.is_empty()
     }
 
     /// VU-037: re-imports the last diagnostic database file. A file that is
@@ -717,7 +779,8 @@ pub fn restore_at_start(app: &crate::host::Engine) {
     std::thread::spawn(move || {
         let settings = app.state::<SettingsState>();
         let catalog = app.state::<crate::catalog::CatalogState>();
-        if settings.restore_catalog(catalog.inner()) {
+        let network = settings.restore_catalog(catalog.inner());
+        if settings.restore_databases(catalog.inner()) || network {
             crate::catalog::emit_state(catalog.inner(), &app);
         }
         // VU-037: the diagnostic database, after the network description.
@@ -1628,5 +1691,43 @@ mod tests {
             }
         }
         assert_eq!(keys, documented);
+    }
+
+    /// CN-025: DBC files imported over the automation port come back at the
+    /// next start, all of them, and the remembered ARXML stays.
+    #[test]
+    fn cn_025_dbc_files_imported_by_an_agent_are_restored() {
+        let dir = tmp("agent-dbc");
+        let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
+        let arxml = format!("{root}/catalog/sensor-fusion.arxml");
+        let settings = SettingsState::default();
+        settings.init(dir.clone());
+        let catalog = crate::catalog::CatalogState::default();
+        for path in [
+            arxml.clone(),
+            format!("{root}/fixtures/can/vehicle-chassis.dbc"),
+            format!("{root}/fixtures/can/vehicle-powertrain-fd.dbc"),
+        ] {
+            let imported = catalog
+                .import_blocking(crate::catalog::ImportParams {
+                    path: Some(path.clone()),
+                    text: None,
+                })
+                .unwrap();
+            settings.remember_import(&catalog, &path, &imported);
+        }
+        let saved = settings.get();
+        assert_eq!(saved.catalog_path.as_deref(), Some(arxml.as_str()));
+        assert_eq!(saved.can_databases.len(), 2);
+        // Restart.
+        let settings2 = SettingsState::default();
+        settings2.init(dir);
+        let catalog2 = crate::catalog::CatalogState::default();
+        assert!(settings2.restore_catalog(&catalog2));
+        assert!(settings2.restore_databases(&catalog2));
+        assert!(settings2.view().restore_notes.is_empty());
+        let status = serde_json::to_value(catalog2.status()).unwrap();
+        assert_eq!(status["source"], arxml.as_str());
+        assert_eq!(catalog2.database_files().len(), 2);
     }
 }

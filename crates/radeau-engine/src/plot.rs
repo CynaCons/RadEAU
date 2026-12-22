@@ -35,8 +35,8 @@ const APPLY_WAIT: Duration = Duration::from_millis(1500);
 pub struct PlottedSignal {
     /// `service:event:signal`, the view's identity for the signal.
     pub id: String,
-    pub service: u16,
-    pub event: u16,
+    pub service: u32,
+    pub event: u32,
     pub signal: String,
     pub name: String,
     pub unit: String,
@@ -133,8 +133,8 @@ pub struct PlotState {
 pub enum SignalRef {
     Path(String),
     Key {
-        service: u16,
-        event: u16,
+        service: u32,
+        event: u32,
         signal: String,
         #[serde(default)]
         visible: Option<bool>,
@@ -214,8 +214,8 @@ pub struct PlotRemoveParams {
 #[serde(rename_all = "camelCase")]
 pub struct PlotSignalDto {
     pub path: String,
-    pub service: u16,
-    pub event: u16,
+    pub service: u32,
+    pub event: u32,
     pub signal: String,
     pub unit: String,
     pub color: Option<String>,
@@ -334,20 +334,16 @@ pub fn resolve(
     Ok(out)
 }
 
-fn plotted(
-    s: &radeau_catalog::Service,
-    e: &radeau_catalog::Event,
-    sig: &radeau_catalog::Signal,
-) -> PlottedSignal {
+fn plotted(group: radeau_catalog::SignalGroup<'_>, sig: &radeau_catalog::Signal) -> PlottedSignal {
     PlottedSignal {
-        id: format!("{}:{}:{}", s.service_id, e.event_id, sig.name),
-        service: s.service_id,
-        event: e.event_id,
+        id: format!("{}:{}:{}", group.service, group.event, sig.name),
+        service: group.service,
+        event: group.event,
         signal: sig.name.clone(),
         name: sig.name.clone(),
         unit: sig.unit.clone(),
-        event_name: e.name.clone(),
-        service_name: s.name.clone(),
+        event_name: group.event_name.to_string(),
+        service_name: group.service_name.to_string(),
         color: None,
         visible: true,
     }
@@ -361,25 +357,17 @@ fn find(catalog: &radeau_catalog::Catalog, r: &SignalRef) -> Option<PlottedSigna
             signal,
             ..
         } => catalog
-            .services
-            .iter()
-            .filter(|s| s.service_id == *service)
-            .find_map(|s| {
-                s.events
-                    .iter()
-                    .filter(|e| e.event_id == *event)
-                    .find_map(|e| {
-                        e.signals
-                            .iter()
-                            .find(|g| g.name == *signal)
-                            .map(|g| plotted(s, e, g))
-                    })
+            .signal_groups()
+            .filter(|g| g.service == *service && g.event == *event)
+            .find_map(|group| {
+                let sig = group.signals.iter().find(|s| s.name == *signal)?;
+                Some(plotted(group, sig))
             }),
         SignalRef::Path(p) | SignalRef::PathWith { path: p, .. } => {
             // Service and event names are short names (no dots); a signal
             // name can hold dots (`Objects[1].PosX`).
             let mut parts = p.splitn(3, '.');
-            let (svc, ev, sig) = (parts.next()?, parts.next()?, parts.next()?);
+            let (svc, ev, signal) = (parts.next()?, parts.next()?, parts.next()?);
             let pick = |exact: bool| {
                 let eq = |a: &str, b: &str| {
                     if exact {
@@ -389,16 +377,11 @@ fn find(catalog: &radeau_catalog::Catalog, r: &SignalRef) -> Option<PlottedSigna
                     }
                 };
                 catalog
-                    .services
-                    .iter()
-                    .filter(|s| eq(&s.name, svc))
-                    .find_map(|s| {
-                        s.events.iter().filter(|e| eq(&e.name, ev)).find_map(|e| {
-                            e.signals
-                                .iter()
-                                .find(|g| eq(&g.name, sig))
-                                .map(|g| plotted(s, e, g))
-                        })
+                    .signal_groups()
+                    .filter(|g| eq(g.service_name, svc) && eq(g.event_name, ev))
+                    .find_map(|group| {
+                        let sig = group.signals.iter().find(|s| eq(&s.name, signal))?;
+                        Some(plotted(group, sig))
                     })
             };
             pick(true).or_else(|| pick(false))
@@ -1104,10 +1087,14 @@ mod tests {
         let cat = catalog();
         let svc = &cat.services[0];
         let ev = svc.events.iter().find(|e| e.signals.len() >= 2).unwrap();
-        let mut a = super::plotted(svc, ev, &ev.signals[0]);
+        let group = cat
+            .signal_groups()
+            .find(|g| g.service == u32::from(svc.service_id) && g.event == u32::from(ev.event_id))
+            .unwrap();
+        let mut a = super::plotted(group, &ev.signals[0]);
         a.color = Some("#123456".into());
         a.visible = false;
-        let b = super::plotted(svc, ev, &ev.signals[1]);
+        let b = super::plotted(group, &ev.signals[1]);
         let mut gone = b.clone();
         gone.id = "1:2:Gone".into();
         gone.signal = "Gone".into();

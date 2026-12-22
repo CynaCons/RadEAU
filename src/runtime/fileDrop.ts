@@ -1,7 +1,8 @@
 /**
  * DM-004: files dropped anywhere on the window. A capture (.pcap, .pcapng,
  * .cap, or one of them gzip-compressed) opens in the Trace like Recorder ›
- * Replay; an .arxml becomes the network description like Import ARXML.
+ * Replay; an .arxml becomes the network description and a .dbc a CAN database
+ * beside it (CN-020), like the import button.
  *
  * Two routes reach here. Where the window keeps HTML5 drag and drop
  * (Windows: WebView2 takes no native drop without losing the signal drags),
@@ -16,13 +17,14 @@ import { droppedFileSave } from "./desktop";
 import { replayStore } from "./replayStore";
 import { sessionStore } from "./sessionStore";
 
-export type DropKind = "capture" | "arxml";
+export type DropKind = "capture" | "arxml" | "dbc";
 
 /** DM-004: what a dropped file is, by its name; null when the app cannot open it. */
 export function dropKind(name: string): DropKind | null {
   const n = name.toLowerCase();
   if (/\.(pcap|pcapng|cap)(\.gz)?$/.test(n)) return "capture";
   if (n.endsWith(".arxml")) return "arxml";
+  if (n.endsWith(".dbc")) return "dbc";
   return null;
 }
 
@@ -59,14 +61,16 @@ export function openDroppedPaths(paths: readonly string[]): Promise<DropOutcome>
 }
 
 /**
- * Opens the dropped files: the ARXML first (so a capture dropped with its
- * description decodes; of several, the last one), then the first capture.
+ * Opens the dropped files: the ARXML and every DBC first (so a capture dropped
+ * with its description decodes; of several ARXML, the last one), then the first
+ * capture.
  * Files of other kinds are named in the outcome.
  */
 export async function openDropped(items: readonly DroppedItem[]): Promise<DropOutcome> {
   const arxml = items.filter((f) => dropKind(f.name) === "arxml");
   const captures = items.filter((f) => dropKind(f.name) === "capture");
   const other = items.filter((f) => dropKind(f.name) === null);
+  const databases = items.filter((f) => dropKind(f.name) === "dbc");
   const done: string[] = [];
   try {
     for (const f of arxml.slice(-1)) {
@@ -75,6 +79,13 @@ export async function openDropped(items: readonly DroppedItem[]): Promise<DropOu
         return { ok: false, message: `${f.name}: ${why}` };
       }
       done.push(`${f.name} is the network description`);
+    }
+    for (const f of databases) {
+      if (!(await catalogStore.importPath(await f.path()))) {
+        const why = catalogStore.getSnapshot().lastError ?? "import failed";
+        return { ok: false, message: `${f.name}: ${why}` };
+      }
+      done.push(`${f.name} added as a CAN database`);
     }
     const capture = captures[0];
     if (capture) {
@@ -90,7 +101,7 @@ export async function openDropped(items: readonly DroppedItem[]): Promise<DropOu
   if (other.length > 0 && done.length === 0) {
     return {
       ok: false,
-      message: `${other.map((f) => f.name).join(", ")}: drop a .pcap, .pcapng or .arxml file`,
+      message: `${other.map((f) => f.name).join(", ")}: drop a .pcap, .pcapng, .arxml or .dbc file`,
     };
   }
   return { ok: true, message: done.join(" · ") };

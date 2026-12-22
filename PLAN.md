@@ -635,12 +635,12 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.93 — DBC import and CAN signals
 **Goal:** Drop a DBC file and see names, values and plots. IDs: CN-020..CN-025, CN-030, CN-031.
-- [ ] DBC importer with diagnostics; ARXML and several DBC files side by side (CN-020..CN-022, CN-024)
-- [ ] Multiplexed and nine-byte signals in the shared decoder (CN-023)
-- [ ] Signals explorer, plots, saved plots, CSV and FFT for CAN signals (CN-030)
-- [ ] Databases restored at start (CN-025)
-- [ ] MCP methods and schemas (CN-031)
-- [ ] Done when: every decode vector matches; screenshot with CAN and SOME/IP signals in one pane
+- [x] DBC importer with diagnostics; ARXML and several DBC files side by side (CN-020..CN-022, CN-024)
+- [x] Multiplexed and nine-byte signals in the shared decoder (CN-023)
+- [x] Signals explorer, plots, saved plots, CSV and FFT for CAN signals (CN-030)
+- [x] Databases restored at start (CN-025)
+- [x] MCP methods and schemas (CN-031)
+- [x] Done when: every decode vector matches; screenshot with CAN and SOME/IP signals in one pane
 
 ### v0.1.94 — CAN in the simulator and the demo
 **Goal:** Anyone can see CAN in RadEAU without a device. IDs: CN-040..CN-042.

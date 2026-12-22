@@ -71,12 +71,16 @@ impl FileFilter {
 
 /// TR-027: the expression over a file frame; Name and Type are the core's
 /// row texts (`trace_query` rows), read only when the expression uses them.
-fn expr_matches(expr: Option<&crate::filter_expr::FilterExpr>, f: &GenFrame) -> bool {
+fn expr_matches(
+    expr: Option<&crate::filter_expr::FilterExpr>,
+    f: &GenFrame,
+    catalog: Option<&radeau_catalog::Catalog>,
+) -> bool {
     let Some(expr) = expr else {
         return true;
     };
     if expr.uses_text() {
-        let row = crate::rows::frame_row(f, None);
+        let row = crate::rows::frame_row_named(f, catalog);
         expr.matches(
             f,
             &crate::filter_expr::RowText {
@@ -299,7 +303,15 @@ impl TraceFileState {
                 endpoints = EndpointTable::default();
             }
             let classified = classify(index, &frame, &mut endpoints);
-            if filter.matches(&classified) && expr_matches(expr.as_ref(), &classified) {
+            let named = app.map(|app| app.state::<crate::catalog::CatalogState>());
+            let passes = filter.matches(&classified)
+                && match &named {
+                    Some(catalog) => {
+                        catalog.with_active(|c| expr_matches(expr.as_ref(), &classified, c))
+                    }
+                    None => expr_matches(expr.as_ref(), &classified, None),
+                };
+            if passes {
                 matches.push(frame.n as u32);
             }
             if let Some(app) = app {
@@ -561,6 +573,7 @@ pub fn trace_query_file(
     replay: &ReplayState,
     path: &str,
     q: &crate::rows::TraceQuery,
+    catalog: Option<&radeau_catalog::Catalog>,
 ) -> Result<crate::rows::TraceQueryResult, String> {
     let limit = q.limit.unwrap_or(100);
     if !(1..=500).contains(&limit) {
@@ -581,7 +594,7 @@ pub fn trace_query_file(
             endpoints = EndpointTable::default();
         }
         let classified = classify(&index, &frame, &mut endpoints);
-        let mut row = crate::rows::frame_row(&classified, None);
+        let mut row = crate::rows::frame_row_named(&classified, catalog);
         if !filters.matches(&row, &classified, q) {
             continue;
         }
@@ -867,7 +880,7 @@ mod tests {
         let (mut want, mut want_rx) = (Vec::new(), 0u64);
         while let Some(f) = cursor.next_frame().unwrap() {
             let g = classify(&index, &f, &mut table);
-            if expr_matches(Some(&expr), &g) {
+            if expr_matches(Some(&expr), &g, None) {
                 want.push(f.n + 1);
                 want_rx += u64::from(g.dir == DIR_RX);
             }
@@ -929,7 +942,7 @@ mod tests {
             "filter": src, "limit": 500
         }))
         .unwrap();
-        let rows = trace_query_file(&replay, &path, &q).unwrap();
+        let rows = trace_query_file(&replay, &path, &q, None).unwrap();
         assert_eq!(rows.total, want.len() as u64);
         let idx: Vec<u64> = rows.rows.iter().map(|r| r.idx).collect();
         assert_eq!(idx, want[..want.len().min(500)]);
@@ -943,7 +956,7 @@ mod tests {
         let replay = ReplayState::default();
         let q: crate::rows::TraceQuery =
             serde_json::from_value(serde_json::json!({ "protocols": ["SD"], "limit": 2 })).unwrap();
-        let first = trace_query_file(&replay, &path, &q).unwrap();
+        let first = trace_query_file(&replay, &path, &q, None).unwrap();
         assert_eq!(first.rows.len(), 2);
         assert!(first.total > 2);
         assert_eq!(first.ring.first_idx, Some(1));
@@ -952,7 +965,7 @@ mod tests {
             "protocols": ["SD"], "limit": 500, "afterIdx": first.rows[1].idx
         }))
         .unwrap();
-        let rest = trace_query_file(&replay, &path, &q2).unwrap();
+        let rest = trace_query_file(&replay, &path, &q2, None).unwrap();
         assert_eq!(rest.total, first.total - 2);
         let detail = trace_file_frame(&replay, &path, first.rows[0].idx, None).unwrap();
         assert_eq!(detail.idx, first.rows[0].idx);

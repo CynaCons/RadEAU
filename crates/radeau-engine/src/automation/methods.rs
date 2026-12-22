@@ -323,19 +323,22 @@ pub fn dispatch(
             if query.limit.is_some_and(|limit| !(1..=500).contains(&limit)) {
                 return Err((-32602, "limit must be 1..=500".into()));
             }
-            let result = match &query.from {
+            let catalog = app.state::<crate::catalog::CatalogState>();
+            let result = catalog.with_active(|active| match &query.from {
                 Some(crate::rows::TraceFrom::File { path }) => crate::tracefile::trace_query_file(
                     app.state::<crate::replay::ReplayState>().inner(),
                     path,
                     &query,
+                    active,
                 )
-                .map_err(domain)?,
-                _ => crate::rows::trace_query(
+                .map_err(domain),
+                _ => crate::rows::trace_query_named(
                     app.state::<crate::capture::CaptureState>().inner(),
                     &query,
+                    active,
                 )
-                .map_err(invalid_trace_params)?,
-            };
+                .map_err(invalid_trace_params),
+            })?;
             serde_json::to_value(result).map_err(encode)
         }
         "trace_stats" => serde_json::to_value(TraceStatsResult {
@@ -472,10 +475,10 @@ pub fn dispatch(
             let path = params.path.clone();
             let result = state.import_blocking(params);
             crate::catalog::emit_state(state.inner(), app);
-            if let (Ok(_), Some(path)) = (&result, path) {
-                // VU-031: imported again at the next start.
+            if let (Ok(imported), Some(path)) = (&result, path) {
+                // VU-031, CN-025: imported again at the next start.
                 app.state::<crate::settings::SettingsState>()
-                    .remember_catalog(&path);
+                    .remember_import(state.inner(), &path, imported);
             }
             serde_json::to_value(result.map_err(domain)?).map_err(encode)
         }

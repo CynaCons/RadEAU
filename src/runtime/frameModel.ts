@@ -280,6 +280,50 @@ export function getCatalogNames(): ReadonlyMap<string, CatalogNameEntry> | null 
   return catalogNames;
 }
 
+/** CN-010: the message names of one CAN database. */
+export interface CanNameTable {
+  /** CN-024: the channels it applies to; all when null. */
+  channels: readonly number[] | null;
+  /** By identifier, bit 31 set for a 29-bit one. */
+  names: ReadonlyMap<number, string>;
+}
+
+let canNames: readonly CanNameTable[] = [];
+
+const canNameListeners = new Set<() => void>();
+
+/** Rows already listed take the new names (a DBC loaded after the capture). */
+export function onCanNames(cb: () => void): () => void {
+  canNameListeners.add(cb);
+  return () => canNameListeners.delete(cb);
+}
+
+/** Installs the loaded databases' names, in their order of precedence. */
+export function setCanNames(tables: readonly CanNameTable[]): void {
+  if (tables.length === 0 && canNames.length === 0) return;
+  canNames = tables;
+  for (const cb of canNameListeners) cb();
+}
+
+/** The row under the current names; the same object when nothing changes. */
+export function renameCanRow(row: TraceFrame): TraceFrame {
+  if (row.proto !== PROTO_CAN || (row.ty & CAN_TY_KIND_MASK) === CAN_TY_ERROR) return row;
+  const name = canMessageName(row.ch ?? 0, row.sv, row.m);
+  return name === row.name ? row : { ...row, name };
+}
+
+/** CN-024: the name from the first database that applies to `channel`. */
+function canMessageName(channel: number, sv: number, m: number): string {
+  const extended = (sv & CAN_SV_EXTENDED) !== 0 ? 0x8000_0000 : 0;
+  const frame = (sv & ~CAN_SV_EXTENDED) * 0x10000 + m + extended;
+  for (const table of canNames) {
+    if (table.channels !== null && !table.channels.includes(channel)) continue;
+    const name = table.names.get(frame);
+    if (name !== undefined) return name;
+  }
+  return "";
+}
+
 /** IPv4 u32 (network byte order) → dotted decimal. */
 export function ipv4String(n: number): string {
   const v = n >>> 0;
@@ -1259,7 +1303,7 @@ export function projectRow(
   const po = batch.po[k]!;
   const key = frameKey(batch, k);
 
-  const { protocol, serviceMethod, name, type } = classDisplay(
+  const display = classDisplay(
     proto,
     sv,
     m,
@@ -1271,6 +1315,10 @@ export function projectRow(
     source,
     batch.pb[k]!,
   );
+
+  const { protocol, serviceMethod, type } = display;
+  const name =
+    isCan && (ty & CAN_TY_KIND_MASK) !== CAN_TY_ERROR ? canMessageName(ch, sv, m) : display.name;
 
   return {
     id: idx,

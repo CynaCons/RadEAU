@@ -79,6 +79,30 @@ pub async fn catalog_reload(
 }
 
 #[tauri::command]
+pub fn catalog_database_remove(engine: tauri::State<'_, Engine>, id: u16) -> Result<(), String> {
+    radeau_engine::catalog::catalog_database_change(
+        id,
+        radeau_engine::catalog::DatabaseChange::Remove,
+        engine.state(),
+        engine.inner().clone(),
+    )
+}
+
+#[tauri::command]
+pub fn catalog_database_channels(
+    engine: tauri::State<'_, Engine>,
+    id: u16,
+    channels: Option<Vec<u8>>,
+) -> Result<(), String> {
+    radeau_engine::catalog::catalog_database_change(
+        id,
+        radeau_engine::catalog::DatabaseChange::Channels(channels),
+        engine.state(),
+        engine.inner().clone(),
+    )
+}
+
+#[tauri::command]
 pub fn catalog_diagnostics(engine: tauri::State<'_, Engine>) -> Vec<radeau_catalog::Diagnostic> {
     radeau_engine::catalog::catalog_diagnostics(engine.state())
 }

@@ -12,7 +12,7 @@
 //! zero-order hold, because a decoded signal holds its value between frames.
 
 use crate::host::State;
-use radeau_catalog::{Catalog, Signal};
+use radeau_catalog::{Catalog, Signal, CAN_SOURCE_BASE};
 use radeau_proto::someip;
 use serde::{Deserialize, Serialize};
 
@@ -28,8 +28,10 @@ const MAX_KEYS: usize = 64;
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SignalKey {
-    pub service: u16,
-    pub event: u16,
+    /// SOME/IP service id, or `CAN_SOURCE_BASE + database id`.
+    pub service: u32,
+    /// SOME/IP event id, or the CAN identifier (bit 31 for 29-bit).
+    pub event: u32,
     pub signal: String,
 }
 
@@ -70,9 +72,11 @@ pub struct SignalBatch {
 }
 
 struct Resolved {
-    service: u16,
-    event: u16,
+    service: u32,
+    event: u32,
     signal: Signal,
+    /// CN-024: the CAN channels on which this database decodes the message.
+    channels: [bool; 256],
 }
 
 fn resolve(keys: &[SignalKey], catalog: Option<&Catalog>) -> (Vec<Option<Resolved>>, Vec<usize>) {
@@ -81,14 +85,26 @@ fn resolve(keys: &[SignalKey], catalog: Option<&Catalog>) -> (Vec<Option<Resolve
         .iter()
         .enumerate()
         .map(|(i, key)| {
-            let found = catalog
-                .and_then(|c| c.event(key.service, key.event))
-                .and_then(|ev| ev.signals.iter().find(|s| s.name == key.signal))
-                .map(|signal| Resolved {
+            let found = catalog.and_then(|c| {
+                let group = c
+                    .signal_groups()
+                    .find(|g| g.service == key.service && g.event == key.event)?;
+                let signal = group.signals.iter().find(|s| s.name == key.signal)?;
+                let mut channels = [false; 256];
+                if key.service >= CAN_SOURCE_BASE {
+                    for (channel, on) in channels.iter_mut().enumerate() {
+                        *on = c.message(channel as u8, key.event).is_some_and(|(db, _)| {
+                            CAN_SOURCE_BASE + u32::from(db.id) == key.service
+                        });
+                    }
+                }
+                Some(Resolved {
                     service: key.service,
                     event: key.event,
                     signal: signal.clone(),
-                });
+                    channels,
+                })
+            });
             if found.is_none() {
                 unknown.push(i);
             }
@@ -108,6 +124,10 @@ fn decode_frame(
     t: &mut Vec<f64>,
     values: &mut [Vec<Option<f64>>],
 ) {
+    if frame.bus.kind == crate::frame::BusKind::Can {
+        decode_can(frame, wire, resolved, t, values);
+        return;
+    }
     if !frame.bus.is_ethernet() {
         return; // CN-001
     }
@@ -144,6 +164,27 @@ fn decode_frame(
     }
 }
 
+/// CN-030: one row for a CAN frame that carries a requested signal.
+fn decode_can(
+    frame: &crate::frame::GenFrame,
+    wire: &[u8],
+    resolved: &[Option<Resolved>],
+    t: &mut Vec<f64>,
+    values: &mut [Vec<Option<f64>>],
+) {
+    let Ok(can) = radeau_proto::can::parse(wire) else {
+        return;
+    };
+    if can.error || can.remote {
+        return;
+    }
+    let id = can.id | if can.extended { 1 << 31 } else { 0 };
+    let channel = usize::from(frame.bus.channel);
+    append(frame.t_s, can.data, resolved, t, values, |r| {
+        r.event == id && r.channels[channel]
+    });
+}
+
 /// One row for a message that carries a requested signal.
 fn decode_message(
     t_s: f64,
@@ -153,10 +194,25 @@ fn decode_message(
     t: &mut Vec<f64>,
     values: &mut [Vec<Option<f64>>],
 ) {
+    let (service, event) = (u32::from(header.service_id), u32::from(header.method_id));
+    append(t_s, payload, resolved, t, values, |r| {
+        r.service == service && r.event == event
+    });
+}
+
+/// Appends one row with every wanted signal the payload carries.
+fn append(
+    t_s: f64,
+    payload: &[u8],
+    resolved: &[Option<Resolved>],
+    t: &mut Vec<f64>,
+    values: &mut [Vec<Option<f64>>],
+    wanted: impl Fn(&Resolved) -> bool,
+) {
     let mut row: Option<usize> = None;
     for (col, r) in resolved.iter().enumerate() {
         let Some(r) = r else { continue };
-        if r.service != header.service_id || r.event != header.method_id {
+        if !wanted(r) {
             continue;
         }
         let Some(v) = radeau_catalog::decode_scaled(&r.signal, payload) else {
@@ -507,8 +563,8 @@ pub struct SubscribeParams {
 pub struct SubSignal {
     #[serde(rename = "signal")]
     pub path: String,
-    pub service: u16,
-    pub event: u16,
+    pub service: u32,
+    pub event: u32,
     #[serde(skip)]
     pub name: String,
     pub unit: String,
@@ -742,8 +798,10 @@ mod tests {
             bitfield: Vec::new(),
             bits: None,
             steps: Vec::new(),
+            mux: None,
         };
         Catalog {
+            databases: Vec::new(),
             services: vec![Service {
                 service_id: 0x1104,
                 name: "VehicleDynamics".into(),
@@ -819,7 +877,7 @@ mod tests {
         ring.push(frame, wire);
     }
 
-    fn key(event: u16, signal: &str) -> SignalKey {
+    fn key(event: u32, signal: &str) -> SignalKey {
         SignalKey {
             service: 0x1104,
             event,
@@ -1074,8 +1132,8 @@ mod tests {
         state.set_file(path);
         let mut q = SignalQuery {
             keys: vec![SignalKey {
-                service,
-                event,
+                service: u32::from(service),
+                event: u32::from(event),
                 signal: "VehicleSpeed".into(),
             }],
             after: None,

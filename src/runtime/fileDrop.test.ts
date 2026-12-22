@@ -80,7 +80,7 @@ describe("openDroppedFiles", () => {
   it("dm_004 names files it cannot open and import errors", async () => {
     expect(await openDroppedFiles([file("notes.txt")])).toEqual({
       ok: false,
-      message: "notes.txt: drop a .pcap, .pcapng or .arxml file",
+      message: "notes.txt: drop a .pcap, .pcapng, .arxml or .dbc file",
     });
     h.importOk = false;
     const out = await openDroppedFiles([file("bad.arxml"), file("t.pcap")]);
@@ -93,5 +93,11 @@ describe("openDroppedFiles", () => {
     const out = await openDroppedPaths(["/home/u/caps/run.pcap"]);
     expect(h.calls).toEqual(["open:/home/u/caps/run.pcap", "view:trace"]);
     expect(out).toEqual({ ok: true, message: "run.pcap opened" });
+  });
+});
+
+describe("dropKind: CAN database", () => {
+  it("cn_020 a dropped .dbc is a CAN database", () => {
+    expect(dropKind("chassis.DBC")).toBe("dbc");
   });
 });
