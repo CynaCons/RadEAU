@@ -302,15 +302,19 @@ fn monitor_handshake_and_serialized_records() {
         reader.read_exact(&mut len).unwrap();
         let mut body = vec![0; u32::from_be_bytes(len) as usize];
         reader.read_exact(&mut body).unwrap();
-        assert!(body.len() >= 11);
-        assert!((1..=6).contains(&u16::from_be_bytes([body[8], body[9]])));
-        assert_eq!(body[10], 0);
-
-        if body[11..].len() < 14 {
-            assert_eq!(&body[11..], runt_frame());
+        assert!(body.len() >= 13);
+        // CN-001: version 2 names the bus; CAN frames have their own test.
+        if body[11] == 1 {
             continue;
         }
-        let ethernet = EthernetFrame::parse(&body[11..]).unwrap();
+        assert!((1..=6).contains(&u16::from_be_bytes([body[8], body[9]])));
+        assert_eq!(body[10..13], [0, 0, 0]);
+
+        if body[13..].len() < 14 {
+            assert_eq!(&body[13..], runt_frame());
+            continue;
+        }
+        let ethernet = EthernetFrame::parse(&body[13..]).unwrap();
         match ethernet.ethertype {
             radeau_proto::ethernet::ETHERTYPE_IPV4 => {
                 let ip = Ipv4Packet::parse(ethernet.payload).unwrap();
@@ -479,7 +483,15 @@ fn event_payload_is_catalog_decodable_and_zero_tailed_sp_004_sp_005() {
     let mut noise = 7;
     let mut ident = 1;
     let wire = event(
-        NODES[1], 0x8001, 10, &mut noise, &mut ident, &catalog, None, None,
+        NODES[1],
+        0x8001,
+        10,
+        &mut noise,
+        &mut ident,
+        &catalog,
+        None,
+        None,
+        &[],
     );
     let ethernet = EthernetFrame::parse(&wire).expect("ethernet");
     let ip = Ipv4Packet::parse(ethernet.payload).expect("ipv4");
@@ -509,14 +521,30 @@ fn udp_destination_mapping_preserves_someip_payload_sp_008() {
     let mut ident = 1;
 
     let camera = event(
-        NODES[0], 0x8001, 1, &mut noise, &mut ident, &catalog, None, None,
+        NODES[0],
+        0x8001,
+        1,
+        &mut noise,
+        &mut ident,
+        &catalog,
+        None,
+        None,
+        &[],
     );
     let (port, payload) = udp_destination_and_payload(&camera).expect("camera UDP");
     assert_eq!(port, 30490);
     assert_eq!(someip::parse(payload).unwrap().0.service_id, 0x1101);
 
     let lidar = event(
-        NODES[2], 0x8001, 1, &mut noise, &mut ident, &catalog, None, None,
+        NODES[2],
+        0x8001,
+        1,
+        &mut noise,
+        &mut ident,
+        &catalog,
+        None,
+        None,
+        &[],
     );
     let (port, payload) = udp_destination_and_payload(&lidar).expect("VLAN lidar UDP");
     assert_eq!(port, 30501);
@@ -655,7 +683,7 @@ fn au_034_inject_records_enter_the_switch_on_port_7_for_every_monitor_client() {
             reader.read_exact(&mut len).unwrap();
             let mut body = vec![0; u32::from_be_bytes(len) as usize];
             reader.read_exact(&mut body).unwrap();
-            if body[11..] == frame[..] {
+            if body.get(13..) == Some(&frame[..]) {
                 return u16::from_be_bytes([body[8], body[9]]);
             }
         }

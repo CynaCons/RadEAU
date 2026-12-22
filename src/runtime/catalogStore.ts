@@ -6,6 +6,7 @@
  * a catalog.
  */
 
+import { canServices } from "./canServices";
 import {
   catalogDiagnostics,
   catalogDatabaseChannels,
@@ -53,19 +54,6 @@ export interface CatalogSnapshot {
 
 function nameKey(serviceId: number, methodId: number): string {
   return `${serviceId}:${methodId}`;
-}
-
-/** CN-030: signal keys of a CAN database use service `CAN_SOURCE_BASE + id` (Rust). */
-export const CAN_SOURCE_BASE = 0x1_0000;
-
-function canServices(databases: readonly CatalogDatabase[]): CatalogService[] {
-  return databases.map((db) => ({
-    serviceId: CAN_SOURCE_BASE + db.id,
-    name: db.name,
-    instanceId: 0,
-    events: db.messages.map((m) => ({ eventId: m.frame, name: m.name, signals: m.signals })),
-    methods: [],
-  }));
 }
 
 function buildNameMap(

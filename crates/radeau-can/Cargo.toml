@@ -1,0 +1,9 @@
+[package]
+name = "radeau-can"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "RadEAU's CAN ports: the in-process virtual bus (CN-042), device drivers to follow (docs/DESIGN_CAN_LIN.md §2.4)"
+
+[dependencies]

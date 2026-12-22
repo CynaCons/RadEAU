@@ -14,18 +14,22 @@ import {
   type CatalogService,
   type DemoInfo,
 } from "./desktop";
+import { canServices } from "./canServices";
 import { replayStore } from "./replayStore";
 import { sessionStore } from "./sessionStore";
 import { signalId, type PlotSignal } from "./signalSeries";
 
 /**
  * DM-002: what the demo plots, as service / event / signal names of the
- * sensor-fusion catalog. Pane 1: speeds (m/s), pane 2: ranges (m).
+ * sensor-fusion catalog and, for CN-041, database / message / signal of the
+ * demo's CAN databases. Pane 1: speeds (m/s) and the acceleration from CAN
+ * (m/s²), pane 2: ranges (m).
  */
 export const DEMO_PLOT: readonly (readonly (readonly [string, string, string])[])[] = [
   [
     ["VehicleDynamics", "DynamicsState", "VehicleSpeed"],
     ["FusedObjects", "FusedTrackList", "LeadSpeed"],
+    ["vehicle-chassis", "VehicleMotion", "AccelX"],
   ],
   [
     ["RadarTargets", "TargetList", "NearestRange"],
@@ -102,7 +106,8 @@ export class DemoStore {
       const session = sessionStore.getSnapshot();
       if (!session.running) throw new Error(session.lastError ?? "the capture did not start");
       const model = await fetchCatalogModel();
-      plotStore.replace(demoPanes(model.services), new Set());
+      const services = [...model.services, ...canServices(model.databases ?? [])];
+      plotStore.replace(demoPanes(services), new Set());
       plotStore.setLive(true);
       plotStore.setPaused(false);
       navigationStore.navigate("signals");

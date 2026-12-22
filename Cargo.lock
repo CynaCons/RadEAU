@@ -2755,6 +2755,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "radeau-can"
+version = "0.1.81"
+
+[[package]]
 name = "radeau-catalog"
 version = "0.1.81"
 dependencies = [

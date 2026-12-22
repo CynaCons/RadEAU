@@ -422,14 +422,16 @@ fn sim_fault_schema() -> Value {
         "properties": {
             "verb": {
                 "type": "string",
-                "enum": ["stop_offer", "resume_offer", "drop_events", "delay_events", "clock_step", "clock_drift", "reboot_node", "pause_node", "resume_node", "link_flap"]
+                "enum": ["stop_offer", "resume_offer", "drop_events", "delay_events", "clock_step", "clock_drift", "reboot_node", "pause_node", "resume_node", "link_flap", "can_missing", "can_stuck", "can_cycle", "can_error_burst"]
             },
             "service": {"type": ["string", "integer"], "description": "stop_offer, resume_offer, drop_events, delay_events: service name (RadarTargets), id (4354 or \"0x1102\") or its node's name (radar)."},
             "node": {"type": "string", "enum": ["camera", "radar", "lidar", "dynamics", "fusion"], "description": "clock_step, clock_drift (not fusion, the gPTP grandmaster), reboot_node, pause_node, resume_node."},
             "port": {"type": ["string", "integer"], "description": "link_flap: switch port 1..6 or its name (camera, radar, lidar, dynamics, fusion, tester)."},
-            "count": {"type": "integer", "minimum": 1, "maximum": 1_000_000, "description": "drop_events: how many of the service's next events are lost."},
-            "ms": {"type": "integer", "minimum": 1, "maximum": 60_000, "description": "delay_events: the delay, up to 10000; link_flap: how long the port is down."},
-            "durationMs": {"type": "integer", "minimum": 1, "maximum": 3_600_000, "description": "delay_events: how long events are delayed."},
+            "message": {"type": "string", "description": "can_missing, can_stuck, can_cycle: a CAN message of the simulator's schedule, by its DBC name (VehicleMotion, WheelSpeeds, MotorState, ...)."},
+            "channel": {"type": "integer", "minimum": 0, "maximum": 1, "description": "can_error_burst: 0 the classical bus, 1 the CAN FD bus."},
+            "count": {"type": "integer", "minimum": 1, "maximum": 1_000_000, "description": "drop_events: how many of the service's next events are lost; can_error_burst: how many error frames (at most 10000)."},
+            "ms": {"type": "integer", "minimum": 1, "maximum": 60_000, "description": "delay_events: the delay, up to 10000; link_flap: how long the port is down; can_cycle: the new cycle time."},
+            "durationMs": {"type": "integer", "minimum": 1, "maximum": 3_600_000, "description": "delay_events: how long events are delayed; can_missing, can_stuck, can_cycle: how long the fault lasts."},
             "us": {"type": "integer", "minimum": -1_000_000, "maximum": 1_000_000, "description": "clock_step: the jump in microseconds, not 0."},
             "ppm": {"type": "number", "minimum": -500, "maximum": 500, "description": "clock_drift: the clock's frequency error, not 0."}
         },

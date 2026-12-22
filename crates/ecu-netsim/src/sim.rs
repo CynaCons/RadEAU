@@ -1,14 +1,16 @@
 //! The simulation loops: accelerated (pcap export, tests) and wall-clock
 //! (monitor link).
 
+use crate::can_bus::message_names;
 use crate::{
+    can_bus::{CanBus, CHANNELS},
     classic_traffic,
     control::{self, Call, RpcError},
     diagnostic,
     faults::SwitchFaults,
     frames::{arp_frame, event, next_id, node_mac, router_solicitation, runt_frame},
     gptp_clock::{self, GM},
-    monitor::{accept, fanout, handshake, Client, Record, INJECT_PORT},
+    monitor::{accept, fanout, fanout_can, handshake, Client, Record, INJECT_PORT},
     scenario::Scenario,
     sd_lifecycle::{self, Fault, NODE_NAMES},
     someip_transport, standard_traffic,
@@ -34,6 +36,8 @@ use std::{
 
 /// The fusion ECU in `NODES`.
 const FUSION: usize = 4;
+/// The dynamics ECU in `NODES`: the CAN gateway.
+const DYNAMICS: usize = 3;
 
 pub(crate) const PCAP_EPOCH_NS: u64 = 1_767_225_600_000_000_000;
 
@@ -192,6 +196,7 @@ where
                             catalog,
                             Some(stamp),
                             fused.as_ref(),
+                            &[],
                         ),
                     },
                 )?;
@@ -215,6 +220,7 @@ where
                         catalog,
                         None,
                         Some(&fused),
+                        &[],
                     ),
                 },
             )?;
@@ -306,7 +312,13 @@ pub(crate) fn run(
 ) {
     let seed = scenario.seed;
     let faults = scenario.faults.clone();
-    let mut plane = SwitchFaults::new(&faults);
+    let mut plane = SwitchFaults::new(
+        &faults
+            .iter()
+            .copied()
+            .filter(|f| !f.kind.is_can())
+            .collect::<Vec<_>>(),
+    );
     let mut applied: Vec<Value> = Vec::new();
     if listener.set_nonblocking(true).is_err() {
         return;
@@ -330,6 +342,9 @@ pub(crate) fn run(
     let mut transport = someip_transport::SomeIpTransport::new(seed);
     let mut ptp = gptp_clock::GptpDomain::new(seed, &faults);
     let mut lifecycle = sd_lifecycle::SdLifecycle::new(seed, faults.clone());
+    // CN-040: the CAN buses run on the monitor link only (a pcap export
+    // stays one Ethernet interface).
+    let mut bus = CanBus::new(&faults);
     let mut diagnostic_ms = 0u64;
     // AU-034: frames injected by monitor clients (RadEAU's node plane).
     let (inject_tx, inject_rx) = mpsc::sync_channel::<Vec<u8>>(crate::monitor::QUEUE);
@@ -356,6 +371,7 @@ pub(crate) fn run(
                     lifecycle: &mut lifecycle,
                     ptp: &mut ptp,
                     plane: &mut plane,
+                    bus: &mut bus,
                     applied: &mut applied,
                 };
                 let _ = request.reply.send(sim.answer(request.call));
@@ -440,6 +456,14 @@ pub(crate) fn run(
                     },
                 );
             }
+            for (channel, frame) in bus.frames_at(diagnostic_ms) {
+                fanout_can(
+                    &mut clients,
+                    diagnostic_ms.saturating_mul(1_000_000),
+                    channel,
+                    &frame,
+                );
+            }
             diagnostic_ms = diagnostic_ms.saturating_add(1);
         }
         let now_ms = diagnostic_ms.saturating_sub(1);
@@ -469,6 +493,7 @@ pub(crate) fn run(
                             catalog,
                             Some(stamp),
                             fused.as_ref(),
+                            if i == DYNAMICS { bus.gateway() } else { &[] },
                         ),
                     },
                 );
@@ -498,6 +523,7 @@ pub(crate) fn run(
                         catalog,
                         None,
                         Some(&fused),
+                        &[],
                     ),
                 },
             );
@@ -578,6 +604,7 @@ struct Live<'a> {
     lifecycle: &'a mut sd_lifecycle::SdLifecycle,
     ptp: &'a mut gptp_clock::GptpDomain,
     plane: &'a mut SwitchFaults,
+    bus: &'a mut CanBus,
     applied: &'a mut Vec<Value>,
 }
 
@@ -597,6 +624,14 @@ fn target(fault: &Fault) -> Value {
             "port": fault.node + 1,
             "portName": PORT_NAMES[fault.node],
         }),
+        sd_lifecycle::FaultKind::CanMissing { .. }
+        | sd_lifecycle::FaultKind::CanStuck { .. }
+        | sd_lifecycle::FaultKind::CanCycle { .. } => {
+            json!({ "message": message_names()[fault.node] })
+        }
+        sd_lifecycle::FaultKind::CanErrorBurst { .. } => {
+            json!({ "channel": fault.node.min(CHANNELS - 1) })
+        }
         _ => json!({ "node": NODE_NAMES[fault.node] }),
     }
 }
@@ -617,6 +652,16 @@ fn fault_json(fault: &Fault) -> Value {
         sd_lifecycle::FaultKind::ClockStep { ns } => v["us"] = json!(ns as f64 / 1000.0),
         sd_lifecycle::FaultKind::ClockDrift { ppb } => v["ppm"] = json!(ppb as f64 / 1000.0),
         sd_lifecycle::FaultKind::LinkFlap { ms } => v["ms"] = json!(ms),
+        sd_lifecycle::FaultKind::CanMissing { duration_ms }
+        | sd_lifecycle::FaultKind::CanStuck { duration_ms } => v["durationMs"] = json!(duration_ms),
+        sd_lifecycle::FaultKind::CanCycle {
+            cycle_ms,
+            duration_ms,
+        } => {
+            v["ms"] = json!(cycle_ms);
+            v["durationMs"] = json!(duration_ms);
+        }
+        sd_lifecycle::FaultKind::CanErrorBurst { count } => v["count"] = json!(count),
         _ => {}
     }
     v
@@ -632,9 +677,13 @@ impl Live<'_> {
                     node,
                     at_ms: self.ms,
                 };
-                self.lifecycle.inject(fault);
-                self.ptp.inject(fault);
-                self.plane.inject(fault);
+                if kind.is_can() {
+                    self.bus.inject(fault);
+                } else {
+                    self.lifecycle.inject(fault);
+                    self.ptp.inject(fault);
+                    self.plane.inject(fault);
+                }
                 let v = fault_json(&fault);
                 self.applied.push(v.clone());
                 if self.applied.len() > APPLIED_KEPT {
@@ -653,7 +702,7 @@ impl Live<'_> {
                     "timeMs": now,
                     "nodes": NODES.len(),
                     "faultsApplied": self.applied,
-                    "faultsScheduled": self.plane.pending().iter().map(fault_json).collect::<Vec<_>>(),
+                    "faultsScheduled": self.plane.pending().iter().chain(self.bus.pending()).map(fault_json).collect::<Vec<_>>(),
                     "counters": {
                         "eventsDropped": c.events_dropped,
                         "eventsDelayed": c.events_delayed,

@@ -171,6 +171,15 @@ as real traffic (SRS_capture CP-012). Raw-Ethernet classes (gPTP, ARP, VLAN
 tags, runts) cannot be sent from a host socket and are only on the monitor
 link; the flag documents that limitation in its help text.
 
+### CAN buses (CN-040)
+
+Beside the Ethernet switch the simulator runs two CAN buses on the monitor
+link: channel 0 classical (500 kbit/s, `fixtures/can/vehicle-chassis.dbc`) and
+channel 1 CAN FD (`vehicle-powertrain-fd.dbc`). Every message with a cycle time
+is sent on it, with values that depend on the time alone. The dynamics ECU is
+the gateway: `VehicleDynamics.DynamicsState` carries what `VehicleMotion` last
+carried. A pcap export stays one Ethernet interface.
+
 ## 7. Fault injection
 
 Verbs, all via the control channel, all deterministic under seed + accelerated
@@ -197,6 +206,10 @@ alike:
 | `pause_node` | `node` | The node falls silent: SD, events, gPTP and every other frame of its switch port |
 | `resume_node` | `node` | The node continues: an offer at once, its clock disciplined again, events after the next Ack |
 | `link_flap` | `port` (1–6 or name), `ms` (1–60,000) | Nothing enters the switch on the port for `ms`; the node's own state machines do not see the loss |
+| `can_missing` | `message`, `duration_ms` | The CAN message is not sent for the duration (CN-040) |
+| `can_stuck` | `message`, `duration_ms` | It keeps its cycle and repeats the data it last carried |
+| `can_cycle` | `message`, `ms` (1–60,000), `duration_ms` | It is sent every `ms` instead of its DBC cycle time |
+| `can_error_burst` | `channel` (0 or 1), `count` (1–10,000) | `count` error frames on the channel, one a millisecond |
 
 `service` is an id (`4354`, `"0x1102"`), a service name (`RadarTargets`) or
 the node's name; `node` is `camera`, `radar`, `lidar`, `dynamics` or
@@ -207,7 +220,8 @@ refused with the field named (`count: required for drop_events`).
 
 - **Monitor / inject data plane (TCP 5560):** version-checked handshake, then
   length-prefixed binary records: `{u32 length, u64 switch-time ns, u16 port id,
-  u8 direction, raw frame bytes}`. The outbound queue is bounded; overflow emits
+  u8 direction, u8 bus kind, u8 channel, raw frame bytes}` (link version 2,
+  CN-001; a CAN frame is a link type 227 record on port 8, bus kind 1). The outbound queue is bounded; overflow emits
   an explicit **gap record** (dropped count + time span) — RadEAU renders a
   capture-gap marker, never silently missing data. Injection uses the same
   connection with framed inject records; injected frames enter the switch as a

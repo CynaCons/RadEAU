@@ -559,15 +559,21 @@ impl Monitor {
         Self(reader)
     }
 
+    /// The next Ethernet frame record (CAN frames are passed over).
     fn next(&mut self) -> Record {
-        let mut len = [0; 4];
-        self.0.read_exact(&mut len).unwrap();
-        let mut body = vec![0; u32::from_be_bytes(len) as usize];
-        self.0.read_exact(&mut body).unwrap();
-        Record {
-            time: u64::from_be_bytes(body[..8].try_into().unwrap()),
-            port: u16::from_be_bytes([body[8], body[9]]),
-            frame: body[11..].to_vec(),
+        loop {
+            let mut len = [0; 4];
+            self.0.read_exact(&mut len).unwrap();
+            let mut body = vec![0; u32::from_be_bytes(len) as usize];
+            self.0.read_exact(&mut body).unwrap();
+            if body[11] == 1 {
+                continue;
+            }
+            return Record {
+                time: u64::from_be_bytes(body[..8].try_into().unwrap()),
+                port: u16::from_be_bytes([body[8], body[9]]),
+                frame: body[13..].to_vec(),
+            };
         }
     }
 

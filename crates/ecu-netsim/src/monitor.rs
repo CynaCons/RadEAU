@@ -17,7 +17,7 @@ const MAX_INJECT_RECORD: usize = 64 * 1024;
 // NS-003: monitor clients have bounded writer queues; overflow is reported as a gap record.
 pub(crate) const QUEUE: usize = 4096;
 
-pub(crate) const HANDSHAKE: &str = "{\"link\":\"ecu-netsim-monitor\",\"version\":1,\"scenario\":\"sensor-fusion\",\"ports\":[{\"id\":1,\"name\":\"camera\",\"ip\":\"10.42.0.11\"},{\"id\":2,\"name\":\"radar\",\"ip\":\"10.42.0.12\"},{\"id\":3,\"name\":\"lidar\",\"ip\":\"10.42.0.13\"},{\"id\":4,\"name\":\"dynamics\",\"ip\":\"10.42.0.14\"},{\"id\":5,\"name\":\"fusion\",\"ip\":\"10.42.0.20\"},{\"id\":6,\"name\":\"tester\",\"ip\":\"10.42.0.99\"}]}\n";
+pub(crate) const HANDSHAKE: &str = "{\"link\":\"ecu-netsim-monitor\",\"version\":2,\"scenario\":\"sensor-fusion\",\"ports\":[{\"id\":1,\"name\":\"camera\",\"ip\":\"10.42.0.11\"},{\"id\":2,\"name\":\"radar\",\"ip\":\"10.42.0.12\"},{\"id\":3,\"name\":\"lidar\",\"ip\":\"10.42.0.13\"},{\"id\":4,\"name\":\"dynamics\",\"ip\":\"10.42.0.14\"},{\"id\":5,\"name\":\"fusion\",\"ip\":\"10.42.0.20\"},{\"id\":6,\"name\":\"tester\",\"ip\":\"10.42.0.99\"}]}\n";
 
 /// NS-007: the handshake line, naming the control channel's port when it has
 /// one that answers without a token.
@@ -142,12 +142,28 @@ pub(crate) fn next_inject(buf: &mut Vec<u8>) -> Option<Result<Option<Vec<u8>>, (
     Some(Ok(Some(frame.to_vec())))
 }
 
+/// CN-040: the switch port CAN records name (no Ethernet port).
+const CAN_PORT: u16 = 8;
+
 pub(crate) fn fanout(clients: &mut [Client], record: Record) {
+    send(clients, record.time, &record_bytes(&record));
+}
+
+/// CN-040: one CAN frame (a link type 227 record) of `channel`.
+pub(crate) fn fanout_can(clients: &mut [Client], time: u64, channel: u8, frame: &[u8]) {
+    send(
+        clients,
+        time,
+        &bus_record(time, CAN_PORT, [1, channel], frame),
+    );
+}
+
+fn send(clients: &mut [Client], time: u64, bytes: &[u8]) {
     for c in clients {
         if c.dropped != 0 {
             match c
                 .tx
-                .try_send(gap(c.first, c.dropped, record.time.saturating_sub(c.first)))
+                .try_send(gap(c.first, c.dropped, time.saturating_sub(c.first)))
             {
                 Ok(()) => c.dropped = 0,
                 Err(mpsc::TrySendError::Full(_)) => {
@@ -157,11 +173,11 @@ pub(crate) fn fanout(clients: &mut [Client], record: Record) {
                 Err(mpsc::TrySendError::Disconnected(_)) => continue,
             }
         }
-        match c.tx.try_send(record_bytes(&record)) {
+        match c.tx.try_send(bytes.to_vec()) {
             Ok(()) => (),
             Err(mpsc::TrySendError::Full(_)) => {
                 if c.dropped == 0 {
-                    c.first = record.time;
+                    c.first = time;
                 }
                 c.dropped = c.dropped.saturating_add(1)
             }
@@ -171,13 +187,20 @@ pub(crate) fn fanout(clients: &mut [Client], record: Record) {
 }
 
 pub(crate) fn record_bytes(r: &Record) -> Vec<u8> {
+    bus_record(r.time, r.port, [0, 0], &r.frame)
+}
+
+/// A version 2 frame record: `{u32 length, u64 time, u16 port, u8 direction,
+/// u8 bus kind, u8 channel, frame}`.
+fn bus_record(time: u64, port: u16, bus: [u8; 2], frame: &[u8]) -> Vec<u8> {
     // PT-007: monitor records carry the virtual switch timestamp in ns.
     let mut out = Vec::new();
-    out.extend_from_slice(&(11 + r.frame.len() as u32).to_be_bytes());
-    out.extend_from_slice(&r.time.to_be_bytes());
-    out.extend_from_slice(&r.port.to_be_bytes());
+    out.extend_from_slice(&(13 + frame.len() as u32).to_be_bytes());
+    out.extend_from_slice(&time.to_be_bytes());
+    out.extend_from_slice(&port.to_be_bytes());
     out.push(0);
-    out.extend_from_slice(&r.frame);
+    out.extend_from_slice(&bus);
+    out.extend_from_slice(frame);
     out
 }
 

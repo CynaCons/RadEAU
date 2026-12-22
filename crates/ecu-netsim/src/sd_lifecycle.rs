@@ -95,9 +95,29 @@ pub enum FaultKind {
     ClockDrift { ppb: i64 },
     /// Every frame of switch port `node + 1` is lost for `ms`.
     LinkFlap { ms: u64 },
+    /// CN-040: a CAN message is not sent for `duration_ms`. `Fault::node` of
+    /// the CAN message faults is its index in the CAN schedule.
+    CanMissing { duration_ms: u64 },
+    /// The message repeats its last data.
+    CanStuck { duration_ms: u64 },
+    /// The message is sent every `cycle_ms`.
+    CanCycle { cycle_ms: u64, duration_ms: u64 },
+    /// `count` error frames; `Fault::node` is the channel.
+    CanErrorBurst { count: u32 },
 }
 
 impl FaultKind {
+    /// A fault of the CAN buses, which SD, gPTP and the switch do not see.
+    pub fn is_can(&self) -> bool {
+        matches!(
+            self,
+            FaultKind::CanMissing { .. }
+                | FaultKind::CanStuck { .. }
+                | FaultKind::CanCycle { .. }
+                | FaultKind::CanErrorBurst { .. }
+        )
+    }
+
     pub fn verb(&self) -> &'static str {
         match self {
             FaultKind::StopOffer => "stop_offer",
@@ -110,6 +130,10 @@ impl FaultKind {
             FaultKind::ClockStep { .. } => "clock_step",
             FaultKind::ClockDrift { .. } => "clock_drift",
             FaultKind::LinkFlap { .. } => "link_flap",
+            FaultKind::CanMissing { .. } => "can_missing",
+            FaultKind::CanStuck { .. } => "can_stuck",
+            FaultKind::CanCycle { .. } => "can_cycle",
+            FaultKind::CanErrorBurst { .. } => "can_error_burst",
         }
     }
 }
@@ -250,7 +274,7 @@ fn after(sent: u32, cyclic: bool) -> Option<u64> {
 
 impl SdLifecycle {
     pub fn new(seed: u64, mut faults: Vec<Fault>) -> Self {
-        faults.retain(|fault| fault.node < NODES.len());
+        faults.retain(|fault| !fault.kind.is_can() && fault.node < NODES.len());
         faults.sort_by_key(|fault| fault.at_ms);
         Self {
             seed,
@@ -497,7 +521,11 @@ impl SdLifecycle {
             | FaultKind::DelayEvents { .. }
             | FaultKind::ClockStep { .. }
             | FaultKind::ClockDrift { .. }
-            | FaultKind::LinkFlap { .. } => {}
+            | FaultKind::LinkFlap { .. }
+            | FaultKind::CanMissing { .. }
+            | FaultKind::CanStuck { .. }
+            | FaultKind::CanCycle { .. }
+            | FaultKind::CanErrorBurst { .. } => {}
             FaultKind::RebootNode => {
                 self.restarts[node] += 1;
                 let wait = initial_wait_ms(self.seed, node, self.restarts[node]);

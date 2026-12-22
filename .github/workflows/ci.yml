@@ -53,6 +53,16 @@ jobs:
       - name: Clippy (warnings are errors)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  # CN-042: the virtual CAN bus works on every system (Linux and macOS run it
+  # with the whole workspace).
+  can-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: CAN port tests
+        run: cargo test -p radeau-can --locked
+
   # The CAN test data is what its generator writes, and tshark reads the
   # captures as written (docs/DESIGN_CAN_LIN.md section 5.1).
   can-fixtures:

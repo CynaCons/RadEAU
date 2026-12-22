@@ -24,7 +24,7 @@ const MAX_REPLY: u64 = 1024 * 1024;
 
 /// The fault verbs of SRS_ecu_netsim §7. `verb` is one of these and nothing
 /// else, so it cannot name another method of the control channel.
-const VERBS: [&str; 10] = [
+const VERBS: [&str; 14] = [
     "stop_offer",
     "resume_offer",
     "drop_events",
@@ -35,6 +35,10 @@ const VERBS: [&str; 10] = [
     "pause_node",
     "resume_node",
     "link_flap",
+    "can_missing",
+    "can_stuck",
+    "can_cycle",
+    "can_error_burst",
 ];
 
 /// Where the connected simulator takes control calls.

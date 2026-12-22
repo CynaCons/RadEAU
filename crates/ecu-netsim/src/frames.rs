@@ -48,6 +48,8 @@ pub(crate) fn event(
     catalog: &Catalog,
     stamp: Option<u64>,
     fused: Option<&Fused>,
+    // CN-040: values the gateway takes from CAN, by signal name.
+    gateway: &[(String, f64)],
 ) -> Vec<u8> {
     // NS-001: simulator events are fully serialized Ethernet II / IPv4 / UDP frames.
     let mut payload = vec![0u8; node.size];
@@ -55,6 +57,9 @@ pub(crate) fn event(
         let phase = session as f64 / 20.0;
         for signal in &event.signals {
             let mut physical = waveform(signal, phase, rng);
+            if let Some((_, value)) = gateway.iter().find(|(name, _)| *name == signal.name) {
+                physical = *value;
+            }
             if let Some(fused) = fused {
                 physical = fused.value(&signal.name, physical);
             }

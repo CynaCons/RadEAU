@@ -8,6 +8,7 @@
 //! derives from the supplied seed; monitor clients use bounded, independent
 //! writer queues.
 
+mod can_bus;
 mod classic_traffic;
 mod cli;
 mod control;
@@ -224,6 +225,11 @@ mod sd_tests;
 #[cfg(test)]
 #[path = "tests/gptp.rs"]
 mod gptp_tests;
+
+// CN-040 CAN buses.
+#[cfg(test)]
+#[path = "tests/can.rs"]
+mod can_tests;
 
 // NS-005 control channel and fault verbs, NS-006 scenario file.
 #[cfg(test)]

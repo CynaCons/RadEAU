@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CAN_SOURCE_BASE, catalogStore } from "./catalogStore";
+import { CAN_SOURCE_BASE } from "./canServices";
+import { catalogStore } from "./catalogStore";
 import type { CatalogModel } from "./desktop";
 import { renameCanRow, setCanNames, type TraceFrame } from "./frameModel";
 import { PROTO_CAN } from "./wireCodes";
