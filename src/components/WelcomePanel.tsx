@@ -95,9 +95,9 @@ export function WelcomePanel() {
               </Typography>
               <Typography sx={{ fontSize: 13, color: "var(--text-secondary)" }}>
                 <Box component="span" sx={{ fontFamily: "var(--font-mono)" }}>
-                  .pcap .pcapng
+                  .pcap .pcapng .asc .blf .log
                 </Box>{" "}
-                opens a capture in the Trace ·{" "}
+                opens a capture or CAN log in the Trace ·{" "}
                 <Box component="span" sx={{ fontFamily: "var(--font-mono)" }}>
                   .arxml
                 </Box>{" "}

@@ -1,5 +1,7 @@
 //! Bounded, incremental pcap/pcapng parsing without libpcap (CP-002, CP-009).
 
+pub mod canlog;
+
 use std::fmt;
 use std::io::{self, Write};
 

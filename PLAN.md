@@ -660,9 +660,9 @@ and every view — reproduced with static mock data before any protocol work.
 
 ### v0.1.96 — CAN log formats
 **Goal:** Open the logs people already have. IDs: CN-007.
-- [ ] ASC, BLF and candump logs converted once to a temporary pcapng (CN-007)
-- [ ] Damaged and unsupported content counted and shown (CN-007)
-- [ ] Done when: the same 1,000 frames give the same rows from every format
+- [x] ASC, BLF and candump logs converted once to a temporary pcapng (CN-007)
+- [x] Damaged and unsupported content counted and shown (CN-007)
+- [x] Done when: the same 1,000 frames give the same rows from every format
 
 ### v0.1.97 — CAN page, network and agents
 **Goal:** Bus health at a glance. IDs: CN-032, CN-033.

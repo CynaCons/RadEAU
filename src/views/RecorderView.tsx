@@ -462,7 +462,7 @@ export function RecorderView() {
               title={
                 session.running
                   ? "Interface cannot change while a session is running"
-                  : "Open a recording or a Wireshark capture (.pcapng, .pcap, .cap, .gz)"
+                  : "Open a recording, a Wireshark capture or a CAN log (.pcapng, .pcap, .cap, .asc, .blf, .log, .gz)"
               }
             >
               <span>
@@ -550,7 +550,7 @@ function CaptureSummaryLines({ summary }: { summary: CaptureSummary }) {
   const kb = summary.fileBytes / 1024;
   const size = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`;
   const head = [
-    summary.format,
+    summary.log ? `${summary.log.format} log` : summary.format,
     summary.compressed ? "gzip" : null,
     summary.sections > 1 ? `${summary.sections} sections` : null,
     size,
@@ -578,6 +578,23 @@ function CaptureSummaryLines({ summary }: { summary: CaptureSummary }) {
           data-testid="recorder-replay-skipped"
         >
           {s.frames.toLocaleString("en-US")} frames skipped: {s.reason}
+        </Typography>
+      ))}
+      {summary.log?.stopped ? (
+        <Typography
+          sx={{ fontSize: 12, color: "var(--warning)" }}
+          data-testid="recorder-replay-log-stopped"
+        >
+          The file is damaged: reading stopped at {summary.log.stopped}
+        </Typography>
+      ) : null}
+      {summary.log?.skipped.map((s) => (
+        <Typography
+          key={s.kind}
+          sx={{ fontSize: 12, color: "var(--warning)" }}
+          data-testid="recorder-replay-log-skipped"
+        >
+          {s.count.toLocaleString("en-US")} not read: {s.kind}
         </Typography>
       ))}
       {summary.oversizeCut > 0 ? (

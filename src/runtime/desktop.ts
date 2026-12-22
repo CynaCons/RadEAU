@@ -887,6 +887,14 @@ export interface CaptureSummary {
   skipped: { reason: string; linkType: number; frames: number }[];
   oversizeCut: number;
   comments: number;
+  /** CN-007: a CAN log that was converted, and what was left out of it. */
+  log?: LogSummary;
+}
+
+export interface LogSummary {
+  format: string;
+  skipped: { kind: string; count: number }[];
+  stopped: string | null;
 }
 
 /** TR-025: the Trace's column filters, run in the core over a whole file. */
@@ -1342,7 +1350,8 @@ export async function pickPcapFile(): Promise<string | null> {
       multiple: false,
       // CP-040: Wireshark saves .pcapng, .pcap, .cap and gzip-compressed .gz.
       filters: [
-        { name: "Capture files", extensions: ["pcap", "pcapng", "cap", "gz"] },
+        // CN-007: CAN logs open like captures.
+        { name: "Captures and CAN logs", extensions: ["pcap", "pcapng", "cap", "gz", "asc", "blf", "log"] },
         { name: "All files", extensions: ["*"] },
       ],
     });

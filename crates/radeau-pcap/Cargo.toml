@@ -6,6 +6,9 @@ license.workspace = true
 publish = false
 description = "Bounded streaming classic pcap and pcapng reader/writer for RadEAU"
 
+[dependencies]
+flate2 = "1"
+
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 # On-disk field widths require deliberate narrowing casts after bounds checks.

@@ -1006,7 +1006,10 @@ function TraceFileStrip({ active }: { active: boolean }) {
   const links = summary
     ? Array.from(new Set(summary.links.filter((l) => l.read).map((l) => l.linkName))).join(", ")
     : "";
-  const skipped = summary?.skipped.reduce((n, s) => n + s.frames, 0) ?? 0;
+  const skipped =
+    (summary?.skipped.reduce((n, s) => n + s.frames, 0) ?? 0) +
+    (summary?.log?.skipped.reduce((n, s) => n + s.count, 0) ?? 0);
+  const stopped = summary?.log?.stopped;
   const frames = file.info?.frames ?? 0;
   // CP-043: a rotated recording is listed as one file across its parts.
   const set = file.info?.set;
@@ -1039,6 +1042,17 @@ function TraceFileStrip({ active }: { active: boolean }) {
           ? ` · filtering the whole file…${file.filterProgress === null ? "" : ` ${Math.floor(file.filterProgress * 100)} %`}`
           : ""}
       </Typography>
+      {stopped ? (
+        <Tooltip title={`Reading stopped at ${stopped}`}>
+          <Typography
+            sx={{ fontSize: 12, color: "var(--warning)" }}
+            noWrap
+            data-testid="trace-file-damaged"
+          >
+            Damaged file
+          </Typography>
+        </Tooltip>
+      ) : null}
       {set && set.gaps.length > 0 ? (
         <Tooltip title={set.gaps.join("\n")}>
           <Typography
