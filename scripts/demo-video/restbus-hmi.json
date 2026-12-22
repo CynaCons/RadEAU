@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "HMI (simulated)",
+  "nodes": [{ "name": "HMI", "mac": "02:52:41:44:00:40", "ip": "10.42.0.40" }],
+  "messages": [
+    {
+      "name": "DriverRequest",
+      "node": "HMI",
+      "cycleMs": 100,
+      "dst": { "ip": "10.42.0.14", "mac": "02:52:41:44:00:14", "port": 30501 },
+      "srcPort": 30501,
+      "type": "someipEvent",
+      "serviceId": "0x1301",
+      "eventId": "0x8001",
+      "payload": "01 64",
+      "payloadLength": 2,
+      "signals": [
+        { "name": "RequestedMode", "byteOffset": 0, "byteLen": 1, "valueTable": { "0": "Eco", "1": "Comfort", "2": "Sport" }, "min": 0, "max": 2, "value": 1 },
+        { "name": "TorqueLimit", "byteOffset": 1, "byteLen": 1, "unit": "%", "min": 0, "max": 100, "value": 100 }
+      ]
+    },
+    {
+      "name": "HMI_SD_Offer",
+      "node": "HMI",
+      "cycleMs": 1000,
+      "dst": { "ip": "224.244.224.245", "port": 30490 },
+      "srcPort": 30490,
+      "type": "someipSdOffer",
+      "services": [{ "serviceId": "0x1301", "instanceId": 1, "majorVersion": 1, "ttl": 3, "port": 30501 }]
+    },
+    {
+      "name": "NM_HMI",
+      "node": "HMI",
+      "cycleMs": 500,
+      "offsetMs": 50,
+      "dst": { "ip": "239.10.0.255", "port": 30600 },
+      "type": "udpNm",
+      "nodeId": "0x40",
+      "controlBitVector": "0x10",
+      "userData": "00 00 00 00 00 00"
+    }
+  ]
+}
