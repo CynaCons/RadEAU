@@ -74,8 +74,9 @@ against PTP-stamped sensor data, scripting test sequences, and simulating nodes.
 
 ### 1.3 Non-goals (v1)
 
-- CAN / CAN FD, LIN, FlexRay. CAN is the first candidate for a second backend
-  behind the channel abstraction (§3.5) and sits at the top of the backlog.
+- FlexRay. CAN / CAN FD with DBC files, then LIN, were taken in scope on
+  2026-12-22 and are planned, not built (docs/SRS_can.md, docs/SRS_lin.md,
+  docs/DESIGN_CAN_LIN.md).
 - ARXML / FIBEX catalog import (v1 uses the native catalog format; import is a
   backlog item).
 - SOME/IP-TP segmentation, SOME/IP over TCP, multicast eventgroups (unicast

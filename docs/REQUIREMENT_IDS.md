@@ -33,6 +33,8 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | SC- | SOME/IP-SD client: subscriptions RadEAU sends (v0.1.76, v0.1.78) | SRS_sd_client.md | 001–014 | 015 |
 | MO- | macOS support: build, system libpcap, packaging (v0.1.79) | SRS_macos.md | 001–006 | 007 |
 | DM- | One-click demo and files dropped on the window (v0.1.80) | SRS_demo.md | 001–006 | 007 |
+| CN- | CAN and CAN FD: capture, DBC, adapters, sending (v0.1.90–v0.1.102) | SRS_can.md | 001–063 reserved | 064 |
+| LN- | LIN (v0.1.103–v0.1.105) | SRS_lin.md | 001–008 reserved | 009 |
 
 ## E2E test numbers
 

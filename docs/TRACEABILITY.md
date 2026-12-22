@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`). CI runs it with `--check`: Implemented and
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**417 requirements** — Implemented 6 · Superseded 13 · Verified 398
+**462 requirements** — Implemented 6 · Planned 45 · Superseded 13 · Verified 398
 
 ## SRS_analysis.md
 
@@ -64,6 +64,48 @@ trace. Implemented-without-test is the open verification gap listed below.
 | AU-035 | Verified | Node visibility: the Trace shows the originating node of an injected frame (source column `node:<id>`), the… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/endpoints.rs`<br>`crates/radeau-engine/src/nodeplane.rs`<br>`src-tauri/src/commands.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/networkDisplay.ts`<br>`src/runtime/nodesStore.ts`<br>`src/views/NetworkView.tsx` | `crates/radeau-engine/src/nodeplane/tests.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/frameModel.test.ts`<br>`src/runtime/networkDisplay.test.ts` |
 | AU-036 | Verified | `sim_status` returns the scenario state, nodes and services of the simulator the running Simulator link cap… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/channel.rs`<br>`crates/radeau-engine/src/simctl.rs` | `crates/radeau-engine/src/simctl.rs`<br>`crates/radeau-headless/tests/simctl.rs`<br>`crates/radeau-mcp/src/lib.rs` |
 | AU-037 | Verified | `sim_fault {verb, …}` applies one fault of SRS_ecu_netsim §7 to that simulator and returns it with the trac… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/simctl.rs` | `crates/radeau-engine/src/simctl.rs`<br>`crates/radeau-headless/tests/simctl.rs`<br>`crates/radeau-mcp/src/lib.rs` |
+
+## SRS_can.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| CN-001 | Planned | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | — | — |
+| CN-002 | Planned | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | — | — |
+| CN-003 | Planned | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | — | — |
+| CN-004 | Planned | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | — | — |
+| CN-005 | Planned | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | — | — |
+| CN-006 | Planned | A recording writes one pcapng interface per channel with its link type and name; recording, reopening and r… | — | — |
+| CN-007 | Planned | ASC, BLF and candump `-L` logs open like a capture file. Objects RadEAU does not read are counted by kind a… | — | — |
+| CN-010 | Planned | Trace shows for a CAN row: channel name, protocol `CAN` or `CAN FD`, identifier (3 hex digits, or 8 for 29-… | — | — |
+| CN-011 | Planned | Fixed mode keeps one row per channel and identifier; the per-key delta is the message's live cycle time. An… | — | — |
+| CN-012 | Planned | The Trace filter accepts `can.id`, `can.channel`, `can.fd`, `can.dlc`, `can.error` and `can.name`, in the U… | — | — |
+| CN-013 | Planned | Expanding a CAN row shows the header fields, the data bytes and, with a DBC, the decoded signal table used … | — | — |
+| CN-020 | Planned | A DBC file imports by menu, by drop on the window and by `catalog_import`. A loaded ARXML stays active: ARX… | — | — |
+| CN-021 | Planned | Import covers messages (11 and 29-bit, FD lengths), senders, signals of 1 to 64 bits in both byte orders, s… | — | — |
+| CN-022 | Planned | A signal outside its message, a duplicate identifier, an unknown multiplexer or a multiplexer loop is a dia… | — | — |
+| CN-023 | Planned | Decoded raw and physical values equal cantools for every vector, including signals that span nine bytes; a … | — | — |
+| CN-024 | Planned | Each database applies to all channels or to the channels the user picks; when two databases describe the sa… | — | — |
+| CN-025 | Planned | Imported databases and their channel choice are restored at the next start; a file that is gone is reported… | — | — |
+| CN-030 | Planned | Signals lists each database as a group, then its messages and signals. CAN signals are dragged, plotted, me… | — | — |
+| CN-031 | Planned | `plot_*`, `signal_subscribe`, `trace_query`, `trace_frame`, `catalog_*` and `capture_*` accept and return C… | — | — |
+| CN-032 | Planned | Protocols › CAN shows per channel: state, bit rates, estimated bus load, frame and error counts; and per id… | — | — |
+| CN-033 | Planned | Network draws a CAN bus as one bar with the DBC's senders on it. A sender is shown as seen only while its m… | — | — |
+| CN-040 | Planned | `ecu-netsim` provides a 500 kbit/s classical bus and a CAN FD bus from a built-in schedule, with faults for… | — | — |
+| CN-041 | Planned | Try demo keeps starting with one click and also shows CAN rows and one CAN signal | — | — |
+| CN-042 | Planned | Without any adapter, an in-process virtual CAN bus carries frames between sending and capture on every plat… | — | — |
+| CN-043 | Planned | On Linux, RadEAU captures every SocketCAN interface (`can*`, `vcan*`), classical and FD, with error frames,… | — | — |
+| CN-044 | Planned | A capture opens one or more CAN channels at once; each frame shows its channel, and losing one channel leav… | — | — |
+| CN-045 | Planned | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | — | — |
+| CN-046 | Planned | Serial-line adapters (slcan protocol) work on Windows, Linux and macOS: list, open with a bit rate, classic… | — | — |
+| CN-047 | Planned | USB adapters with the open `gs_usb` protocol work on Windows and macOS without an extra driver package from… | — | — |
+| CN-048 | Planned | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at… | — | — |
+| CN-049 | Planned | A driver call that fails, blocks or returns a bad length never freezes the window or crashes the engine; th… | — | — |
+| CN-050 | Planned | Hardware checklist, per driver, on a terminated two-node bus: wrong and right bit rate, FD, listen-only lea… | — | — |
+| CN-051 | Planned | Virtual-channel checklist on a Windows PC with the vendor's free driver: list, open, send and receive betwe… | — | — |
+| CN-060 | Planned | Sending is off for every real channel until the user allows it for that channel in the running session; the… | — | — |
+| CN-061 | Planned | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where … | — | — |
+| CN-062 | Planned | The rest-bus sends CAN and CAN FD messages picked from the DBC: cycle, offset, signal values, counters, mul… | — | — |
+| CN-063 | Planned | A bus that goes bus-off or an adapter that is unplugged stops sending on that channel, says why, and does n… | — | — |
 
 ## SRS_capture.md
 
@@ -328,6 +370,19 @@ trace. Implemented-without-test is the open verification gap listed below.
 | HL-005 | Verified | Same methods and message format as the desktop app, so `radeau-mcp` (with `RADEAU_AUTOMATION_PORT=5570`) an… | `crates/radeau-engine/src/automation/methods.rs` | `crates/radeau-engine/src/automation/methods.rs` |
 | HL-006 | Verified | SIGTERM, SIGINT and `app_shutdown` stop the rest-bus and the capture, close the recording and exit 0 within… | `crates/radeau-engine/src/host.rs`<br>`crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/lifecycle.rs`<br>`crates/radeau-headless/tests/portability.rs` |
 | HL-007 | Verified | One Linux x64 binary built on Ubuntu 22.04 (runs on glibc 2.35 and newer), shipped in the Linux release tar… | `crates/radeau-headless/src/main.rs` | `crates/radeau-headless/tests/portability.rs` |
+
+## SRS_lin.md
+
+| ID | Status | Requirement | Implementation | Tests |
+|---|---|---|---|---|
+| LN-001 | Planned | pcap and pcapng files with link type 212 and LIN frames in BLF logs open in Trace: channel, frame identifie… | — | — |
+| LN-002 | Planned | Protected identifier parity and both checksum models (classic, enhanced) are computed and compared with the… | — | — |
+| LN-003 | Planned | LDF files import: nodes, signals, frames, encodings with units and text values, schedule tables; errors are… | — | — |
+| LN-004 | Planned | LIN signals decode, plot, filter (`lin.id`, `lin.channel`, `lin.error`) and answer agents like CAN signals | — | — |
+| LN-005 | Planned | Protocols › LIN lists each frame with its schedule slot, measured period, missing responses and checksum er… | — | — |
+| LN-006 | Planned | `ecu-netsim` provides a LIN bus with a schedule table and faults for a missing response and a wrong checksum | — | — |
+| LN-007 | Planned | One low-cost serial LIN adapter works in listen mode on Windows, Linux and macOS | — | — |
+| LN-008 | Planned | RadEAU can run a schedule table as the commander and answer as a responder, with the sending rules of CN-060 | — | — |
 
 ## SRS_macos.md
 
