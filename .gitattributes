@@ -2,3 +2,6 @@
 *.png binary
 *.ico binary
 *.icns binary
+
+# CAN test data is compared byte for byte.
+fixtures/can/** -text

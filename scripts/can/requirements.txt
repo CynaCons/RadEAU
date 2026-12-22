@@ -1,0 +1,3 @@
+# Reference tools for the CAN test data. Run, never linked or shipped.
+cantools==46.0.0
+python-can==4.7.0

@@ -1,0 +1,108 @@
+VERSION "1.0"
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	VAL_TABLE_
+	BA_DEF_DEF_
+	SIG_VALTYPE_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: Gateway Brake Steering Body Dynamics Battery
+
+VAL_TABLE_ OnOff 1 "On" 0 "Off" ;
+
+BO_ 192 SteeringAngle: 8 Steering
+ SG_ Angle : 7|16@0- (0.1,0) [-780|780] "deg" Gateway
+ SG_ AngleRate : 23|12@0+ (1,-2048) [-2048|2047] "deg/s" Gateway
+ SG_ SensorValid : 24|1@1+ (1,0) [0|0] "" Gateway
+ SG_ Counter : 52|4@1+ (1,0) [0|0] "" Gateway
+
+BO_ 256 VehicleMotion: 8 Dynamics
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|100] "m/s" Gateway
+ SG_ YawRate : 16|16@1- (0.001,0) [-3|3] "rad/s" Gateway
+ SG_ AccelX : 32|16@1- (0.001,0) [-20|20] "m/s²" Gateway
+ SG_ AccelY : 55|16@0- (0.001,0) [-20|20] "m/s²" Gateway
+
+BO_ 288 WheelSpeeds: 8 Brake
+ SG_ WheelSpeedFrontLeft : 0|14@1+ (0.02,0) [0|300] "km/h" Gateway
+ SG_ WheelSpeedFrontRight : 14|14@1+ (0.02,0) [0|300] "km/h" Gateway
+ SG_ WheelSpeedRearLeft : 28|14@1+ (0.02,0) [0|300] "km/h" Gateway
+ SG_ WheelSpeedRearRight : 42|14@1+ (0.02,0) [0|300] "km/h" Gateway
+
+BO_ 416 BrakeStatus: 6 Brake
+ SG_ PedalPosition : 0|8@1+ (0.5,0) [0|100] "%" Gateway
+ SG_ Pressure : 15|10@0+ (0.25,0) [0|250] "bar" Gateway
+ SG_ BrakeState : 24|3@1+ (1,0) [0|0] "" Gateway
+ SG_ ParkingBrake : 27|1@1+ (1,0) [0|0] "" Gateway
+ SG_ Counter : 32|4@1+ (1,0) [0|0] "" Gateway
+ SG_ Checksum : 40|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 640 BodyStatus: 5 Body
+ SG_ DoorFrontLeftOpen : 0|1@1+ (1,0) [0|0] "" Gateway
+ SG_ DoorFrontRightOpen : 1|1@1+ (1,0) [0|0] "" Gateway
+ SG_ DoorRearLeftOpen : 2|1@1+ (1,0) [0|0] "" Gateway
+ SG_ DoorRearRightOpen : 3|1@1+ (1,0) [0|0] "" Gateway
+ SG_ Indicator : 4|2@1+ (1,0) [0|0] "" Gateway
+ SG_ GearTrim : 6|2@1- (1,0) [0|0] "" Gateway
+ SG_ OutsideTemperature : 8|8@1+ (0.5,-40) [-40|87.5] "°C" Gateway
+ SG_ SunSensor : 16|12@1+ (0.5,0) [0|2000] "µA" Gateway
+ SG_ Odometer : 28|12@1+ (1,0) [0|4095] "km" Gateway
+
+BO_ 928 DiagPage: 8 Gateway
+ SG_ Page M : 0|4@1+ (1,0) [0|0] "" Gateway
+ SG_ SupplyVoltage m0 : 8|16@1+ (0.001,0) [0|30] "V" Gateway
+ SG_ BoardTemperature m0 : 24|8@1- (1,0) [-40|125] "°C" Gateway
+ SG_ UptimeSeconds m1 : 8|32@1+ (1,0) [0|0] "s" Gateway
+ SG_ ResetCount m1 : 47|16@0+ (1,0) [0|0] "" Gateway
+ SG_ ErrorMask m2 : 8|24@1+ (1,0) [0|0] "" Gateway
+ SG_ Alive : 56|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 2596068865 BatteryReport: 8 Battery
+ SG_ Group M : 0|4@1+ (1,0) [0|0] "" Gateway
+ SG_ Sub m1M : 4|4@1+ (1,0) [0|0] "" Gateway
+ SG_ PackVoltage m0 : 8|16@1+ (0.1,0) [0|900] "V" Gateway
+ SG_ PackCurrent m0 : 24|16@1- (0.1,0) [-1500|1500] "A" Gateway
+ SG_ CellTempMax m0 : 8|8@1+ (1,-40) [-40|215] "°C" Gateway
+ SG_ CellTempMin m1 : 16|8@1+ (1,-40) [-40|215] "°C" Gateway
+ SG_ InsulationResistance m4 : 31|24@0+ (1,0) [0|0] "kOhm" Gateway
+ SG_ Alive : 56|8@1+ (1,0) [0|0] "" Gateway
+
+BO_ 1280 HornRequest: 1 Body
+ SG_ Horn : 0|1@1+ (1,0) [0|0] "" Gateway
+
+BO_ 2047 NetworkWake: 0 Gateway
+
+CM_ "Invented chassis bus of the synthetic test vehicle.";
+CM_ BU_ Dynamics "Inertial unit";
+CM_ BO_ 256 "Speed and motion; the gateway repeats VehicleSpeed on Ethernet.";
+CM_ SG_ 640 OutsideTemperature "Outside air, 0.5 °C steps";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_ "BusType" STRING ;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "VFrameFormat" "StandardCAN";
+BA_DEF_DEF_ "BusType" "CAN";
+BA_ "BusType" "CAN";
+BA_ "GenMsgCycleTime" BO_ 192 10;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "GenMsgCycleTime" BO_ 288 20;
+BA_ "GenMsgCycleTime" BO_ 416 20;
+BA_ "GenMsgCycleTime" BO_ 640 100;
+BA_ "GenMsgCycleTime" BO_ 928 100;
+BA_ "GenMsgCycleTime" BO_ 2596068865 50;
+BA_ "VFrameFormat" BO_ 2596068865 1;
+VAL_ 416 BrakeState 3 "Fault" 2 "ABS active" 1 "Applied" 0 "Released" ;
+VAL_ 416 ParkingBrake 1 "On" 0 "Off" ;
+VAL_ 640 Indicator 3 "Hazard" 2 "Right" 1 "Left" 0 "Off" ;
+VAL_ 640 GearTrim -2 "Low" -1 "Below" 0 "Neutral" 1 "Above" ;
+SG_MUL_VAL_ 2596068865 Sub Group 1-1;
+SG_MUL_VAL_ 2596068865 PackVoltage Group 0-0;
+SG_MUL_VAL_ 2596068865 PackCurrent Group 0-0;
+SG_MUL_VAL_ 2596068865 CellTempMax Sub 0-0, 2-3;
+SG_MUL_VAL_ 2596068865 CellTempMin Sub 1-1;
+SG_MUL_VAL_ 2596068865 InsulationResistance Sub 4-15;
