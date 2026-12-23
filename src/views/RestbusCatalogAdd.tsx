@@ -7,6 +7,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -163,6 +164,10 @@ export function CatalogAddDialog(props: {
           {source
             ? `Catalog: ${source}. The event's payload is encoded from its signals with the catalog layout and byte order; the interface version comes from the catalog and a Profile 6 E2E header is stamped when the event has one.`
             : "No catalog is loaded. Import a network description from the Trace view's catalog panel first."}
+          {/* VU-050: the list is SOME/IP only, and says why CAN is missing. */}
+          <Box component="span" sx={{ display: "block", mt: 0.5 }} data-testid="restbus-catalog-can-note">
+            RadEAU does not send on CAN, so CAN messages are not listed here.
+          </Box>
         </Typography>
         <Stack spacing={2}>
           <TextField

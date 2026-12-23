@@ -113,6 +113,17 @@ function SwitchRow(props: {
   );
 }
 
+/** A source option; a disabled one says why as text, since it takes no pointer (VU-050). */
+function sourceLabel(label: string, ok: boolean, reason: string) {
+  if (ok) return label;
+  return (
+    <Box>
+      <Box>{label}</Box>
+      <Typography sx={{ fontSize: 12, whiteSpace: "normal" }}>{reason}</Typography>
+    </Box>
+  );
+}
+
 /** Wraps a disabled control so its reason-naming tooltip still fires (§7.3). */
 function DisabledReason(props: { reason: string; disabled: boolean; children: ReactNode }) {
   const { reason, disabled, children } = props;
@@ -346,58 +357,51 @@ export function SettingsView() {
               <MenuItem
                 value="sim"
                 disabled={!simOk}
-                title={simOk ? undefined : "desktop app only"}
                 data-testid="settings-source-option-sim"
               >
-                Simulator link
+                {sourceLabel("Simulator link", simOk, "desktop app only")}
               </MenuItem>
               <MenuItem
                 value="pcap"
                 disabled={!pcapOk}
-                title={pcapOk ? undefined : "desktop app only"}
                 data-testid="settings-source-option-pcap"
               >
-                pcap file
+                {sourceLabel("pcap file", pcapOk, "desktop app only")}
               </MenuItem>
               <MenuItem
                 value="pcapStream"
                 disabled={!pcapOk}
-                title={pcapOk ? undefined : "desktop app only"}
                 data-testid="settings-source-option-pcapstream"
               >
-                pcap stream
+                {sourceLabel("pcap stream", pcapOk, "desktop app only")}
               </MenuItem>
               <MenuItem
                 value="live"
                 disabled={!liveOk}
-                title={liveOk ? undefined : liveDisabledReason}
                 data-testid="settings-source-option-live"
               >
-                Physical interface
+                {sourceLabel("Physical interface", liveOk, liveDisabledReason)}
               </MenuItem>
               <MenuItem
                 value="can"
                 disabled={!canOk}
-                title={canOk ? undefined : "desktop app on Linux only"}
                 data-testid="settings-source-option-can"
               >
-                CAN bus
+                {sourceLabel("CAN bus", canOk, "desktop app on Linux only")}
               </MenuItem>
               <MenuItem
                 value="remote"
                 disabled={!simOk}
-                title={simOk ? undefined : "desktop app only"}
                 data-testid="settings-source-option-remote"
               >
-                Remote relay (another host)
+                {sourceLabel("Remote relay (another host)", simOk, "desktop app only")}
               </MenuItem>
               <MenuItem
                 value="virtual"
                 disabled={!simOk}
-                title={simOk ? undefined : "desktop app only"}
                 data-testid="settings-source-option-virtual"
               >
-                Virtual bus (rest-bus)
+                {sourceLabel("Virtual bus (rest-bus)", simOk, "desktop app only")}
               </MenuItem>
             </TextField>
           </DisabledReason>
