@@ -33,8 +33,9 @@ file move fastest.
 Development setup, the canonical build and the checks are in the
 [README](README.md#canonical-build). Requirements live in `docs/SRS_*.md`
 with stable IDs; a change that adds behaviour adds or updates its
-requirement row and a test that covers it. Run `npm run ci` before opening
-a pull request.
+requirement row and a test that covers it. Run `npm run verify` before
+opening a pull request; CI only does quick checks
+([docs/TESTING.md](docs/TESTING.md)).
 
 By contributing you agree that your contribution is licensed under the
 [MIT license](LICENSE).

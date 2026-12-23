@@ -132,7 +132,7 @@ Each [release](https://github.com/CynaCons/RadEAU/releases) ships:
   `RadEAU-<version>-linux-x64.tar.gz` with the simulator, the replay fixture
   and the catalog extract. Live capture binds your distribution's `libpcap`
   at runtime and needs the usual packet-capture privileges. The Linux build
-  is produced by CI and has had less bench time than the Windows one.
+  is built on GitHub and has had less bench time than the Windows one.
 - **macOS 13+ (Apple Silicon and Intel)** — `RadEAU_<version>_universal.dmg`,
   plus `RadEAU-<version>-macos-universal.tar.gz` with the same helpers,
   fixture and catalog. Ad-hoc signed, not notarized: the first open is
@@ -150,8 +150,9 @@ body is that version's [CHANGELOG.md](CHANGELOG.md) section.
 
 **Release checklist** (before merging the version bump):
 
-- [ ] CI green on the commit to tag (workspace tests, clippy, fmt, cargo-deny,
-      typecheck, unit suite, trace matrix).
+- [ ] The release gate in [docs/TESTING.md](docs/TESTING.md): CI's quick checks
+      green, `npm run verify` on Linux, `npm run verify -- --e2e` on Windows,
+      and `release-checks.yml` when CAN or macOS code changed.
 - [ ] Overnight soak on a machine that stays up, release builds
       (`cargo build --release -p radeau-headless -p ecu-netsim`, and the
       release app for `--app`):
@@ -210,6 +211,7 @@ to the physical interface when Npcap is installed, otherwise to pcap replay.
 ## Checks
 
 ```
+npm run verify        # everything portable, incl. Rust tests (docs/TESTING.md)
 npm run ci            # typecheck + unit tests + color lint + ID lint + dependency check
 npm run test:e2e      # launches the real binary, asserts the UI is visible and streaming
 npm run test:e2e:release  # after build:portable — release exe, no vite, pcap fixture

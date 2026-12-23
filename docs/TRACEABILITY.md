@@ -400,7 +400,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | MO-002 | Verified | Live capture loads the system libpcap (`/usr/lib/libpcap.A.dylib`, in the dyld shared cache since macOS 11)… | `crates/radeau-livecap/src/ffi.rs` | `crates/radeau-livecap/src/ffi.rs`<br>`scripts/e2e-macos.mjs` |
 | MO-003 | Verified | Without read access to `/dev/bpf*` a live capture fails with a remedy that names Wireshark's ChmodBPF (the … | `crates/radeau-engine/src/deps.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.ts` | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-headless/tests/portability.rs`<br>`crates/radeau-livecap/src/lib.rs`<br>`src/runtime/dependencyDisplay.test.ts` |
 | MO-004 | Implemented | The web bundle targets the WKWebView of macOS 13 (Safari 16) besides Chromium; the app bundle declares macO… | `src-tauri/src/main.rs` | — |
-| MO-005 | Verified | CI builds the macOS app bundle and drives it: the desktop app replays the 5 s fixture with the example cata… | `src-tauri/src/main.rs` | `scripts/e2e-macos.mjs` |
+| MO-005 | Verified | A macOS check (`release-checks.yml`, started by hand) builds the app bundle and drives it: the desktop app … | `src-tauri/src/main.rs` | `scripts/e2e-macos.mjs` |
 | MO-006 | Implemented | Gatekeeper: the app and the helpers are ad-hoc signed (Apple Silicon refuses unsigned code), not notarized;… | `src-tauri/src/main.rs` | — |
 
 ## SRS_restbus.md
