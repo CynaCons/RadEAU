@@ -141,8 +141,6 @@ not-applicable`, read-only, never loading a capture driver as a side effect:
 |---|---|---|---|
 | `npcap` | `wpcap.dll` under `System32\Npcap`, file version; registry `HKLM\SOFTWARE\Npcap` (`AdminOnly` = 1 → `blocked`, detail names the installer option) | not-applicable | `https://npcap.com/#download` |
 | `libpcap` | not-applicable | `libpcap.so.1` / `.so.0.8` resolvable (`ldconfig -p` or library search), version from `pcap_lib_version` when loadable | distro package named in detail; `https://www.tcpdump.org/` |
-| `vxlapi` | `vxlapi64.dll` in the system search path or `%ProgramFiles%\Vector XL Driver Library`, file version; below the minimum the binding needs → `incompatible` | not-applicable | `https://www.vector.com/int/en/download/xl-driver-library/` |
-| `vector-driver` | registry `HKLM\SOFTWARE\Vector` driver package version when present | not-applicable | `https://vector.com/latest_driver` |
 
 `diagnostics_report() → string`: app version and build profile, OS, log path,
 the dependency rows, the interface list (once live capture lands), the last

@@ -18,14 +18,12 @@ const ALLOWED_STATUS = new Set([
 ]);
 
 describe("dependencyDisplay row model", () => {
-  it("browser fallback yields four not-applicable rows with honest detail", () => {
+  it("browser fallback yields two not-applicable rows with honest detail", () => {
     const rows = browserDependencyRows();
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.id)).toEqual([
       "npcap",
       "libpcap",
-      "vxlapi",
-      "vector-driver",
     ]);
     for (const row of rows) {
       expect(ALLOWED_STATUS.has(row.status)).toBe(true);

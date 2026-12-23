@@ -801,9 +801,8 @@ that cannot change while a session runs is disabled with a tooltip stating why
 — never silently ignored.
 
 **Dependencies group.** One row per optional runtime dependency a capture
-backend needs — Npcap (Windows live capture), libpcap (Linux live capture),
-the Vector XL Driver Library and Vector driver package (Vector VN interfaces,
-Windows). Each row carries: the dependency name and the sources it enables in
+backend needs — Npcap (Windows live capture) and libpcap (Linux and macOS
+live capture). Each row carries: the dependency name and the sources it enables in
 `text-secondary`; a small outlined status chip — `Installed · <version>`,
 `Missing`, `Incompatible · <version>` (below the minimum the backend needs),
 or `Blocked` (present but unusable, e.g. Npcap installed with driver access

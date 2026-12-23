@@ -57,9 +57,9 @@ describe("desktop browser fallbacks (v0.1.6)", () => {
     expect(typeof info.os).toBe("string");
   });
 
-  it("dependencyProbe returns four not-applicable rows", async () => {
+  it("dependencyProbe returns two not-applicable rows", async () => {
     const rows = await dependencyProbe();
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(2);
     for (const row of rows) {
       expect(row.status).toBe("not-applicable");
       expect(row.detail).toBe("desktop app only");

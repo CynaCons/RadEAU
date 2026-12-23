@@ -371,8 +371,7 @@ That produces `dist-portable/RadEAU-<version>-win64.zip` containing:
 **Prerequisites on the bench machine (Windows 10/11):** WebView2 (already on
 updated Windows) and [Npcap](https://npcap.com/#download) for live capture —
 leave **"Restrict Npcap driver's access to Administrators only"** unchecked.
-Vector VN hardware is not supported yet (planned); the Dependencies panel only
-reports whether the XL Driver Library and driver package are installed.
+Vector VN hardware is not supported.
 
 **First-run checklist:** unzip → double-click `radeau.exe` → **Settings ›
 Dependencies** (confirm Npcap) → **Settings › Interface** (Physical /

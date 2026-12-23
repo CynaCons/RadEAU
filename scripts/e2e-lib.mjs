@@ -245,7 +245,7 @@ export const OPEN_SETTINGS_SOURCE_SELECT_PROBE = `(() => {
 
 export const DEPS_PROBE = `(() => {
   const panel = document.querySelector('[data-testid="settings-dependencies-panel"]');
-  const ids = ["npcap", "libpcap", "vxlapi", "vector-driver"];
+  const ids = ["npcap", "libpcap"];
   const allowed = new Set([
     "Installed", "Missing", "Incompatible", "Blocked", "N/A",
   ]);
