@@ -2,6 +2,7 @@
 
 mod ffi;
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// CP-033: TCP (DoIP on 13400/3496, SOME/IP over TCP) and AVTP (0x22F0) were left
@@ -65,7 +66,7 @@ pub struct OpenError {
 impl OpenError {
     fn new(message: impl Into<String>, status: Option<i32>) -> Self {
         let message = message.into();
-        let remedy = remedy_for(&message, status).to_owned();
+        let remedy = remedy_for(&message, status).into_owned();
         Self { message, remedy }
     }
 
@@ -96,8 +97,21 @@ const NOT_INSTALLED: &str =
     "libpcap is not installed — install the libpcap package for this Linux distribution";
 #[cfg(windows)]
 const NPCAP_RESTRICTED: &str = "Npcap is restricted to administrators — reinstall Npcap without that option or run RadEAU as administrator";
+/// CP-045: the command that grants capture rights to this program. File
+/// capabilities do not survive the mount an AppImage runs from, so an
+/// AppImage is started with ambient capabilities instead. The command follows
+/// the sentence on its own line.
 #[cfg(target_os = "linux")]
-const LINUX_CAPS: &str = "run: sudo setcap cap_net_raw,cap_net_admin+eip <path to radeau>";
+fn linux_caps(appimage: Option<&str>, exe: &str) -> String {
+    match appimage {
+        Some(path) => format!(
+            "No permission to capture. Quit RadEAU, then start it with capture rights:\nsudo -E setpriv --reuid=$(id -u) --regid=$(id -g) --init-groups --inh-caps=+net_raw,+net_admin --ambient-caps=+net_raw,+net_admin \"{path}\""
+        ),
+        None => format!(
+            "No permission to capture. Grant it once, then start again:\nsudo setcap cap_net_raw,cap_net_admin+eip \"{exe}\""
+        ),
+    }
+}
 /// MO-003: macOS captures through /dev/bpf*, which only root may open until
 /// the access_bpf group (Wireshark's ChmodBPF package) grants it.
 #[cfg(target_os = "macos")]
@@ -105,7 +119,7 @@ const MACOS_BPF: &str = "no access to /dev/bpf* — install Wireshark's ChmodBPF
 const NOT_FOUND: &str = "interface not found — refresh the interface list";
 const BUSY: &str = "device is in use by another capture";
 
-fn remedy_for(message: &str, status: Option<i32>) -> &'static str {
+fn remedy_for(message: &str, status: Option<i32>) -> Cow<'static, str> {
     let lower = message.to_ascii_lowercase();
     if lower.contains("loader failed")
         || lower.contains("not installed")
@@ -113,17 +127,17 @@ fn remedy_for(message: &str, status: Option<i32>) -> &'static str {
         || lower.contains("cannot open shared object")
         || lower.contains("specified module could not be found")
     {
-        return NOT_INSTALLED;
+        return NOT_INSTALLED.into();
     }
     if lower.contains("no such device")
         || lower.contains("system cannot find the device")
         || lower.contains("device not found")
         || lower.contains("filename, directory name, or volume label syntax is incorrect")
     {
-        return NOT_FOUND;
+        return NOT_FOUND.into();
     }
     if lower.contains("busy") || lower.contains("in use by another") {
-        return BUSY;
+        return BUSY.into();
     }
     #[cfg(windows)]
     if lower.contains("restricted access")
@@ -131,14 +145,17 @@ fn remedy_for(message: &str, status: Option<i32>) -> &'static str {
         || lower.contains("access denied")
         || lower.contains("administrator")
     {
-        return NPCAP_RESTRICTED;
+        return NPCAP_RESTRICTED.into();
     }
     #[cfg(target_os = "linux")]
     if status == Some(ffi::PCAP_ERROR_PERM_DENIED)
         || lower.contains("operation not permitted")
         || lower.contains("permission denied")
     {
-        return LINUX_CAPS;
+        let appimage = std::env::var("APPIMAGE").ok();
+        let exe =
+            std::env::current_exe().map_or_else(|_| "radeau".into(), |p| p.display().to_string());
+        return linux_caps(appimage.as_deref(), &exe).into();
     }
     #[cfg(target_os = "macos")]
     if status == Some(ffi::PCAP_ERROR_PERM_DENIED)
@@ -146,16 +163,16 @@ fn remedy_for(message: &str, status: Option<i32>) -> &'static str {
         || lower.contains("permission denied")
         || lower.contains("/dev/bpf")
     {
-        return MACOS_BPF;
+        return MACOS_BPF.into();
     }
     let _ = status;
-    "live capture could not be opened — check the interface and capture-driver diagnostics"
+    "live capture could not be opened — check the interface and capture-driver diagnostics".into()
 }
 
 /// Maps a runtime libpcap diagnostic to the same actionable text used while
 /// opening a device.
 pub fn capture_error_remedy(message: &str) -> String {
-    remedy_for(message, None).to_owned()
+    remedy_for(message, None).into_owned()
 }
 
 pub fn library_version() -> Result<String, String> {
@@ -302,9 +319,9 @@ mod tests {
         #[cfg(windows)]
         assert_eq!(remedy_for("Restricted access", None), NPCAP_RESTRICTED);
         #[cfg(target_os = "linux")]
-        assert_eq!(
-            remedy_for("Operation not permitted", Some(ffi::PCAP_ERROR_PERM_DENIED)),
-            LINUX_CAPS
+        assert!(
+            remedy_for("Operation not permitted", Some(ffi::PCAP_ERROR_PERM_DENIED))
+                .contains("cap_net_raw")
         );
         // MO-003: the BPF permission failure names ChmodBPF or sudo.
         #[cfg(target_os = "macos")]
@@ -518,5 +535,24 @@ mod tests {
             }
         }
         panic!("no loopback packet received within 2 seconds");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod caps_tests {
+    use super::*;
+
+    #[test]
+    fn the_capture_rights_command_names_this_program_cp_045() {
+        let tarball = linux_caps(None, "/opt/radeau/radeau");
+        assert!(
+            tarball.ends_with("\nsudo setcap cap_net_raw,cap_net_admin+eip \"/opt/radeau/radeau\"")
+        );
+        let image = linux_caps(
+            Some("/home/u/RadEAU.AppImage"),
+            "/tmp/.mount_x/usr/bin/radeau",
+        );
+        assert!(image.contains("--ambient-caps=+net_raw,+net_admin \"/home/u/RadEAU.AppImage\""));
+        assert!(!image.contains("setcap") && !image.contains(".mount_"));
     }
 }

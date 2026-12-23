@@ -185,20 +185,20 @@ impl Source {
                 }
             }
             SourceSpec::Sim { addr } if addr.trim().is_empty() => {
-                Err("sim addr must not be empty".into())
+                Err("Enter the simulator address in Settings.".into())
             }
             SourceSpec::Sim { addr } => Ok(Self::Sim(SimSource::new(addr.clone()))),
             SourceSpec::Pcap { path, pace } => {
                 Ok(Self::Pcap(PcapSource::open(path, pace, replay)?))
             }
             SourceSpec::PcapStream { addr } if addr.trim().is_empty() => {
-                Err("pcap stream addr must not be empty".into())
+                Err("Enter the pcap stream address in Settings.".into())
             }
             SourceSpec::PcapStream { addr } => {
                 Ok(Self::PcapStream(PcapStreamSource::connect(addr)?))
             }
             SourceSpec::Live { interface_id, .. } if interface_id.trim().is_empty() => {
-                Err("live interfaceId must not be empty".into())
+                Err("No network interface is chosen. Pick one in Settings › Interface.".into())
             }
             SourceSpec::Live {
                 interface_id,
@@ -208,10 +208,10 @@ impl Source {
                 filter.as_deref(),
             )?)),
             SourceSpec::Remote { address, .. } if address.trim().is_empty() => {
-                Err("remote relay address must not be empty".into())
+                Err("Enter the relay address in Settings.".into())
             }
             SourceSpec::Remote { interface, .. } if interface.trim().is_empty() => {
-                Err("remote interface must not be empty".into())
+                Err("Choose the relay's network interface in Settings.".into())
             }
             SourceSpec::Remote {
                 address,
@@ -1272,18 +1272,18 @@ mod tests {
     fn source_open_rejects_invalid_specs() {
         assert_eq!(
             source_open_err(SourceSpec::Sim { addr: " ".into() }),
-            "sim addr must not be empty"
+            "Enter the simulator address in Settings."
         );
         assert_eq!(
             source_open_err(SourceSpec::PcapStream { addr: "".into() }),
-            "pcap stream addr must not be empty"
+            "Enter the pcap stream address in Settings."
         );
         assert_eq!(
             source_open_err(SourceSpec::Live {
                 interface_id: "\t".into(),
                 filter: None,
             }),
-            "live interfaceId must not be empty"
+            "No network interface is chosen. Pick one in Settings › Interface."
         );
         assert_eq!(source_open_err(SourceSpec::Stub), "no link available");
         assert!(source_open_err(SourceSpec::Pcap {

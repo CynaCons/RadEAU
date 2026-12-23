@@ -10,7 +10,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
-| VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43), 044 (v0.1.68) | 045 |
+| VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43), 044 (v0.1.68), 045 (v0.1.99) | 046 |
 | GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 (v0.1.45), 020–021 (v0.1.50), 022–023 (v0.1.71), 024 (v0.1.72), 025 (v0.1.73), 026 (v0.1.77) | 027 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004, 005 (v0.1.73) | 006 |
@@ -24,7 +24,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006, 007–008 (v0.1.81) | 009 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023, 024 reserved (v0.1.44), 025–026 (v0.1.45), 027–028 reserved (v0.1.59), 029 (v0.1.99) | 030 |
-| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 (v0.1.60), 044 (v0.1.69) | 045 |
+| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 (v0.1.60), 044 (v0.1.69), 045 (v0.1.99) | 046 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–028, 029 (v0.1.45), 030–032 reserved (v0.1.65), 033–035 (v0.1.66), 036–037 (v0.1.81) | 038 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |

@@ -415,7 +415,7 @@ export function SettingsView() {
             </TextField>
           </DisabledReason>
           {session.lastError ? (
-            <Alert severity="error" data-testid="settings-start-error">
+            <Alert severity="error" data-testid="settings-start-error" sx={{ whiteSpace: "pre-wrap" }}>
               {session.lastError}
             </Alert>
           ) : null}
