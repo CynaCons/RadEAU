@@ -782,19 +782,16 @@ title and a 14 px `text-secondary` sentence explaining what the group is for —
 the subtitle is mandatory. Groups: **Interface** (capture-source select — dev
 generator, simulator link, physical NIC when available — with the selected
 source's address field; this is the ONLY place the interface is chosen, per
-§4.3), **Dependencies** (runtime dependencies of the
-capture backends, detected — see below), **Performance** (refresh-rate select with three discrete options,
-low-overhead switch), **Automation** (port, bind host, token, allowlist),
-**Diagnostics** (collection switches, thresholds, read-only reports),
-**Memory** (reclaim controls, anything destructive behind a confirmation
-dialog).
+§4.3), **Dependencies** (runtime dependencies of the capture backends,
+detected — see below), **Performance** (maximum frame rate), **Saved
+settings**, **Automation** (whether remote clients may use diagnostics),
+**Diagnostics** (the diagnostic report and the log path).
 
 A capture that fails to start (source rejected, link refused, dependency
 missing) renders the rejection message verbatim as an inline `error` alert
-beneath the Interface source select — never swallowed. Groups whose core has
-not landed (Performance, Automation, Diagnostics collection, Memory) render
-their controls disabled with a caption naming the arriving version — never as
-live-looking controls that do nothing (§1 principle 5).
+beneath the Interface source select — never swallowed. A control, group or
+page is shown only when what it controls exists: no disabled placeholder and
+no "arrives in version …" caption (VU-048, §1 principle 5).
 
 Every control is the small variant; every switch with a consequence carries a
 12 px caption indented 32 px beneath it; read-only diagnostic text uses a
@@ -1135,3 +1132,4 @@ afford it.
 | VU-045 | A Start that fails says so in every view: a banner under the app bar gives the reason and the next step, with Copy command when the step is a command, Open Settings and Dismiss; an empty source field is named in plain words | Must | Verified | Vitest `StartErrorBanner.test.tsx`; checked in the running app |
 | VU-046 | The window opens inside the screen: on a work area smaller than 1440 × 900 it takes the work area, centred, and lowers its smallest size to match | Must | Verified | Cargo `the_window_fits_the_work_area_vu_046`; checked in the running app at 1366 × 768 |
 | VU-047 | The Interface field's label stays above its `Select an interface` text | Must | Implemented | Checked in the running app |
+| VU-048 | Nothing in the UI stands for a feature that does not exist: no switch without an effect, no empty page, no disabled placeholder, no "arrives vX" caption | Must | Verified | Render tests of Settings, Simulation and the replay bar find none of the removed controls and no "arrives"; checked in the running app |

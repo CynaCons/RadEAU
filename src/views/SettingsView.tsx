@@ -1,8 +1,7 @@
 /**
  * Settings view (SRS_visual_ui.md §5.7): Interface is the only place the
- * capture source is chosen; Dependencies and Diagnostics are live probes;
- * groups whose core has not landed render disabled with a caption naming
- * the arriving version.
+ * capture source is chosen; Dependencies and Diagnostics are live probes.
+ * Nothing is shown for a feature that does not exist (VU-048).
  */
 
 import {
@@ -24,10 +23,8 @@ import {
 import BugReportIcon from "@mui/icons-material/BugReport";
 import CodeIcon from "@mui/icons-material/Code";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import ExtensionIcon from "@mui/icons-material/Extension";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
-import MemoryIcon from "@mui/icons-material/Memory";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SettingsEthernetIcon from "@mui/icons-material/SettingsEthernet";
@@ -81,13 +78,6 @@ import { RemoteCaptureFields } from "./RemoteCaptureFields";
 import { CanCaptureFields } from "./CanCaptureFields";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
-
-// ── Local state for groups not yet wired to the core (PRD §6). ──
-
-const MEMORY_POOLS = [
-  { id: "ring", label: "Ring buffers — —" },
-  { id: "decode", label: "Decode cache — —" },
-];
 
 const MONO_SX = {
   fontFamily: "var(--font-mono)",
@@ -716,14 +706,6 @@ export function SettingsView() {
               </MenuItem>
             ))}
           </TextField>
-          <SwitchRow
-            label="Low-overhead mode"
-            caption="arrives v0.8"
-            checked={false}
-            onChange={() => {}}
-            testId="settings-low-overhead-switch"
-            disabled
-          />
         </Stack>
       </RaisedPanel>
 
@@ -732,7 +714,7 @@ export function SettingsView() {
       <RaisedPanel
         icon={<CodeIcon sx={{ color: "var(--accent-secondary)" }} />}
         title="Automation"
-        subtitle="Configures the local server that external test scripts connect to."
+        subtitle="Controls what clients of the local automation server may do."
         testId="settings-automation-panel"
       >
         <Stack spacing={2}>
@@ -747,72 +729,16 @@ export function SettingsView() {
             testId="settings-allow-remote-diagnostics"
             disabled={!isDesktop()}
           />
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>arrives v0.7</Typography>
-          <Stack direction="row" spacing={2}>
-            <TextField
-              size="small"
-              label="Port"
-              value=""
-              disabled
-              sx={{ width: 96 }}
-              inputProps={{ sx: MONO_SX }}
-              data-testid="settings-automation-port-field"
-            />
-            <TextField
-              size="small"
-              label="Bind host"
-              value=""
-              disabled
-              sx={{ width: 160 }}
-              inputProps={{ sx: MONO_SX }}
-              data-testid="settings-automation-host-field"
-            />
-            <TextField
-              size="small"
-              fullWidth
-              label="Access token"
-              value=""
-              disabled
-              inputProps={{ sx: MONO_SX }}
-              data-testid="settings-automation-token-field"
-            />
-          </Stack>
-          <TextField
-            size="small"
-            fullWidth
-            label="Client allowlist"
-            value=""
-            disabled
-            helperText="arrives v0.7"
-            inputProps={{ sx: MONO_SX }}
-            data-testid="settings-automation-allowlist-field"
-          />
         </Stack>
       </RaisedPanel>
 
       <RaisedPanel
         icon={<BugReportIcon sx={{ color: "var(--warning)" }} />}
         title="Diagnostics"
-        subtitle="Controls what the tool records about itself and exposes the resulting report."
+        subtitle="The diagnostic report and the log file."
         testId="settings-diagnostics-panel"
       >
         <Stack spacing={2}>
-          <SwitchRow
-            label="Collect frame statistics"
-            caption="arrives v0.6"
-            checked={false}
-            onChange={() => {}}
-            testId="settings-collect-stats-switch"
-            disabled
-          />
-          <SwitchRow
-            label="Log SD state transitions"
-            caption="arrives v0.6"
-            checked={false}
-            onChange={() => {}}
-            testId="settings-log-sd-switch"
-            disabled
-          />
           <Box>
             <Stack direction="row" alignItems="center" justifyContent="space-between">
               <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
@@ -873,45 +799,6 @@ export function SettingsView() {
           >
             Log path: {appLogPath || "—"}
           </Typography>
-        </Stack>
-      </RaisedPanel>
-
-      <RaisedPanel
-        icon={<MemoryIcon sx={{ color: "var(--success)" }} />}
-        title="Memory"
-        subtitle="Reports buffer usage and releases history that is no longer needed."
-        testId="settings-memory-panel"
-      >
-        <Stack spacing={2}>
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>arrives v0.8</Typography>
-          <Stack direction="row" spacing={1}>
-            {MEMORY_POOLS.map((p) => (
-              <Chip
-                key={p.id}
-                size="small"
-                variant="outlined"
-                icon={<MemoryIcon />}
-                label={p.label}
-                sx={{ "& .MuiChip-label": { ...MONO_SX, fontSize: 12 } }}
-                data-testid={`settings-memory-chip-${p.id}`}
-              />
-            ))}
-          </Stack>
-          <Box>
-            <Button
-              size="small"
-              variant="outlined"
-              color="error"
-              startIcon={<DeleteSweepIcon />}
-              disabled
-              data-testid="settings-reclaim-btn"
-            >
-              Reclaim memory
-            </Button>
-            <Typography sx={{ fontSize: 12, color: "text.secondary", mt: 0.5 }}>
-              arrives v0.8
-            </Typography>
-          </Box>
         </Stack>
       </RaisedPanel>
     </Stack>
