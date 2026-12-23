@@ -641,17 +641,12 @@ JSONL (SRS_capture CP-024).
 A secondary navigation rail plus a content pane, reusing the primary rail's
 65 / 240 px geometry, tooltip-when-collapsed rule and 1 px right border so the
 two read as one system. Its header pairs a 20 px / 500 `text-secondary` title
-with a chevron above a divider; four entries cover node simulation, signal
-simulation, frame generation and stored presets. The content pane scrolls
+with a chevron above a divider; two entries: the Rest-bus page (SRS_restbus
+RB-017) and the Presets page (RB-024). The content pane scrolls
 independently at 24 px padding. Signal value controls pair a slider with a
 numeric field, the field authoritative and the slider a coarse input; slider
 value tooltips are prohibited and the thumb, track and rail carry no
 transitions (§8).
-
-Until the simulation core lands (v0.7) the view keeps its secondary rail and
-shows an honest empty state per entry ("node simulation arrives v0.7", and so
-on) — no mock signal controls that do nothing (§1 principle 5). The Rest-bus
-page (SRS_restbus RB-017) and the Presets page (RB-024) are live.
 
 ### 5.5 Automation
 
