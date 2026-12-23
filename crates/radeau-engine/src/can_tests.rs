@@ -227,6 +227,7 @@ fn cn_020_dbc_files_load_beside_the_arxml_and_come_back() {
     let catalog = CatalogState::default();
     let import = |path: String| {
         catalog.import_blocking(ImportParams {
+            paths: None,
             path: Some(path),
             text: None,
         })
@@ -282,6 +283,7 @@ fn cn_030_can_signals_are_plotted_and_decoded_like_someip() {
     let catalog = CatalogState::default();
     catalog
         .import_blocking(ImportParams {
+            paths: None,
             path: Some(can_fixture("vehicle-chassis.dbc")),
             text: None,
         })

@@ -13,7 +13,9 @@ mod dbc;
 mod signal_based;
 pub use dbc::{decode_dbc_text, from_dbc_bytes};
 
-pub const MAX_ARXML_BYTES: usize = 64 * 1024 * 1024;
+/// SP-038: the largest single ARXML, and the largest set imported together.
+pub const MAX_ARXML_BYTES: usize = 256 * 1024 * 1024;
+pub const MAX_ARXML_TOTAL_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -1973,13 +1975,46 @@ fn apply_e2e(signals: &mut Vec<Signal>, e2e: &E2eProtection) {
 }
 
 pub fn from_arxml_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
-    if bytes.len() > MAX_ARXML_BYTES {
+    check_size(bytes.len(), "ARXML")?;
+    from_arxml(&decode_xml_text(bytes)?)
+}
+
+/// SP-038: several ARXML files of one delivery as one description, so a
+/// reference in one file finds its target in another. Errors name the file.
+pub fn from_arxml_files(
+    files: &[(&str, &[u8])],
+) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
+    let total: usize = files.iter().map(|(_, b)| b.len()).sum();
+    if total > MAX_ARXML_TOTAL_BYTES {
         return Err(ImportError::new(format!(
-            "ARXML exceeds 64 MiB limit ({} bytes)",
-            bytes.len()
+            "these files are {} MiB together; the limit is {} MiB",
+            total >> 20,
+            MAX_ARXML_TOTAL_BYTES >> 20
         )));
     }
-    from_arxml(&decode_xml_text(bytes)?)
+    let mut root: Option<Node> = None;
+    for (name, bytes) in files {
+        let tree = check_size(bytes.len(), name)
+            .and_then(|()| decode_xml_text(bytes))
+            .and_then(|xml| parse_tree(&xml))
+            .map_err(|e| ImportError::new(format!("{name}: {}", e.message)))?;
+        match root.as_mut() {
+            Some(first) => first.children.extend(tree.children),
+            None => root = Some(tree),
+        }
+    }
+    from_tree(&root.ok_or_else(|| ImportError::new("no ARXML file given"))?)
+}
+
+fn check_size(len: usize, what: &str) -> Result<(), ImportError> {
+    if len > MAX_ARXML_BYTES {
+        return Err(ImportError::new(format!(
+            "{what} is {} MiB; the limit for one file is {} MiB",
+            len.div_ceil(1 << 20),
+            MAX_ARXML_BYTES >> 20
+        )));
+    }
+    Ok(())
 }
 
 /// XML bytes to text: UTF-16 LE/BE by byte-order mark, else UTF-8 (BOM skipped).
@@ -2060,11 +2095,12 @@ fn match_proto<'p>(
 }
 
 pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
-    if xml.len() > MAX_ARXML_BYTES {
-        return Err(ImportError::new("ARXML exceeds 64 MiB limit"));
-    }
-    let root = parse_tree(xml)?;
-    let idx = Index::new(&root);
+    check_size(xml.len(), "ARXML")?;
+    from_tree(&parse_tree(xml)?)
+}
+
+fn from_tree(root: &Node) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
+    let idx = Index::new(root);
     let mut ds = Vec::new();
     let mut markers = Vec::new();
     for marker in [
@@ -2074,7 +2110,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         "I-SIGNAL-I-PDU",
     ] {
         let mut v = Vec::new();
-        all(&root, marker, &mut v);
+        all(root, marker, &mut v);
         if let Some(n) = v.first() {
             diag(
                 &mut markers,
@@ -2089,7 +2125,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     let mut bases: HashMap<String, Option<Prim>> = HashMap::new();
     let mut compus: HashMap<String, Compu> = HashMap::new();
     let mut nodes = Vec::new();
-    all(&root, "COMPU-METHOD", &mut nodes);
+    all(root, "COMPU-METHOD", &mut nodes);
     for n in nodes {
         let c = parse_compu(n, &idx, &mut ds);
         compus.insert(n.path.clone(), c);
@@ -2107,7 +2143,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     // the data type mapping sets.
     let mut maps: HashMap<String, String> = HashMap::new();
     nodes = Vec::new();
-    all(&root, "DATA-TYPE-MAP", &mut nodes);
+    all(root, "DATA-TYPE-MAP", &mut nodes);
     for n in nodes {
         if let (Some(a), Some(i)) = (
             text(n, "APPLICATION-DATA-TYPE-REF"),
@@ -2120,7 +2156,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     }
     let mut interfaces: HashMap<String, Vec<Proto>> = HashMap::new();
     nodes = Vec::new();
-    all(&root, "SERVICE-INTERFACE", &mut nodes);
+    all(root, "SERVICE-INTERFACE", &mut nodes);
     for n in nodes {
         let mut p = Vec::new();
         if let Some(es) = child(n, "EVENTS") {
@@ -2157,7 +2193,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     let mut sers: HashMap<String, Serialization> = HashMap::new();
     // The adaptive schema names them AP-SOMEIP-TRANSFORMATION-PROPS, the
     // classic one SOMEIP-TRANSFORMATION-PROPS.
-    let mut stack = vec![&root];
+    let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         stack.extend(n.children.iter());
         if n.name.ends_with("SOMEIP-TRANSFORMATION-PROPS") {
@@ -2165,7 +2201,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         }
     }
     let mut ser_of: HashMap<String, Serialization> = HashMap::new();
-    let mut stack = vec![&root];
+    let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         stack.extend(n.children.iter());
         if !n
@@ -2206,7 +2242,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     let e2e = e2e_protections(&root, &idx, &mut ds);
     let mut instances = HashMap::new();
     nodes = Vec::new();
-    all(&root, "PROVIDED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
+    all(root, "PROVIDED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
     for n in nodes {
         if let (Some(r), Some(id)) = (
             text(n, "SERVICE-INTERFACE-DEPLOYMENT-REF"),
@@ -2227,7 +2263,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     // A consumer-side extract only requires the service: take that instance
     // id unless a provided instance names one (ANY / 0xFFFF is no id).
     nodes = Vec::new();
-    all(&root, "REQUIRED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
+    all(root, "REQUIRED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
     for n in nodes {
         if let (Some(r), Some(id)) = (
             text(n, "SERVICE-INTERFACE-DEPLOYMENT-REF"),
@@ -2243,7 +2279,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     let mut services = Vec::new();
     let mut signal_based_used = false;
     nodes = Vec::new();
-    all(&root, "SOMEIP-SERVICE-INTERFACE-DEPLOYMENT", &mut nodes);
+    all(root, "SOMEIP-SERVICE-INTERFACE-DEPLOYMENT", &mut nodes);
     for n in nodes {
         if text(n, "SERVICE-INTERFACE-ID")
             .and_then(|x| parse_num(&x))
@@ -2518,10 +2554,7 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
     ds.retain(|d| seen.insert((d.severity as u8, d.path.clone(), d.message.clone())));
     if services.is_empty() {
         markers.extend(ds);
-        return Err(ImportError::with_diagnostics(
-            "ARXML import yielded zero services",
-            markers,
-        ));
+        return Err(ImportError::with_diagnostics(no_services(root), markers));
     }
     // A full system extract may carry classic sections without SOME/IP PDU
     // routes next to the services; that is only fatal when no service was
@@ -2537,6 +2570,23 @@ pub fn from_arxml(xml: &str) -> Result<(Catalog, Vec<Diagnostic>), ImportError> 
         },
         ds,
     ))
+}
+
+/// SP-039: why a description gives nothing, in words that name the next step.
+fn no_services(root: &Node) -> &'static str {
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if matches!(
+            n.name.as_str(),
+            "CAN-CLUSTER" | "CAN-FRAME" | "CAN-FRAME-TRIGGERING"
+        ) {
+            return "No Ethernet (SOME/IP) services: this file describes a CAN network. \
+                    RadEAU reads CAN from a DBC file, so import the DBC instead.";
+        }
+        stack.extend(n.children.iter());
+    }
+    "No SOME/IP services found. RadEAU reads service deployments; if the delivery is \
+     split into several ARXML files, select them all together."
 }
 
 /// Reads `b` as an unsigned integer in `order`.
@@ -4238,5 +4288,68 @@ mod variable_size_tests {
         assert_eq!(json["steps"][0]["op"], "fixed");
         assert_eq!(json["steps"][1]["op"], "element");
         assert_eq!(json["steps"][1]["lenSize"], 2);
+    }
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use super::*;
+
+    const FIXTURE: &str = include_str!("../../../catalog/sensor-fusion.arxml");
+
+    /// The fixture as two files: its top packages dealt out between them.
+    fn split() -> (String, String) {
+        let root = parse_tree(FIXTURE).expect("fixture");
+        let count = root.children.iter().flat_map(|c| &c.children).count();
+        assert!(count >= 2, "the fixture needs two top packages");
+        let start = FIXTURE.find("<AR-PACKAGES>").expect("packages") + "<AR-PACKAGES>".len();
+        let end = FIXTURE.rfind("</AR-PACKAGES>").expect("packages");
+        let body = &FIXTURE[start..end];
+        // The second top-level package starts after the first one closes.
+        let mut depth = 0;
+        let mut cut = 0;
+        let mut at = 0;
+        while let Some(i) = body[at..].find("AR-PACKAGE>") {
+            let i = at + i;
+            if body[..i].ends_with("</") {
+                depth -= 1;
+                if depth == 0 {
+                    cut = i + "AR-PACKAGE>".len();
+                    break;
+                }
+            } else if body[..i].ends_with('<') {
+                depth += 1;
+            }
+            at = i + "AR-PACKAGE>".len();
+        }
+        let wrap = |part: &str| format!("{}{part}{}", &FIXTURE[..start], &FIXTURE[end..]);
+        (wrap(&body[..cut]), wrap(&body[cut..]))
+    }
+
+    #[test]
+    fn files_imported_together_resolve_across_each_other_sp_038() {
+        let (whole, _) = from_arxml(FIXTURE).expect("whole");
+        let (a, b) = split();
+        let files = [("a.arxml", a.as_bytes()), ("b.arxml", b.as_bytes())];
+        let (merged, _) = from_arxml_files(&files).expect("together");
+        assert_eq!(merged, whole);
+        let apart = [from_arxml(&a), from_arxml(&b)]
+            .into_iter()
+            .filter_map(Result::ok)
+            .any(|(c, _)| c == whole);
+        assert!(!apart, "neither half is the whole description");
+    }
+
+    #[test]
+    fn a_can_description_is_refused_in_plain_words_sp_039() {
+        let can = r#"<AUTOSAR><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>P</SHORT-NAME>
+            <ELEMENTS><CAN-CLUSTER><SHORT-NAME>Body</SHORT-NAME></CAN-CLUSTER></ELEMENTS>
+            </AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#;
+        let e = from_arxml(can).expect_err("no services");
+        assert!(
+            e.message.contains("describes a CAN network"),
+            "{}",
+            e.message
+        );
     }
 }

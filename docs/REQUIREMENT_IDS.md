@@ -10,7 +10,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 
 | Prefix | Area | Owning document | Allocated | Next free |
 |---|---|---|---|---|
-| VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43), 044 (v0.1.68), 045 (v0.1.99) | 046 |
+| VU- | Visual and UI | SRS_visual_ui.md | 001–032, 033–036 reserved (v0.1.36), 037 (v0.1.40), 038–043 reserved (v0.1.42, v0.1.43), 044 (v0.1.68), 045–046 (v0.1.99) | 047 |
 | GR- | Graphing / engines | SRS_graphing.md | 001–018, 019 (v0.1.45), 020–021 (v0.1.50), 022–023 (v0.1.71), 024 (v0.1.72), 025 (v0.1.73), 026 (v0.1.77) | 027 |
 | ZM- | Zoom / interaction | SRS_graphing.md | 001–003 | 004 |
 | AS- | Autoscale | SRS_graphing.md | 001–004, 005 (v0.1.73) | 006 |
@@ -18,7 +18,7 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | MG- | Multi-pane graphing | SRS_graphing.md | 001–005, 006 (v0.1.49) | 007 |
 | FF- | FFT view | SRS_graphing.md | 001–005 | 006 |
 | PF- | Streaming / performance | SRS_streaming.md | 001–005, 006–007 (v0.1.64) | 008 |
-| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 (v0.1.58), 037 (v0.1.74) | 038 |
+| SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 (v0.1.58), 037 (v0.1.74), 038–039 (v0.1.99) | 040 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
 | PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006, 007–008 (v0.1.81) | 009 |
