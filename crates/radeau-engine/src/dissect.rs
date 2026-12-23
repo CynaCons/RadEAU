@@ -2845,6 +2845,7 @@ mod tests {
             vlan: -1,
             payload_off: 0,
             rc: -1,
+            more: None,
         }
     }
 

@@ -621,6 +621,7 @@ mod tests {
                     vlan: -1,
                     payload_off: 42,
                     rc: -1,
+                    more: None,
                 },
                 vec![0; 64],
             );
@@ -950,6 +951,7 @@ mod tests {
             vlan: -1,
             payload_off: 42,
             rc: -1,
+            more: None,
         };
         (frame, wire)
     }

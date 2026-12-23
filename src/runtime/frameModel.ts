@@ -151,6 +151,8 @@ export interface TraceFrame {
   rc: number;
   /** CN-010: CAN channel number; absent or 0 for Ethernet. */
   ch?: number;
+  /** SP-040: this packet as each of its later messages, for names and filters. */
+  more?: readonly TraceFrame[];
 }
 
 /** The one batched frame event shape — arrays of primitives, never row objects. */
@@ -190,6 +192,8 @@ export interface FrameBatchRaw {
   rc?: number[];
   /** CN-010: CAN channel (older cores send none). */
   ch?: number[];
+  /** SP-040: rows with further messages: `[row, [[p, sv, m, ty, se, rc]]]`. */
+  x?: [number, number[][]][];
 }
 
 /** CN-005: a CAN channel's name, delivered by `capture:session`. */
@@ -1320,7 +1324,7 @@ export function projectRow(
   const name =
     isCan && (ty & CAN_TY_KIND_MASK) !== CAN_TY_ERROR ? canMessageName(ch, sv, m) : display.name;
 
-  return {
+  const row: TraceFrame = {
     id: idx,
     tS: t,
     time: t.toFixed(4),
@@ -1353,4 +1357,27 @@ export function projectRow(
     rc,
     ch,
   };
+  const extra = batch.x?.find(([at]) => at === k)?.[1];
+  if (extra !== undefined) {
+    // Each sibling is a copy of the row before it has any of its own.
+    const packet = { ...row };
+    row.more = extra.map(([p = 0, sv2 = 0, m2 = 0, ty2 = 0, se2 = -1, rc2 = -1]) => {
+      const d = classDisplay(p, sv2, m2, ty2, se2, sa, da, len, source, batch.pb[k]!);
+      return {
+        ...packet,
+        protocol: d.protocol,
+        serviceMethod: d.serviceMethod,
+        name: d.name,
+        type: d.type,
+        session: se2 < 0 ? "--" : String(se2),
+        proto: p,
+        sv: sv2,
+        m: m2,
+        ty: ty2,
+        se: se2,
+        rc: rc2,
+      };
+    });
+  }
+  return row;
 }

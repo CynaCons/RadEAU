@@ -2,7 +2,7 @@
 use crate::{
     codes::*,
     endpoints::{ipv4_u32, EndpointKey, EndpointTable},
-    frame::{Bus, BusKind, GenFrame, SNAP_LEN},
+    frame::{Bundled, Bus, BusKind, GenFrame, SNAP_LEN},
 };
 use radeau_proto::{
     arp, avtp, can, dhcp, dns, doip, eapol,
@@ -201,6 +201,7 @@ fn classify_can(bus: Bus, wire: &[u8], idx: u64, t_s: f64, dir: u8) -> GenFrame 
         vlan: -1,
         payload_off: 0,
         rc: -1,
+        more: None,
     };
     let Ok(frame) = can::parse(wire) else {
         return out;
@@ -272,6 +273,7 @@ pub fn classify_bus(
         vlan: -1,
         payload_off: 0,
         rc: -1,
+        more: None,
     }
 }
 
@@ -313,6 +315,7 @@ pub fn classify_captured(
         vlan: -1,
         payload_off: 0,
         rc: -1,
+        more: None,
     };
     let eth = match EthernetFrame::parse(frame) {
         Ok(e) => e,
@@ -347,6 +350,7 @@ pub fn classify_captured(
         vlan,
         payload_off: l2off as u16,
         rc: -1,
+        more: None,
     };
     match eth.ethertype {
         ethernet::ETHERTYPE_GPTP => {
@@ -422,7 +426,39 @@ pub fn classify_captured(
         }
         _ => base.src_ep = endpoints.assign(EndpointKey::Mac(src_mac)).0 as usize,
     }
+    if base.proto == PROTO_SOMEIP || base.proto == PROTO_SD {
+        base.more = bundled(frame.get(base.payload_off as usize..).unwrap_or_default());
+    }
     base
+}
+
+/// SP-040: the messages that follow the first one of `payload`, as far as
+/// whole, believable ones go.
+fn bundled(payload: &[u8]) -> Option<std::sync::Arc<[Bundled]>> {
+    let mut rest = payload.get(crate::someip_stream::someip_message_len(payload)?..)?;
+    let mut out = Vec::new();
+    while let Some(len) = crate::someip_stream::someip_message_len(rest) {
+        let (Some(whole), Ok((h, p))) = (rest.get(..len), someip::parse_cut(rest)) else {
+            break;
+        };
+        let p = &p[..p.len().min(whole.len() - someip::HEADER_LEN)];
+        let sd = h.service_id == someip::SD_SERVICE_ID && h.method_id == someip::SD_METHOD_ID;
+        out.push(Bundled {
+            proto: if sd { PROTO_SD } else { PROTO_SOMEIP },
+            svc: h.service_id,
+            method: h.method_id,
+            msg_type: if sd {
+                sd_ty(p)
+            } else {
+                someip_columns_ty(&h, p)
+            },
+            session: i32::from(h.session_id),
+            rc: i16::from(h.return_code),
+            len: len as u32,
+        });
+        rest = &rest[len..];
+    }
+    (!out.is_empty()).then(|| out.into())
 }
 
 fn classify_ipv4(

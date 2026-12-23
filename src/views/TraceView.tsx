@@ -682,7 +682,10 @@ function TraceRowCells({ f, context }: { f: TraceFrame; context: TraceTableConte
         {f.protocol}
       </td>
       <td style={MONO_RIGHT}>{f.serviceMethod}</td>
-      <td>{f.name}</td>
+      <td title={f.more ? [f, ...f.more].map((m) => `${m.name} · ${m.type}`).join("\n") : undefined}>
+        {f.name}
+        {f.more ? ` +${f.more.length} more` : ""}
+      </td>
       <td>{f.type}</td>
       <td style={MONO_RIGHT}>{f.session}</td>
       <td style={MONO_RIGHT}>{f.length}</td>

@@ -129,3 +129,48 @@ fn the_frame_ring_survives_a_panic_under_its_lock_tr_029() {
     assert!(panicked.is_err() && ring.is_poisoned());
     assert_eq!(crate::capture::lock_ring(&ring).len(), 0);
 }
+
+/// SP-040: every message of a datagram is matched and counted.
+#[test]
+fn bundled_someip_messages_are_each_matched_and_counted_sp_040() {
+    let message = |service: u16, session: u16| {
+        let mut m = Vec::new();
+        m.extend(service.to_be_bytes());
+        m.extend(0x8001u16.to_be_bytes());
+        m.extend(12u32.to_be_bytes());
+        m.extend([0, 0]);
+        m.extend(session.to_be_bytes());
+        m.extend([1, 1, 2, 0, 1, 2, 3, 4]);
+        m
+    };
+    let udp_payload = [message(0x1001, 1), message(0x1002, 2), message(0x1003, 3)].concat();
+    let mut wire = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 8, 0];
+    let total = (20 + 8 + udp_payload.len()) as u16;
+    wire.extend([0x45, 0]);
+    wire.extend(total.to_be_bytes());
+    wire.extend([0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2]);
+    wire.extend(30490u16.to_be_bytes());
+    wire.extend(30501u16.to_be_bytes());
+    wire.extend((total - 20).to_be_bytes());
+    wire.extend([0, 0]);
+    wire.extend(&udp_payload);
+
+    let mut endpoints = EndpointTable::default();
+    let frame = crate::classify::classify_frame(&wire, 0, 0.0, 1, &mut endpoints);
+    let row = crate::rows::frame_row(&frame, None);
+    assert_eq!(row.name, "Service 0x1001.0x8001");
+    let also: Vec<&str> = row.also.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(also, ["Service 0x1002.0x8001", "Service 0x1003.0x8001"]);
+
+    let filter = crate::filter_expr::parse("someip.service == 0x1003").expect("filter");
+    let text = crate::filter_expr::RowText { name: "", info: "" };
+    assert!(!filter.matches(&frame, &text));
+    assert!(frame.siblings().any(|m| filter.matches(&m, &text)));
+
+    let mut stats = crate::msgstats::MessageStats::default();
+    stats.observe(&frame, 1_000);
+    let result = stats
+        .query(&crate::msgstats::MessageStatsQuery::default(), Some(0))
+        .expect("query");
+    assert_eq!(result.total, 3);
+}

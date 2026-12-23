@@ -70,4 +70,40 @@ pub struct GenFrame {
     pub payload_off: u16,
     /// TR-027: SOME/IP (and SD) header return code, -1 for other classes.
     pub rc: i16,
+    /// SP-040: the SOME/IP messages after the first in the same packet.
+    pub more: Option<std::sync::Arc<[Bundled]>>,
+}
+
+/// SP-040: what a later message of a packet has of its own.
+#[derive(Debug, Clone, Copy)]
+pub struct Bundled {
+    pub proto: u8,
+    pub svc: u16,
+    pub method: u16,
+    pub msg_type: u8,
+    pub session: i32,
+    pub rc: i16,
+    /// The message's own length, header included.
+    pub len: u32,
+}
+
+impl GenFrame {
+    /// This frame as each of its later messages: what filters and message
+    /// statistics match besides the first.
+    pub fn siblings(&self) -> impl Iterator<Item = GenFrame> + '_ {
+        self.more
+            .iter()
+            .flat_map(|all| all.iter())
+            .map(|m| GenFrame {
+                proto: m.proto,
+                svc: m.svc,
+                method: m.method,
+                msg_type: m.msg_type,
+                session: m.session,
+                rc: m.rc,
+                wire_len: m.len,
+                more: None,
+                ..self.clone()
+            })
+    }
 }

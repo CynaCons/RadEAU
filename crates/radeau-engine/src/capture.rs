@@ -109,6 +109,9 @@ pub(crate) struct FrameBatch {
     rc: Vec<i16>,
     /// CN-010: CAN channel (0 for Ethernet).
     ch: Vec<u8>,
+    /// SP-040: rows with further messages, as `(row, [[p, sv, m, ty, se, rc]])`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    x: Vec<(usize, Vec<[i32; 6]>)>,
 }
 
 struct FrameAccumulator {
@@ -180,10 +183,24 @@ impl FrameBatch {
             po: Vec::with_capacity(cap),
             rc: Vec::with_capacity(cap),
             ch: Vec::with_capacity(cap),
+            x: Vec::new(),
         }
     }
 
     pub(crate) fn push(&mut self, f: &GenFrame) {
+        if let Some(more) = &f.more {
+            let messages = more.iter().map(|m| {
+                [
+                    i32::from(m.proto),
+                    i32::from(m.svc),
+                    i32::from(m.method),
+                    i32::from(m.msg_type),
+                    m.session,
+                    i32::from(m.rc),
+                ]
+            });
+            self.x.push((self.i.len(), messages.collect()));
+        }
         self.i.push(f.idx);
         self.t.push(f.t_s);
         self.d.push(f.dir);
@@ -1800,6 +1817,7 @@ mod tests {
             vlan: -1,
             payload_off: 14,
             rc: -1,
+            more: None,
         }
     }
 
@@ -1907,6 +1925,7 @@ mod tests {
                 vlan: -1,
                 payload_off: 42,
                 rc: -1,
+                more: None,
             },
             GenFrame {
                 bus: Default::default(),
@@ -1927,6 +1946,7 @@ mod tests {
                 vlan: 17,
                 payload_off: 42,
                 rc: -1,
+                more: None,
             },
             GenFrame {
                 bus: Default::default(),
@@ -1947,6 +1967,7 @@ mod tests {
                 vlan: -1,
                 payload_off: 14,
                 rc: -1,
+                more: None,
             },
         ];
         // PF-001: one frames:batch payload is columnar arrays, not row objects.
