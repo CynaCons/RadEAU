@@ -259,6 +259,33 @@ impl FrameRing {
         }
     }
 
+    fn decode_retained(
+        &self,
+        frame: &BufferedFrame,
+        catalog: Option<&radeau_catalog::Catalog>,
+    ) -> FrameDetail {
+        let mut detail = dissect_bus(
+            frame.frame.bus,
+            frame.idx,
+            frame.t_s,
+            &frame.wire,
+            frame.frame.wire_len as usize,
+            catalog,
+        );
+        if crate::someip_stream::SomeIpStreams::wants(&frame.frame) {
+            // SP-033, SP-034: what this frame does to the messages in
+            // flight needs the frames before it.
+            let prior = self.lookback(frame.idx, frame.t_s);
+            crate::someip_stream::annotate(
+                &mut detail,
+                prior.iter().map(|f| (f.idx, f.t_s, f.wire.as_slice())),
+                &frame.wire,
+                catalog,
+            );
+        }
+        detail
+    }
+
     pub fn detail(
         &self,
         idx: u64,
@@ -273,32 +300,28 @@ impl FrameRing {
         });
         let found = by_position.or_else(|| self.frames.iter().find(|frame| frame.idx == idx));
         if let Some(frame) = found {
-            let mut detail = dissect_bus(
-                frame.frame.bus,
-                frame.idx,
-                frame.t_s,
-                &frame.wire,
-                frame.frame.wire_len as usize,
-                catalog,
-            );
-            if crate::someip_stream::SomeIpStreams::wants(&frame.frame) {
-                // SP-033, SP-034: what this frame does to the messages in
-                // flight needs the frames before it.
-                let prior = self.lookback(frame.idx, frame.t_s);
-                crate::someip_stream::annotate(
-                    &mut detail,
-                    prior.iter().map(|f| (f.idx, f.t_s, f.wire.as_slice())),
-                    &frame.wire,
-                    catalog,
-                );
-            }
-            return Ok(detail);
+            // PT-012: a decoder fault costs this frame its decode, never
+            // the buffer it is in.
+            let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                self.decode_retained(frame, catalog)
+            }));
+            return Ok(decoded.unwrap_or_else(|_| undecodable(frame)));
         }
         match self.greatest_seen {
             Some(seen) if idx <= seen => Err("frame no longer buffered".into()),
             _ => Err("unknown frame".into()),
         }
     }
+}
+
+/// PT-012: what a frame shows when its decoder failed: its bytes.
+fn undecodable(frame: &BufferedFrame) -> FrameDetail {
+    let layer = FrameLayer {
+        protocol: "Not decoded".into(),
+        summary: "the decoder failed on this frame; its bytes are below".into(),
+        fields: Vec::new(),
+    };
+    detail(frame.idx, frame.t_s, &frame.wire, 0, vec![layer])
 }
 
 fn field(name: &str, value: String, offset: usize, len: usize) -> FrameField {
