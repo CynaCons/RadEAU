@@ -11,7 +11,7 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 
 **Nothing half-finished on screen.**
 
-- **Removed (VU-048).** The Transmit-only switch, the empty Node and Signal simulation pages, the greyed-out "arrives v0.x" settings, the Fast analysis switch and the Vector dependency rows.
+- **Removed (VU-048).** The Transmit-only switch, the empty Node and Signal simulation pages, the greyed-out "arrives v0.x" settings, the Fast analysis switch and the dependency rows for a vendor driver RadEAU does not use.
 - **Live Trace (TR-004).** Sequential mode follows new frames on Linux, and Jump to newest brings you back after scrolling up.
 - **Opened files (CP-048).** The CAN, SD, PTP and Network pages read the listed file, and nothing from the previous source stays on screen.
 - **No more false gaps (AN-003).** Messages sent together in one packet no longer make every regular interval a gap.
