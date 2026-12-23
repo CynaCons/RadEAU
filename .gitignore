@@ -17,8 +17,9 @@ src-tauri/gen/
 *.log
 recordings/
 
-# Agent / tooling local state
-.claude/
+# Agent / tooling local state (project skills are committed)
+.claude/*
+!.claude/skills/
 
 # Editors / OS
 .vscode/*
