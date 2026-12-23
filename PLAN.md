@@ -677,6 +677,16 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Constantin tries it on his own computer
 - [ ] Version bump, CHANGELOG, release
 
+### v0.1.99 — Readiness audit fixes
+**Goal:** Close the defects the readiness audit found. The CAN iterations below take later release numbers.
+- [x] A cut or malformed frame cannot stop the Trace (TR-029)
+- [x] A failed Start says why in every view, with a remedy that works for the AppImage (VU-045, CP-045)
+- [x] The window fits the screen; the Interface label no longer overlaps (VU-046, VU-047)
+- [x] Several ARXML files import as one description, 256 MiB each (SP-038, SP-039)
+- [x] Every bundled SOME/IP message is filtered, counted and named (SP-040)
+- [x] Default capture includes ICMP, LLDP and MACsec and says what it leaves out (CP-046)
+- [x] PTP over UDP shows its domain; a cut capture says so (PT-011, CP-047)
+
 ### v0.1.99 — Send CAN
 **Goal:** The rest-bus sends messages from the DBC. IDs: CN-060..CN-063.
 - [ ] Sending off until allowed per channel and session, for the user and for agents (CN-060, CN-061)

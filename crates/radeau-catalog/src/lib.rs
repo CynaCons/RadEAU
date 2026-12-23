@@ -2136,9 +2136,9 @@ fn from_tree(root: &Node) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
     // SP-036: services a classic System Description routes over SOME/IP. A
     // deployment of one of them is classic: its payloads are the PDUs.
     // SP-037: element-to-I-signal mappings of signal-based deployments.
-    let signal_maps = signal_based::signal_maps(&root, &idx, &mut ds);
+    let signal_maps = signal_based::signal_maps(root, &idx, &mut ds);
     let claimed = signal_maps.claimed();
-    let classic = classic::import(&root, &idx, &compus, &claimed, &mut ds);
+    let classic = classic::import(root, &idx, &compus, &claimed, &mut ds);
     if !classic.is_empty() {
         markers.clear();
     }
@@ -2242,7 +2242,7 @@ fn from_tree(root: &Node) -> Result<(Catalog, Vec<Diagnostic>), ImportError> {
             walk.extend(c.children.iter());
         }
     }
-    let e2e = e2e_protections(&root, &idx, &mut ds);
+    let e2e = e2e_protections(root, &idx, &mut ds);
     let mut instances = HashMap::new();
     nodes = Vec::new();
     all(root, "PROVIDED-SOMEIP-SERVICE-INSTANCE", &mut nodes);
