@@ -524,6 +524,8 @@ export function SettingsView() {
                     size="small"
                     fullWidth
                     label="Interface"
+                    // VU-047: the empty choice has its own text, so the label stays above it.
+                    InputLabelProps={{ shrink: true }}
                     value={session.liveInterfaceId}
                     disabled={controlsLocked || ifacesLoading}
                     onChange={(e) => sessionStore.setLiveInterfaceId(e.target.value)}

@@ -905,7 +905,7 @@ fn seed_names(
     }
 }
 
-/// PT-012: the frame ring, also after a panic under its lock. Pushing and
+/// TR-029: the frame ring, also after a panic under its lock. Pushing and
 /// evicting leave it consistent, so one bad frame must not close it.
 pub(crate) fn lock_ring(ring: &Mutex<FrameRing>) -> std::sync::MutexGuard<'_, FrameRing> {
     ring.lock()

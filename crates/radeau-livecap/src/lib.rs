@@ -10,6 +10,7 @@ use std::fmt;
 /// remote capture (no filter) had them. `vlan` stays last: BPF reads every
 /// term after it inside the tag. DG-034: the DoIP tester needs TCP 13400 in
 /// the trace to match its messages to captured frames.
+/// CP-046: ICMP, LLDP, MACsec and EAPOL are part of it.
 pub const DEFAULT_FILTER: &str =
     "udp or tcp or icmp or icmp6 or igmp or arp or ether proto 0x88f7 or ether proto 0x22f0 or ether proto 0x88cc or ether proto 0x88e5 or ether proto 0x888e or vlan";
 
@@ -307,6 +308,8 @@ mod tests {
         let terms: Vec<&str> = DEFAULT_FILTER.split(" or ").collect();
         assert!(terms.contains(&"tcp"));
         assert!(terms.contains(&"ether proto 0x22f0"));
+        // CP-046
+        assert!(terms.contains(&"ether proto 0x88cc") && terms.contains(&"icmp"));
         assert_eq!(terms.last(), Some(&"vlan"));
     }
 
@@ -542,6 +545,7 @@ mod tests {
 mod caps_tests {
     use super::*;
 
+    /// CP-045
     #[test]
     fn the_capture_rights_command_names_this_program_cp_045() {
         let tarball = linux_caps(None, "/opt/radeau/radeau");

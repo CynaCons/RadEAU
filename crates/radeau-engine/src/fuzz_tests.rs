@@ -195,3 +195,19 @@ fn ptp_over_udp_rows_name_the_domain_pt_011() {
         ("PTP Sync · domain 5", "domain 5")
     );
 }
+
+/// CP-047: a capture cut off inside a frame is reported as cut.
+#[test]
+fn a_capture_cut_inside_a_frame_says_so_cp_047() {
+    let whole = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/pcap/sensor-fusion-5s.pcap"),
+    )
+    .expect("fixture");
+    let path = std::env::temp_dir().join(format!("radeau-cut-{}.pcap", std::process::id()));
+    // The file header, one record header and a few of its bytes.
+    std::fs::write(&path, &whole[..24 + 16 + 10]).expect("write");
+    let (info, _) = crate::replay::prepare(path.to_str().expect("utf-8"), None).expect("opens");
+    std::fs::remove_file(&path).ok();
+    assert_eq!((info.frames, info.cut), (0, true));
+}

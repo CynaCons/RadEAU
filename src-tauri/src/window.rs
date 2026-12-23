@@ -221,6 +221,7 @@ pub fn fit_to_screen<R: Runtime>(app: &AppHandle<R>) {
 mod fit_tests {
     use super::*;
 
+    /// VU-046
     #[test]
     fn the_window_fits_the_work_area_vu_046() {
         assert_eq!(fitted((2560.0, 1400.0)), (PREFERRED, SMALLEST));

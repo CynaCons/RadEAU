@@ -4326,6 +4326,7 @@ mod delivery_tests {
         (wrap(&body[..cut]), wrap(&body[cut..]))
     }
 
+    /// SP-038
     #[test]
     fn files_imported_together_resolve_across_each_other_sp_038() {
         let (whole, _) = from_arxml(FIXTURE).expect("whole");
@@ -4340,6 +4341,7 @@ mod delivery_tests {
         assert!(!apart, "neither half is the whole description");
     }
 
+    /// SP-039
     #[test]
     fn a_can_description_is_refused_in_plain_words_sp_039() {
         let can = r#"<AUTOSAR><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>P</SHORT-NAME>

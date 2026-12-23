@@ -300,7 +300,7 @@ impl FrameRing {
         });
         let found = by_position.or_else(|| self.frames.iter().find(|frame| frame.idx == idx));
         if let Some(frame) = found {
-            // PT-012: a decoder fault costs this frame its decode, never
+            // TR-029: a decoder fault costs this frame its decode, never
             // the buffer it is in.
             let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 self.decode_retained(frame, catalog)
@@ -314,7 +314,7 @@ impl FrameRing {
     }
 }
 
-/// PT-012: what a frame shows when its decoder failed: its bytes.
+/// TR-029: what a frame shows when its decoder failed: its bytes.
 fn undecodable(frame: &BufferedFrame) -> FrameDetail {
     let layer = FrameLayer {
         protocol: "Not decoded".into(),

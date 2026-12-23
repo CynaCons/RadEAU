@@ -496,6 +496,11 @@ export function RecorderView() {
                 </Typography>
               ) : null}
               {replay.info.set ? <RecordingSetLines set={replay.info.set} /> : null}
+              {replay.info.cut ? (
+                <Typography sx={{ fontSize: 12, color: "var(--warning)" }} data-testid="recorder-replay-cut">
+                  The file is cut off inside a frame; only its whole frames are read
+                </Typography>
+              ) : null}
               {replay.info.summary ? <CaptureSummaryLines summary={replay.info.summary} /> : null}
             </Stack>
           ) : null}
