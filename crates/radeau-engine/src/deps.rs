@@ -37,10 +37,7 @@ pub struct ReportInput {
 }
 
 pub fn probe_all() -> Vec<DependencyRow> {
-    vec![
-        probe_npcap(),
-        probe_libpcap(),
-    ]
+    vec![probe_npcap(), probe_libpcap()]
 }
 
 pub fn diagnostics_report(input: ReportInput) -> String {

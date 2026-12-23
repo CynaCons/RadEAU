@@ -1828,7 +1828,10 @@ mod tests {
             }
             let (stats, gaps, total) = tracker.finish(Some(100));
             assert_eq!(tracker.count, 400);
-            assert!(gaps.is_empty() && total == 0, "spacing {spacing}: {total} gaps");
+            assert!(
+                gaps.is_empty() && total == 0,
+                "spacing {spacing}: {total} gaps"
+            );
             assert!(stats.expect("period").p50_ns > 99_000_000);
         }
         // A real outage between pairs is still one gap, and a sub-millisecond
