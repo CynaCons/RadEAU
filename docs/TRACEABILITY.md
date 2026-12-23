@@ -564,8 +564,8 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-046 | Verified | The window opens inside the screen: on a work area smaller than 1440 × 900 it takes the work area, centred,… | `src-tauri/src/window.rs` | `src-tauri/src/window.rs` |
 | VU-047 | Implemented | The Interface field's label stays above its `Select an interface` text | `src/views/SettingsView.tsx` | — |
 | VU-048 | Verified | Nothing in the UI stands for a feature that does not exist: no switch without an effect, no empty page, no … | `src/views/SettingsView.tsx` | `src/views/SettingsView.render.test.tsx`<br>`src/views/honestyViews.test.tsx` |
-| VU-049 | Verified | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at t… | `src/graph/SpectrumView.tsx`<br>`src/views/SignalsView.tsx` | — |
-| VU-050 | Verified | What the UI cannot do says so in visible text: a capture source that cannot be chosen says why in the list,… | `src/views/RestbusCatalogAdd.tsx`<br>`src/views/SettingsView.tsx` | — |
+| VU-049 | Verified | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at t… | `src/graph/SpectrumView.tsx`<br>`src/views/SignalsView.tsx` | `src/views/plotterToolbar.test.ts` |
+| VU-050 | Verified | What the UI cannot do says so in visible text: a capture source that cannot be chosen says why in the list,… | `src/views/RestbusCatalogAdd.tsx`<br>`src/views/SettingsView.tsx` | `src/views/SettingsView.render.test.tsx` |
 | VU-051 | Verified | Ctrl+A selects only inside a text field, never the whole window | `src/runtime/selectAllGuard.ts` | `src/runtime/selectAllGuard.test.ts` |
 
 ## Verification gap
