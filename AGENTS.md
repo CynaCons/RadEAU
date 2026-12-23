@@ -12,13 +12,15 @@ has learned is in [knowledge/INDEX.md](knowledge/INDEX.md).
 
 ```bash
 npm ci
+npm run verify                                        # every portable check, before a merge
 npm run build:debug                                   # the desktop app
-npm run ci                                            # UI: types, tests, lints
-npm run lint:trace                                    # requirement traceability
-cargo fmt --all -- --check
-cargo test --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+npm run ci                                            # UI only: types, tests, lints
+cargo test --workspace --locked                       # Rust only
 ```
+
+`npm run verify` is the check of record; [docs/TESTING.md](docs/TESTING.md)
+says what else to run by hand (Windows end to end, CAN data, virtual CAN,
+macOS) and what gates a release.
 
 ## Good to know
 
@@ -28,5 +30,6 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
   `docs/SRS_*.md` and a test that covers it.
 - A merge to `main` with a new version in `package.json` publishes a release.
   `CHANGELOG.md` needs a section for that version.
-- Run the checks and try the change in the running app before merging. CI is a
-  quick second look, not the test of record.
+- Before merging, run `npm run verify` on the commit, try the change in the
+  running app, and put both results in the pull request. CI runs quick checks
+  only and is not the test of record.

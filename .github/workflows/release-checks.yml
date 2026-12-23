@@ -1,0 +1,68 @@
+name: Release checks
+
+# The two checks that need a machine we do not have: macOS, and Linux with
+# virtual CAN. Started by hand only, before a release that touches them
+# (docs/TESTING.md):
+#   gh workflow run release-checks.yml --ref <branch>
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # CN-043..CN-045: live capture on two virtual CAN interfaces, through
+  # radeau-headless and radeau-mcp, with frames sent by an independent tool.
+  can-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p radeau-headless -p radeau-mcp
+      - name: tshark
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
+      - name: Capture on vcan0 and vcan1
+        run: scripts/e2e-can.sh
+
+  # MO-005: the workspace, the desktop app bundle and live capture on macOS
+  # (Apple Silicon runner). scripts/e2e-macos.mjs drives the built binaries through
+  # the automation port: a live capture on lo0 through the system libpcap and
+  # the app replaying the fixture with a signal plotted in WKWebView.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Web unit tests
+        run: npm run test
+      - name: Core unit tests
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: App bundle (debug)
+        run: npx tauri build --debug --bundles app
+      - name: Live capture on lo0 (system libpcap, /dev/bpf)
+        run: |
+          cargo build --locked -p radeau-headless -p ecu-netsim
+          sudo "$(command -v node)" scripts/e2e-macos.mjs live --headless target/debug/radeau-headless --netsim target/debug/ecu-netsim
+      - name: Desktop app replays and plots in WKWebView
+        run: |
+          node scripts/e2e-macos.mjs app --app target/debug/bundle/macos/RadEAU.app/Contents/MacOS/radeau --shot macos-app.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-smoke
+          path: macos-app.png
+          if-no-files-found: ignore

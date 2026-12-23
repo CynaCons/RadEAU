@@ -176,7 +176,8 @@ flowchart BT
   v --> h["Two real adapters\none terminated bus, by hand"]
 ```
 
-The first five levels need no hardware and run in CI. The sixth needs a Windows
+The first five levels need no hardware and run by hand or in `release-checks.yml`
+([TESTING.md](TESTING.md)); CI runs only quick checks. The sixth needs a Windows
 PC with a free driver. Only the seventh can move a driver to "Verified on hardware".
 
 **Checked on 2026-12-22.** A one-off CI run (50985881585) on the hosted Ubuntu runner loaded `vcan`, sent
@@ -201,9 +202,10 @@ with its generator, so nobody needs the Python tools to run the tests.
 | `truncated.*`, `garbage.*` | same script, cut and overwritten at a fixed seed | CN-003, CN-007 |
 | `fixtures/lin/body.ldf`, `lin.pcapng`, `lin-vectors.json` | `gen_lin_fixtures.py`, checked with ldfparser | LN-001 to LN-004 |
 
-`requirements.txt` beside the scripts pins the tools. A CI job runs the
-generators with `--check`: it regenerates into a temporary folder and compares
-the decoded content. A second CI step reads our recordings with tshark.
+`requirements.txt` beside the scripts pins the tools. The generators run by hand
+with `--check`, which regenerates into a temporary folder and compares the decoded
+content, and with `--tshark`, which reads the captures with tshark
+([TESTING.md](TESTING.md)).
 
 ### 5.2 Test programs
 
