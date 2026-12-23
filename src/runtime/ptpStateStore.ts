@@ -3,54 +3,13 @@
  * per-clock offset to the grandmaster and rate ratio), its tree rows and the
  * aligned blocks its two charts draw.
  */
+import { CoreModelStore } from "./coreModelStore";
 import { ptpState, type PtpClockRow, type PtpClockState, type PtpSnapshot } from "./desktop";
-
-export interface PtpStateStoreSnapshot {
-  readonly data: PtpSnapshot | null;
-  readonly error: string | null;
-}
 
 /** Poll period while a session runs and the PTP page is visible. */
 export const PTP_POLL_MS = 1000;
 
-export class PtpStateStore {
-  private snapshot: PtpStateStoreSnapshot = { data: null, error: null };
-  private listeners = new Set<() => void>();
-  private inFlight: Promise<void> | null = null;
-
-  subscribe = (cb: () => void): (() => void) => {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
-  };
-
-  getSnapshot = (): PtpStateStoreSnapshot => this.snapshot;
-
-  /** Single-flight fetch: overlapping calls share the request in progress. */
-  refresh(): Promise<void> {
-    if (this.inFlight) return this.inFlight;
-    this.inFlight = ptpState()
-      .then((data) => this.set({ data, error: null }))
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err);
-        if (this.snapshot.error !== message) this.set({ data: this.snapshot.data, error: message });
-      })
-      .finally(() => {
-        this.inFlight = null;
-      });
-    return this.inFlight;
-  }
-
-  applyForTest(data: PtpSnapshot | null): void {
-    this.set({ data, error: null });
-  }
-
-  private set(next: PtpStateStoreSnapshot): void {
-    this.snapshot = next;
-    for (const cb of this.listeners) cb();
-  }
-}
-
-export const ptpStateStore = new PtpStateStore();
+export const ptpStateStore = new CoreModelStore<PtpSnapshot>(ptpState);
 
 /** How a clock state reads: in sync, settling, a fault, or not measured. */
 export type PtpTone = "ok" | "pending" | "fault" | "neutral";

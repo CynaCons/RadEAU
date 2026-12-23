@@ -22,6 +22,7 @@ export const NETWORK_EMPTY = {
   externalNodes: "no external nodes attached",
   // NV-007: the canvas's empty states name what fills it.
   topologyStopped: "no traffic in this session — press Start to derive the topology",
+  topologyFileNone: "this file holds no Ethernet traffic",
   topologyWaiting: "waiting for the first frame…",
   topologyBrowser: "the topology is derived by the desktop core — run the app to see it",
   analysis: "run Analyze buffered trace to show this snapshot table",

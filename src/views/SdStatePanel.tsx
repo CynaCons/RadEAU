@@ -34,6 +34,8 @@ import {
 } from "../runtime/sdStateStore";
 import { traceJumpStore } from "../runtime/traceJump";
 import { useStoreSelector } from "../runtime/useStoreSelector";
+import { FILE_READING } from "../runtime/protocolsDisplay";
+import { useListedFile } from "../runtime/useListedFile";
 import { EmptyAnalysisTable, MONO } from "./AnalysisTables";
 
 const TONE_COLOR: Record<SdTone, string> = {
@@ -56,6 +58,7 @@ export const SD_EMPTY = {
   browser: "The SD state is derived by the desktop core",
   waiting: "No SOME/IP-SD messages observed yet in this session",
   stopped: "Start a session to follow SOME/IP-SD offers and subscriptions",
+  fileNone: "This file holds no SOME/IP-SD messages",
 } as const;
 
 function StateCell(props: { state: string; reason: string }) {
@@ -96,18 +99,27 @@ const TABLE_SX = { border: "1px solid var(--border)", borderRadius: 1, overflowX
 export function SdStatePanel(props: { readonly active: boolean; readonly running: boolean }) {
   const { active, running } = props;
   const state = useStoreSelector(sdStateStore, (s) => s, Object.is, active);
+  const file = useListedFile(running, active);
   useEffect(() => {
     if (!active || !isDesktop()) return;
-    void sdStateStore.refresh();
+    void sdStateStore.refresh(file);
     if (!running) return;
     const id = window.setInterval(() => void sdStateStore.refresh(), SD_POLL_MS);
     return () => window.clearInterval(id);
-  }, [active, running]);
+  }, [active, running, file]);
   const data = state.data;
   const services = useMemo(() => (data ? sdServiceRows(data) : []), [data]);
   const subscriptions = useMemo(() => (data ? sdSubscriptionRows(data) : []), [data]);
   const transitions = useMemo(() => (data ? sdTransitionRows(data.transitions) : []), [data]);
-  const emptyText = !isDesktop() ? SD_EMPTY.browser : running ? SD_EMPTY.waiting : SD_EMPTY.stopped;
+  const emptyText = !isDesktop()
+    ? SD_EMPTY.browser
+    : running
+      ? SD_EMPTY.waiting
+      : file === null
+        ? SD_EMPTY.stopped
+        : data
+          ? SD_EMPTY.fileNone
+          : FILE_READING;
   const empty = !data || (data.services.length === 0 && data.subscriptions.length === 0);
   const path = data?.path ?? null;
 

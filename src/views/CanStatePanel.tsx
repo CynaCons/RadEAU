@@ -12,6 +12,8 @@ import { RaisedPanel } from "../components/RaisedPanel";
 import { CAN_POLL_MS, canRates, canStateStore, canTone, formatMs, type CanTone } from "../runtime/canStateStore";
 import { isDesktop, type CanChannelState } from "../runtime/desktop";
 import { useStoreSelector } from "../runtime/useStoreSelector";
+import { FILE_READING } from "../runtime/protocolsDisplay";
+import { useListedFile } from "../runtime/useListedFile";
 import { EmptyAnalysisTable, MONO } from "./AnalysisTables";
 
 export const CAN_TONE_COLOR: Record<CanTone, string> = {
@@ -24,6 +26,7 @@ export const CAN_EMPTY = {
   browser: "The CAN state is derived by the desktop core",
   waiting: "No CAN frames observed yet in this session",
   stopped: "Start a session with a CAN source, or open a capture that holds CAN frames",
+  fileNone: "This file holds no CAN frames",
 } as const;
 
 /** Identifiers listed per channel; `can_state` returns all of them. */
@@ -54,13 +57,14 @@ const COLUMNS = [
 
 export function useCanState(active: boolean, running: boolean) {
   const state = useStoreSelector(canStateStore, (s) => s, Object.is, active);
+  const file = useListedFile(running, active);
   useEffect(() => {
     if (!active || !isDesktop()) return;
-    void canStateStore.refresh();
+    void canStateStore.refresh(file);
     if (!running) return;
     const id = window.setInterval(() => void canStateStore.refresh(), CAN_POLL_MS);
     return () => window.clearInterval(id);
-  }, [active, running]);
+  }, [active, running, file]);
   return state;
 }
 
@@ -147,7 +151,16 @@ function Channel({ channel }: { channel: CanChannelState }) {
 export function CanStatePanel(props: { readonly active: boolean; readonly running: boolean }) {
   const state = useCanState(props.active, props.running);
   const channels = state.data?.channels ?? [];
-  const emptyText = !isDesktop() ? CAN_EMPTY.browser : props.running ? CAN_EMPTY.waiting : CAN_EMPTY.stopped;
+  const file = useListedFile(props.running, props.active);
+  const emptyText = !isDesktop()
+    ? CAN_EMPTY.browser
+    : props.running
+      ? CAN_EMPTY.waiting
+      : file === null
+        ? CAN_EMPTY.stopped
+        : state.data
+          ? CAN_EMPTY.fileNone
+          : FILE_READING;
   return (
     <RaisedPanel
       icon={<DirectionsCarIcon sx={{ color: "var(--series-6)" }} />}
