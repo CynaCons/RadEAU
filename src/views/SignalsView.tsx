@@ -1390,8 +1390,13 @@ export function SignalsView() {
           <Stack
             direction="row"
             alignItems="center"
-            spacing={1}
-            sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0, overflowX: "auto" }}
+            // VU-049: the toolbar wraps; no control is ever off the edge.
+            useFlexGap
+            flexWrap="wrap"
+            columnGap={1}
+            rowGap={0.5}
+            sx={{ p: "8px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}
+            data-testid="plotter-toolbar"
           >
             {/* Transport */}
             <Typography sx={{ fontSize: 12, fontWeight: 500, color: "text.secondary", whiteSpace: "nowrap" }}>

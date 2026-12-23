@@ -382,7 +382,8 @@ rail keeping the split toggle reachable. Above the plot stack sit two tabs,
 **Time** and **FFT**, 36 px tall with an 8 px inset and a 1 px bottom rule;
 both panels stay mounted.
 
-**Plotter toolbar.** One row, 8 px padding, 8 px gaps, 1 px bottom rule,
+**Plotter toolbar.** One row that wraps onto further rows in a narrow window
+(VU-049), 8 px padding, 8 px gaps, 1 px bottom rule,
 full-height 1 px dividers between clusters. Every control is icon-only with a
 tooltip; active toggles take an `accent-primary` glyph over a `fill-subtle`
 fill; unavailable controls are disabled with a tooltip naming the precondition,
@@ -1129,3 +1130,4 @@ afford it.
 | VU-046 | The window opens inside the screen: on a work area smaller than 1440 × 900 it takes the work area, centred, and lowers its smallest size to match | Must | Verified | Cargo `the_window_fits_the_work_area_vu_046`; checked in the running app at 1366 × 768 |
 | VU-047 | The Interface field's label stays above its `Select an interface` text | Must | Implemented | Checked in the running app |
 | VU-048 | Nothing in the UI stands for a feature that does not exist: no switch without an effect, no empty page, no disabled placeholder, no "arrives vX" caption | Must | Verified | Render tests of Settings, Simulation and the replay bar find none of the removed controls and no "arrives"; checked in the running app |
+| VU-049 | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at the smallest window size | Must | Verified | In the running app at 1440 × 900 and 1024 × 700 every toolbar control lies inside the window |
