@@ -897,8 +897,7 @@ A shell-level strip present only when a replay source is configured, between
 the app bar and the view content: 40 px tall, 12 px horizontal and 8 px
 vertical padding, 1 px bottom rule, 12 px gaps. Left to right — a 12 px
 `text-secondary` position label of fixed 140 px width formatted
-`12.345s / 987.654s` at three decimals; a fast-analysis switch whose caption
-turns `info` when engaged, closed by a 1 px right rule with 16 px clearance; a
+`12.345s / 987.654s` at three decimals; a
 flexible small slider bounded by the capture's timestamp range; and a small
 play/pause button that takes the `warning` tint while paused. Every disabled
 state here carries a tooltip naming the precondition.
@@ -907,9 +906,7 @@ The bar drives the replay transport of SRS_capture §9: play/pause, a step
 button (one frame, enabled while paused), a speed select (0.1×–10×, max), and
 the slider seeks on release (dragging shows the target time without seeking).
 The position label and slider follow `replay:position`; at end of file the bar
-shows `ended` and play restarts from the beginning. The fast-analysis switch
-stays disabled with the tooltip "analysis arrives with trace analysis" until
-PLAN v0.1.16.
+shows `ended` and play restarts from the beginning.
 
 ## 6. Chart visual specification
 
