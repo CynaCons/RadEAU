@@ -237,7 +237,7 @@ describe("captureSource picker state", () => {
     expect(pcapPaceCaption("realtime")).toMatch(/timestamp/i);
     expect(pcapPaceCaption("fast")).toMatch(/accumulator/i);
     expect(DEFAULT_LIVE_BPF_FILTER).toBe(
-      "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan",
+      "udp or tcp or icmp or icmp6 or igmp or arp or ether proto 0x88f7 or ether proto 0x22f0 or ether proto 0x88cc or ether proto 0x88e5 or ether proto 0x888e or vlan",
     );
   });
 

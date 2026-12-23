@@ -174,3 +174,24 @@ fn bundled_someip_messages_are_each_matched_and_counted_sp_040() {
         .expect("query");
     assert_eq!(result.total, 3);
 }
+
+/// PT-011: the domain of a PTP message over UDP, not its UDP port.
+#[test]
+fn ptp_over_udp_rows_name_the_domain_pt_011() {
+    let mut ptp = vec![0u8; 44];
+    ptp[0] = 0x00; // Sync
+    ptp[1] = 0x02;
+    ptp[3] = 44;
+    ptp[4] = 5; // domain
+    let mut wire = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 8, 0, 0x45, 0, 0, 72];
+    wire.extend([0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2]);
+    wire.extend([0x01, 0x3F, 0x01, 0x3F, 0, 52, 0, 0]);
+    wire.extend(&ptp);
+    let mut endpoints = EndpointTable::default();
+    let frame = crate::classify::classify_frame(&wire, 0, 0.0, 1, &mut endpoints);
+    let row = crate::rows::frame_row(&frame, None);
+    assert_eq!(
+        (row.name.as_str(), row.r#type.as_str()),
+        ("PTP Sync · domain 5", "domain 5")
+    );
+}

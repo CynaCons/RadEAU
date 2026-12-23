@@ -1161,8 +1161,8 @@ function classDisplay(
       return {
         protocol,
         serviceMethod: "--",
-        name: `PTP ${ptpTy} · domain ${sv}`,
-        type: `domain ${sv}`,
+        name: `PTP ${ptpTy} · domain ${se}`,
+        type: `domain ${se}`,
       };
     }
     case PROTO_LLDP:

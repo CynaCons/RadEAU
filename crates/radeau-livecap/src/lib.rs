@@ -11,7 +11,7 @@ use std::fmt;
 /// term after it inside the tag. DG-034: the DoIP tester needs TCP 13400 in
 /// the trace to match its messages to captured frames.
 pub const DEFAULT_FILTER: &str =
-    "udp or tcp or ether proto 0x88f7 or ether proto 0x22f0 or arp or vlan";
+    "udp or tcp or icmp or icmp6 or igmp or arp or ether proto 0x88f7 or ether proto 0x22f0 or ether proto 0x88cc or ether proto 0x88e5 or ether proto 0x888e or vlan";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkType {

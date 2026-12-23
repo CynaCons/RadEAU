@@ -626,7 +626,7 @@ export function SettingsView() {
                   disabled={controlsLocked}
                   onChange={(e) => sessionStore.setLiveFilter(e.target.value)}
                   placeholder={DEFAULT_LIVE_BPF_FILTER}
-                  helperText="leave empty for the default"
+                  helperText="Empty captures UDP, TCP, ICMP, IGMP, ARP, gPTP, AVTP, LLDP, MACsec, EAPOL and VLAN frames; other traffic is left out."
                   inputProps={{
                     "aria-label": "BPF filter",
                     sx: MONO_SX,

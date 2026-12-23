@@ -473,8 +473,16 @@ fn display_name_and_type(frame: &GenFrame) -> (String, String) {
             format!("{} Type {}", protocol_label(frame.proto), frame.msg_type),
             frame.msg_type.to_string(),
         ),
-        PROTO_DHCP | PROTO_DNS | PROTO_NTP | PROTO_SSDP | PROTO_PTP | PROTO_HTTP | PROTO_TLS
-        | PROTO_SSH | PROTO_SCTP | PROTO_TFTP | PROTO_SNMP | PROTO_DOIP => (
+        PROTO_PTP => (
+            format!(
+                "PTP {} · domain {}",
+                gptp_type(frame.msg_type),
+                frame.session
+            ),
+            format!("domain {}", frame.session),
+        ),
+        PROTO_DHCP | PROTO_DNS | PROTO_NTP | PROTO_SSDP | PROTO_HTTP | PROTO_TLS | PROTO_SSH
+        | PROTO_SCTP | PROTO_TFTP | PROTO_SNMP | PROTO_DOIP => (
             format!("{} Type {}", protocol_label(frame.proto), frame.msg_type),
             frame.msg_type.to_string(),
         ),

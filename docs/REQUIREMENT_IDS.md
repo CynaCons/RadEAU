@@ -20,11 +20,11 @@ deleted. `scripts/check-req-ids.mjs` fails CI on duplicate definitions.
 | PF- | Streaming / performance | SRS_streaming.md | 001–005, 006–007 (v0.1.64) | 008 |
 | SP- | SOME/IP protocol + decode | SRS_ecu_netsim.md (elaborated in SRS_protocols.md) | 001–034, 035 (v0.1.57), 036 (v0.1.58), 037 (v0.1.74), 038–040 (v0.1.99) | 041 |
 | SD- | Service discovery | SRS_ecu_netsim.md | 001–008 | 009 |
-| PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010 | 011 |
+| PT- | PTP / time sync | SRS_ecu_netsim.md | 001–010, 011 (v0.1.99) | 012 |
 | NS- | Network simulator | SRS_ecu_netsim.md | 001–006, 007–008 (v0.1.81) | 009 |
 | NV- | Network view | SRS_ecu_netsim.md | 001–008 | 009 |
 | TR- | Trace view | SRS_trace_view.md | 001–023, 024 reserved (v0.1.44), 025–026 (v0.1.45), 027–028 reserved (v0.1.59), 029 (v0.1.99) | 030 |
-| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 (v0.1.60), 044 (v0.1.69), 045 (v0.1.99) | 046 |
+| CP- | Capture sources and backends | SRS_capture.md | 001–032, 033–037 reserved (v0.1.37), 038–041 reserved (v0.1.45), 042 (v0.1.46), 043 (v0.1.60), 044 (v0.1.69), 045–046 (v0.1.99) | 047 |
 | AU- | Automation server and agent access (MCP) | SRS_automation.md | 001–028, 029 (v0.1.45), 030–032 reserved (v0.1.65), 033–035 (v0.1.66), 036–037 (v0.1.81) | 038 |
 | AN- | Trace analysis | SRS_analysis.md | 001–009 | 010 |
 | RB- | Rest-bus simulation | SRS_restbus.md | 001–026, 027–029 reserved (v0.1.35), 030–038 (relay) | 039 |

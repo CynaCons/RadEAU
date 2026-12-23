@@ -728,6 +728,8 @@ fn classify_udp(
         if let Ok(p) = gptp::parse_any_transport(payload) {
             base.proto = PROTO_PTP;
             base.msg_type = gptp_ty(p.msg_type);
+            // PT-011: the domain; `svc` and `method` stay the UDP ports.
+            base.session = i32::from(p.domain);
         }
     } else if ports_match(src, dst, &[69]) {
         if let Ok(p) = tftp::parse(payload) {
@@ -1185,7 +1187,7 @@ mod tests {
         );
         assert_eq!(
             columns(&udp_frame(319, 320, &p)),
-            (PROTO_PTP, 319, 320, GPTP_TY_SYNC, -1, 42)
+            (PROTO_PTP, 319, 320, GPTP_TY_SYNC, 3, 42)
         );
     }
 
