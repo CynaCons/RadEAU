@@ -873,6 +873,7 @@ mod tests {
             vlan: -1,
             payload_off: 42,
             rc: -1,
+            more: None,
         };
         ring.push(frame, wire);
     }

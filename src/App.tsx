@@ -10,6 +10,7 @@ import { ViewHost } from "./shell/ViewHost";
 import { AboutDialog } from "./shell/AboutDialog";
 import { ReplayTimeBar } from "./shell/ReplayTimeBar";
 import { FileDropLayer } from "./shell/FileDropLayer";
+import { StartErrorBanner } from "./shell/StartErrorBanner";
 import { navigationStore } from "./shell/navigationStore";
 import { PerfZone } from "./runtime/perfProbe";
 import { useStoreSelector } from "./runtime/useStoreSelector";
@@ -44,6 +45,7 @@ export function App() {
         <PerfZone id="topbar">
           <AppTopBar onToggleRail={() => setRailExpanded((v) => !v)} />
         </PerfZone>
+        <StartErrorBanner />
         <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
           <PerfZone id="navrail">
             <NavRail

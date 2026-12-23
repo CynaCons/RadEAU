@@ -2,7 +2,7 @@
 use crate::host::{Engine, State};
 use radeau_catalog::{Catalog, Diagnostic, Severity};
 use serde::Serialize;
-use std::{path::PathBuf, sync::RwLock};
+use std::sync::RwLock;
 
 const SOURCE: &str = "embedded:catalog/sensor-fusion.arxml";
 const EMBEDDED: &[u8] = include_bytes!("../../../catalog/sensor-fusion.arxml");
@@ -15,6 +15,8 @@ struct Inner {
     /// CN-022: each CAN database's import diagnostics, by its id.
     database_diagnostics: std::collections::BTreeMap<u16, Vec<Diagnostic>>,
     last_error: Option<String>,
+    /// SP-038: the ARXML files when several were imported together.
+    files: Vec<String>,
 }
 impl Inner {
     fn all_diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
@@ -96,6 +98,9 @@ pub struct ImportParams {
     pub path: Option<String>,
     #[serde(default)]
     pub text: Option<String>,
+    /// SP-038: several ARXML files imported as one description.
+    #[serde(default)]
+    pub paths: Option<Vec<String>>,
 }
 #[derive(serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -232,20 +237,63 @@ fn counts(c: &Catalog) -> (usize, usize) {
 /// Parses ARXML bytes; an error names the first few error diagnostics so an
 /// agent sees why an import failed, not only that it did.
 pub fn parse_bytes(bytes: &[u8]) -> Result<(Catalog, Vec<Diagnostic>), String> {
-    radeau_catalog::from_arxml_bytes(bytes).map_err(|e| {
-        let errors: Vec<String> = e
-            .diagnostics
-            .iter()
-            .filter(|d| d.severity == Severity::Error)
-            .take(5)
-            .map(|d| format!("{}: {}", d.path, d.message))
-            .collect();
-        if errors.is_empty() {
-            e.message
-        } else {
-            format!("{} ({})", e.message, errors.join("; "))
+    radeau_catalog::from_arxml_bytes(bytes).map_err(explain)
+}
+fn explain(e: radeau_catalog::ImportError) -> String {
+    let errors: Vec<String> = e
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .take(5)
+        .map(|d| format!("{}: {}", d.path, d.message))
+        .collect();
+    // SP-039: a CAN description needs no schema paths, only the next step.
+    if errors.is_empty() || e.message.contains("CAN network") {
+        e.message
+    } else {
+        format!("{} ({})", e.message, errors.join("; "))
+    }
+}
+/// Reads one ARXML, or several as one description (SP-038).
+fn read_files(paths: &[String]) -> Result<(Catalog, Vec<Diagnostic>), String> {
+    let mut read = Vec::new();
+    for path in paths {
+        if is_dbc(path) {
+            return Err(format!("{path}: import a DBC file on its own"));
         }
-    })
+        // Refused before it is read, so a huge file costs no memory.
+        let size = std::fs::metadata(path)
+            .map_err(|e| format!("{path}: {e}"))?
+            .len();
+        if size > radeau_catalog::MAX_ARXML_BYTES as u64 {
+            return Err(format!(
+                "{path} is {} MiB; the limit is {} MiB",
+                size >> 20,
+                radeau_catalog::MAX_ARXML_BYTES >> 20
+            ));
+        }
+        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        read.push((path.as_str(), bytes));
+    }
+    let parsed = match read.as_slice() {
+        [(_, bytes)] => parse_bytes(bytes),
+        many => {
+            let files: Vec<(&str, &[u8])> = many.iter().map(|(p, b)| (*p, b.as_slice())).collect();
+            radeau_catalog::from_arxml_files(&files).map_err(explain)
+        }
+    };
+    drop(read);
+    release_freed_memory();
+    parsed
+}
+/// Reading a large ARXML takes many times its size; glibc keeps what was freed
+/// unless asked to give it back.
+fn release_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim takes no pointers and may be called from any thread.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 const DEMO_DATABASES: [(&str, &[u8]); 2] = [
     (
@@ -270,6 +318,7 @@ fn embedded() -> Inner {
             diagnostics,
             database_diagnostics: Default::default(),
             last_error: None,
+            files: Vec::new(),
         },
         Err(e) => Inner {
             catalog: Catalog::default(),
@@ -279,6 +328,7 @@ fn embedded() -> Inner {
             diagnostics: vec![],
             database_diagnostics: Default::default(),
             last_error: Some(e.to_string()),
+            files: Vec::new(),
         },
     }
 }
@@ -371,6 +421,7 @@ impl CatalogState {
                     i.source = source;
                     i.kind = kind.into();
                     i.diagnostics = diagnostics;
+                    i.files = Vec::new();
                     i.last_error = None
                 }
                 Ok(out)
@@ -382,6 +433,29 @@ impl CatalogState {
                 Err(e)
             }
         }
+    }
+    /// SP-038: installs what [`read_files`] gave for `paths`.
+    fn install_files(
+        &self,
+        paths: &[String],
+        result: Result<(Catalog, Vec<Diagnostic>), String>,
+    ) -> Result<CatalogImport, String> {
+        let label = match paths {
+            [first, rest @ ..] if !rest.is_empty() => format!("{first} (+{} more)", rest.len()),
+            _ => paths.first().cloned().unwrap_or_default(),
+        };
+        let out = self.install(label, "file", result)?;
+        if let Ok(mut i) = self.inner.write() {
+            i.files = paths.to_vec();
+        }
+        Ok(out)
+    }
+    /// The ARXML files of the active description when it came from several.
+    pub fn arxml_files(&self) -> Vec<String> {
+        self.inner
+            .read()
+            .map(|i| i.files.clone())
+            .unwrap_or_default()
     }
     /// CN-020: adds a DBC file beside the ARXML, or replaces the database
     /// read from the same source. A refused file changes nothing (CN-022).
@@ -494,6 +568,13 @@ impl CatalogState {
     }
     /// AU-012: the automation `catalog_import`, from a file or inline text.
     pub fn import_blocking(&self, params: ImportParams) -> Result<CatalogImport, String> {
+        if let Some(paths) = params.paths {
+            if params.path.is_some() || params.text.is_some() || paths.is_empty() {
+                return Err("give exactly one of `path`, `paths` or `text`".into());
+            }
+            let result = read_files(&paths);
+            return self.install_files(&paths, result);
+        }
         let (source, kind, result) = match (params.path, params.text) {
             (Some(path), None) if is_dbc(&path) => {
                 let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
@@ -503,13 +584,11 @@ impl CatalogState {
                 return self.add_database("inline.dbc", text.as_bytes());
             }
             (Some(path), None) => {
-                let result = std::fs::read(&path)
-                    .map_err(|e| format!("{path}: {e}"))
-                    .and_then(|b| parse_bytes(&b));
+                let result = read_files(std::slice::from_ref(&path));
                 (path, "file", result)
             }
             (None, Some(text)) => ("inline".to_string(), "inline", parse_bytes(text.as_bytes())),
-            _ => return Err("give exactly one of `path` or `text`".into()),
+            _ => return Err("give exactly one of `path`, `paths` or `text`".into()),
         };
         self.install(source, kind, result)
     }
@@ -675,13 +754,25 @@ pub fn catalog_unload(state: State<CatalogState>, app: Engine) {
     }
     state.emit(&app)
 }
-async fn import_path(path: PathBuf) -> Result<(Catalog, Vec<Diagnostic>), String> {
-    crate::host::spawn_blocking(move || {
-        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        parse_bytes(&bytes)
-    })
-    .await
-    .map_err(|e| format!("catalog import worker failed: {e}"))?
+async fn import_paths(paths: Vec<String>) -> Result<(Catalog, Vec<Diagnostic>), String> {
+    crate::host::spawn_blocking(move || read_files(&paths))
+        .await
+        .map_err(|e| format!("catalog import worker failed: {e}"))?
+}
+/// SP-038: several ARXML files as one description.
+pub async fn catalog_import_files(
+    paths: Vec<String>,
+    state: State<'_, CatalogState>,
+    app: Engine,
+) -> Result<CatalogImport, String> {
+    let result = import_paths(paths.clone()).await;
+    let out = state.install_files(&paths, result);
+    state.emit(&app);
+    if out.is_ok() {
+        app.state::<crate::settings::SettingsState>()
+            .remember_catalogs(&paths);
+    }
+    out
 }
 pub async fn catalog_import(
     path: String,
@@ -699,7 +790,7 @@ pub async fn catalog_import(
         }
         return out;
     }
-    let result = import_path(PathBuf::from(&path)).await;
+    let result = import_paths(vec![path.clone()]).await;
     let out = state.install(path.clone(), "file", result);
     state.emit(&app);
     if out.is_ok() {
@@ -713,10 +804,13 @@ pub async fn catalog_reload(
     state: State<'_, CatalogState>,
     app: Engine,
 ) -> Result<CatalogImport, String> {
-    let (source, kind) = {
+    let (source, kind, files) = {
         let i = state.inner.read().map_err(|e| e.to_string())?;
-        (i.source.clone(), i.kind.clone())
+        (i.source.clone(), i.kind.clone(), i.files.clone())
     };
+    if files.len() > 1 {
+        return catalog_import_files(files, state, app).await;
+    }
     if kind == "embedded" {
         match radeau_catalog::from_arxml_bytes(EMBEDDED) {
             Ok((catalog, diagnostics)) => {
@@ -777,11 +871,12 @@ mod tests {
         let before = s.status();
         let err = s
             .import_blocking(ImportParams {
+                paths: None,
                 path: None,
                 text: Some("<AUTOSAR/>".into()),
             })
             .unwrap_err();
-        assert!(err.contains("zero services"), "{err}");
+        assert!(err.contains("No SOME/IP services"), "{err}");
         let after = s.status();
         assert_eq!(after.source, before.source);
         assert_eq!(after.service_count, before.service_count);
@@ -789,6 +884,7 @@ mod tests {
         assert_eq!(after.last_error.as_deref(), Some(err.as_str()));
         let missing = s
             .import_blocking(ImportParams {
+                paths: None,
                 path: Some("/nonexistent/x.arxml".into()),
                 text: None,
             })
@@ -804,6 +900,7 @@ mod tests {
         assert!(s.import_blocking(ImportParams::default()).is_err());
         let r = s
             .import_blocking(ImportParams {
+                paths: None,
                 path: None,
                 text: Some(ADAPTIVE.into()),
             })

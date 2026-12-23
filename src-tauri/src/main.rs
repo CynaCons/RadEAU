@@ -41,6 +41,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .on_window_event(window::on_window_event)
         .setup(|app| {
+            window::fit_to_screen(app.handle());
             let resolver = app.path();
             let paths = Paths {
                 app_data_dir: resolver.app_data_dir().ok(),

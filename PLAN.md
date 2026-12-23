@@ -677,46 +677,56 @@ and every view — reproduced with static mock data before any protocol work.
 - [ ] Constantin tries it on his own computer
 - [ ] Version bump, CHANGELOG, release
 
-### v0.1.99 — Send CAN
+### v0.1.99 — Readiness audit fixes
+**Goal:** Close the defects the readiness audit found. The CAN iterations below moved up by one release number (sending is now v0.1.100).
+- [x] A cut or malformed frame cannot stop the Trace (TR-029)
+- [x] A failed Start says why in every view, with a remedy that works for the AppImage (VU-045, CP-045)
+- [x] The window fits the screen; the Interface label no longer overlaps (VU-046, VU-047)
+- [x] Several ARXML files import as one description, 256 MiB each (SP-038, SP-039)
+- [x] Every bundled SOME/IP message is filtered, counted and named (SP-040)
+- [x] Default capture includes ICMP, LLDP and MACsec and says what it leaves out (CP-046)
+- [x] PTP over UDP shows its domain; a cut capture says so (PT-011, CP-047)
+
+### v0.1.100 — Send CAN
 **Goal:** The rest-bus sends messages from the DBC. IDs: CN-060..CN-063.
 - [ ] Sending off until allowed per channel and session, for the user and for agents (CN-060, CN-061)
 - [ ] CAN messages in the rest-bus config, editor and catalog picker (CN-062)
 - [ ] Bus-off and unplugged adapters stop sending (CN-063)
 - [ ] Done when: encoded bytes equal the reference tool's; cycle error under 1 ms mean on virtual CAN
 
-### v0.1.100 — Low-cost adapters on every system
+### v0.1.101 — Low-cost adapters on every system
 **Goal:** Serial and open-protocol USB adapters on Windows, Linux and macOS. IDs: CN-046, CN-047, CN-049.
 - [ ] can-adapter-sim: a simulated serial adapter with faults (CN-046)
 - [ ] slcan driver, FD included where the firmware has it (CN-046)
 - [ ] gs_usb driver for Windows and macOS (CN-047)
 - [ ] Done when: both pass against the simulated devices on all three CI systems; label Experimental
 
-### v0.1.101 — Vendor drivers on Windows
+### v0.1.102 — Vendor drivers on Windows
 **Goal:** Adapters people already own, through the driver they already installed. IDs: CN-048, CN-049, CN-051.
 - [ ] Stand-in driver libraries for CI, never packaged (CN-048, CN-049)
 - [ ] Three drivers in the order of design §6, loaded from the system folder only (CN-048)
 - [ ] Guided check script, virtual-channel mode (CN-051)
 - [ ] Done when: Windows CI is green against the stand-ins; labels as earned
 
-### v0.1.102 — Hardware check and release 2 of CAN
+### v0.1.103 — Hardware check and release 2 of CAN
 **Goal:** What only a real bus can prove. IDs: CN-050.
 - [ ] Constantin: two low-cost adapters and a Windows PC with a free driver
 - [ ] Checklist run per driver, reports attached, labels moved (CN-050, CN-051)
 - [ ] Findings fixed; version bump, CHANGELOG, release
 
-### v0.1.103 — LIN files and LDF
+### v0.1.104 — LIN files and LDF
 **Goal:** LIN captures open, decode and plot. IDs: LN-001..LN-006.
 - [ ] Confirm the link type 212 header and the BLF LIN objects against tshark
 - [ ] LIN codec, checksums, Trace rows, filter (LN-001, LN-002, LN-004)
 - [ ] LDF importer and decode vectors (LN-003, LN-004)
 - [ ] Simulated LIN bus with faults; Protocols › LIN (LN-005, LN-006)
 
-### v0.1.104 — First LIN adapter
+### v0.1.105 — First LIN adapter
 **Goal:** Listen to a real LIN bus with one low-cost serial adapter. IDs: LN-007.
 - [ ] Choose the adapter by its documented protocol and licence; simulated version of it for CI
 - [ ] Driver in listen mode; hardware checklist (LN-007)
 
-### v0.1.105 — LIN schedules
+### v0.1.106 — LIN schedules
 **Goal:** RadEAU as commander or responder. IDs: LN-008.
 - [ ] Schedule runner and responder under the sending rules of CN-060 (LN-008)
 
@@ -1022,7 +1032,7 @@ release.
 > Planned 2026-12-10 from Constantin's message of the day (the logo request runs in its own thread). Checked against main at 4a79130: the app-bar autosave toggle is a local switch that saves nothing; Protocols pages refresh only on **Analyze buffered trace**; the DoIP history lists only RadEAU's own tester requests; the pcap reader refuses every link type but Ethernet and the Trace keeps the last 65,536 frames of a replay. Iterations: v0.1.42 autosave → v0.1.43 Protocols auto refresh → v0.1.44 DoIP console from the trace → v0.1.45 Wireshark captures, Trace file mode, offline signals → v0.1.46 recorder and replayer check → v0.1.47 integration and one release. v0.1.42–v0.1.45 run in parallel; v0.1.46 runs after them.
 
 ## Backlog
-- ~~CAN / CAN FD backend + DBC~~ planned as v0.1.90–v0.1.102, LIN as v0.1.103–v0.1.105 (docs/DESIGN_CAN_LIN.md)
+- ~~CAN / CAN FD backend + DBC~~ planned as v0.1.90–v0.1.103, LIN as v0.1.104–v0.1.106 (docs/DESIGN_CAN_LIN.md)
 - [ ] Npcap/libpcap live-capture backend + capture-privilege diagnostics in Settings
 - [ ] ARXML / FIBEX service-catalog import targeting the same in-memory model
 - [ ] SOME/IP-TP segmentation, SOME/IP over TCP, multicast eventgroups

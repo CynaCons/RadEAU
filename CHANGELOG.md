@@ -7,6 +7,19 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU_<version>_universal.dmg` plus `RadEAU-<version>-macos-universal.tar.gz`
 (macOS), built by the release workflow.
 
+## v0.1.99 — 2026-12-23
+
+**Fixes from a readiness review.**
+
+- **A damaged or cut frame no longer stops the Trace (TR-029).** A gPTP frame shorter than its message could make the frame view unavailable until restart. The frame now opens with what it has, and a frame that cannot be decoded says so.
+- **A failed Start says why (VU-045, CP-045).** The reason shows below the top bar in every view, in plain words. On Linux the capture-permission advice now works for the AppImage.
+- **Large and split ARXML (SP-038, SP-039).** Pick or drop several files and they are read as one description, up to 256 MiB a file and 512 MiB together. A refused file says why. Importing takes about 17 times the file's size in memory while it runs.
+- **Bundled SOME/IP messages (SP-040).** Every message of a packet is found by the filter, counted in the message statistics and marked on its row (`+2 more`). The Trace keeps one row per packet.
+- **Capture (CP-046, CP-047).** The default filter now includes ICMP, LLDP and MACsec and Settings says what is left out. A capture file cut off inside a frame says it is damaged.
+- **Smaller fixes.** The window fits smaller screens (VU-046), the Interface label no longer overlaps (VU-047), and PTP over UDP shows its domain, not a port number (PT-011).
+
+Not checked: the window fit on Windows and macOS, and the AppImage permission command with the AppImage itself (tried with the headless build as a normal user).
+
 ## v0.1.98 — 2026-12-22
 
 **CAN and DBC, release 1: read, decode, plot and record.** RadEAU cannot send on a CAN bus in this version.

@@ -109,6 +109,9 @@ pub(crate) struct FrameBatch {
     rc: Vec<i16>,
     /// CN-010: CAN channel (0 for Ethernet).
     ch: Vec<u8>,
+    /// SP-040: rows with further messages, as `(row, [[p, sv, m, ty, se, rc]])`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    x: Vec<(usize, Vec<[i32; 6]>)>,
 }
 
 struct FrameAccumulator {
@@ -180,10 +183,24 @@ impl FrameBatch {
             po: Vec::with_capacity(cap),
             rc: Vec::with_capacity(cap),
             ch: Vec::with_capacity(cap),
+            x: Vec::new(),
         }
     }
 
     pub(crate) fn push(&mut self, f: &GenFrame) {
+        if let Some(more) = &f.more {
+            let messages = more.iter().map(|m| {
+                [
+                    i32::from(m.proto),
+                    i32::from(m.svc),
+                    i32::from(m.method),
+                    i32::from(m.msg_type),
+                    m.session,
+                    i32::from(m.rc),
+                ]
+            });
+            self.x.push((self.i.len(), messages.collect()));
+        }
         self.i.push(f.idx);
         self.t.push(f.t_s);
         self.d.push(f.dir);
@@ -694,10 +711,7 @@ impl CaptureState {
         idx: u64,
         catalog: Option<&radeau_catalog::Catalog>,
     ) -> Result<FrameDetail, String> {
-        self.frame_ring
-            .lock()
-            .map_err(|_| "frame buffer unavailable".to_string())?
-            .detail(idx, catalog)
+        lock_ring(&self.frame_ring).detail(idx, catalog)
     }
 
     /// Runs `f` under the frame-ring lock. Keep `f` short: the capture
@@ -706,26 +720,17 @@ impl CaptureState {
         &self,
         f: impl FnOnce(&crate::dissect::FrameRing) -> R,
     ) -> Result<R, String> {
-        self.frame_ring
-            .lock()
-            .map_err(|_| "frame buffer unavailable".to_string())
-            .map(|guard| f(&guard))
+        Ok(f(&lock_ring(&self.frame_ring)))
     }
 
     pub(crate) fn frame_ring_snapshot(&self) -> Result<Vec<crate::dissect::BufferedFrame>, String> {
-        self.frame_ring
-            .lock()
-            .map_err(|_| "frame buffer unavailable".to_string())
-            .map(|guard| guard.snapshot_all())
+        Ok(lock_ring(&self.frame_ring).snapshot_all())
     }
 
     /// DG-035 / AU-021: absolute time (source clock, ns since the epoch) of
     /// the trace axis zero, i.e. the session's first frame.
     pub fn axis_zero_ns(&self) -> Option<u64> {
-        self.frame_ring
-            .lock()
-            .ok()
-            .and_then(|ring| ring.axis_zero_ns)
+        lock_ring(&self.frame_ring).axis_zero_ns
     }
 
     /// AU-022: per-message statistics of the current (or last) session.
@@ -744,10 +749,7 @@ impl CaptureState {
     /// the capture keeps running. The time axis and frame numbering go on.
     pub fn clear_trace(&self) -> Result<TraceCleared, String> {
         let frames = {
-            let mut ring = self
-                .frame_ring
-                .lock()
-                .map_err(|_| "frame buffer unavailable".to_string())?;
+            let mut ring = lock_ring(&self.frame_ring);
             let frames = ring.len() as u64;
             ring.clear_frames();
             frames
@@ -867,9 +869,7 @@ impl CaptureState {
 
     #[cfg(test)]
     pub(crate) fn set_session_epoch_for_test(&self, epoch_ns: u64) {
-        if let Ok(mut ring) = self.frame_ring.lock() {
-            ring.set_session_epoch_ns(Some(epoch_ns));
-        }
+        lock_ring(&self.frame_ring).set_session_epoch_ns(Some(epoch_ns));
     }
 
     #[cfg(test)]
@@ -905,10 +905,15 @@ fn seed_names(
     }
 }
 
+/// TR-029: the frame ring, also after a panic under its lock. Pushing and
+/// evicting leave it consistent, so one bad frame must not close it.
+pub(crate) fn lock_ring(ring: &Mutex<FrameRing>) -> std::sync::MutexGuard<'_, FrameRing> {
+    ring.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn retain_frame(ring: &Arc<Mutex<FrameRing>>, frame: &GenFrame, wire: Vec<u8>) {
-    if let Ok(mut guard) = ring.lock() {
-        guard.push(frame.clone(), wire);
-    }
+    lock_ring(ring).push(frame.clone(), wire);
 }
 
 fn take_credit(credits: &Arc<AtomicU32>) -> bool {
@@ -996,7 +1001,8 @@ fn reader_loop_core(
             seed_names(&mut endpoints, &topology, source.endpoint_hints());
             endpoint_count = endpoints.len();
             let epoch = source.session_epoch_ns().or(first_ts_ns);
-            if let Ok(mut ring) = frame_ring.lock() {
+            {
+                let mut ring = lock_ring(&frame_ring);
                 ring.set_session_epoch_ns(epoch);
             }
             emit_session(
@@ -1037,7 +1043,8 @@ fn reader_loop_core(
             } => {
                 if first_ts_ns.is_none() {
                     // DG-035: t = 0 of the trace axis, in absolute ns.
-                    if let Ok(mut ring) = frame_ring.lock() {
+                    {
+                        let mut ring = lock_ring(&frame_ring);
                         ring.axis_zero_ns = Some(ts_ns);
                     }
                 }
@@ -1129,7 +1136,8 @@ fn reader_loop_core(
                     accumulator.clear();
                 }
                 stats.clear_messages();
-                if let Ok(mut ring) = frame_ring.lock() {
+                {
+                    let mut ring = lock_ring(&frame_ring);
                     ring.clear();
                     ring.set_session_epoch_ns(
                         replay_control.as_ref().map(|c| c.info().first_ts_ns),
@@ -1318,13 +1326,11 @@ pub(crate) fn start_session(
     if let Ok(mut messages) = state.message_stats.lock() {
         messages.clear();
     }
-    let cleared_frames = match state.frame_ring.lock() {
-        Ok(mut ring) => {
-            let frames = ring.len() as u64;
-            ring.clear();
-            frames
-        }
-        Err(_) => 0,
+    let cleared_frames = {
+        let mut ring = lock_ring(&state.frame_ring);
+        let frames = ring.len() as u64;
+        ring.clear();
+        frames
     };
     // TR-024: frame numbers restart with the session, so the WebView's rows
     // of the previous session go too; a jump to a frame of this session
@@ -1577,10 +1583,10 @@ pub(crate) fn write_ring_pcap(
     path: &str,
     mut progress: impl FnMut(ExportProgress),
 ) -> Result<ExportSummary, String> {
-    let (total, epoch) = ring
-        .lock()
-        .map(|guard| (guard.len(), guard.session_epoch_ns))
-        .map_err(|_| "frame buffer unavailable".to_string())?;
+    let (total, epoch) = {
+        let guard = lock_ring(ring);
+        (guard.len(), guard.session_epoch_ns)
+    };
     let epoch = epoch.ok_or_else(|| "capture has no session epoch".to_string())?;
     let file = std::fs::File::create(path).map_err(|error| format!("create {path}: {error}"))?;
     let mut writer = radeau_pcap::PcapWriter::new(std::io::BufWriter::new(file))
@@ -1593,10 +1599,7 @@ pub(crate) fn write_ring_pcap(
     let mut first_ts_ms = 0.0;
     let mut last_ts_ms = 0.0;
     while done < total {
-        let chunk = ring
-            .lock()
-            .map_err(|_| "frame buffer unavailable".to_string())?
-            .snapshot_chunk(done, 1_024.min(total - done));
+        let chunk = lock_ring(ring).snapshot_chunk(done, 1_024.min(total - done));
         if chunk.is_empty() {
             break;
         }
@@ -1814,6 +1817,7 @@ mod tests {
             vlan: -1,
             payload_off: 14,
             rc: -1,
+            more: None,
         }
     }
 
@@ -1921,6 +1925,7 @@ mod tests {
                 vlan: -1,
                 payload_off: 42,
                 rc: -1,
+                more: None,
             },
             GenFrame {
                 bus: Default::default(),
@@ -1941,6 +1946,7 @@ mod tests {
                 vlan: 17,
                 payload_off: 42,
                 rc: -1,
+                more: None,
             },
             GenFrame {
                 bus: Default::default(),
@@ -1961,6 +1967,7 @@ mod tests {
                 vlan: -1,
                 payload_off: 14,
                 rc: -1,
+                more: None,
             },
         ];
         // PF-001: one frames:batch payload is columnar arrays, not row objects.

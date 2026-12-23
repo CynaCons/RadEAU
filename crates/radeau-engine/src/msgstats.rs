@@ -137,6 +137,10 @@ impl MessageStats {
 
     /// One classified frame at `ts_ns` (source clock, ns since the epoch).
     pub fn observe(&mut self, frame: &GenFrame, ts_ns: u64) {
+        // SP-040: each message of a packet counts as itself.
+        for message in frame.siblings() {
+            self.observe(&message, ts_ns);
+        }
         let key = MessageKey::of(frame);
         let len = u64::from(frame.wire_len);
         if let Some(entry) = self.entries.get_mut(&key) {
@@ -278,6 +282,7 @@ mod tests {
             vlan: -1,
             payload_off: 0,
             rc: -1,
+            more: None,
         }
     }
 

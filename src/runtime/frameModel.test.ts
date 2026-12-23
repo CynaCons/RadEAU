@@ -714,6 +714,7 @@ describe("projectRow per class", () => {
         ty: [GPTP_TY_SYNC],
         sv: [0],
         m: [42],
+        se: [0],
         sa: [sa],
         sm: [sm],
       }),

@@ -37,6 +37,16 @@ pub struct FrameRow {
     /// with ns. Set by `trace_query`; the JSONL export leaves it out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub utc: Option<String>,
+    /// SP-040: the other messages of the same packet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<AlsoMessage>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct AlsoMessage {
+    pub name: String,
+    pub r#type: String,
+    pub key: String,
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -97,7 +107,15 @@ impl QueryFilters {
         })
     }
 
+    /// SP-040: a packet matches when any of its messages does.
     pub(crate) fn matches(&self, row: &FrameRow, frame: &GenFrame, q: &TraceQuery) -> bool {
+        self.matches_message(row, frame, q)
+            || frame
+                .siblings()
+                .any(|m| self.matches_message(&frame_row(&m, None), &m, q))
+    }
+
+    fn matches_message(&self, row: &FrameRow, frame: &GenFrame, q: &TraceQuery) -> bool {
         matches_query(
             row,
             q,
@@ -162,6 +180,17 @@ pub fn frame_row(frame: &GenFrame, endpoints: Option<&EndpointNames>) -> FrameRo
             .unwrap_or_else(|| source_key(frame)),
         dst: destination_key(frame),
         utc: None,
+        also: frame
+            .siblings()
+            .map(|m| {
+                let (name, r#type) = display_name_and_type(&m);
+                AlsoMessage {
+                    name,
+                    r#type,
+                    key: frame_key(&m),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -444,8 +473,16 @@ fn display_name_and_type(frame: &GenFrame) -> (String, String) {
             format!("{} Type {}", protocol_label(frame.proto), frame.msg_type),
             frame.msg_type.to_string(),
         ),
-        PROTO_DHCP | PROTO_DNS | PROTO_NTP | PROTO_SSDP | PROTO_PTP | PROTO_HTTP | PROTO_TLS
-        | PROTO_SSH | PROTO_SCTP | PROTO_TFTP | PROTO_SNMP | PROTO_DOIP => (
+        PROTO_PTP => (
+            format!(
+                "PTP {} · domain {}",
+                gptp_type(frame.msg_type),
+                frame.session
+            ),
+            format!("domain {}", frame.session),
+        ),
+        PROTO_DHCP | PROTO_DNS | PROTO_NTP | PROTO_SSDP | PROTO_HTTP | PROTO_TLS | PROTO_SSH
+        | PROTO_SCTP | PROTO_TFTP | PROTO_SNMP | PROTO_DOIP => (
             format!("{} Type {}", protocol_label(frame.proto), frame.msg_type),
             frame.msg_type.to_string(),
         ),
@@ -629,6 +666,7 @@ mod tests {
             vlan: -1,
             payload_off: 42,
             rc: -1,
+            more: None,
         }
     }
 

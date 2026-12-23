@@ -81,6 +81,9 @@ pub struct Settings {
     pub restbus: RestbusSettings,
     /// Last network description imported from a file.
     pub catalog_path: Option<String>,
+    /// SP-038: the other files imported together with `catalog_path`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub catalog_more: Vec<String>,
     /// VU-037: last diagnostic database (ODX-D / DEXT) imported from a file.
     pub diag_db_path: Option<String>,
     /// CN-025: the DBC files imported, with their channel choice.
@@ -107,6 +110,7 @@ impl Default for Settings {
             capture: None,
             restbus: RestbusSettings::default(),
             catalog_path: None,
+            catalog_more: Vec::new(),
             diag_db_path: None,
             can_databases: Vec::new(),
             recording: RecordingSettings::default(),
@@ -383,7 +387,15 @@ impl SettingsState {
     }
 
     pub fn remember_catalog(&self, path: &str) {
-        self.save_or_log(|s| s.catalog_path = Some(path.to_string()));
+        self.remember_catalogs(&[path.to_string()]);
+    }
+
+    /// SP-038: the files of one description, restored together.
+    pub fn remember_catalogs(&self, paths: &[String]) {
+        self.save_or_log(|s| {
+            s.catalog_path = paths.first().cloned();
+            s.catalog_more = paths.iter().skip(1).cloned().collect();
+        });
     }
 
     /// What `catalog_import` over the automation port remembers: a DBC file
@@ -513,12 +525,15 @@ impl SettingsState {
 
     /// VU-031: re-imports the last network description file.
     pub fn restore_catalog(&self, catalog: &crate::catalog::CatalogState) -> bool {
-        let Some(path) = self.get().catalog_path else {
+        let stored = self.get();
+        let Some(path) = stored.catalog_path else {
             return false;
         };
+        let more = stored.catalog_more;
         match catalog.import_blocking(crate::catalog::ImportParams {
-            path: Some(path.clone()),
+            path: more.is_empty().then(|| path.clone()),
             text: None,
+            paths: (!more.is_empty()).then(|| [vec![path.clone()], more].concat()),
         }) {
             Ok(_) => {
                 s_log(
@@ -1733,6 +1748,7 @@ mod tests {
         ] {
             let imported = catalog
                 .import_blocking(crate::catalog::ImportParams {
+                    paths: None,
                     path: Some(path.clone()),
                     text: None,
                 })

@@ -176,15 +176,23 @@ export class CatalogStore {
    * rejection keeps the previous catalog and surfaces lastError.
    */
   async importArxml(): Promise<void> {
-    let path: string | null;
+    let picked: string | string[] | null;
     try {
-      path = await pickArxmlFile();
+      picked = await pickArxmlFile();
     } catch (err) {
       this.setLastError(errMessage(err));
       return;
     }
-    if (path === null) return;
-    await this.importPath(path);
+    if (picked === null) return;
+    // SP-038: the ARXML files picked together are one description; each DBC
+    // is added beside it.
+    const paths = typeof picked === "string" ? [picked] : picked;
+    const isDbc = (p: string) => p.toLowerCase().endsWith(".dbc");
+    const [first, ...more] = paths.filter((p) => !isDbc(p));
+    if (first !== undefined && !(await this.importPath(first, more))) return;
+    for (const dbc of paths.filter(isDbc)) {
+      if (!(await this.importPath(dbc))) return;
+    }
   }
 
   /**
@@ -192,9 +200,9 @@ export class CatalogStore {
    * Resolves false on rejection, which keeps the previous catalog and
    * surfaces lastError.
    */
-  async importPath(path: string): Promise<boolean> {
+  async importPath(path: string, more: string[] = []): Promise<boolean> {
     try {
-      const summary = await catalogImport(path);
+      const summary = await (more.length ? catalogImport(path, more) : catalogImport(path));
       this.lastError = null;
       // CN-020: a DBC adds to what is loaded; its counts and diagnostics
       // arrive with `catalog:state`.

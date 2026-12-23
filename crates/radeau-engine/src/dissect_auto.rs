@@ -623,7 +623,8 @@ pub fn gptp_tlv_layers(layers: &mut Vec<FrameLayer>, msg_type: u8, msg: &[u8], o
     };
     // messageLength bounds the TLV area when it is sane.
     let declared = msg.get(2..4).map_or(msg.len(), |b| be(b) as usize);
-    let end = declared.clamp(at, msg.len());
+    // TR-029: a message cut short of its fixed body has no TLV area.
+    let end = declared.max(at).min(msg.len());
     while at + 4 <= end {
         let tlv_type = be(&msg[at..at + 2]) as u16;
         let len = be(&msg[at + 2..at + 4]) as usize;

@@ -415,7 +415,7 @@ export function SettingsView() {
             </TextField>
           </DisabledReason>
           {session.lastError ? (
-            <Alert severity="error" data-testid="settings-start-error">
+            <Alert severity="error" data-testid="settings-start-error" sx={{ whiteSpace: "pre-wrap" }}>
               {session.lastError}
             </Alert>
           ) : null}
@@ -524,6 +524,8 @@ export function SettingsView() {
                     size="small"
                     fullWidth
                     label="Interface"
+                    // VU-047: the empty choice has its own text, so the label stays above it.
+                    InputLabelProps={{ shrink: true }}
                     value={session.liveInterfaceId}
                     disabled={controlsLocked || ifacesLoading}
                     onChange={(e) => sessionStore.setLiveInterfaceId(e.target.value)}
@@ -626,7 +628,7 @@ export function SettingsView() {
                   disabled={controlsLocked}
                   onChange={(e) => sessionStore.setLiveFilter(e.target.value)}
                   placeholder={DEFAULT_LIVE_BPF_FILTER}
-                  helperText="leave empty for the default"
+                  helperText="Empty captures UDP, TCP, ICMP, IGMP, ARP, gPTP, AVTP, LLDP, MACsec, EAPOL and VLAN frames; other traffic is left out."
                   inputProps={{
                     "aria-label": "BPF filter",
                     sx: MONO_SX,

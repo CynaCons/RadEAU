@@ -304,13 +304,18 @@ impl TraceFileState {
             }
             let classified = classify(index, &frame, &mut endpoints);
             let named = app.map(|app| app.state::<crate::catalog::CatalogState>());
-            let passes = filter.matches(&classified)
-                && match &named {
-                    Some(catalog) => {
-                        catalog.with_active(|c| expr_matches(expr.as_ref(), &classified, c))
-                    }
-                    None => expr_matches(expr.as_ref(), &classified, None),
-                };
+            // SP-040: a packet matches when any of its messages does.
+            let passes = std::iter::once(classified.clone())
+                .chain(classified.siblings())
+                .any(|message| {
+                    filter.matches(&message)
+                        && match &named {
+                            Some(catalog) => {
+                                catalog.with_active(|c| expr_matches(expr.as_ref(), &message, c))
+                            }
+                            None => expr_matches(expr.as_ref(), &message, None),
+                        }
+                });
             if passes {
                 matches.push(frame.n as u32);
             }
@@ -418,18 +423,28 @@ pub fn trace_file_distinct(
         if scratch.len() > 200 {
             scratch = EndpointTable::default();
         }
-        let k = key(&classified);
-        if let Some(&at) = seen.get(&k) {
-            counts[at] += 1;
-            continue;
+        // SP-040: each message of a packet offers its own value.
+        let messages = std::iter::once(classified.clone()).chain(classified.siblings());
+        for (place, message) in messages.enumerate() {
+            let k = key(&message);
+            if let Some(&at) = seen.get(&k) {
+                counts[at] += 1;
+                continue;
+            }
+            if seen.len() >= 2_000 {
+                continue;
+            }
+            seen.insert(k, counts.len());
+            counts.push(1);
+            // Re-classified with the page table so `s` indexes `endpoints`.
+            let mut again = classify(&index, &frame, &mut endpoints);
+            if place > 0 {
+                let sibling = again.siblings().nth(place - 1);
+                again = sibling.unwrap_or(again);
+            }
+            again.more = None;
+            batch.push(&again);
         }
-        if seen.len() >= 2_000 {
-            continue;
-        }
-        seen.insert(k, counts.len());
-        counts.push(1);
-        // Re-classified with the page table so `s` indexes `endpoints`.
-        batch.push(&classify(&index, &frame, &mut endpoints));
     }
     Ok(FileDistinct {
         batch,

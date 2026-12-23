@@ -1,9 +1,9 @@
 # Design — CAN, CAN FD, DBC and LIN
 
 Design, 2026-12-22. Approved to build: release 1 (v0.1.90 to v0.1.98), which
-cannot send. v0.1.99 onwards, LIN included, needs a new approval. Requirements:
+cannot send. v0.1.100 onwards, LIN included, needs a new approval. Requirements:
 [SRS_can.md](SRS_can.md) (CN-) and [SRS_lin.md](SRS_lin.md) (LN-). Tasks:
-`PLAN.md` v0.1.90 to v0.1.105. Section 9 briefs each work package so it can be
+`PLAN.md` v0.1.90 to v0.1.106. Section 9 briefs each work package so it can be
 picked up from this file alone.
 
 ## 1. Where CAN enters
@@ -260,7 +260,7 @@ schedules. Everything above the device reuses the CAN path: frame identifier in
 the same column, LDF frames as a `FrameDb`, link type 212 in pcapng.
 
 Unverified: the exact header of link type 212 and the BLF LIN objects were not
-read in full; v0.1.103 starts by checking them against tshark output.
+read in full; v0.1.104 starts by checking them against tshark output.
 
 ## 8. Risks
 
@@ -302,15 +302,15 @@ flowchart TB
   F --> R1["v0.1.98 Release 1\nread, decode, plot"]
   G --> R1
   H --> R1
-  R1 --> S["v0.1.99 Sending"]
-  R1 --> T["v0.1.100 Serial + USB adapters"]
-  R1 --> U["v0.1.101 Vendor drivers"]
-  S --> R2["v0.1.102 Hardware check, Release 2"]
+  R1 --> S["v0.1.100 Sending"]
+  R1 --> T["v0.1.101 Serial + USB adapters"]
+  R1 --> U["v0.1.102 Vendor drivers"]
+  S --> R2["v0.1.103 Hardware check, Release 2"]
   T --> R2
   U --> R2
-  R1 --> L1["v0.1.103 LIN files + LDF"]
-  L1 --> L2["v0.1.104 LIN adapter"]
-  L2 --> L3["v0.1.105 LIN schedules"]
+  R1 --> L1["v0.1.104 LIN files + LDF"]
+  L1 --> L2["v0.1.105 LIN adapter"]
+  L2 --> L3["v0.1.106 LIN schedules"]
 ```
 
 | Version | Start in | Watch out for |
@@ -324,11 +324,11 @@ flowchart TB
 | v0.1.96 | `engine/capfile.rs` | Convert once into a temporary pcapng, as gzip files are today; replay, Trace file mode and Signals then work unchanged. ASC times are relative: take the date from the header |
 | v0.1.97 | `engine/analysis.rs`, new `can_state.rs`, `ProtocolsView.tsx`, `topology.rs`, `radeau-mcp` | Bus load counts stuffing bits from the real frame bits, not an average |
 | v0.1.98 | all | §5 levels 1 to 5 complete; every CN row of release 1 Verified or listed as open in the release notes |
-| v0.1.99 | `radeau-restbus` (`config.rs`, `engine.rs`, `catalog_bind.rs`), `RestbusPage.tsx` | Nodes need no MAC for CAN; frames are built once and patched, as today |
-| v0.1.100 | `radeau-can` (`slcan.rs`, `gs_usb.rs`), new `can-adapter-sim` | slcan has no standard for FD: support one documented FD command set and detect the firmware by its version reply |
-| v0.1.101 | `radeau-can` (`canlib.rs`, `xl.rs`, `pcan.rs`), stand-in library, Windows CI | Test structure sizes and offsets against the documentation; never call a driver from the UI thread |
-| v0.1.102 | `scripts/can-hardware-check.py` | Needs the two adapters and a Windows PC; labels move only with a report |
-| v0.1.103 to .105 | `radeau-catalog/src/ldf.rs`, `radeau-proto/src/lin.rs` | Confirm the link-type-212 header first |
+| v0.1.100 | `radeau-restbus` (`config.rs`, `engine.rs`, `catalog_bind.rs`), `RestbusPage.tsx` | Nodes need no MAC for CAN; frames are built once and patched, as today |
+| v0.1.101 | `radeau-can` (`slcan.rs`, `gs_usb.rs`), new `can-adapter-sim` | slcan has no standard for FD: support one documented FD command set and detect the firmware by its version reply |
+| v0.1.102 | `radeau-can` (`canlib.rs`, `xl.rs`, `pcan.rs`), stand-in library, Windows CI | Test structure sizes and offsets against the documentation; never call a driver from the UI thread |
+| v0.1.103 | `scripts/can-hardware-check.py` | Needs the two adapters and a Windows PC; labels move only with a report |
+| v0.1.104 to .106 | `radeau-catalog/src/ldf.rs`, `radeau-proto/src/lin.rs` | Confirm the link-type-212 header first |
 
 ## Sources
 

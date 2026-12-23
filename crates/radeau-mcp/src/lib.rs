@@ -840,7 +840,8 @@ fn catalog_import_schema() -> Value {
         "type": "object",
         "properties": {
             "path": { "type": "string", "description": "An ARXML file (adaptive communication extract or classic System Description) on the app's machine" },
-            "text": { "type": "string", "description": "The ARXML itself (requests are capped at 1 MiB; use path for larger files)" }
+            "text": { "type": "string", "description": "The ARXML itself (requests are capped at 1 MiB; use path for larger files)" },
+            "paths": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Several ARXML files of one delivery, imported as one description; instead of path" }
         },
         "additionalProperties": false
     })

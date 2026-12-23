@@ -682,7 +682,10 @@ function TraceRowCells({ f, context }: { f: TraceFrame; context: TraceTableConte
         {f.protocol}
       </td>
       <td style={MONO_RIGHT}>{f.serviceMethod}</td>
-      <td>{f.name}</td>
+      <td title={f.more ? [f, ...f.more].map((m) => `${m.name} · ${m.type}`).join("\n") : undefined}>
+        {f.name}
+        {f.more ? ` +${f.more.length} more` : ""}
+      </td>
       <td>{f.type}</td>
       <td style={MONO_RIGHT}>{f.session}</td>
       <td style={MONO_RIGHT}>{f.length}</td>
@@ -1009,7 +1012,9 @@ function TraceFileStrip({ active }: { active: boolean }) {
   const skipped =
     (summary?.skipped.reduce((n, s) => n + s.frames, 0) ?? 0) +
     (summary?.log?.skipped.reduce((n, s) => n + s.count, 0) ?? 0);
-  const stopped = summary?.log?.stopped;
+  // CP-047: a capture cut off inside a frame says so, like a damaged log.
+  const stopped =
+    summary?.log?.stopped ?? (file.info?.cut ? "the last frame, which is incomplete" : null);
   const frames = file.info?.frames ?? 0;
   // CP-043: a rotated recording is listed as one file across its parts.
   const set = file.info?.set;

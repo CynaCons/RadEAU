@@ -79,8 +79,16 @@ pub fn catalog_unload(engine: tauri::State<'_, Engine>) {
 pub async fn catalog_import(
     engine: tauri::State<'_, Engine>,
     path: String,
+    more: Option<Vec<String>>,
 ) -> Result<radeau_engine::catalog::CatalogImport, String> {
-    radeau_engine::catalog::catalog_import(path, engine.state(), engine.inner().clone()).await
+    let app = engine.inner().clone();
+    match more {
+        Some(more) if !more.is_empty() => {
+            let paths = [vec![path], more].concat();
+            radeau_engine::catalog::catalog_import_files(paths, engine.state(), app).await
+        }
+        _ => radeau_engine::catalog::catalog_import(path, engine.state(), app).await,
+    }
 }
 
 #[tauri::command]

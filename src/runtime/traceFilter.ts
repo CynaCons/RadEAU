@@ -165,7 +165,12 @@ export function isColumnFilterActive(
 
 /** Integer / Set membership — no string compares on the hot path. */
 // TR-007: committed column filters project over the ring, never ingest.
+// SP-040: a packet matches when any of its messages does.
 export function matches(row: TraceFrame, f: TraceFilter): boolean {
+  return matchesMessage(row, f) || (row.more?.some((m) => matchesMessage(m, f)) ?? false);
+}
+
+function matchesMessage(row: TraceFrame, f: TraceFilter): boolean {
   if (f.services !== null && !f.services.has(serviceMethodId(row))) return false;
   if (f.names !== null && !f.names.has(nameFilterId(row))) return false;
   if (f.protocols !== null && !f.protocols.has(protocolFilterId(row))) return false;
@@ -221,7 +226,8 @@ export function distinctValues(
 ): TraceFilterOption[] {
   const counts = new Map<string, { label: string; count: number }>();
   for (let i = 0; i < rows.length; i += 1) {
-    const row = isTraceRows(rows) ? rows.get(i) : rows[i]!;
+    const packet = isTraceRows(rows) ? rows.get(i) : rows[i]!;
+    for (const row of packet.more ? [packet, ...packet.more] : [packet]) {
     let key: string;
     let label: string;
     switch (column) {
@@ -250,6 +256,7 @@ export function distinctValues(
       if (label && !existing.label) existing.label = label;
     } else {
       counts.set(key, { label, count: weight });
+    }
     }
   }
 

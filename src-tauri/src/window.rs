@@ -174,3 +174,58 @@ pub fn exit_on_signal<R: Runtime>(app: AppHandle<R>) {
             return;
         });
 }
+
+/// The window's preferred and smallest sizes, as in tauri.conf.json.
+const PREFERRED: (f64, f64) = (1440.0, 900.0);
+const SMALLEST: (f64, f64) = (1024.0, 700.0);
+
+/// VU-046: the size and smallest size of the window on a screen whose work
+/// area (without task bar and panels) is `area`, all in logical pixels.
+fn fitted(area: (f64, f64)) -> ((f64, f64), (f64, f64)) {
+    let size = (PREFERRED.0.min(area.0), PREFERRED.1.min(area.1));
+    let smallest = (SMALLEST.0.min(size.0), SMALLEST.1.min(size.1));
+    (size, smallest)
+}
+
+/// VU-046: a screen smaller than the preferred window gets a window that fits
+/// it, so the Start button and the left menu stay in reach.
+pub fn fit_to_screen<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let logical = area.size.to_logical::<f64>(scale);
+    let (size, smallest) = fitted((logical.width, logical.height));
+    if size == PREFERRED {
+        return;
+    }
+    let origin = area.position.to_logical::<f64>(scale);
+    let _ = window.set_min_size(Some(tauri::LogicalSize::new(smallest.0, smallest.1)));
+    let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
+    let _ = window.set_position(tauri::LogicalPosition::new(
+        origin.x + (logical.width - size.0) / 2.0,
+        origin.y + (logical.height - size.1) / 2.0,
+    ));
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    /// VU-046
+    #[test]
+    fn the_window_fits_the_work_area_vu_046() {
+        assert_eq!(fitted((2560.0, 1400.0)), (PREFERRED, SMALLEST));
+        assert_eq!(fitted((1366.0, 728.0)), ((1366.0, 728.0), SMALLEST));
+        assert_eq!(fitted((1280.0, 672.0)), ((1280.0, 672.0), (1024.0, 672.0)));
+    }
+}

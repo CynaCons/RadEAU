@@ -758,11 +758,11 @@ export function catalogUnload(): Promise<void> {
  * Imports an ARXML extract. On success replaces the active catalog; on fatal
  * error rejects with the message and keeps the previous catalog.
  */
-export function catalogImport(path: string): Promise<CatalogImportSummary> {
+export function catalogImport(path: string, more?: string[]): Promise<CatalogImportSummary> {
   if (!isDesktop()) {
     return Promise.reject(new Error("desktop app only"));
   }
-  return invoke<CatalogImportSummary>("catalog_import", { path });
+  return invoke<CatalogImportSummary>("catalog_import", more?.length ? { path, more } : { path });
 }
 
 /** Re-imports the current source. Rejects for embedded / browser. */
@@ -795,17 +795,17 @@ export function catalogDatabaseChannels(id: number, channels: number[] | null): 
  * Native open dialog for `.arxml` and `.dbc`. Returns null on cancel; rejects
  * when the dialog cannot run (browser / plugin unavailable).
  */
-export async function pickArxmlFile(): Promise<string | null> {
+export async function pickArxmlFile(): Promise<string | string[] | null> {
   if (!isDesktop()) {
     return Promise.reject(new Error("desktop app only"));
   }
   try {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
-      multiple: false,
+      multiple: true,
       filters: [{ name: "AUTOSAR or CAN database", extensions: ["arxml", "dbc"] }],
     });
-    if (typeof selected === "string") return selected;
+    if (typeof selected === "string" || Array.isArray(selected)) return selected;
     return null;
   } catch (err) {
     const msg =

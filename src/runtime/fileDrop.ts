@@ -62,7 +62,7 @@ export function openDroppedPaths(paths: readonly string[]): Promise<DropOutcome>
 
 /**
  * Opens the dropped files: the ARXML and every DBC first (so a capture dropped
- * with its description decodes; of several ARXML, the last one), then the first
+ * with its description decodes; several ARXML together), then the first
  * capture.
  * Files of other kinds are named in the outcome.
  */
@@ -73,12 +73,19 @@ export async function openDropped(items: readonly DroppedItem[]): Promise<DropOu
   const databases = items.filter((f) => dropKind(f.name) === "dbc");
   const done: string[] = [];
   try {
-    for (const f of arxml.slice(-1)) {
-      if (!(await catalogStore.importPath(await f.path()))) {
+    // SP-038: several ARXML dropped together are one description.
+    if (arxml.length > 0) {
+      const names = arxml.map((f) => f.name).join(" + ");
+      const paths: string[] = [];
+      for (const f of arxml) paths.push(await f.path());
+      const [first = "", ...more] = paths;
+      if (!(await catalogStore.importPath(first, more))) {
         const why = catalogStore.getSnapshot().lastError ?? "import failed";
-        return { ok: false, message: `${f.name}: ${why}` };
+        return { ok: false, message: `${names}: ${why}` };
       }
-      done.push(`${f.name} is the network description`);
+      done.push(
+        arxml.length > 1 ? `${names} are the network description` : `${names} is the network description`,
+      );
     }
     for (const f of databases) {
       if (!(await catalogStore.importPath(await f.path()))) {

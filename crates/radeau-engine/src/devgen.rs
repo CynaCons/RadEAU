@@ -320,6 +320,7 @@ impl DevGen {
             vlan: -1,
             payload_off: 42,
             rc: 0,
+            more: None,
         }
     }
 
@@ -411,6 +412,7 @@ impl DevGen {
             vlan: -1,
             payload_off: 42,
             rc: 0,
+            more: None,
         }
     }
 
@@ -462,6 +464,7 @@ impl DevGen {
             vlan: -1,
             payload_off: 14,
             rc: -1,
+            more: None,
         }
     }
 }

@@ -400,6 +400,13 @@ export class SessionStore {
     this.publish();
   }
 
+  /** VU-045: the user has read why Start failed. */
+  dismissError(): void {
+    if (this.lastError === null) return;
+    this.lastError = null;
+    this.publish();
+  }
+
   async start(): Promise<void> {
     if (this.running || this.startInFlight) return;
     const generation = ++this.startGeneration;

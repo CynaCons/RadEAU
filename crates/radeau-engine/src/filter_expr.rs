@@ -1332,6 +1332,7 @@ mod tests {
             vlan: r["vl"].as_i64().unwrap() as i16,
             payload_off: r["po"].as_u64().unwrap() as u16,
             rc: r["rc"].as_i64().unwrap_or(-1) as i16,
+            more: None,
         };
         (
             frame.idx,
@@ -1464,6 +1465,7 @@ mod tests {
             vlan: -1,
             payload_off: 42,
             rc: -1,
+            more: None,
         };
         let t = RowText { name: "", info: "" };
         let m = |s: &str| parse(s).unwrap().matches(&f, &t);

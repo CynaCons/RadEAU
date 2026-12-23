@@ -33,6 +33,8 @@ pub mod endpoints;
 pub mod export;
 pub mod filter_expr;
 pub mod frame;
+#[cfg(test)]
+mod fuzz_tests;
 pub mod host;
 pub mod log;
 pub mod msgstats;
