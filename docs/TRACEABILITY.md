@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`, the CAN end-to-end scripts). CI runs it with `--ch
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**476 requirements** — Implemented 10 · Planned 18 · Superseded 13 · Verified 435
+**479 requirements** — Implemented 10 · Planned 18 · Superseded 13 · Verified 438
 
 ## SRS_analysis.md
 
@@ -154,7 +154,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CP-041 | Verified | Opening a file returns and shows a summary: frames, interfaces (link type, name), time span, skipped frames… | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx` | `crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/tracefile.rs`<br>`crates/radeau-pcap/src/lib.rs` |
 | CP-042 | Verified | `scripts/recorder-check.py` passes on main for simulator, live, remote and virtual sources and for DoIP tes… | `crates/radeau-engine/src/tcp_stream.rs`<br>`crates/radeau-livecap/src/lib.rs` | `crates/radeau-engine/src/doip_console/tests.rs`<br>`crates/radeau-livecap/src/lib.rs` |
 | CP-043 | Verified | A rotated recording plays as one: opening any part of a set (`radeau-<start>.pcapng`, `…-001.pcapng`, `…-00… | `crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/doip_console/mod.rs`<br>`crates/radeau-engine/src/recording.rs`<br>`crates/radeau-engine/src/replay.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`src/runtime/desktop.ts`<br>`src/views/RecorderView.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/capfile.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/tracefile.rs` |
-| CP-044 | Verified | An opened capture file can be closed: **Close file** on the replay time bar and on the Trace file strip (an… | `crates/radeau-engine/src/replay.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/runtime/sessionStore.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/shell/ReplayTimeBar.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/captureSource.test.ts`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
+| CP-044 | Verified | An opened capture file can be closed: **Close file** on the replay time bar, or on the Trace file strip whi… | `crates/radeau-engine/src/replay.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/replayStore.ts`<br>`src/runtime/sessionStore.ts`<br>`src/runtime/traceFileStore.ts`<br>`src/shell/ReplayTimeBar.tsx`<br>`src/views/TraceView.tsx` | `src/runtime/captureSource.test.ts`<br>`src/runtime/replayStore.test.ts`<br>`src/shell/ReplayTimeBar.render.test.tsx` |
 | CP-045 | Verified | A Linux permission failure gives a command that works for the running program: `setcap` on the binary, or f… | `crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
 | CP-046 | Verified | The default live filter includes ICMP, IGMP, LLDP, MACsec and EAPOL, and the filter field says what an empt… | `crates/radeau-livecap/src/lib.rs` | `crates/radeau-livecap/src/lib.rs` |
 | CP-047 | Verified | A capture file cut off inside a frame says so on the Trace file strip and in the Recorder's file summary, a… | `src/views/TraceView.tsx` | `crates/radeau-engine/src/fuzz_tests.rs` |
@@ -485,11 +485,11 @@ trace. Implemented-without-test is the open verification gap listed below.
 | TR-001 | Verified | The UI ring holds at most 200,000 rows and evicts oldest first; ingest is batched (one `frames:batch` event… | `src/runtime/traceStore.ts` | `src/runtime/traceStore.test.ts` |
 | TR-002 | Verified | Exactly one backpressure credit is returned to the core per animation frame while capturing; no credit whil… | `src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs` |
 | TR-003 | Verified | Fixed mode (the default) shows one row per key — the latest matching frame — pinned keys first, then key as… | `src/runtime/traceDisplay.ts` | `scripts/e2e-smoke.mjs`<br>`src/runtime/traceDisplay.test.ts` |
-| TR-004 | Verified | Sequential mode shows the last N matching rows (history window 10,000 / 50,000 / 200,000) in arrival order … | `src/runtime/traceDisplay.ts` | `scripts/e2e-smoke.mjs`<br>`src/runtime/traceDisplay.test.ts` |
+| TR-004 | Verified | Sequential mode shows the last N matching rows (history window 10,000 / 50,000 / 200,000) in arrival order … | `src/runtime/traceDisplay.ts`<br>`src/views/TraceView.tsx`<br>`src/views/useTailFollow.ts` | `scripts/e2e-smoke.mjs`<br>`src/runtime/traceDisplay.test.ts`<br>`src/views/useTailFollow.test.ts` |
 | TR-005 | Verified | Fixed-mode keys follow SRS_visual_ui §5.2 and SRS_protocols §7 per class (service/method; protocol + source… | `src/runtime/frameModel.ts` | `src/runtime/frameModel.test.ts` |
 | TR-006 | Verified | Δ global is the time since the previous row; Δ per key the time since the previous row of the same key | `src/runtime/frameModel.ts` | `src/runtime/traceStore.test.ts` |
 | TR-007 | Verified | Column filters (Service:Method, Name, Protocol, Direction) project over the untouched ring before the mode … | `src/runtime/traceFilter.ts` | `scripts/e2e-smoke.mjs`<br>`src/components/TraceFilterPopover.render.test.tsx`<br>`src/runtime/traceFilter.test.ts` |
-| TR-008 | Verified | While a filter is active a `Filtered · shown / total` chip shows and the empty state reads "No rows match t… | `src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs` |
+| TR-008 | Verified | While a filter is active a `Filtered · shown / total` chip shows and the empty state reads "No rows match t… | `crates/radeau-engine/src/tracefile.rs`<br>`src/views/TraceView.tsx` | `scripts/e2e-smoke.mjs`<br>`src/runtime/traceFilter.test.ts` |
 | TR-009 | Verified | Pause stops display updates and stages up to 20,000 incoming rows (oldest dropped beyond) with a `Paused · … | `src/runtime/traceStore.ts` | `src/runtime/traceStore.test.ts` |
 | TR-010 | Verified | Clear empties the UI ring, the staged rows and the per-key delta state | `src/runtime/traceStore.ts` | `src/runtime/traceStore.test.ts` |
 | TR-011 | Verified | Any row expands to the protocol-layer dissection fetched on demand from the core (`frame_detail`), never fr… | `src/components/TraceDetailPanel.tsx` | `scripts/e2e-smoke.mjs` |
@@ -564,6 +564,9 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-046 | Verified | The window opens inside the screen: on a work area smaller than 1440 × 900 it takes the work area, centred,… | `src-tauri/src/window.rs` | `src-tauri/src/window.rs` |
 | VU-047 | Implemented | The Interface field's label stays above its `Select an interface` text | `src/views/SettingsView.tsx` | — |
 | VU-048 | Verified | Nothing in the UI stands for a feature that does not exist: no switch without an effect, no empty page, no … | `src/views/SettingsView.tsx` | `src/views/SettingsView.render.test.tsx`<br>`src/views/honestyViews.test.tsx` |
+| VU-049 | Verified | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at t… | `src/graph/SpectrumView.tsx`<br>`src/views/SignalsView.tsx` | — |
+| VU-050 | Verified | What the UI cannot do says so in visible text: a capture source that cannot be chosen says why in the list,… | `src/views/RestbusCatalogAdd.tsx`<br>`src/views/SettingsView.tsx` | — |
+| VU-051 | Verified | Ctrl+A selects only inside a text field, never the whole window | `src/runtime/selectAllGuard.ts` | `src/runtime/selectAllGuard.test.ts` |
 
 ## Verification gap
 

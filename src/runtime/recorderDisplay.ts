@@ -6,6 +6,8 @@
 import type { RecordingInfo, RecordingState } from "./desktop";
 
 export const RECORDER_EMPTY = "no recordings yet";
+/** The list is empty only because the first recording is still being written. */
+export const RECORDER_FIRST = "the first recording is listed when it ends";
 
 /** 12 px caption under the recordings directory field. */
 export const RECORDER_DIR_CAPTION =

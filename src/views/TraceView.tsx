@@ -1100,18 +1100,20 @@ function TraceFileStrip({ active }: { active: boolean }) {
       <Box sx={{ flex: 1 }} />
       {file.total > FILE_WINDOW_ROWS ? <FileWindowNav total={file.total} start={file.windowStart} /> : null}
       <GoToFrame />
-      {/* CP-044: closing the file also leaves the pcap source and stops its replay. */}
-      <Tooltip title={closeFileTooltip(session)}>
-        <Button
-          size="small"
-          variant="text"
-          startIcon={<EjectIcon />}
-          onClick={() => void replayStore.close()}
-          data-testid="trace-file-close"
-        >
-          Close file
-        </Button>
-      </Tooltip>
+      {/* CP-044: the replay bar has Close file; this one only without the bar. */}
+      {session.sourceKind === "pcap" ? null : (
+        <Tooltip title={closeFileTooltip(session)}>
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<EjectIcon />}
+            onClick={() => void replayStore.close()}
+            data-testid="trace-file-close"
+          >
+            Close file
+          </Button>
+        </Tooltip>
+      )}
     </Box>
   );
 }

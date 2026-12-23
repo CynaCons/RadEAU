@@ -40,7 +40,7 @@ export function WelcomePanel() {
       <Stack spacing={3} sx={{ maxWidth: 560, width: "100%" }}>
         <Box>
           <Typography sx={{ fontSize: 20, fontWeight: 500, color: "var(--text-primary)" }}>
-            Automotive Ethernet, decoded and plotted
+            Automotive Ethernet and CAN, decoded and plotted
           </Typography>
           <Typography sx={{ fontSize: 14, color: "var(--text-secondary)", mt: 0.5 }}>
             See a running sensor-fusion network first, or open your own files.

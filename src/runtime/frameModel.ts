@@ -1092,7 +1092,7 @@ function classDisplay(
         protocol,
         serviceMethod: "--",
         name: kind,
-        type: String(se),
+        type: se < 0 ? "--" : `code ${se}`,
       };
     }
     case PROTO_IGMP: {
@@ -1128,14 +1128,13 @@ function classDisplay(
         ty === DNS_TY_MDNS_RESPONSE ||
         ty === DNS_TY_LLMNR_QUERY ||
         ty === DNS_TY_LLMNR_RESPONSE;
-      const name = known
-        ? `${flavor} ${kind} · ${secondary}`
-        : `DNS Type ${ty} · ${secondary}`;
+      const about = se < 0 ? "" : ` · ${secondary}`;
+      const name = known ? `${flavor} ${kind}${about}` : `DNS Type ${ty}${about}`;
       return {
         protocol,
         serviceMethod: appPorts(sv, m),
         name,
-        type: secondary,
+        type: se < 0 ? "--" : secondary,
       };
     }
     case PROTO_NTP: {

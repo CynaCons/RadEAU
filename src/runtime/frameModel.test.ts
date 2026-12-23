@@ -556,7 +556,7 @@ describe("projectRow per class", () => {
     );
     expect(row.protocol).toBe("ICMPv6");
     expect(row.name).toBe("Router Advertisement");
-    expect(row.type).toBe("0");
+    expect(row.type).toBe("code 0");
     expect(row.serviceMethod).toBe("--");
     expect(row.session).toBe("--");
   });
