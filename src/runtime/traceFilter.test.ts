@@ -554,3 +554,14 @@ describe("serviceMethodId / nameFilterId", () => {
     expect(names.find((o) => o.key === `${PROTO_TLS}:22:1`)?.label).toBe("TLS ClientHello");
   });
 });
+
+describe("Service filter for rows with no service (TR-008)", () => {
+  it("offers one `--` entry and filters all of them by it", () => {
+    const rows = [1, 2, 3].map((n) =>
+      row({ id: n, protocol: "ARP", source: "a", key: `3:${n}`, sv: n, m: n, serviceMethod: "--" }),
+    );
+    const options = distinctValues(rows, "service");
+    expect(options).toEqual([{ key: "--", label: "--", count: 3 }]);
+    expect(applyFilter(rows, { ...EMPTY_FILTER, services: new Set(["--"]) })).toHaveLength(3);
+  });
+});
