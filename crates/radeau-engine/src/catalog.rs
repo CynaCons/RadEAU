@@ -265,21 +265,34 @@ fn read_files(paths: &[String]) -> Result<(Catalog, Vec<Diagnostic>), String> {
         let size = std::fs::metadata(path)
             .map_err(|e| format!("{path}: {e}"))?
             .len();
-        if size > radeau_catalog::MAX_ARXML_TOTAL_BYTES as u64 {
+        if size > radeau_catalog::MAX_ARXML_BYTES as u64 {
             return Err(format!(
-                "{path} is {} MiB; the limit is 256 MiB",
-                size >> 20
+                "{path} is {} MiB; the limit is {} MiB",
+                size >> 20,
+                radeau_catalog::MAX_ARXML_BYTES >> 20
             ));
         }
         let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
         read.push((path.as_str(), bytes));
     }
-    match read.as_slice() {
+    let parsed = match read.as_slice() {
         [(_, bytes)] => parse_bytes(bytes),
         many => {
             let files: Vec<(&str, &[u8])> = many.iter().map(|(p, b)| (*p, b.as_slice())).collect();
             radeau_catalog::from_arxml_files(&files).map_err(explain)
         }
+    };
+    drop(read);
+    release_freed_memory();
+    parsed
+}
+/// Reading a large ARXML takes many times its size; glibc keeps what was freed
+/// unless asked to give it back.
+fn release_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim takes no pointers and may be called from any thread.
+    unsafe {
+        libc::malloc_trim(0);
     }
 }
 const DEMO_DATABASES: [(&str, &[u8]); 2] = [
@@ -571,9 +584,7 @@ impl CatalogState {
                 return self.add_database("inline.dbc", text.as_bytes());
             }
             (Some(path), None) => {
-                let result = std::fs::read(&path)
-                    .map_err(|e| format!("{path}: {e}"))
-                    .and_then(|b| parse_bytes(&b));
+                let result = read_files(std::slice::from_ref(&path));
                 (path, "file", result)
             }
             (None, Some(text)) => ("inline".to_string(), "inline", parse_bytes(text.as_bytes())),

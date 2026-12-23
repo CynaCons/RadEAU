@@ -567,9 +567,12 @@ pub fn parse_tree(xml: &str) -> Result<Node, ImportError> {
                 }
             }
             Ok(XmlEvent::End(_)) => {
-                let n = stack
+                let mut n = stack
                     .pop()
                     .ok_or_else(|| ImportError::new("unbalanced XML"))?;
+                // A large extract has millions of elements; spare capacity adds up.
+                n.children.shrink_to_fit();
+                n.text.shrink_to_fit();
                 if let Some(p) = stack.last_mut() {
                     p.children.push(n)
                 } else {
