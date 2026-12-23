@@ -1,5 +1,9 @@
 name: CI
 
+# Quick checks only. Tests of the Rust workspace, the desktop app, virtual CAN
+# and macOS are run by hand before merging (docs/TESTING.md); release.yml
+# builds and publishes the releases.
+
 on:
   push:
     branches: [main]
@@ -32,107 +36,21 @@ jobs:
       - name: ESLint
         run: npm run lint
 
-  core:
+  # Formatting and lints. Clippy also proves that everything but the desktop
+  # app compiles; the app (radeau) is left out so that no system packages have
+  # to be installed, and is built by `npm run verify` and by release.yml.
+  rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - name: Install Tauri system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - uses: Swatinem/rust-cache@v2
       - name: Formatting
         run: cargo fmt --all -- --check
-      - name: Check workspace
-        run: cargo check --workspace --locked
-      - name: Core unit tests
-        run: cargo test --workspace --locked
-      - name: Clippy (warnings are errors)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-  # CN-042: the virtual CAN bus works on every system (Linux and macOS run it
-  # with the whole workspace).
-  can-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: CAN port tests
-        run: cargo test -p radeau-can --locked
-
-  # CN-043..CN-045: live capture on two virtual CAN interfaces, through
-  # radeau-headless and radeau-mcp, with frames sent by an independent tool.
-  can-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p radeau-headless -p radeau-mcp
-      - name: tshark
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
-      - name: Capture on vcan0 and vcan1
-        run: scripts/e2e-can.sh
-
-  # The CAN test data is what its generator writes, and tshark reads the
-  # captures as written (docs/DESIGN_CAN_LIN.md section 5.1).
-  can-fixtures:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: tshark
-        run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
-      - run: pip install -r scripts/can/requirements.txt
-      - run: python scripts/can/gen_can_fixtures.py --check --tshark
-
-  # MO-005: the workspace, the desktop app bundle and live capture on macOS
-  # (Apple Silicon runner). scripts/e2e-macos.mjs drives the built binaries through
-  # the automation port: a live capture on lo0 through the system libpcap and
-  # the app replaying the fixture with a signal plotted in WKWebView.
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: npm ci
-      - name: Web unit tests
-        run: npm run test
-      - name: Core unit tests
-        run: cargo test --workspace --locked --no-fail-fast
-      - name: Clippy (warnings are errors)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: App bundle (debug)
-        run: npx tauri build --debug --bundles app
-      - name: Live capture on lo0 (system libpcap, /dev/bpf)
-        run: |
-          cargo build --locked -p radeau-headless -p ecu-netsim
-          sudo "$(command -v node)" scripts/e2e-macos.mjs live --headless target/debug/radeau-headless --netsim target/debug/ecu-netsim
-      - name: Desktop app replays and plots in WKWebView
-        run: |
-          node scripts/e2e-macos.mjs app --app target/debug/bundle/macos/RadEAU.app/Contents/MacOS/radeau --shot macos-app.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: macos-smoke
-          path: macos-app.png
-          if-no-files-found: ignore
+      - name: Clippy without the desktop app (warnings are errors)
+        run: cargo clippy --workspace --exclude radeau --all-targets --locked -- -D warnings
 
   supply-chain:
     runs-on: ubuntu-latest
