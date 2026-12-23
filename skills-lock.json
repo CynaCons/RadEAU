@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "powerflow": {
+      "commit": "101b7212ae81d2c82387a5a8fdfa9a742a0c25d2",
+      "computedHash": "1ace413ce397f2efca0686d26b434355adca9c5a452b091feb14029f87b49167",
+      "installMode": "copy",
+      "skillPath": "skills/powerflow/SKILL.md",
+      "source": "CynaCons/PowerFlow",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
