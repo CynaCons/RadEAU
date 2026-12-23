@@ -24,6 +24,9 @@ const MAX_SAMPLES: usize = 4_096;
 const MAX_GAP_CANDIDATES: usize = 4_096;
 const MAX_REPORT_GAPS: usize = 100;
 const BURST_WINDOW_NS: u64 = 10_000_000;
+/// AN-003: messages sent together (one packet, or packets back to back) are
+/// one arrival: at most this far apart and under a tenth of the mean interval.
+const TOGETHER_NS: u64 = 1_000_000;
 const READ_CHUNK: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -369,6 +372,12 @@ impl PeriodTracker {
         self.count += 1;
         if let Some(last) = self.last_ns {
             let gap = t_ns.saturating_sub(last);
+            // Otherwise a pair per packet makes the median zero and every
+            // regular interval a gap.
+            if gap == 0 || (gap <= TOGETHER_NS && (gap as f64) * 10.0 < self.stats.mean) {
+                self.last_ns = Some(t_ns);
+                return;
+            }
             let candidate = self.stats.count < 16 || (gap as f64) > 2.0 * self.stats.mean;
             self.stats.push(gap);
             if candidate {
@@ -1808,6 +1817,35 @@ mod tests {
 
     // AN-001 / AN-003: memory stays bounded over a long trace, gaps late in the
     // trace are still found, and quantiles cover the whole trace.
+    #[test]
+    fn messages_sent_together_are_one_arrival() {
+        // Two per packet (same stamp) and two back to back, every 100 ms.
+        for spacing in [0, 20_000] {
+            let mut tracker = PeriodTracker::default();
+            for i in 0..200u64 {
+                tracker.observe(i * 100_000_000);
+                tracker.observe(i * 100_000_000 + spacing);
+            }
+            let (stats, gaps, total) = tracker.finish(Some(100));
+            assert_eq!(tracker.count, 400);
+            assert!(gaps.is_empty() && total == 0, "spacing {spacing}: {total} gaps");
+            assert!(stats.expect("period").p50_ns > 99_000_000);
+        }
+        // A real outage between pairs is still one gap, and a sub-millisecond
+        // cycle is still measured.
+        let mut tracker = PeriodTracker::default();
+        for i in (0..100u64).filter(|i| !(50..55).contains(i)) {
+            tracker.observe(i * 100_000_000);
+            tracker.observe(i * 100_000_000);
+        }
+        assert_eq!(tracker.finish(None).2, 1);
+        let mut fast = PeriodTracker::default();
+        for i in 0..100u64 {
+            fast.observe(i * 500_000);
+        }
+        assert_eq!(fast.finish(None).0.expect("period").p50_ns, 500_000);
+    }
+
     #[test]
     fn an_001_period_tracker_is_bounded_and_unbiased() {
         let mut tracker = PeriodTracker::default();
