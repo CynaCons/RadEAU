@@ -273,7 +273,6 @@ WebView localStorage (`radeau.*`).
 | Active view | `ui.app.view` | Trace | WebView before first paint |
 | Navigation rail expanded | `ui.app.navRailExpanded` | collapsed | WebView before first paint |
 | Settings › Performance › Maximum frame rate (LM-005) | `ui.performance.maxFps` | 60 | WebView before first paint |
-| Settings › Interface › Transmit-only mode | `ui.settings.transmitOnly` | off | WebView before first paint |
 | Trace › column widths (TR-022) | `ui.trace.columnWidths` | column defaults | WebView before first paint |
 | Trace › Fixed / Sequential | `ui.trace.mode` | Fixed | WebView before first paint |
 | Trace › Time column session / wall clock | `ui.trace.timeMode` | session | WebView before first paint |
@@ -788,7 +787,7 @@ title and a 14 px `text-secondary` sentence explaining what the group is for —
 the subtitle is mandatory. Groups: **Interface** (capture-source select — dev
 generator, simulator link, physical NIC when available — with the selected
 source's address field; this is the ONLY place the interface is chosen, per
-§4.3; transmit-only switch), **Dependencies** (runtime dependencies of the
+§4.3), **Dependencies** (runtime dependencies of the
 capture backends, detected — see below), **Performance** (refresh-rate select with three discrete options,
 low-overhead switch), **Automation** (port, bind host, token, allowlist),
 **Diagnostics** (collection switches, thresholds, read-only reports),

@@ -44,9 +44,6 @@ export const simulationPageSetting = uiSetting<SimPageId>(
   { sample: "presets" },
 );
 
-/** Settings › Interface › Transmit-only mode (not wired to the capture yet). */
-export const transmitOnlySetting = uiSetting("settings.transmitOnly", false, parseBool(false), { sample: true });
-
 export const topologyGroupsSetting = uiSetting("network.showGroups", true, parseBool(true), { sample: false });
 
 /** Protocols › PTP › chart window, seconds (NV-003). */
