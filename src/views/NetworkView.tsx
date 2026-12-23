@@ -42,6 +42,8 @@ import {
   type NodeRow,
 } from "../runtime/networkDisplay";
 import { NODES_POLL_MS, nodesStore } from "../runtime/nodesStore";
+import { listedFile, useListedFile } from "../runtime/useListedFile";
+import { FILE_READING } from "../runtime/protocolsDisplay";
 import { sessionStore } from "../runtime/sessionStore";
 import {
   automationClientsStore,
@@ -208,18 +210,23 @@ const AUTOMATION_STATUS_SX = { fontSize: 13, color: "text.secondary", px: 1.5 } 
 function LiveTopology(props: { active: boolean; running: boolean }) {
   const { active, running } = props;
   const topology = useStoreSelector(topologyStore, (s) => s, Object.is, active);
+  const file = useListedFile(running, active);
   useEffect(() => {
     if (!active || !isDesktop()) return;
-    void topologyStore.refresh();
+    void topologyStore.refresh(file);
     if (!running) return;
     const id = window.setInterval(() => void topologyStore.refresh(), TOPOLOGY_POLL_MS);
     return () => window.clearInterval(id);
-  }, [active, running]);
+  }, [active, running, file]);
   const emptyText = !isDesktop()
     ? NETWORK_EMPTY.topologyBrowser
     : running
       ? NETWORK_EMPTY.topologyWaiting
-      : NETWORK_EMPTY.topologyStopped;
+      : file === null
+        ? NETWORK_EMPTY.topologyStopped
+        : topology.data
+          ? NETWORK_EMPTY.topologyFileNone
+          : FILE_READING;
   return (
     <>
       <TopologyCanvas snapshot={topology.data} live={running && active} emptyText={emptyText} />
@@ -266,6 +273,7 @@ export function NetworkView() {
       }),
     [session],
   );
+  const listedPath = useListedFile(session.running, active);
   const tables = useMemo(
     () => (analysis.result ? buildNetworkAnalysisTables(analysis.result) : null),
     [analysis.result],
@@ -376,11 +384,12 @@ export function NetworkView() {
               }
               disabled={analysis.running}
               onClick={() => {
-                void analysisStore.run({ kind: "ring" });
+                const listed = listedFile();
+                void analysisStore.run(listed === null ? { kind: "ring" } : { kind: "file", path: listed });
               }}
               data-testid="network-analyze-btn"
             >
-              Analyze buffered trace
+              {listedPath === null ? "Analyze buffered trace" : "Analyze file"}
             </Button>
             {tables ? (
               <Typography

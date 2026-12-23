@@ -585,12 +585,19 @@ fn ipv4_string(value: u32) -> String {
     format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3])
 }
 
-/// NV-006: the topology accumulated by the current (or last) capture session.
+/// NV-006: the topology accumulated by the current (or last) capture session,
+/// or of a whole capture file (CP-048).
 pub fn topology_snapshot(
     capture: State<'_, crate::capture::CaptureState>,
     catalog: State<'_, crate::catalog::CatalogState>,
+    path: Option<String>,
 ) -> Result<TopologySnapshot, String> {
-    catalog.with_active(|active| capture.topology_snapshot(active))
+    let Some(path) = path else {
+        return catalog.with_active(|active| capture.topology_snapshot(active));
+    };
+    let mut topology = Topology::default();
+    crate::analysis::for_each_file_frame(&path, |frame, wire| topology.observe(frame, wire))?;
+    catalog.with_active(|active| Ok(topology.snapshot(active)))
 }
 
 #[cfg(test)]

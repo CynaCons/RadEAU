@@ -22,12 +22,9 @@ export const NETWORK_EMPTY = {
   externalNodes: "no external nodes attached",
   // NV-007: the canvas's empty states name what fills it.
   topologyStopped: "no traffic in this session — press Start to derive the topology",
+  topologyFileNone: "this file holds no Ethernet traffic",
   topologyWaiting: "waiting for the first frame…",
   topologyBrowser: "the topology is derived by the desktop core — run the app to see it",
-  // NV-004: SD state-machine panel is an honest deferred state, not fabricated service data.
-  sdMonitor: "derived from observed SD traffic — live decode arrives v0.5",
-  // NV-004: PTP status panel is an honest deferred state until offset charts are wired.
-  ptp: "derived from observed PTP traffic — live decode arrives v0.5",
   analysis: "run Analyze buffered trace to show this snapshot table",
 } as const;
 

@@ -367,6 +367,10 @@ export class SessionStore {
     this.sourceKind = "pcap";
     this.pcapPath = path;
     this.pcapPace = pace;
+    // CP-048: the last session's counters are not the opened file's.
+    this.stats = null;
+    this.linkStatus = null;
+    this.sessionInfo = null;
     this.publish();
   }
 

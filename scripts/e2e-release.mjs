@@ -156,7 +156,7 @@ async function main() {
     })()`);
     await sleep(300);
 
-    // Settings — no Dev generator; Dependencies has 4 rows.
+    // Settings — no Dev generator; Dependencies has 2 rows.
     await waitFor(
       () => session.eval(clickProbe("nav-settings")),
       10_000,
@@ -186,8 +186,8 @@ async function main() {
 
     const deps = await waitFor(async () => {
       const d = await session.eval(DEPS_PROBE);
-      return d.panelPresent && d.rows.length === 4 ? d : null;
-    }, 10_000, "Dependencies panel with 4 rows");
+      return d.panelPresent && d.rows.length === 2 ? d : null;
+    }, 10_000, "Dependencies panel with 2 rows");
     if (!deps.allOk) fail(`Dependencies rows incomplete: ${JSON.stringify(deps.rows)}`);
     console.log("deps:", JSON.stringify(deps.rows.map((r) => ({ id: r.id, head: r.head }))));
 

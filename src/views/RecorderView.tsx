@@ -33,6 +33,7 @@ import {
 import {
   RECORDER_DIR_CAPTION,
   RECORDER_EMPTY,
+  RECORDER_FIRST,
   RECORDER_REPLAY_CAPTION,
   formatActiveRecordingStats,
   recorderExportLabel,
@@ -126,7 +127,8 @@ function ExportBufferedFrames(props: { active: boolean }) {
   );
 }
 
-function ExportDecodedJsonl() {
+function ExportDecodedJsonl(props: { active: boolean }) {
+  const empty = useStoreSelector(traceStore, (snap) => snap.rows.length === 0, Object.is, props.active);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -155,18 +157,22 @@ function ExportDecodedJsonl() {
 
   return (
     <Stack direction="row" spacing={1} alignItems="center">
-      <Button
-        variant="outlined"
-        size="small"
-        startIcon={<DownloadIcon />}
-        disabled={busy}
-        onClick={() => {
-          void onExport();
-        }}
-        data-testid="recorder-export-jsonl-btn"
-      >
-        Export decoded JSONL
-      </Button>
+      <Tooltip title={empty ? "no frames buffered" : "Export the buffered frames, decoded"}>
+        <span>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<DownloadIcon />}
+            disabled={empty || busy}
+            onClick={() => {
+              void onExport();
+            }}
+            data-testid="recorder-export-jsonl-btn"
+          >
+            Export decoded JSONL
+          </Button>
+        </span>
+      </Tooltip>
       {message ? (
         <Typography
           sx={{ fontSize: 12, color: error ? "var(--error)" : "text.secondary" }}
@@ -249,7 +255,7 @@ export function RecorderView() {
 
   const armTooltip = recordDisabled
     ? "Recording is disabled while a pcap file is the capture source"
-    : "Arm continuous pcap recording (starts with the next session)";
+    : "Records to pcap: at once while a session runs, else from the next Start";
 
   return (
     <Stack spacing={4} sx={{ maxWidth: 800 }}>
@@ -279,7 +285,7 @@ export function RecorderView() {
                     },
                   }}
                 />
-                <Typography sx={{ fontSize: 14 }}>Arm recording at session start</Typography>
+                <Typography sx={{ fontSize: 14 }}>Arm recording</Typography>
               </Stack>
             </Box>
           </Tooltip>
@@ -373,7 +379,7 @@ export function RecorderView() {
 
           {listRows.length === 0 ? (
             <Box sx={{ position: "relative", minHeight: 36 }}>
-              <EmptyState text={RECORDER_EMPTY} inset testId="recorder-empty" />
+              <EmptyState text={recording.active ? RECORDER_FIRST : RECORDER_EMPTY} inset testId="recorder-empty" />
             </Box>
           ) : (
             <Stack spacing={1} data-testid="recorder-list">
@@ -509,7 +515,7 @@ export function RecorderView() {
               {replay.error}
             </Alert>
           ) : null}
-          <ExportDecodedJsonl />
+          <ExportDecodedJsonl active={active} />
         </Stack>
       </RaisedPanel>
     </Stack>

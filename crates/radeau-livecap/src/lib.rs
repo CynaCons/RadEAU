@@ -182,7 +182,17 @@ pub fn library_version() -> Result<String, String> {
 
 pub fn list_devices() -> Result<Vec<Device>, String> {
     // CP-011: device ids/descriptions/addresses/flags come directly from libpcap.
-    ffi::list_devices()
+    let mut devices = ffi::list_devices()?;
+    devices.retain(|device| carries_network_frames(&device.id));
+    Ok(devices)
+}
+
+/// libpcap also lists sources that carry no network frames (D-Bus, Bluetooth,
+/// netfilter, USB monitors); there is nothing RadEAU could show from them.
+fn carries_network_frames(id: &str) -> bool {
+    !["dbus-", "bluetooth", "nflog", "nfqueue", "usbmon"]
+        .iter()
+        .any(|prefix| id.starts_with(prefix))
 }
 
 pub struct LiveCapture {

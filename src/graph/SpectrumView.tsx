@@ -45,6 +45,8 @@ import { pressedBarSx } from "../theme/stateCues";
 
 const RAIL_PX = 260;
 const LIST_PX = 200;
+/** Below this panel width the rail and the list leave the plot no room. */
+const NARROW = "@container (max-width: 759px)";
 
 const captionSx = { fontSize: 11, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" } as const;
 
@@ -255,11 +257,30 @@ export function SpectrumPanel(props: {
 }) {
   const { signals, rendererPref, pipOpen, onDetach } = props;
   return (
-    <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, display: "flex" }}>
-      <SpectrumRail pipOpen={pipOpen} onDetach={onDetach} signals={signals} />
-      <SpectrumSignals signals={signals} />
-      <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", p: "8px" }}>
-        <SpectrumChart rendererPref={rendererPref} testId="signals-fft-chart" />
+    // VU-049: in a narrow panel the controls move above the plot, which keeps
+    // the panel's width instead of becoming a strip beside them.
+    <Box sx={{ flex: 1, minHeight: 0, minWidth: 0, containerType: "inline-size" }}>
+      <Box sx={{ height: "100%", display: "flex", [NARROW]: { flexDirection: "column" } }}>
+        <Box
+          sx={{
+            display: "contents",
+            [NARROW]: {
+              display: "flex",
+              flexDirection: "column",
+              maxHeight: "45%",
+              flexShrink: 0,
+              overflowY: "auto",
+              borderBottom: "1px solid var(--border)",
+              "& > div": { width: "100%", flexShrink: 0, overflow: "visible", borderRight: "none" },
+            },
+          }}
+        >
+          <SpectrumRail pipOpen={pipOpen} onDetach={onDetach} signals={signals} />
+          <SpectrumSignals signals={signals} />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", p: "8px" }}>
+          <SpectrumChart rendererPref={rendererPref} testId="signals-fft-chart" />
+        </Box>
       </Box>
     </Box>
   );

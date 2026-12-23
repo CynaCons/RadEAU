@@ -2,56 +2,15 @@
  * NV-002: the SOME/IP-SD page's copy of the core's passive SD state machine
  * (SD-002..SD-005), and its display rows.
  */
+import { CoreModelStore } from "./coreModelStore";
 import { sdState, type SdServiceRow, type SdSnapshot, type SdSubscriptionRow, type SdTransition } from "./desktop";
-
-export interface SdStateStoreSnapshot {
-  readonly data: SdSnapshot | null;
-  readonly error: string | null;
-}
 
 /** Poll period while a session runs and the SOME/IP-SD page is visible. */
 export const SD_POLL_MS = 1000;
 /** Transitions listed, newest first. */
 export const SD_TRANSITIONS_SHOWN = 200;
 
-export class SdStateStore {
-  private snapshot: SdStateStoreSnapshot = { data: null, error: null };
-  private listeners = new Set<() => void>();
-  private inFlight: Promise<void> | null = null;
-
-  subscribe = (cb: () => void): (() => void) => {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
-  };
-
-  getSnapshot = (): SdStateStoreSnapshot => this.snapshot;
-
-  /** Single-flight fetch: overlapping calls share the request in progress. */
-  refresh(): Promise<void> {
-    if (this.inFlight) return this.inFlight;
-    this.inFlight = sdState()
-      .then((data) => this.set({ data, error: null }))
-      .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err);
-        if (this.snapshot.error !== message) this.set({ data: this.snapshot.data, error: message });
-      })
-      .finally(() => {
-        this.inFlight = null;
-      });
-    return this.inFlight;
-  }
-
-  applyForTest(data: SdSnapshot | null): void {
-    this.set({ data, error: null });
-  }
-
-  private set(next: SdStateStoreSnapshot): void {
-    this.snapshot = next;
-    for (const cb of this.listeners) cb();
-  }
-}
-
-export const sdStateStore = new SdStateStore();
+export const sdStateStore = new CoreModelStore<SdSnapshot>(sdState);
 
 /** How a state reads: running, waiting, or a fault (down, refused, lost). */
 export type SdTone = "ok" | "pending" | "fault" | "neutral";

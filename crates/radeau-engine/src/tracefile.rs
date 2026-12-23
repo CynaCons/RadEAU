@@ -64,7 +64,7 @@ impl FileFilter {
             .as_ref()
             .is_none_or(|p| p.contains(&protocol_filter_id(f)))
             && has(&self.dirs, crate::rows::dir_label(f.dir))
-            && has(&self.services, &format!("{}:{}", f.svc, f.method))
+            && has(&self.services, &service_filter_id(f))
             && has(&self.names, &name_filter_id(f))
     }
 }
@@ -102,6 +102,26 @@ fn protocol_filter_id(f: &GenFrame) -> u16 {
         CAN_FD_FILTER_ID
     } else {
         u16::from(f.proto)
+    }
+}
+
+/// TR-008: the Service / ID filter's key, `--` for the classes whose column
+/// shows `--` (`serviceMethodId` in traceFilter.ts does the same).
+pub(crate) fn service_filter_id(f: &GenFrame) -> String {
+    let none = match f.proto {
+        PROTO_GPTP | PROTO_ARP | PROTO_ICMP | PROTO_IPV6 | PROTO_IPV4_OTHER | PROTO_OTHER
+        | PROTO_MALFORMED | PROTO_ICMPV6 | PROTO_IGMP | PROTO_PTP | PROTO_LLDP | PROTO_AVTP
+        | PROTO_MACSEC | PROTO_EAPOL => true,
+        PROTO_DOIP => !matches!(
+            f.msg_type,
+            DOIP_TY_DIAG | DOIP_TY_DIAG_ACK | DOIP_TY_DIAG_NACK
+        ),
+        _ => false,
+    };
+    if none {
+        "--".into()
+    } else {
+        format!("{}:{}", f.svc, f.method)
     }
 }
 
@@ -405,7 +425,7 @@ pub fn trace_file_distinct(
     q: &FileDistinctQuery,
 ) -> Result<FileDistinct, String> {
     let key: fn(&GenFrame) -> String = match q.column.as_str() {
-        "service" => |f| format!("{}:{}", f.svc, f.method),
+        "service" => service_filter_id,
         "name" => name_filter_id,
         "protocol" => |f| protocol_filter_id(f).to_string(),
         "dir" => |f| crate::rows::dir_label(f.dir).to_string(),
@@ -639,6 +659,34 @@ pub fn trace_query_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_without_a_service_share_one_filter_key() {
+        let mut frame = crate::frame::GenFrame {
+            bus: Default::default(),
+            idx: 0,
+            t_s: 0.0,
+            dir: crate::codes::DIR_RX,
+            src_ep: 0,
+            proto: crate::codes::PROTO_ARP,
+            svc: 7,
+            method: 0,
+            msg_type: 0,
+            session: -1,
+            wire_len: 60,
+            snap: [0; crate::frame::SNAP_LEN],
+            src_ip: 0,
+            dst_ip: 0,
+            src_mac: 0,
+            vlan: -1,
+            payload_off: 14,
+            rc: -1,
+            more: None,
+        };
+        assert_eq!(super::service_filter_id(&frame), "--");
+        frame.proto = crate::codes::PROTO_UDP;
+        assert_eq!(super::service_filter_id(&frame), "7:0");
+    }
 
     fn fixture(name: &str) -> String {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

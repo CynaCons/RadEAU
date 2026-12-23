@@ -6,7 +6,7 @@
  */
 
 import { DEFAULT_CONNECT_FORM, type ConnectForm } from "./doipDisplay";
-import type { SimPageId } from "./simulationDisplay";
+import { SIM_PAGE_IDS, type SimPageId } from "./simulationDisplay";
 import { parseBool, parseOneOf, parseString, uiSetting } from "./uiSettings";
 import { shallowEqual } from "./useStoreSelector";
 
@@ -40,12 +40,9 @@ export const navRailExpandedSetting = uiSetting("app.navRailExpanded", false, pa
 export const simulationPageSetting = uiSetting<SimPageId>(
   "simulation.page",
   "restbus",
-  parseOneOf<SimPageId>(["restbus", "presets", "node", "signal"], "restbus"),
+  parseOneOf<SimPageId>(SIM_PAGE_IDS, "restbus"),
   { sample: "presets" },
 );
-
-/** Settings › Interface › Transmit-only mode (not wired to the capture yet). */
-export const transmitOnlySetting = uiSetting("settings.transmitOnly", false, parseBool(false), { sample: true });
 
 export const topologyGroupsSetting = uiSetting("network.showGroups", true, parseBool(true), { sample: false });
 

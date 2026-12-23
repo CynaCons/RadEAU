@@ -273,7 +273,6 @@ WebView localStorage (`radeau.*`).
 | Active view | `ui.app.view` | Trace | WebView before first paint |
 | Navigation rail expanded | `ui.app.navRailExpanded` | collapsed | WebView before first paint |
 | Settings › Performance › Maximum frame rate (LM-005) | `ui.performance.maxFps` | 60 | WebView before first paint |
-| Settings › Interface › Transmit-only mode | `ui.settings.transmitOnly` | off | WebView before first paint |
 | Trace › column widths (TR-022) | `ui.trace.columnWidths` | column defaults | WebView before first paint |
 | Trace › Fixed / Sequential | `ui.trace.mode` | Fixed | WebView before first paint |
 | Trace › Time column session / wall clock | `ui.trace.timeMode` | session | WebView before first paint |
@@ -383,7 +382,8 @@ rail keeping the split toggle reachable. Above the plot stack sit two tabs,
 **Time** and **FFT**, 36 px tall with an 8 px inset and a 1 px bottom rule;
 both panels stay mounted.
 
-**Plotter toolbar.** One row, 8 px padding, 8 px gaps, 1 px bottom rule,
+**Plotter toolbar.** One row that wraps onto further rows in a narrow window
+(VU-049), 8 px padding, 8 px gaps, 1 px bottom rule,
 full-height 1 px dividers between clusters. Every control is icon-only with a
 tooltip; active toggles take an `accent-primary` glyph over a `fill-subtle`
 fill; unavailable controls are disabled with a tooltip naming the precondition,
@@ -642,17 +642,12 @@ JSONL (SRS_capture CP-024).
 A secondary navigation rail plus a content pane, reusing the primary rail's
 65 / 240 px geometry, tooltip-when-collapsed rule and 1 px right border so the
 two read as one system. Its header pairs a 20 px / 500 `text-secondary` title
-with a chevron above a divider; four entries cover node simulation, signal
-simulation, frame generation and stored presets. The content pane scrolls
+with a chevron above a divider; two entries: the Rest-bus page (SRS_restbus
+RB-017) and the Presets page (RB-024). The content pane scrolls
 independently at 24 px padding. Signal value controls pair a slider with a
 numeric field, the field authoritative and the slider a coarse input; slider
 value tooltips are prohibited and the thumb, track and rail carry no
 transitions (§8).
-
-Until the simulation core lands (v0.7) the view keeps its secondary rail and
-shows an honest empty state per entry ("node simulation arrives v0.7", and so
-on) — no mock signal controls that do nothing (§1 principle 5). The Rest-bus
-page (SRS_restbus RB-017) and the Presets page (RB-024) are live.
 
 ### 5.5 Automation
 
@@ -788,19 +783,16 @@ title and a 14 px `text-secondary` sentence explaining what the group is for —
 the subtitle is mandatory. Groups: **Interface** (capture-source select — dev
 generator, simulator link, physical NIC when available — with the selected
 source's address field; this is the ONLY place the interface is chosen, per
-§4.3; transmit-only switch), **Dependencies** (runtime dependencies of the
-capture backends, detected — see below), **Performance** (refresh-rate select with three discrete options,
-low-overhead switch), **Automation** (port, bind host, token, allowlist),
-**Diagnostics** (collection switches, thresholds, read-only reports),
-**Memory** (reclaim controls, anything destructive behind a confirmation
-dialog).
+§4.3), **Dependencies** (runtime dependencies of the capture backends,
+detected — see below), **Performance** (maximum frame rate), **Saved
+settings**, **Automation** (whether remote clients may use diagnostics),
+**Diagnostics** (the diagnostic report and the log path).
 
 A capture that fails to start (source rejected, link refused, dependency
 missing) renders the rejection message verbatim as an inline `error` alert
-beneath the Interface source select — never swallowed. Groups whose core has
-not landed (Performance, Automation, Diagnostics collection, Memory) render
-their controls disabled with a caption naming the arriving version — never as
-live-looking controls that do nothing (§1 principle 5).
+beneath the Interface source select — never swallowed. A control, group or
+page is shown only when what it controls exists: no disabled placeholder and
+no "arrives in version …" caption (VU-048, §1 principle 5).
 
 Every control is the small variant; every switch with a consequence carries a
 12 px caption indented 32 px beneath it; read-only diagnostic text uses a
@@ -810,9 +802,8 @@ that cannot change while a session runs is disabled with a tooltip stating why
 — never silently ignored.
 
 **Dependencies group.** One row per optional runtime dependency a capture
-backend needs — Npcap (Windows live capture), libpcap (Linux live capture),
-the Vector XL Driver Library and Vector driver package (Vector VN interfaces,
-Windows). Each row carries: the dependency name and the sources it enables in
+backend needs — Npcap (Windows live capture) and libpcap (Linux and macOS
+live capture). Each row carries: the dependency name and the sources it enables in
 `text-secondary`; a small outlined status chip — `Installed · <version>`,
 `Missing`, `Incompatible · <version>` (below the minimum the backend needs),
 or `Blocked` (present but unusable, e.g. Npcap installed with driver access
@@ -906,8 +897,7 @@ A shell-level strip present only when a replay source is configured, between
 the app bar and the view content: 40 px tall, 12 px horizontal and 8 px
 vertical padding, 1 px bottom rule, 12 px gaps. Left to right — a 12 px
 `text-secondary` position label of fixed 140 px width formatted
-`12.345s / 987.654s` at three decimals; a fast-analysis switch whose caption
-turns `info` when engaged, closed by a 1 px right rule with 16 px clearance; a
+`12.345s / 987.654s` at three decimals; a
 flexible small slider bounded by the capture's timestamp range; and a small
 play/pause button that takes the `warning` tint while paused. Every disabled
 state here carries a tooltip naming the precondition.
@@ -916,9 +906,7 @@ The bar drives the replay transport of SRS_capture §9: play/pause, a step
 button (one frame, enabled while paused), a speed select (0.1×–10×, max), and
 the slider seeks on release (dragging shows the target time without seeking).
 The position label and slider follow `replay:position`; at end of file the bar
-shows `ended` and play restarts from the beginning. The fast-analysis switch
-stays disabled with the tooltip "analysis arrives with trace analysis" until
-PLAN v0.1.16.
+shows `ended` and play restarts from the beginning.
 
 ## 6. Chart visual specification
 
@@ -1141,3 +1129,7 @@ afford it.
 | VU-045 | A Start that fails says so in every view: a banner under the app bar gives the reason and the next step, with Copy command when the step is a command, Open Settings and Dismiss; an empty source field is named in plain words | Must | Verified | Vitest `StartErrorBanner.test.tsx`; checked in the running app |
 | VU-046 | The window opens inside the screen: on a work area smaller than 1440 × 900 it takes the work area, centred, and lowers its smallest size to match | Must | Verified | Cargo `the_window_fits_the_work_area_vu_046`; checked in the running app at 1366 × 768 |
 | VU-047 | The Interface field's label stays above its `Select an interface` text | Must | Implemented | Checked in the running app |
+| VU-048 | Nothing in the UI stands for a feature that does not exist: no switch without an effect, no empty page, no disabled placeholder, no "arrives vX" caption | Must | Verified | Render tests of Settings, Simulation and the replay bar find none of the removed controls and no "arrives"; checked in the running app |
+| VU-049 | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at the smallest window size | Must | Verified | In the running app at 1440 × 900 and 1024 × 700 every toolbar control lies inside the window |
+| VU-050 | What the UI cannot do says so in visible text: a capture source that cannot be chosen says why in the list, and Add from catalog says that CAN cannot be sent | Must | Verified | Render: the disabled CAN bus option carries `desktop app on Linux only` |
+| VU-051 | Ctrl+A selects only inside a text field, never the whole window | Should | Verified | Unit: the key is cancelled outside inputs and textareas |

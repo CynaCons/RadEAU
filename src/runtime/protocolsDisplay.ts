@@ -52,3 +52,6 @@ export const protocolPageStore = uiSetting<ProtocolPageId>(PROTOCOLS_PAGE_KEY, D
 });
 export const protocolsRailStore = uiSetting<boolean>(PROTOCOLS_RAIL_KEY, true, parseRailExpanded, { sample: false });
 export const simulationRailStore = uiSetting<boolean>(SIMULATION_RAIL_KEY, true, parseRailExpanded, { sample: false });
+
+/** CP-048: shown while the listed file is being read. */
+export const FILE_READING = "Reading the file…";

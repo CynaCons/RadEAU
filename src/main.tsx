@@ -12,10 +12,12 @@ import "@fontsource/roboto-mono/700.css";
 import { App } from "./App";
 import { autosaveStore } from "./runtime/autosaveStore";
 import { installContextLossHotkey } from "./runtime/contextLossHotkey";
+import { guardSelectAll } from "./runtime/selectAllGuard";
 import { isDesktop, settingsGet, settingsSetUi } from "./runtime/desktop";
 import { flushUiSettings, startUiSettings } from "./runtime/uiSettings";
 
 installContextLossHotkey();
+window.addEventListener("keydown", guardSelectAll);
 
 /** A core that does not answer must not keep the window blank. */
 const SETTINGS_WAIT_MS = 3_000;

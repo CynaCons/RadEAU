@@ -56,6 +56,7 @@ import {
   refreshPeriodStore,
   type RefreshPeriodMs,
 } from "../runtime/protocolsRefresh";
+import { listedFile, useListedFile } from "../runtime/useListedFile";
 import { sessionStore } from "../runtime/sessionStore";
 import { shallowEqual, useStoreSelector } from "../runtime/useStoreSelector";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
@@ -115,6 +116,7 @@ function AnalysisSourceStrip(props: {
   const autoRefresh = useStoreSelector(autoRefreshStore, (v) => v, Object.is, active);
   const periodMs = useStoreSelector(refreshPeriodStore, (v) => v, Object.is, active);
   const loop = useStoreSelector(refreshLoop, (v) => v, Object.is, active);
+  const file = useListedFile(running, active);
   const refreshText = refreshCaption(autoRefresh, periodMs, loop);
   // A refresh every period would flash the spinner: only a press shows it.
   const showSpinner = analysis.busy && !(autoRefresh && running);
@@ -136,11 +138,12 @@ function AnalysisSourceStrip(props: {
           startIcon={showSpinner ? <CircularProgress size={14} color="inherit" /> : <QueryStatsIcon />}
           disabled={analysis.busy}
           onClick={() => {
-            void analysisStore.run({ kind: "ring" });
+            const listed = listedFile();
+            void analysisStore.run(listed === null ? { kind: "ring" } : { kind: "file", path: listed });
           }}
           data-testid="protocols-analyze-btn"
         >
-          Analyze buffered trace
+          {file === null ? "Analyze buffered trace" : "Analyze file"}
         </Button>
         <FormControlLabel
           sx={{ mr: 0 }}

@@ -7,6 +7,16 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 `RadEAU_<version>_universal.dmg` plus `RadEAU-<version>-macos-universal.tar.gz`
 (macOS), built by the release workflow.
 
+## Unreleased
+
+**Nothing half-finished on screen.**
+
+- **Removed (VU-048).** The Transmit-only switch, the empty Node and Signal simulation pages, the greyed-out "arrives v0.x" settings, the Fast analysis switch and the dependency rows for a vendor driver RadEAU does not use.
+- **Live Trace (TR-004).** Sequential mode follows new frames on Linux, and Jump to newest brings you back after scrolling up.
+- **Opened files (CP-048).** The CAN, SD, PTP and Network pages read the listed file, and nothing from the previous source stays on screen.
+- **No more false gaps (AN-003).** Messages sent together in one packet no longer make every regular interval a gap.
+- **Fits and reads better.** The plotter toolbar wraps (VU-049), the Service / ID filter has one `--` entry, greyed capture sources say why (VU-050), and raw codes, a second Close file button, D-Bus and Bluetooth interfaces and select-all of the whole window (VU-051) are gone.
+
 ## v0.1.99 — 2026-12-23
 
 **Fixes from a readiness review.**

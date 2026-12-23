@@ -1850,11 +1850,11 @@ export interface TopologySnapshot {
 }
 
 /** NV-006: the core's passive topology of the current (or last) session. */
-export function topologySnapshot(): Promise<TopologySnapshot> {
+export function topologySnapshot(path: string | null = null): Promise<TopologySnapshot> {
   if (!isDesktop()) {
     return Promise.reject(new Error("topology is derived by the desktop core"));
   }
-  return invoke<TopologySnapshot>("topology_snapshot");
+  return invoke<TopologySnapshot>("topology_snapshot", { path });
 }
 
 /** NV-002: one SOME/IP-SD service instance as RadEAU's passive model sees it. */
@@ -1923,11 +1923,11 @@ export interface SdSnapshot {
 }
 
 /** NV-002: the core's SD state machine of the current (or last) session. */
-export function sdState(): Promise<SdSnapshot> {
+export function sdState(path: string | null = null): Promise<SdSnapshot> {
   if (!isDesktop()) {
     return Promise.reject(new Error("the SD state is derived by the desktop core"));
   }
-  return invoke<SdSnapshot>("sd_state", { path: null });
+  return invoke<SdSnapshot>("sd_state", { path });
 }
 
 // ---------------------------------------------------------------------------
@@ -2126,11 +2126,11 @@ export interface PtpSnapshot {
 }
 
 /** NV-003: the core's gPTP model of the current (or last) session. */
-export function ptpState(): Promise<PtpSnapshot> {
+export function ptpState(path: string | null = null): Promise<PtpSnapshot> {
   if (!isDesktop()) {
     return Promise.reject(new Error("the PTP state is derived by the desktop core"));
   }
-  return invoke<PtpSnapshot>("ptp_state", { path: null });
+  return invoke<PtpSnapshot>("ptp_state", { path });
 }
 
 /** CN-032: one identifier seen on a CAN channel. */
@@ -2185,11 +2185,11 @@ export interface CanSnapshot {
 }
 
 /** CN-032: the CAN channels of the current (or last) session. */
-export function canState(): Promise<CanSnapshot> {
+export function canState(path: string | null = null): Promise<CanSnapshot> {
   if (!isDesktop()) {
     return Promise.reject(new Error("the CAN state is derived by the desktop core"));
   }
-  return invoke<CanSnapshot>("can_state", { path: null });
+  return invoke<CanSnapshot>("can_state", { path });
 }
 
 // AU-026..AU-028: the plotted signals, shared with the core so agents can set them.

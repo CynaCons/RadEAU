@@ -81,7 +81,8 @@ export interface TraceFilterOption {
 
 /** Stable (service, method) id pair used by Service selections. */
 export function serviceMethodId(row: TraceFrame): string {
-  return `${row.sv}:${row.m}`;
+  // Rows with no service or port ("--") are one choice, whatever `sv`/`m` hold.
+  return row.serviceMethod === "--" ? "--" : `${row.sv}:${row.m}`;
 }
 
 /** Protocol filter id of CAN FD rows (tracefile.rs CAN_FD_FILTER_ID). */

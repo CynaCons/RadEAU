@@ -10,8 +10,6 @@ use std::path::PathBuf;
 
 const NPCAP_URL: &str = "https://npcap.com/#download";
 const LIBPCAP_URL: &str = "https://www.tcpdump.org/";
-const VXLAPI_URL: &str = "https://www.vector.com/int/en/download/xl-driver-library/";
-const VECTOR_DRIVER_URL: &str = "https://vector.com/latest_driver";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,12 +37,7 @@ pub struct ReportInput {
 }
 
 pub fn probe_all() -> Vec<DependencyRow> {
-    vec![
-        probe_npcap(),
-        probe_libpcap(),
-        probe_vxlapi(),
-        probe_vector_driver(),
-    ]
+    vec![probe_npcap(), probe_libpcap()]
 }
 
 pub fn diagnostics_report(input: ReportInput) -> String {
@@ -293,85 +286,6 @@ fn probe_libpcap() -> DependencyRow {
 }
 
 #[cfg(windows)]
-fn probe_vxlapi() -> DependencyRow {
-    let mut candidates = vec![system_root().join("System32").join("vxlapi64.dll")];
-    if let Some(program_files) = std::env::var_os("ProgramFiles") {
-        candidates.push(
-            PathBuf::from(program_files)
-                .join("Vector XL Driver Library")
-                .join("bin")
-                .join("vxlapi64.dll"),
-        );
-    }
-    if let Some(search_path) = std::env::var_os("PATH") {
-        candidates.extend(std::env::split_paths(&search_path).map(|dir| dir.join("vxlapi64.dll")));
-    }
-    let found = candidates.into_iter().find(|path| path.is_file());
-    let version = found.as_deref().and_then(file_version);
-    DependencyRow {
-        id: "vxlapi",
-        name: "Vector XL Driver Library",
-        enables: "Vector VN Ethernet interfaces",
-        status: if found.is_some() {
-            "installed"
-        } else {
-            "missing"
-        },
-        version,
-        path: found.map(|path| path.display().to_string()),
-        detail: None,
-        download_url: VXLAPI_URL,
-    }
-}
-
-#[cfg(not(windows))]
-fn probe_vxlapi() -> DependencyRow {
-    not_applicable(
-        "vxlapi",
-        "Vector XL Driver Library",
-        "Vector VN Ethernet interfaces",
-        "Windows only",
-        VXLAPI_URL,
-    )
-}
-
-#[cfg(windows)]
-fn probe_vector_driver() -> DependencyRow {
-    let found = [r"SOFTWARE\Vector", r"SOFTWARE\WOW6432Node\Vector"]
-        .into_iter()
-        .find_map(|path| registry_key(path).map(|key| (path, key)));
-    let version = found.as_ref().and_then(|(_, key)| registry_version(*key));
-    if let Some((_, key)) = found.as_ref() {
-        close_registry_key(*key);
-    }
-    DependencyRow {
-        id: "vector-driver",
-        name: "Vector driver package",
-        enables: "Vector VN Ethernet interfaces",
-        status: if found.is_some() {
-            "installed"
-        } else {
-            "missing"
-        },
-        version,
-        path: found.map(|(path, _)| format!("HKLM\\{path}")),
-        detail: None,
-        download_url: VECTOR_DRIVER_URL,
-    }
-}
-
-#[cfg(not(windows))]
-fn probe_vector_driver() -> DependencyRow {
-    not_applicable(
-        "vector-driver",
-        "Vector driver package",
-        "Vector VN Ethernet interfaces",
-        "Windows only",
-        VECTOR_DRIVER_URL,
-    )
-}
-
-#[cfg(windows)]
 fn system_root() -> PathBuf {
     std::env::var_os("SystemRoot")
         .map(PathBuf::from)
@@ -537,11 +451,11 @@ mod tests {
         let rows = probe_all();
         assert_eq!(
             rows.iter().map(|row| row.id).collect::<Vec<_>>(),
-            ["npcap", "libpcap", "vxlapi", "vector-driver"]
+            ["npcap", "libpcap"]
         );
         assert_eq!(
             rows.iter().map(|row| row.download_url).collect::<Vec<_>>(),
-            [NPCAP_URL, LIBPCAP_URL, VXLAPI_URL, VECTOR_DRIVER_URL]
+            [NPCAP_URL, LIBPCAP_URL]
         );
     }
 

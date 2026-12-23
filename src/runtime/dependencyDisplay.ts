@@ -3,7 +3,7 @@
  * Pure helpers — views render from this shape; probes live in desktop.ts.
  */
 
-export type DependencyId = "npcap" | "libpcap" | "vxlapi" | "vector-driver";
+export type DependencyId = "npcap" | "libpcap";
 
 export type DependencyStatus =
   | "installed"
@@ -33,8 +33,6 @@ export interface DependencyChipModel {
 const DOWNLOAD_URLS: Record<DependencyId, string> = {
   npcap: "https://npcap.com/#download",
   libpcap: "https://www.tcpdump.org/",
-  vxlapi: "https://www.vector.com/int/en/download/xl-driver-library/",
-  "vector-driver": "https://vector.com/latest_driver",
 };
 
 const BROWSER_META: ReadonlyArray<{
@@ -44,19 +42,9 @@ const BROWSER_META: ReadonlyArray<{
 }> = [
   { id: "npcap", name: "Npcap", enables: "Windows live capture" },
   { id: "libpcap", name: "libpcap", enables: "Linux and macOS live capture" },
-  {
-    id: "vxlapi",
-    name: "Vector XL Driver Library",
-    enables: "Vector VN interfaces",
-  },
-  {
-    id: "vector-driver",
-    name: "Vector driver package",
-    enables: "Vector VN interfaces",
-  },
 ];
 
-/** Four not-applicable rows for browser-mode Settings (desktop app only). */
+/** The not-applicable rows for browser-mode Settings (desktop app only). */
 export function browserDependencyRows(): DependencyRow[] {
   return BROWSER_META.map((m) => ({
     id: m.id,

@@ -90,26 +90,6 @@ vi.mock("./desktop", () => ({
       detail: "desktop app only",
       downloadUrl: "https://www.tcpdump.org/",
     },
-    {
-      id: "vxlapi",
-      name: "Vector XL Driver Library",
-      enables: "Vector VN interfaces",
-      status: "not-applicable",
-      version: null,
-      path: null,
-      detail: "desktop app only",
-      downloadUrl: "https://www.vector.com/int/en/download/xl-driver-library/",
-    },
-    {
-      id: "vector-driver",
-      name: "Vector driver package",
-      enables: "Vector VN interfaces",
-      status: "not-applicable",
-      version: null,
-      path: null,
-      detail: "desktop app only",
-      downloadUrl: "https://vector.com/latest_driver",
-    },
   ]),
 }));
 

@@ -4,8 +4,6 @@ import {
   MenuItem,
   Select,
   Slider,
-  Stack,
-  Switch,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -125,22 +123,6 @@ export function ReplayTimeBar() {
       >
         {label}
       </Typography>
-
-      <Tooltip title="analysis arrives with trace analysis">
-        <span>
-          <Stack
-            direction="row"
-            spacing={0.5}
-            alignItems="center"
-            sx={{ pr: 2, mr: 0.5, borderRight: "1px solid var(--border)" }}
-          >
-            <Switch size="small" disabled inputProps={{ "aria-label": "Fast analysis" }} />
-            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              Fast analysis
-            </Typography>
-          </Stack>
-        </span>
-      </Tooltip>
 
       <Slider
         data-testid="replay-slider"

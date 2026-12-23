@@ -16,7 +16,7 @@ export function AboutDialog(props: { open: boolean; onClose: () => void }) {
         <Box component="img" src={radeauMark} alt="" aria-hidden sx={{ width: 64, height: 64 }} />
         <Typography sx={{ fontSize: 20, fontWeight: 500 }}>RadEAU</Typography>
         <Typography sx={{ fontSize: 14, color: "text.secondary", textAlign: "center" }}>
-          High-performance automotive Ethernet network analysis — SOME/IP, SOME/IP-SD, gPTP.
+          Automotive Ethernet and CAN analysis — SOME/IP, DoIP, gPTP, CAN and CAN FD.
         </Typography>
         <Box
           sx={{

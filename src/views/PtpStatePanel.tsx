@@ -41,6 +41,8 @@ import {
 import { useStoreSelector } from "../runtime/useStoreSelector";
 import { PTP_WINDOWS_S, ptpWindowSetting, type PtpWindowS } from "../runtime/viewSettings";
 import { EmptyAnalysisTable, MONO } from "./AnalysisTables";
+import { FILE_READING } from "../runtime/protocolsDisplay";
+import { useListedFile } from "../runtime/useListedFile";
 import { PtpChart } from "./PtpChart";
 
 const TONE_COLOR: Record<PtpTone, string> = {
@@ -64,6 +66,7 @@ export const PTP_EMPTY = {
   browser: "The PTP state is derived by the desktop core",
   waiting: "No gPTP messages observed yet in this session",
   stopped: "Start a session to follow the gPTP domain",
+  fileNone: "This file holds no gPTP messages",
 } as const;
 
 const ROLE_LABEL = { grandmaster: "grandmaster", bridge: "bridge", endStation: "end station" } as const;
@@ -76,13 +79,14 @@ export function PtpStatePanel(props: { readonly active: boolean; readonly runnin
   const { active, running } = props;
   const state = useStoreSelector(ptpStateStore, (s) => s, Object.is, active);
   const windowS = useStoreSelector(ptpWindowSetting, (v) => v, Object.is, active);
+  const file = useListedFile(running, active);
   useEffect(() => {
     if (!active || !isDesktop()) return;
-    void ptpStateStore.refresh();
+    void ptpStateStore.refresh(file);
     if (!running) return;
     const id = window.setInterval(() => void ptpStateStore.refresh(), PTP_POLL_MS);
     return () => window.clearInterval(id);
-  }, [active, running]);
+  }, [active, running, file]);
   const data = state.data;
   const rows = useMemo(() => (data ? ptpTreeRows(data) : []), [data]);
   const charted = useMemo(() => (data ? chartedClocks(data) : []), [data]);
@@ -92,7 +96,15 @@ export function PtpStatePanel(props: { readonly active: boolean; readonly runnin
     [charted, data, windowS],
   );
   const rateBlock = useMemo(() => ptpChartBlock(charted, "rate", data?.nowS ?? 0, windowS), [charted, data, windowS]);
-  const emptyText = !isDesktop() ? PTP_EMPTY.browser : running ? PTP_EMPTY.waiting : PTP_EMPTY.stopped;
+  const emptyText = !isDesktop()
+    ? PTP_EMPTY.browser
+    : running
+      ? PTP_EMPTY.waiting
+      : file === null
+        ? PTP_EMPTY.stopped
+        : data
+          ? PTP_EMPTY.fileNone
+          : FILE_READING;
   const empty = !data || data.clocks.length === 0;
 
   return (

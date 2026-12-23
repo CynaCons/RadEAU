@@ -571,15 +571,18 @@ pub fn nodes_list(engine: tauri::State<'_, Engine>) -> radeau_engine::nodeplane:
 }
 
 #[tauri::command]
-pub fn topology_snapshot(
+pub async fn topology_snapshot(
     engine: tauri::State<'_, Engine>,
+    path: Option<String>,
 ) -> Result<radeau_engine::topology::TopologySnapshot, String> {
-    radeau_engine::topology::topology_snapshot(engine.state(), engine.state())
+    radeau_engine::topology::topology_snapshot(engine.state(), engine.state(), path)
 }
 
 /// NV-002: the SOME/IP-SD page's state machine.
+// The four model commands are async: with a path they read a whole file,
+// which must not block the window (CP-048).
 #[tauri::command]
-pub fn sd_state(
+pub async fn sd_state(
     engine: tauri::State<'_, Engine>,
     path: Option<String>,
 ) -> Result<radeau_engine::sd_state::SdSnapshot, String> {
@@ -592,7 +595,7 @@ pub fn sd_state(
 
 /// CN-032: the CAN page's channels and identifiers.
 #[tauri::command]
-pub fn can_state(
+pub async fn can_state(
     engine: tauri::State<'_, Engine>,
     path: Option<String>,
 ) -> Result<radeau_engine::can_state::CanSnapshot, String> {
@@ -605,7 +608,7 @@ pub fn can_state(
 
 /// NV-003: the PTP page's gPTP model.
 #[tauri::command]
-pub fn ptp_state(
+pub async fn ptp_state(
     engine: tauri::State<'_, Engine>,
     path: Option<String>,
 ) -> Result<radeau_engine::ptp_state::PtpSnapshot, String> {

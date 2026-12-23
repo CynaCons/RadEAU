@@ -5,6 +5,7 @@ import {
   type AnalysisReport,
   type AnalysisSections,
 } from "./desktop";
+import { traceFileStore } from "./traceFileStore";
 
 export interface AnalysisSnapshot {
   readonly running: boolean;
@@ -64,6 +65,15 @@ export class AnalysisStore {
     }
   }
 
+  /** CP-048: another file is shown: the last result belonged to the old source. */
+  clear(): void {
+    this.runSeq += 1;
+    this.running = false;
+    this.result = null;
+    this.error = null;
+    this.publish();
+  }
+
   applyResultForTest(result: AnalysisReport | null): void {
     this.running = false;
     this.result = result;
@@ -95,3 +105,12 @@ export class AnalysisStore {
 }
 
 export const analysisStore = new AnalysisStore();
+
+let shownFile = traceFileStore.getSnapshot().path;
+traceFileStore.subscribe(() => {
+  const path = traceFileStore.getSnapshot().path;
+  // Leaving a file for a session keeps nothing to clear either way.
+  if (path === shownFile) return;
+  shownFile = path;
+  analysisStore.clear();
+});
