@@ -38,6 +38,8 @@ import type {
   ReactNode,
 } from "react";
 import { TableVirtuoso } from "react-virtuoso";
+import { useTailFollow } from "./useTailFollow";
+import VerticalAlignBottomIcon from "@mui/icons-material/VerticalAlignBottom";
 import type { TableComponents, TableVirtuosoHandle } from "react-virtuoso";
 import { EmptyState } from "../components/EmptyState";
 import { WelcomePanel } from "../components/WelcomePanel";
@@ -840,6 +842,8 @@ function FilteredChip(props: ProjectionProps) {
   );
 }
 
+const FOLLOW_BUTTON_SX = { position: "absolute", right: 24, bottom: 16, zIndex: 3 } as const;
+
 /** TR-024: how long after a jump the rows may still move under it. */
 const JUMP_SETTLE_MS = 1_000;
 /** TR-024: scroll attempts after the first, ms after the jump. */
@@ -915,6 +919,14 @@ function TraceTableRegion(
     () => ({ ...tableBase, rows: displayRows }),
     [tableBase, displayRows],
   );
+  const sequential = mode === "sequential";
+  const { following, follow } = useTailFollow(
+    sequential,
+    virtuosoRef,
+    wrapRef,
+    displayRows,
+    tableBase.expansion ?? scrollTarget,
+  );
   return (
             <Box sx={TABLE_HOST_SX}>
               {/* Keep the header (and filter glyphs) mounted when filters match
@@ -948,12 +960,23 @@ function TraceTableRegion(
                   components={tableComponents}
                   fixedHeaderContent={fixedHeaderContent}
                   itemContent={rowContent}
-                  // Sequential mode auto-follows the tail while scrolled to the
-                  // bottom (SRS_visual_ui §5.2); Fixed rewrites in place — no follow.
-                  followOutput={mode === "sequential" ? "auto" : false}
+                  // Sequential follows the tail through useTailFollow (TR-004);
+                  // Fixed rewrites in place.
                   style={VIRTUOSO_STYLE}
                 />
               </Box>
+              {sequential && !following && displayRows.length > 0 ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  startIcon={<VerticalAlignBottomIcon />}
+                  onClick={follow}
+                  data-testid="trace-follow-btn"
+                  sx={FOLLOW_BUTTON_SX}
+                >
+                  Jump to newest
+                </Button>
+              ) : null}
             </Box>
   );
 }
