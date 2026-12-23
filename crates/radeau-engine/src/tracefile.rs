@@ -439,7 +439,8 @@ pub fn trace_file_distinct(
             // Re-classified with the page table so `s` indexes `endpoints`.
             let mut again = classify(&index, &frame, &mut endpoints);
             if place > 0 {
-                again = again.siblings().nth(place - 1).unwrap_or(again);
+                let sibling = again.siblings().nth(place - 1);
+                again = sibling.unwrap_or(again);
             }
             again.more = None;
             batch.push(&again);
