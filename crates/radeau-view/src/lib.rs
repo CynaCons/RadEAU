@@ -200,7 +200,7 @@ fn snippet(rest: &str) -> String {
 /// 2. stdin: the method's result as JSON, then end of input. stdout: `O` and
 ///    the outputs as JSON values, or `E` and a message.
 pub fn worker_main() -> i32 {
-    let mut input = std::io::BufReader::new(std::io::stdin().lock());
+    let mut input = std::io::stdin().lock();
     let mut stdout = std::io::stdout().lock();
     let mut line = Vec::new();
     if std::io::BufRead::read_until(&mut input, b'\n', &mut line).is_err() {

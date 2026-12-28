@@ -520,7 +520,7 @@ impl PtpModel {
                 syncs: self.gm.syncs,
                 announces: self.gm.announces,
                 sync_interval_ms: (self.gm.intervals > 0)
-                    .then(|| self.gm.interval_sum_ns / self.gm.intervals as f64 / 1e6),
+                    .then_some(self.gm.interval_sum_ns / self.gm.intervals as f64 / 1e6),
                 last_sync_s: self.gm.last_sync_s,
             }
         });
