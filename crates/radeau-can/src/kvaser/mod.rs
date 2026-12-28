@@ -10,7 +10,7 @@ mod ffi;
 use std::{
     ffi::{c_int, c_long, c_uint, c_ulong, c_void, CStr},
     path::Path,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -66,7 +66,16 @@ impl Canlib {
     /// # Errors
     /// When it is not installed, naming the file that was looked for.
     pub fn system() -> Result<Self, String> {
-        Self::start(ffi::system_library()?)
+        // Loaded once and kept for the life of the program: the driver must
+        // not be unloaded without its own shutdown call, and a listing or a
+        // capture that ends is no reason to unload it. A failed load is tried
+        // again, so a driver installed meanwhile is found.
+        static LOADED: OnceLock<Canlib> = OnceLock::new();
+        if let Some(loaded) = LOADED.get() {
+            return Ok(loaded.clone());
+        }
+        let loaded = Self::start(ffi::system_library()?)?;
+        Ok(LOADED.get_or_init(|| loaded).clone())
     }
 
     /// A library at a path: the stand-in of the tests.
