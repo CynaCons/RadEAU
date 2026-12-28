@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`, the CAN end-to-end scripts). CI runs it with `--ch
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**479 requirements** — Implemented 10 · Planned 18 · Superseded 13 · Verified 438
+**479 requirements** — Implemented 13 · Planned 15 · Superseded 13 · Verified 438
 
 ## SRS_analysis.md
 
@@ -70,7 +70,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | ID | Status | Requirement | Implementation | Tests |
 |---|---|---|---|---|
 | CN-001 | Verified | Every frame carries its bus kind (Ethernet, CAN, LIN) and a channel number from the source to the ring, Tra… | `crates/radeau-engine/src/analysis.rs`<br>`crates/radeau-engine/src/capture.rs`<br>`crates/radeau-engine/src/classify.rs`<br>`crates/radeau-engine/src/dissect.rs`<br>`crates/radeau-engine/src/doip.rs`<br>`crates/radeau-engine/src/frame.rs`<br>`crates/radeau-engine/src/ptp_state.rs`<br>`crates/radeau-engine/src/sd_state.rs`<br>`crates/radeau-engine/src/signals.rs`<br>`crates/radeau-engine/src/simlink.rs`<br>`crates/radeau-engine/src/someip_stream.rs`<br>`crates/radeau-engine/src/topology.rs` | `crates/ecu-netsim/src/tests/sim.rs`<br>`crates/radeau-engine/src/bus_tests.rs`<br>`crates/radeau-engine/src/doip_console/tests.rs` |
-| CN-002 | Verified | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | `crates/radeau-pcap/src/lib.rs`<br>`crates/radeau-proto/src/can.rs` | `crates/radeau-proto/src/can.rs` |
+| CN-002 | Verified | A CAN frame is held and stored as the 8-byte SocketCAN header (identifier and flags big endian, length, FD … | `crates/radeau-can/src/kvaser/mod.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`crates/radeau-proto/src/can.rs` | `crates/radeau-proto/src/can.rs` |
 | CN-003 | Verified | Each CAN frame is one Trace row; a frame whose header is too short or whose length exceeds its kind (8 or 6… | `crates/radeau-engine/src/classify.rs`<br>`crates/radeau-proto/src/can.rs` | `crates/radeau-proto/src/can.rs` |
 | CN-004 | Verified | The frame ring keeps at least 60 s of two 500 kbit/s buses at 50 % load, within 150 MB of memory | `crates/radeau-engine/src/dissect.rs` | `crates/radeau-engine/src/can_tests.rs` |
 | CN-005 | Verified | pcap and pcapng files with link type 227 open in Trace, Signals and replay, also when one pcapng file mixes… | `crates/radeau-engine/src/channel.rs`<br>`crates/radeau-pcap/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/frameModel.ts` | `crates/radeau-engine/src/can_tests.rs` |
@@ -98,12 +98,12 @@ trace. Implemented-without-test is the open verification gap listed below.
 | CN-045 | Verified | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and reco… | `crates/radeau-engine/src/can_source.rs` | `scripts/can/e2e_vcan.py`<br>`scripts/e2e-can.sh` |
 | CN-046 | Planned | Serial-line adapters (slcan protocol) work on Windows, Linux and macOS: list, open with a bit rate, classic… | — | — |
 | CN-047 | Planned | USB adapters with the open `gs_usb` protocol work on Windows and macOS without an extra driver package from… | — | — |
-| CN-048 | Planned | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at… | — | — |
-| CN-049 | Planned | A driver call that fails, blocks or returns a bad length never freezes the window or crashes the engine; th… | — | — |
+| CN-048 | Implemented | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at… | `crates/radeau-can/src/kvaser/ffi.rs`<br>`crates/radeau-can/src/kvaser/mod.rs`<br>`crates/radeau-can/src/lib.rs`<br>`crates/radeau-engine/src/automation/methods.rs`<br>`crates/radeau-engine/src/can_source.rs`<br>`crates/radeau-mcp/src/lib.rs`<br>`src/runtime/captureSource.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/sessionStore.ts`<br>`src/views/CanCaptureFields.tsx` | `crates/radeau-can/tests/kvaser.rs`<br>`src/runtime/canCapture.test.ts` |
+| CN-049 | Implemented | A driver call that fails, blocks or returns a bad length never freezes the window or crashes the engine; th… | `crates/radeau-can/examples/canlib_standin.rs`<br>`crates/radeau-can/src/bounded.rs`<br>`crates/radeau-can/src/kvaser/mod.rs`<br>`crates/radeau-can/src/lib.rs`<br>`crates/radeau-can/src/virtual_bus.rs`<br>`crates/radeau-engine/src/can_source.rs` | `crates/radeau-can/tests/kvaser.rs` |
 | CN-050 | Planned | Hardware checklist, per driver, on a terminated two-node bus: wrong and right bit rate, FD, listen-only lea… | — | — |
 | CN-051 | Planned | Virtual-channel checklist on a Windows PC with the vendor's free driver: list, open, send and receive betwe… | — | — |
 | CN-060 | Planned | Sending is off for every real channel until the user allows it for that channel in the running session; the… | — | — |
-| CN-061 | Planned | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where … | `src/runtime/captureSource.ts`<br>`src/views/CanCaptureFields.tsx` | `src/runtime/canCapture.test.ts` |
+| CN-061 | Implemented | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where … | `crates/radeau-can/src/kvaser/mod.rs`<br>`src/runtime/captureSource.ts`<br>`src/views/CanCaptureFields.tsx` | `crates/radeau-can/tests/kvaser.rs`<br>`src/runtime/canCapture.test.ts` |
 | CN-062 | Planned | The rest-bus sends CAN and CAN FD messages picked from the DBC: cycle, offset, signal values, counters, mul… | — | — |
 | CN-063 | Planned | A bus that goes bus-off or an adapter that is unplugged stops sending on that channel, says why, and does n… | — | — |
 
@@ -574,10 +574,11 @@ Implemented requirements with no test trace yet (7): CN-020, CN-042, DM-007, MO-
 
 ## Untraced source files
 
-Implementation files that reference no requirement (45). Each is either covered by a requirement that should name it, or is infrastructure.
+Implementation files that reference no requirement (46). Each is either covered by a requirement that should name it, or is infrastructure.
 
 - `crates/doip-ecu-sim/src/main.rs`
 - `crates/ecu-netsim/src/main.rs`
+- `crates/radeau-can/src/kvaser/clock.rs`
 - `crates/radeau-can/src/socketcan/linux.rs`
 - `crates/radeau-diagdb/src/common.rs`
 - `crates/radeau-diagdb/src/zip.rs`

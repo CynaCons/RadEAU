@@ -211,8 +211,8 @@ export function SettingsView() {
   const desktop = isDesktop();
   const session = useStoreSelector(
     sessionStore,
-    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, stats, lastError }) =>
-      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, remoteCounters: stats?.remote, lastError }),
+    ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, canRates, stats, lastError }) =>
+      ({ running, sourceKind, simAddr, pcapPath, pcapPace, pcapStreamAddr, liveInterfaceId, liveFilter, relayAddr, relayInterface, relayFilter, relayRules, canChannels, canRates, remoteCounters: stats?.remote, lastError }),
     shallowEqual,
     active,
   );
@@ -630,7 +630,11 @@ export function SettingsView() {
             </Stack>
           ) : null}
           {session.sourceKind === "can" ? (
-            <CanCaptureFields locked={controlsLocked} selected={session.canChannels} />
+            <CanCaptureFields
+              locked={controlsLocked}
+              selected={session.canChannels}
+              rates={session.canRates}
+            />
           ) : null}
           {showRemoteFields(session.sourceKind) ? (
             <RemoteCaptureFields

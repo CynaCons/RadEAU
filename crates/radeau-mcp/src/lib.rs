@@ -617,7 +617,7 @@ fn source_spec_schema() -> Value {
                 },
                 "additionalProperties": false
             },
-            // CN-043, CN-044: CAN interfaces, listened to only.
+            // CN-043, CN-044, CN-048: CAN interfaces and adapter channels, listened to only.
             {
                 "type": "object",
                 "required": ["kind", "channels"],
@@ -630,8 +630,10 @@ fn source_spec_schema() -> Value {
                             "type": "object",
                             "required": ["id"],
                             "properties": {
-                                "driver": { "const": "socketcan" },
-                                "id": { "type": "string", "description": "interface from capture_list_sources canInterfaces, e.g. can0" },
+                                "driver": { "enum": ["socketcan", "kvaser"] },
+                                "id": { "type": "string", "description": "interface or adapter channel from capture_list_sources canInterfaces, e.g. can0" },
+                                "bitrate": { "type": "integer", "description": "adapter channels only (kvaser): nominal bit rate, default 500000" },
+                                "dataBitrate": { "type": "integer", "description": "adapter channels only: CAN FD data rate; leave out for classic CAN" },
                                 "name": { "type": "string", "description": "channel name in the Trace and recordings; default is the interface name" }
                             },
                             "additionalProperties": false

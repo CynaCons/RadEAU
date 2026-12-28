@@ -1,6 +1,7 @@
-//! CN-043..CN-045: a capture from one or more CAN interfaces. Each interface
-//! has its own reader thread, so a busy one cannot hold another up; all of
-//! them feed one queue, which keeps the frames in arrival order.
+//! CN-043..CN-045: a capture from one or more CAN interfaces or adapter
+//! channels. Each has its own thread, which opens and reads it, so a busy or
+//! hung one cannot hold another up (CN-049); all of them feed one queue, which
+//! keeps the frames in arrival order.
 
 use std::{
     sync::{
@@ -8,10 +9,10 @@ use std::{
         mpsc, Arc,
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use radeau_can::{socketcan, CanPort, Received};
+use radeau_can::{bounded, kvaser, socketcan, CanPort, Received};
 use serde::{Deserialize, Serialize};
 
 use crate::channel::{ChannelRead, ChannelStatus};
@@ -22,18 +23,33 @@ use crate::frame::{Bus, BusKind};
 const QUEUE: usize = 65_536;
 const POLL: Duration = Duration::from_millis(100);
 const DEFAULT_DRIVER: &str = "socketcan";
+const KVASER: &str = "kvaser";
+/// CN-049: how long a driver may take to list its channels or to open one.
+const DRIVER_LIMIT: Duration = Duration::from_secs(5);
+/// CN-049: a reader silent this long is stuck in a driver call. A read itself
+/// returns after [`POLL`].
+const STUCK: Duration = Duration::from_secs(3);
 
 /// One channel of a CAN capture, as `capture_start` takes it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct CanChannelSpec {
     #[serde(default = "default_driver")]
     pub driver: String,
-    /// The interface, `can0` or `vcan0`.
+    /// The interface, `can0` or `vcan0`, or the adapter channel as the list
+    /// names it.
     pub id: String,
     /// What the Trace and recordings call the channel; the interface name
     /// when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// CN-048: bit rate of an adapter channel; 500 kbit/s when not given.
+    /// A SocketCAN interface keeps the system's rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<u32>,
+    /// Data phase rate, which makes an adapter channel CAN FD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_bitrate: Option<u32>,
 }
 
 fn default_driver() -> String {
@@ -52,10 +68,53 @@ pub struct CanInterfaceDto {
     pub bitrate: Option<u32>,
     pub data_bitrate: Option<u32>,
     pub listen_only: bool,
+    /// The adapter's name, when a driver gives one.
+    pub device: Option<String>,
+    /// SRS_can §2: how far this driver has been checked.
+    pub support: &'static str,
 }
 
-/// Every CAN interface this machine offers (none outside Linux).
-pub fn interfaces() -> Vec<CanInterfaceDto> {
+/// What the picker shows: the channels, and why a driver offers none.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CanInterfacesDto {
+    pub interfaces: Vec<CanInterfaceDto>,
+    pub notes: Vec<String>,
+}
+
+/// Every CAN interface and adapter channel this machine offers.
+pub fn interfaces() -> CanInterfacesDto {
+    let mut found = CanInterfacesDto {
+        interfaces: socketcan_interfaces(),
+        notes: Vec::new(),
+    };
+    // The driver exists on Windows only; elsewhere there is nothing to say.
+    if cfg!(windows) {
+        let listed = bounded(DRIVER_LIMIT, || kvaser::Canlib::system()?.channels());
+        match listed.and_then(|r| r) {
+            Ok(channels) => {
+                found
+                    .interfaces
+                    .extend(channels.into_iter().map(|c| CanInterfaceDto {
+                        driver: KVASER,
+                        id: c.id,
+                        up: true,
+                        virtual_bus: c.virtual_bus,
+                        fd: c.fd,
+                        bitrate: None,
+                        data_bitrate: None,
+                        listen_only: true,
+                        device: Some(c.device),
+                        support: kvaser::SUPPORT_LABEL,
+                    }))
+            }
+            Err(error) => found.notes.push(format!("Kvaser: {error}")),
+        }
+    }
+    found
+}
+
+/// The SocketCAN interfaces (none outside Linux).
+fn socketcan_interfaces() -> Vec<CanInterfaceDto> {
     socketcan::list()
         .into_iter()
         .map(|i| CanInterfaceDto {
@@ -67,6 +126,8 @@ pub fn interfaces() -> Vec<CanInterfaceDto> {
             bitrate: i.link.bitrate,
             data_bitrate: i.link.data_bitrate,
             listen_only: i.link.listen_only,
+            device: None,
+            support: "Tested on virtual channels",
         })
         .collect()
 }
@@ -76,13 +137,26 @@ pub fn interfaces() -> Vec<CanInterfaceDto> {
 fn numbered(channels: &[CanChannelSpec]) -> Result<Vec<(u8, String)>, String> {
     let mut names: Vec<(u8, String)> = Vec::with_capacity(channels.len());
     for channel in channels {
-        let name = channel
+        let given = channel
             .name
             .as_deref()
             .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .unwrap_or(&channel.id)
-            .to_string();
+            .filter(|n| !n.is_empty());
+        // An adapter channel's id is a serial number: call it can<N>.
+        let name = match given {
+            Some(name) => name.to_string(),
+            None if channel.driver == DEFAULT_DRIVER => channel.id.clone(),
+            None => (0..=u8::MAX)
+                .map(|n| format!("can{n}"))
+                .find(|can| {
+                    !names.iter().any(|(_, other)| other == can)
+                        && !channels.iter().any(|c| {
+                            c.name.as_deref().map(str::trim) == Some(can)
+                                || (c.driver == DEFAULT_DRIVER && c.id == *can)
+                        })
+                })
+                .ok_or("too many CAN channels")?,
+        };
         if names.iter().any(|(_, other)| *other == name) {
             return Err(format!("two CAN channels are called {name}"));
         }
@@ -111,6 +185,9 @@ pub struct CanSource {
     queue_dropped: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     readers: Vec<JoinHandle<()>>,
+    /// When each reader last came round, in milliseconds since `started`.
+    beats: Vec<(u8, Arc<AtomicU64>)>,
+    started: Instant,
     lost: Vec<u8>,
     /// Nominal and data rate of the channels whose interface states them.
     rates: Vec<crate::can_state::ChannelRates>,
@@ -123,59 +200,112 @@ impl CanSource {
         if channels.is_empty() {
             return Err("choose at least one CAN channel".into());
         }
-        let ports = channels
-            .iter()
-            .map(|c| match c.driver.as_str() {
-                DEFAULT_DRIVER => socketcan::open(c.id.trim()),
-                other => Err(format!("unknown CAN driver '{other}'")),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let openers = channels.iter().map(opener).collect::<Result<Vec<_>, _>>()?;
         let names = numbered(channels)?;
-        let stated = interfaces();
+        let stated = socketcan_interfaces();
         let rates = names
             .iter()
             .zip(channels)
             .filter_map(|((number, _), channel)| {
+                if channel.driver == KVASER {
+                    let nominal = channel.bitrate.unwrap_or(kvaser::DEFAULT_BITRATE);
+                    return Some((*number, Some(nominal), channel.data_bitrate));
+                }
                 let found = stated.iter().find(|i| i.id == channel.id.trim())?;
                 Some((*number, found.bitrate, found.data_bitrate))
             })
             .collect();
-        let mut source = Self::from_ports(names, ports, epoch_ns);
+        let mut source = Self::from_openers(names, openers, epoch_ns, DRIVER_LIMIT)?;
         source.rates = rates;
         Ok(source)
     }
 
-    fn from_ports(names: Vec<(u8, String)>, ports: Vec<CanPort>, epoch_ns: u64) -> Self {
+    /// Opens every channel on the thread that will read it. One that fails or
+    /// hangs fails the whole capture.
+    fn from_openers(
+        names: Vec<(u8, String)>,
+        openers: Vec<Opener>,
+        epoch_ns: u64,
+        limit: Duration,
+    ) -> Result<Self, String> {
         let (tx, events) = mpsc::sync_channel(QUEUE);
         let stop = Arc::new(AtomicBool::new(false));
         let queue_dropped = Arc::new(AtomicU64::new(0));
+        let started = Instant::now();
         let mut kernel = Vec::new();
+        let mut beats = Vec::new();
         let mut readers = Vec::new();
-        for ((number, _), port) in names.iter().zip(ports) {
+        let mut opened = Vec::new();
+        for ((number, name), open) in names.iter().zip(openers) {
             let dropped = Arc::new(AtomicU64::new(0));
             kernel.push(Arc::clone(&dropped));
+            let beat = Arc::new(AtomicU64::new(0));
+            beats.push((*number, Arc::clone(&beat)));
+            let (report, result) = mpsc::sync_channel(1);
+            opened.push((name.clone(), result));
             let reader = Reader {
                 channel: *number,
-                port,
                 tx: tx.clone(),
                 stop: Arc::clone(&stop),
                 dropped,
                 queue_dropped: Arc::clone(&queue_dropped),
+                beat,
+                started,
             };
-            readers.push(std::thread::spawn(move || reader.run()));
+            readers.push(std::thread::spawn(move || match open() {
+                Ok(port) => {
+                    reader.beat();
+                    if report.send(Ok(())).is_ok() {
+                        reader.run(port);
+                    }
+                }
+                Err(error) => {
+                    let _ = report.send(Err(error));
+                }
+            }));
         }
-        Self {
+        let source = Self {
             events,
             names,
             kernel,
             queue_dropped,
             stop,
             readers,
+            beats,
+            started,
             lost: Vec::new(),
             rates: Vec::new(),
             status: ChannelStatus::Up,
             epoch_ns,
+        };
+        for (name, result) in opened {
+            // Dropping `source` on the way out stops the channels already open.
+            result
+                .recv_timeout(limit.saturating_sub(started.elapsed()))
+                .map_err(|_| format!("{name}: the driver did not answer"))??;
         }
+        Ok(source)
+    }
+
+    #[cfg(test)]
+    fn from_ports(names: Vec<(u8, String)>, ports: Vec<CanPort>, epoch_ns: u64) -> Self {
+        let openers = ports
+            .into_iter()
+            .map(|port| Box::new(move || Ok(port)) as Opener)
+            .collect();
+        Self::from_openers(names, openers, epoch_ns, DRIVER_LIMIT).unwrap()
+    }
+
+    /// CN-049: the channels whose reader has not come back from the driver.
+    fn stuck(&self, limit: Duration) -> Option<u8> {
+        let now = millis(self.started);
+        let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+        self.beats
+            .iter()
+            .find(|(n, beat)| {
+                !self.lost.contains(n) && now.saturating_sub(beat.load(Ordering::Relaxed)) > limit
+            })
+            .map(|(n, _)| *n)
     }
 
     /// Frames lost before the capture thread saw them.
@@ -228,6 +358,9 @@ impl CanSource {
     }
 
     pub(crate) fn read(&mut self, timeout: Duration) -> ChannelRead {
+        if let Some(channel) = self.stuck(STUCK) {
+            return self.lose(channel, "the driver stopped answering");
+        }
         match self.events.recv_timeout(timeout.min(POLL)) {
             Ok(Event::Frame(channel, frame)) => ChannelRead::Frame {
                 ts_ns: frame.ts_ns,
@@ -250,30 +383,67 @@ impl Drop for CanSource {
         self.stop.store(true, Ordering::Release);
         // A reader waiting to report a loss must not wait for us.
         while self.events.try_recv().is_ok() {}
+        // CN-049: Stop never waits long for a thread a driver holds; such a
+        // thread is left behind and ends when the driver returns.
+        let deadline = Instant::now() + 5 * POLL;
         for reader in self.readers.drain(..) {
-            let _ = reader.join();
+            while !reader.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if reader.is_finished() {
+                let _ = reader.join();
+            }
         }
     }
 }
 
+type Opener = Box<dyn FnOnce() -> Result<CanPort, String> + Send>;
+
+fn opener(channel: &CanChannelSpec) -> Result<Opener, String> {
+    let id = channel.id.trim().to_string();
+    match channel.driver.as_str() {
+        DEFAULT_DRIVER => Ok(Box::new(move || socketcan::open(&id))),
+        KVASER => {
+            let bitrate = channel.bitrate.unwrap_or(kvaser::DEFAULT_BITRATE);
+            let data = channel.data_bitrate;
+            Ok(Box::new(move || {
+                kvaser::Canlib::system()
+                    .and_then(|driver| driver.open(&id, bitrate, data))
+                    .map_err(|error| format!("Kvaser {id}: {error}"))
+            }))
+        }
+        other => Err(format!("unknown CAN driver '{other}'")),
+    }
+}
+
+fn millis(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 struct Reader {
     channel: u8,
-    port: CanPort,
     tx: mpsc::SyncSender<Event>,
     stop: Arc<AtomicBool>,
     dropped: Arc<AtomicU64>,
     queue_dropped: Arc<AtomicU64>,
+    beat: Arc<AtomicU64>,
+    started: Instant,
 }
 
 impl Reader {
-    fn run(mut self) {
+    fn beat(&self) {
+        self.beat.store(millis(self.started), Ordering::Relaxed);
+    }
+
+    fn run(self, mut port: CanPort) {
         while !self.stop.load(Ordering::Acquire) {
-            match self.port.read(POLL) {
+            self.beat();
+            match port.read(POLL) {
                 Ok(Some(frame)) => {
                     if self.tx.try_send(Event::Frame(self.channel, frame)).is_err() {
                         self.queue_dropped.fetch_add(1, Ordering::Relaxed);
                     }
-                    self.dropped.store(self.port.dropped(), Ordering::Relaxed);
+                    self.dropped.store(port.dropped(), Ordering::Relaxed);
                 }
                 Ok(None) => {}
                 Err(error) => {
@@ -295,6 +465,8 @@ mod tests {
             driver: DEFAULT_DRIVER.into(),
             id: id.into(),
             name: name.map(str::to_string),
+            bitrate: None,
+            data_bitrate: None,
         }
     }
 
@@ -347,6 +519,62 @@ mod tests {
             ChannelStatus::Down("lost can1: gone; can0 still capturing".into())
         );
         assert!(matches!(source.lose(0, "gone"), ChannelRead::Ended { .. }));
+    }
+
+    #[test]
+    fn cn_049_a_hung_driver_loses_its_channel_and_stop_does_not_wait_for_it() {
+        let bus = VirtualBus::default();
+        let mut source = CanSource::from_ports(
+            vec![(0, "can0".into())],
+            vec![bus.open_stalled(Duration::from_secs(30))],
+            0,
+        );
+        std::thread::sleep(STUCK + POLL);
+        let ended = source.read(POLL);
+        assert!(
+            matches!(&ended, ChannelRead::Ended { detail } if detail.contains("stopped answering"))
+        );
+        let asked = Instant::now();
+        drop(source);
+        assert!(asked.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn cn_049_an_open_that_hangs_or_fails_fails_the_capture() {
+        let hung: Opener = Box::new(|| {
+            std::thread::sleep(Duration::from_secs(30));
+            Err("late".into())
+        });
+        let asked = Instant::now();
+        let error = CanSource::from_openers(
+            vec![(0, "can0".into())],
+            vec![hung],
+            0,
+            Duration::from_millis(200),
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error, "can0: the driver did not answer");
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        let failed: Opener = Box::new(|| Err("No access (-31)".into()));
+        let error =
+            CanSource::from_openers(vec![(0, "can0".into())], vec![failed], 0, DRIVER_LIMIT)
+                .err()
+                .unwrap();
+        assert_eq!(error, "No access (-31)");
+    }
+
+    #[test]
+    fn cn_048_adapter_channels_are_named_can_n() {
+        let mut adapter = channel("1000-0", None);
+        adapter.driver = KVASER.into();
+        let mut second = adapter.clone();
+        second.id = "1000-1".into();
+        let names = numbered(&[adapter, channel("can0", None), second]).unwrap();
+        assert_eq!(
+            names,
+            [(1, "can1".into()), (0, "can0".into()), (2, "can2".into())]
+        );
     }
 
     #[test]

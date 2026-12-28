@@ -250,6 +250,10 @@ that vendor.
 The order follows how far each one can be tested, not market share, which was
 not researched.
 
+Changed on 2026-12-28: receive-only vendor capture was brought ahead of
+sending, starting with CANlib. [SRS_can.md](SRS_can.md) §3a has the licence
+check. The stand-in is `crates/radeau-can/examples/canlib_standin.rs`.
+
 ## 7. LIN
 
 LIN is a slow single-wire bus where one commander polls the others by schedule.

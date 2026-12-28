@@ -252,7 +252,7 @@ WebView localStorage (`radeau.*`).
 | Setting | Key in `settings.json` | Default | Restored by |
 |---|---|---|---|
 | App bar › Autosave toggle (VU-038) | `autosave` | on | core, read first |
-| Settings › Interface › capture source and its fields (VU-031) | `capture` | first available source | sessionStore at start |
+| Settings › Interface › capture source and its fields, CAN channels and their bit rates included (VU-031, CN-048) | `capture` | first available source | sessionStore at start |
 | Rest-bus target of the last start (VU-031) | `restbus.target` | none (virtual) | Rest-bus page |
 | Rest-bus config last loaded, edits included (VU-031; snapshot in `restbus-last.json`) | `restbus.last` | none | core at start |
 | Network description file (VU-031) | `catalogPath` | embedded example | core at start, 1st |

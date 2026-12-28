@@ -687,6 +687,15 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Default capture includes ICMP, LLDP and MACsec and says what it leaves out (CP-046)
 - [x] PTP over UDP shows its domain; a cut capture says so (PT-011, CP-047)
 
+### Kvaser capture, brought forward (unreleased)
+**Goal:** Receive-only capture from Kvaser adapters, ahead of sending (asked 2026-12-28). IDs: CN-048, CN-049, CN-061.
+- [x] Licence check of the three vendors (SRS_can §3a)
+- [x] Driver calls with a time limit, a stand-in library with planted faults (CN-049)
+- [x] Kvaser channels, listen-only, classic and FD, in Settings and `capture_start` (CN-048, CN-061)
+- [ ] Run against the real driver's virtual channels on Windows (CN-051)
+- [ ] Vector: after its download licence and manual are read
+- [ ] PCAN: the owner's decision on PEAK's licence
+
 ### v0.1.100 — Send CAN
 **Goal:** The rest-bus sends messages from the DBC. IDs: CN-060..CN-063.
 - [ ] Sending off until allowed per channel and session, for the user and for agents (CN-060, CN-061)

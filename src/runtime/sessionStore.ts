@@ -20,6 +20,8 @@ import {
   type CaptureStats,
   type PcapPace,
   type SourceKind,
+  canChannelKey,
+  type CanRate,
 } from "./captureSource";
 import { liveCaptureDependency } from "./dependencyDisplay";
 import type { RateProfile } from "./devGenMirror";
@@ -59,6 +61,8 @@ export interface SessionSnapshot {
   readonly relayRules: string;
   /** CN-043: the chosen CAN interfaces. */
   readonly canChannels: readonly string[];
+  /** CN-048: bit rates of the adapter channels, by channel key. */
+  readonly canRates: Readonly<Record<string, CanRate>>;
   readonly linkStatus: CaptureLinkStatus | null;
   readonly sessionInfo: CaptureSessionInfo | null;
   /** Live / last-session capture counters; null until the first stats event. */
@@ -83,6 +87,7 @@ export class SessionStore {
   private relayFilter = "";
   private relayRules = "";
   private canChannels: readonly string[] = [];
+  private canRates: Readonly<Record<string, CanRate>> = {};
   private devgenProfile: RateProfile = DEFAULT_DEVGEN_PROFILE;
   private linkStatus: CaptureLinkStatus | null = null;
   private sessionInfo: CaptureSessionInfo | null = null;
@@ -179,6 +184,7 @@ export class SessionStore {
         this.relayFilter = saved.relayFilter;
         this.relayRules = saved.relayRules;
         this.canChannels = saved.canChannels;
+        this.canRates = saved.canRates;
       }
     } catch {
       /* no settings: first start or browser mode */
@@ -202,6 +208,7 @@ export class SessionStore {
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
       canChannels: [...this.canChannels],
+      canRates: { ...this.canRates },
     };
   }
 
@@ -269,6 +276,7 @@ export class SessionStore {
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
       canChannels: this.canChannels,
+      canRates: this.canRates,
     });
   }
 
@@ -287,6 +295,13 @@ export class SessionStore {
     this.canChannels = chosen
       ? [...this.canChannels, id].sort()
       : this.canChannels.filter((c) => c !== id);
+    this.publish();
+  }
+
+  /** CN-048: the rates of one adapter channel. */
+  setCanRate(key: string, rate: CanRate): void {
+    if (this.running) return;
+    this.canRates = { ...this.canRates, [key]: rate };
     this.publish();
   }
 
@@ -562,7 +577,17 @@ export class SessionStore {
       case "virtual":
         break;
       case "can":
-        this.canChannels = source.channels.map((c) => c.id);
+        this.canChannels = source.channels.map((c) => canChannelKey(c.driver ?? "socketcan", c.id));
+        this.canRates = {
+          ...this.canRates,
+          ...Object.fromEntries(
+            source.channels.flatMap((c) =>
+              c.bitrate
+                ? [[canChannelKey(c.driver ?? "socketcan", c.id), { bitrate: c.bitrate, ...(c.dataBitrate ? { dataBitrate: c.dataBitrate } : {}) }]]
+                : [],
+            ),
+          ),
+        };
         break;
     }
   }
@@ -582,6 +607,7 @@ export class SessionStore {
       relayFilter: this.relayFilter,
       relayRules: this.relayRules,
       canChannels: this.canChannels,
+      canRates: this.canRates,
       linkStatus: this.linkStatus,
       sessionInfo: this.sessionInfo,
       stats: this.stats,

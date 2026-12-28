@@ -113,7 +113,8 @@ changes in [CHANGELOG.md](CHANGELOG.md).
 |---|---|---|
 | pcap and pcapng with SocketCAN frames, ASC and BLF logs, `candump -L` logs | Windows, Linux, macOS | Tested on synthetic files |
 | Live capture through SocketCAN (`can*`, `vcan*`), classical and FD | Linux | Tested on virtual channels |
-| Live capture from an adapter | Windows, macOS | Not supported yet |
+| Live capture from a Kvaser adapter through its installed driver, listen-only | Windows | Experimental: tested against a stand-in library only |
+| Live capture from other adapters | Windows, macOS | Not supported yet |
 | Sending | all | Not supported yet |
 
 No adapter has been checked on real hardware. CAN databases are DBC files.
@@ -421,7 +422,7 @@ The app bundles the Roboto and Roboto Mono fonts (SIL Open Font License 1.1,
 through `@fontsource`); other dependencies keep their own licences
 (`cargo deny check licenses` and `package-lock.json` list them).
 
-AUTOSAR, Wireshark, Npcap, Vector, CANoe and other names are trademarks of
+AUTOSAR, Wireshark, Npcap, Kvaser, Vector, CANoe and other names are trademarks of
 their owners and are used here only to describe compatibility. The ISO and
 AUTOSAR specifications are not reproduced here; code tables carry only the
 standard value names and clause references. All ARXML, ODX, DEXT and

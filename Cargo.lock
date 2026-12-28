@@ -2759,6 +2759,7 @@ name = "radeau-can"
 version = "0.1.99"
 dependencies = [
  "libc",
+ "libloading 0.8.9",
 ]
 
 [[package]]

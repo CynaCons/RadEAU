@@ -47,6 +47,16 @@ export interface CanChannel {
   driver?: string;
   id: string;
   name?: string;
+  /** CN-048: adapter channels only; 500 kbit/s when not given. */
+  bitrate?: number;
+  /** Data phase rate, which makes an adapter channel CAN FD. */
+  dataBitrate?: number;
+}
+
+/** CN-048: the rates chosen for one adapter channel. */
+export interface CanRate {
+  bitrate: number;
+  dataBitrate?: number;
 }
 
 /** Device row from `capture_list_can_interfaces` (CN-043). */
@@ -59,15 +69,55 @@ export interface CanInterfaceInfo {
   bitrate: number | null;
   dataBitrate: number | null;
   listenOnly: boolean;
+  /** The adapter's name, when its driver gives one. */
+  device: string | null;
+  /** SRS_can §2: how far this driver has been checked. */
+  support: string;
 }
 
-/** No adapter has been checked on real hardware yet. */
-export const SOCKETCAN_SUPPORT_LABEL = "Tested on virtual channels";
+export interface CanInterfaces {
+  interfaces: CanInterfaceInfo[];
+  /** CN-048: why a driver offers no channel. */
+  notes: string[];
+}
+
+export const CAN_DRIVER_NAMES: Record<string, string> = {
+  socketcan: "SocketCAN",
+  kvaser: "Kvaser",
+};
+
+/** The rates the Kvaser driver has settings for. */
+export const CAN_BITRATES = [
+  1_000_000, 500_000, 250_000, 125_000, 100_000, 83_333, 62_500, 50_000, 10_000,
+] as const;
+export const CAN_FD_BITRATES = [500_000, 1_000_000] as const;
+export const CAN_FD_DATA_BITRATES = [500_000, 1_000_000, 2_000_000, 4_000_000, 8_000_000] as const;
+export const DEFAULT_CAN_BITRATE = 500_000;
+
+/**
+ * How a chosen channel is stored: a SocketCAN interface by its name (which
+ * cannot hold a colon), any other channel as `driver:id`.
+ */
+export function canChannelKey(driver: string, id: string): string {
+  return driver === "socketcan" ? id : `${driver}:${id}`;
+}
+
+export function canChannelOf(key: string, rate?: CanRate): CanChannel {
+  const colon = key.indexOf(":");
+  if (colon < 0) return { id: key };
+  return {
+    driver: key.slice(0, colon),
+    id: key.slice(colon + 1),
+    bitrate: rate?.bitrate ?? DEFAULT_CAN_BITRATE,
+    ...(rate?.dataBitrate ? { dataBitrate: rate.dataBitrate } : {}),
+  };
+}
 
 /** CN-061: what RadEAU does and does not do on a Linux CAN interface. */
 export const CAN_LISTEN_NOTE =
-  "RadEAU only receives and never changes an interface. On Linux the system decides whether " +
-  "the adapter acknowledges frames: set listen-only with ip link if it must stay silent.";
+  "RadEAU only receives. Adapter channels are opened listen-only, so they do not acknowledge " +
+  "frames. On Linux RadEAU never changes an interface and the system decides whether the " +
+  "adapter acknowledges frames: set listen-only with ip link if it must stay silent.";
 
 function rateText(bitsPerSecond: number): string {
   return bitsPerSecond >= 1_000_000
@@ -81,6 +131,7 @@ export function canInterfaceSettings(i: CanInterfaceInfo): string {
   if (i.virtualBus) parts.push("virtual");
   if (i.bitrate !== null) parts.push(rateText(i.bitrate));
   if (i.dataBitrate !== null) parts.push(`data ${rateText(i.dataBitrate)}`);
+  if (i.device) parts.push(i.device);
   if (i.fd) parts.push("FD");
   if (i.listenOnly) parts.push("listen-only");
   return parts.join(" · ");
@@ -91,10 +142,12 @@ export function canInterfaceRows(
   found: readonly CanInterfaceInfo[],
   selected: readonly string[],
 ): { id: string; info: CanInterfaceInfo | null }[] {
+  const rows = found.map((info) => ({ id: canChannelKey(info.driver, info.id), info }));
+  const keys = rows.map((row) => row.id);
   return [
-    ...found.map((info) => ({ id: info.id, info })),
+    ...rows,
     ...selected
-      .filter((id) => !found.some((i) => i.id === id))
+      .filter((id) => !keys.includes(id))
       .map((id) => ({ id, info: null })),
   ];
 }
@@ -341,10 +394,12 @@ export function buildCaptureSource(
     relayFilter?: string;
     relayRules?: string;
     canChannels?: readonly string[];
+    canRates?: Readonly<Record<string, CanRate>>;
   } = {},
 ): CaptureSource {
   if (kind === "can") {
-    return { kind: "can", channels: (opts.canChannels ?? []).map((id) => ({ id })) };
+    const channels = (opts.canChannels ?? []).map((key) => canChannelOf(key, opts.canRates?.[key]));
+    return { kind: "can", channels };
   }
   if (kind === "remote") {
     const filter = (opts.relayFilter ?? "").trim();
