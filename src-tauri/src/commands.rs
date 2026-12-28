@@ -43,7 +43,7 @@ pub fn capture_list_interfaces() -> Result<Vec<radeau_engine::capture::Interface
 
 /// CN-043: the CAN interfaces of this machine (none outside Linux).
 #[tauri::command]
-pub fn capture_list_can_interfaces() -> Vec<radeau_engine::can_source::CanInterfaceDto> {
+pub async fn capture_list_can_interfaces() -> radeau_engine::can_source::CanInterfacesDto {
     radeau_engine::can_source::interfaces()
 }
 

@@ -33,6 +33,17 @@ struct Shared {
 pub struct VirtualBus(Arc<Mutex<Shared>>);
 
 impl VirtualBus {
+    /// CN-049: a port whose every read blocks for `block`, as a hung driver
+    /// does; for tests of the watchdog.
+    #[doc(hidden)]
+    pub fn open_stalled(&self, block: Duration) -> CanPort {
+        let mut port = self.open();
+        if let CanPort::Virtual(virtual_port) = &mut port {
+            virtual_port.stall = Some(block);
+        }
+        port
+    }
+
     pub fn open(&self) -> CanPort {
         let (tx, rx) = mpsc::sync_channel(QUEUE);
         let dropped = Arc::new(AtomicU64::new(0));
@@ -49,6 +60,7 @@ impl VirtualBus {
             bus: self.clone(),
             rx,
             dropped,
+            stall: None,
         })
     }
 }
@@ -60,10 +72,14 @@ pub struct VirtualPort {
     bus: VirtualBus,
     rx: mpsc::Receiver<Vec<u8>>,
     dropped: Arc<AtomicU64>,
+    stall: Option<Duration>,
 }
 
 impl VirtualPort {
     pub(crate) fn read(&self, timeout: Duration) -> Result<Option<Vec<u8>>, CanError> {
+        if let Some(block) = self.stall {
+            std::thread::sleep(block);
+        }
         match self.rx.recv_timeout(timeout) {
             Ok(frame) => Ok(Some(frame)),
             Err(mpsc::RecvTimeoutError::Timeout) => Ok(None),

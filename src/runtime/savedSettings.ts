@@ -6,7 +6,7 @@
  * it at start and reports the capture source when it changes.
  */
 
-import type { PcapPace, SourceKind } from "./captureSource";
+import type { PcapPace, SourceKind, CanRate } from "./captureSource";
 import type { RestbusTarget } from "./restbusDisplay";
 
 /** The capture source fields as sessionStore keeps them. */
@@ -25,6 +25,8 @@ export interface CaptureSettings {
   relayRules: string;
   /** CN-043: the chosen CAN interfaces. */
   canChannels: string[];
+  /** CN-048: bit rates of adapter channels, by channel key. */
+  canRates: Record<string, CanRate>;
 }
 
 export interface LastRestbus {
@@ -92,7 +94,22 @@ export function parseCaptureSettings(v: unknown): CaptureSettings | null {
     canChannels: Array.isArray(o.canChannels)
       ? o.canChannels.filter((c): c is string => typeof c === "string")
       : [],
+    canRates: parseCanRates(o.canRates),
   };
+}
+
+function parseCanRates(value: unknown): Record<string, CanRate> {
+  if (typeof value !== "object" || value === null) return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, Partial<CanRate> | null>).flatMap(([key, rate]) =>
+      typeof rate?.bitrate === "number"
+        ? [[key, {
+            bitrate: rate.bitrate,
+            ...(typeof rate.dataBitrate === "number" ? { dataBitrate: rate.dataBitrate } : {}),
+          }]]
+        : [],
+    ),
+  );
 }
 
 /** Stable key: the store saves only when the source really changed. */
@@ -110,6 +127,7 @@ export function captureSettingsKey(c: CaptureSettings): string {
     c.relayFilter,
     c.relayRules,
     c.canChannels,
+    c.canRates,
   ]);
 }
 

@@ -9,6 +9,11 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+**Kvaser adapters, listen-only (Experimental).**
+
+- **Capture (CN-048, CN-061).** On Windows, Kvaser channels appear under CAN bus with a bit rate and a CAN FD data rate each. They are opened listen-only and RadEAU has no way to send on them. The driver is the one you installed; RadEAU ships none of it. So far tested only against a stand-in library, not against the real driver or an adapter.
+- **A driver that fails or hangs (CN-049)** ends its channel with the reason and never holds up Stop.
+
 **Nothing half-finished on screen.**
 
 - **Removed (VU-048).** The Transmit-only switch, the empty Node and Signal simulation pages, the greyed-out "arrives v0.x" settings, the Fast analysis switch and the dependency rows for a vendor driver RadEAU does not use.

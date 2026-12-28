@@ -14,7 +14,7 @@ import type {
   CaptureSessionInfo,
   CaptureSource,
   CaptureStats,
-  CanInterfaceInfo,
+  CanInterfaces,
   InterfaceInfo,
 } from "./captureSource";
 import { emptyByClass } from "./captureSource";
@@ -397,11 +397,11 @@ export function startCapture(source: CaptureSource): Promise<boolean> {
 }
 
 /** CN-043: the CAN interfaces of this machine (none outside Linux). */
-export function listCanInterfaces(): Promise<CanInterfaceInfo[]> {
+export function listCanInterfaces(): Promise<CanInterfaces> {
   if (!isDesktop()) {
     return Promise.reject(new Error("desktop app only"));
   }
-  return invoke<CanInterfaceInfo[]>("capture_list_can_interfaces");
+  return invoke<CanInterfaces>("capture_list_can_interfaces");
 }
 
 /**

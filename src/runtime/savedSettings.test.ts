@@ -29,6 +29,7 @@ describe("saved capture source (VU-031)", () => {
       relayFilter: "",
       relayRules: "",
       canChannels: [],
+      canRates: {},
     });
     expect(parseCaptureSettings({ sourceKind: "pcap", pcapPace: "warp" })?.pcapPace).toBe("realtime");
     expect(parseCaptureSettings(null)).toBeNull();

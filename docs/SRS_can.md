@@ -64,14 +64,27 @@ only with evidence recorded in §4.
 | CN-045 | 18,000 frames/s over two channels for 60 s (two 1 Mbit/s buses full of 8-byte frames) are captured and recorded with no loss | Must | Verified (v0.1.95; job `can-linux`, GitHub hosted runner, kernel 7.0: 1,080,000 sent, received and recorded at 17,999 frames/s) | `scripts/e2e-can.sh`: sent, received and recorded counts equal; result recorded with the machine's name |
 | CN-046 | Serial-line adapters (slcan protocol) work on Windows, Linux and macOS: list, open with a bit rate, classical frames, FD frames where the firmware has them, unplug and reopen | Must | Planned | Against `can-adapter-sim` on Linux and macOS (pseudo-terminal) and Windows (TCP transport); real device: CN-050 |
 | CN-047 | USB adapters with the open `gs_usb` protocol work on Windows and macOS without an extra driver package from RadEAU; on Linux the kernel's own driver is used through SocketCAN | Should | Planned | Protocol unit tests against an in-memory device; real device: CN-050 |
-| CN-048 | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at run time from the system folder, ships none of it, and names the missing driver when it is absent | Must | Planned | A Windows run with stand-in libraries built from this repository; then the vendor's free virtual channel (CN-051) |
-| CN-049 | A driver call that fails, blocks or returns a bad length never freezes the window or crashes the engine; the channel goes to an error state with the driver's text | Must | Planned | Stand-in library and adapter simulator with planted faults: error code, 5 s stall, over-long frame, unplug |
+| CN-048 | On Windows, vendor adapters work through the driver the user already installed. RadEAU loads the library at run time from the system folder, ships none of it, and names the missing driver when it is absent | Must | Implemented (Kvaser only, against the stand-in; no real driver run yet) | A Windows run with stand-in libraries built from this repository; then the vendor's free virtual channel (CN-051). Kvaser: `cargo test -p radeau-can` (`tests/kvaser.rs`) |
+| CN-049 | A driver call that fails, blocks or returns a bad length never freezes the window or crashes the engine; the channel goes to an error state with the driver's text | Must | Implemented (Kvaser) | Stand-in library and adapter simulator with planted faults: error code, 5 s stall, over-long frame, unplug. `cn_049_*` in `radeau-can` and `radeau-engine` |
 | CN-050 | Hardware checklist, per driver, on a terminated two-node bus: wrong and right bit rate, FD, listen-only leaves the bus untouched, error passive and bus-off, timestamps against the second adapter, unplug, 10 minutes at full load | Must | Planned | Run by hand with `scripts/can-hardware-check.py`, which writes a report; the report is attached to the support-level change |
 | CN-051 | Virtual-channel checklist on a Windows PC with the vendor's free driver: list, open, send and receive between two channels, FD where offered | Must | Planned | `scripts/can-hardware-check.py --virtual`, report attached |
 | CN-060 | Sending is off for every real channel until the user allows it for that channel in the running session; the choice is never saved. Agents get an error until then | Must | Planned | Unit on every send path; automation test |
-| CN-061 | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where the system decides, the picker says that RadEAU's adapter acknowledges frames | Must | Planned | Unit on the open parameters given to each driver; render test |
+| CN-061 | Adapters open in listen-only mode by default where the driver has it. Where it does not, or on Linux where the system decides, the picker says that RadEAU's adapter acknowledges frames | Must | Implemented (Kvaser and SocketCAN) | Unit on the open parameters given to each driver; render test |
 | CN-062 | The rest-bus sends CAN and CAN FD messages picked from the DBC: cycle, offset, signal values, counters, multiplexed groups, one-shot send, and its own frames marked Tx | Must | Planned | Encoded bytes equal cantools; cycle error on virtual CAN under 1 ms mean at 100 messages; RB-015 still passes |
 | CN-063 | A bus that goes bus-off or an adapter that is unplugged stops sending on that channel, says why, and does not resume by itself | Must | Planned | Stand-in library and adapter simulator |
+
+## 3a. Vendor licence check (2026-12-28)
+
+Before any vendor code, the terms were read. RadEAU ships no vendor file and
+loads only the driver the user installed.
+
+| Vendor | What was read | Result |
+|---|---|---|
+| Kvaser | The BSD-new or GPLv2 header of the Linux SDK; a published copy of the driver licence, which permits reverse engineering for interoperability and names no hardware or application limit | Built. Read the licence the Windows installer shows before the first run |
+| Vector | The public pages and the start of the XL Driver Library manual. The licence text that comes with the download has not been read; the header says all rights reserved | Not built: the manual's CAN FD structures could not be read, and the licence in the download is still to be read |
+| PEAK | The end user licence agreement and the PCAN-Basic read-me. Clause 4.4 forbids developing works based on the documentation; use with other makers' hardware is prohibited | Not built. The owner decides |
+
+The driver licences were not reviewed by a lawyer.
 
 ## 4. Verified on hardware
 

@@ -149,10 +149,13 @@ pub fn dispatch(
     match method {
         "capture_list_sources" => {
             let interfaces = crate::capture::list_interfaces().map_err(domain)?;
+            let can = crate::can_source::interfaces();
             Ok(json!({
                 "kinds": capture_kinds(),
                 "interfaces": interfaces,
-                "canInterfaces": crate::can_source::interfaces(),
+                "canInterfaces": can.interfaces,
+                // CN-048: why a driver offers no channel.
+                "canDriverNotes": can.notes,
             }))
         }
         "capture_start" => {
