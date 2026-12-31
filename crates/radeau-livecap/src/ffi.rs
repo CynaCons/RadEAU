@@ -409,6 +409,7 @@ pub struct RawCapture {
 }
 
 /// How long one read waits for a packet before it returns with none.
+#[cfg(unix)]
 const READ_WAIT_MS: c_int = 100;
 
 type OpenResult = Result<(RawCapture, bool, i32, Vec<String>), (String, Option<i32>)>;
@@ -494,7 +495,7 @@ impl RawCapture {
     /// CP-029: on Linux, TPACKET_V3 lets `pcap_next_ex` block until a packet
     /// arrives, whatever the read timeout, so stopping a capture on a quiet
     /// interface hung until the next packet. A non-blocking handle polled with
-    /// a bounded wait returns every [`READ_WAIT_MS`] instead.
+    /// a bounded wait returns every `READ_WAIT_MS` instead.
     fn make_pollable(&mut self) {
         let (Some(setnonblock), Some(get_fd)) = (self.api.setnonblock, self.api.get_selectable_fd)
         else {
@@ -615,7 +616,7 @@ impl RawCapture {
 
     /// Reads one packet and hands its timestamp, length on the wire and
     /// captured bytes to `f` without copying them (CP-030). Returns `None`
-    /// after waiting at most [`READ_WAIT_MS`] with no packet.
+    /// after waiting at most `READ_WAIT_MS` with no packet.
     pub fn next_with<R>(
         &mut self,
         precision_ns: bool,

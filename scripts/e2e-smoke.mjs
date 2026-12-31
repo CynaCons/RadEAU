@@ -382,14 +382,13 @@ const SIM_STATE_PROBE = `(() => {
   const text = cells.map((c) => c.textContent || "");
   const names = ["camera", "radar", "lidar", "dynamics", "fusion"];
   const totalAttr = table ? table.getAttribute("data-row-total") : null;
-  // Dir is column index 2 (expand, time, dir, …).
   // Only data rows carry the full column set; detail rows and virtualizer
   // padding rows have fewer cells and no Dir.
   const dirCells = table
     ? [...table.querySelectorAll("tbody tr")]
         .filter((r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"))
         .filter((r) => r.querySelectorAll("td").length >= 5)
-        .map((r) => (r.querySelectorAll("td")[2]?.textContent || "").trim())
+        .map((r) => cell(r, "dir"))
     : [];
   return {
     rowCount: totalAttr != null ? Number(totalAttr) : (table ? table.querySelectorAll("tbody tr").length : 0),
@@ -408,9 +407,8 @@ const SIM_STATE_PROBE = `(() => {
     nonRx: [...(table ? table.querySelectorAll("tbody tr") : [])]
       .filter((r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"))
       .filter((r) => r.querySelectorAll("td").length >= 5)
-      .map((r) => [...r.querySelectorAll("td")].map((c) => (c.textContent || "").trim()))
-      .filter((c) => c[2] !== "Rx")
-      .map((c) => c[4] + ":" + (c[2] || "(empty)"))
+      .filter((r) => cell(r, "dir") !== "Rx")
+      .map((r) => cell(r, "protocol") + ":" + (cell(r, "dir") || "(empty)"))
       .slice(0, 8),
   };
 })()`;
@@ -503,10 +501,8 @@ const FILTER_STATE_PROBE = `(() => {
         (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
       )
     : [];
-  // Protocol is column index 4 (expand, time, dir, source, protocol, …).
-  const protocolCells = rows.map((r) => (r.querySelectorAll("td")[4]?.textContent || "").trim());
-  // Name is column index 6.
-  const nameCells = rows.map((r) => (r.querySelectorAll("td")[6]?.textContent || "").trim());
+  const protocolCells = rows.map((r) => cell(r, "protocol"));
+  const nameCells = rows.map((r) => cell(r, "name"));
   const chipText = chip ? (chip.textContent || "").trim() : null;
   let shown = null;
   let total = null;
@@ -577,6 +573,15 @@ async function main() {
       return s.appBarVisible && s.navRailVisible ? s : null;
     }, 30_000, "app shell to mount");
     console.log("shell:", JSON.stringify(shell));
+    // Trace cells are read by column, so a new column does not shift them.
+    await session.eval(`(() => {
+      window.cell = (row, column) => {
+        const heads = [...document.querySelectorAll('[data-testid="trace-table"] thead th')];
+        const at = heads.findIndex((h) => h.getAttribute("data-testid") === "trace-col-header-" + column);
+        return (row.querySelectorAll("td")[at]?.textContent || "").trim();
+      };
+      return true;
+    })()`);
     if (shell.title !== "RadEAU") fail(`title is "${shell.title}", expected RadEAU`);
     if (!shell.appBarVisible) fail("app bar not visible in viewport");
     if (!shell.navRailVisible) fail("nav rail not visible in viewport");
@@ -894,8 +899,7 @@ async function main() {
           (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
         );
         for (const row of rows) {
-          const cells = row.querySelectorAll("td");
-          const name = (cells[6]?.textContent || "").trim();
+          const name = cell(row, "name");
           if (name.includes("LidarClusters")) {
             const btn = row.querySelector('[data-testid^="trace-expand-btn-"]');
             if (!btn) return { ok: false, reason: "no expand" };
@@ -1021,8 +1025,7 @@ async function main() {
         (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
       );
       for (const row of rows) {
-        const cells = row.querySelectorAll("td");
-        if ((cells[4]?.textContent || "").trim() === ${JSON.stringify(proto)}) {
+        if (cell(row, "protocol") === ${JSON.stringify(proto)}) {
           const btn = row.querySelector('[data-testid^="trace-expand-btn-"]');
           if (!btn) return { ok: false, reason: "no expand btn" };
           btn.click();
@@ -1116,9 +1119,8 @@ async function main() {
         (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
       );
       for (const row of rows) {
-        const cells = row.querySelectorAll("td");
-        const proto = (cells[4]?.textContent || "").trim();
-        const type = (cells[7]?.textContent || "").trim();
+        const proto = cell(row, "protocol");
+        const type = cell(row, "type");
         if (proto === "SOME/IP" && (type === "Notification" || type === "Event")) {
           const btn = row.querySelector('[data-testid^="trace-expand-btn-"]');
           if (!btn) return { ok: false };
@@ -1331,9 +1333,8 @@ async function main() {
             (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
           );
           for (const row of rows) {
-            const cells = row.querySelectorAll("td");
-            const proto = (cells[4]?.textContent || "").trim();
-            const type = (cells[7]?.textContent || "").trim();
+            const proto = cell(row, "protocol");
+            const type = cell(row, "type");
             if (proto === "DoIP" && type.includes("TesterPresent")) {
               const btn = row.querySelector('[data-testid^="trace-expand-btn-"]');
               if (!btn) return { ok: false, reason: "no expand" };
@@ -1431,10 +1432,9 @@ async function main() {
             (r) => !(r.getAttribute("data-testid") || "").startsWith("trace-detail-row"),
           );
           for (const row of rows) {
-            const cells = row.querySelectorAll("td");
-            const proto = (cells[4]?.textContent || "").trim();
-            const name = (cells[6]?.textContent || "").trim();
-            const type = (cells[7]?.textContent || "").trim();
+            const proto = cell(row, "protocol");
+            const name = cell(row, "name");
+            const type = cell(row, "type");
             if (!(${matchFn})) continue;
             const btn = row.querySelector('[data-testid^="trace-expand-btn-"]');
             if (!btn) return { ok: false, reason: "no expand" };
@@ -1616,13 +1616,13 @@ async function main() {
       const deps = await waitFor(async () => {
         const s = await session.eval(DEPS_PROBE);
         return s.panelPresent && s.rows.every((r) => r.label) ? s : null;
-      }, 15_000, "Dependencies panel with 4 status chips");
+      }, 15_000, "Dependencies panel with 2 status chips");
       if (!deps.allOk) {
         fail(
           `Dependencies statuses outside allowed set: ${JSON.stringify(deps.rows)}`,
         );
-      } else if (deps.rows.length !== 4) {
-        fail(`expected 4 dependency rows, got ${deps.rows.length}`);
+      } else if (deps.rows.length !== 2) {
+        fail(`expected 2 dependency rows, got ${deps.rows.length}`);
       } else {
         v016.dependencies = true;
         console.log(
@@ -2132,13 +2132,14 @@ async function main() {
         throw new Error(`trace_analyze 0x1101 period ${cameraPeriod} (expected ~33 ms)`);
       const timing = await mcp.call("timing_report", { service: 0x1101, method: 0x8001 });
       if (!timing) throw new Error("timing_report empty");
-      // AN-008: the Network view's snapshot shows the same service.
-      await session.eval(clickProbe("nav-network"));
-      await waitFor(() => session.eval(clickProbe("network-analyze-btn")), 5_000, "Analyze buffered trace");
+      // AN-008: the Protocols view's snapshot shows the same service.
+      await session.eval(clickProbe("nav-protocols"));
+      await waitFor(() => session.eval(clickProbe("protocols-nav-someip")), 5_000, "SOME/IP protocol page");
+      await waitFor(() => session.eval(clickProbe("protocols-analyze-btn")), 5_000, "Analyze buffered trace");
       await waitFor(
         () => session.eval(`!!document.querySelector('[data-testid^="network-someip-row-0x1101-0x8001"]')`),
         15_000,
-        "Network SOME/IP services panel lists 0x1101 (AN-008)",
+        "Protocols SOME/IP services panel lists 0x1101 (AN-008)",
       );
       await session.eval(clickProbe("nav-trace"));
       // Recording under agent control, then replay of that recording.

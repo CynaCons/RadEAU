@@ -9,6 +9,13 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 
 ## Unreleased
 
+**Windows.**
+
+- **The window opens above the task bar (VU-046).** On a screen just large enough for it, Windows placed the bottom edge behind the task bar.
+- **The "Not restored" note goes away (VU-040)** once the signal is plotted again, for example by Try demo.
+- **A debug build no longer crashes at Start.** Its main thread now has the 8 MiB of stack it has on Linux.
+- **For tests:** `RADEAU_CONFIG_DIR` keeps a run's settings apart from yours (VU-052), and the checks pass on a Windows checkout.
+
 **Kvaser adapters, listen-only (Experimental).**
 
 - **Capture (CN-048, CN-061).** On Windows, Kvaser channels appear under CAN bus with a bit rate and a CAN FD data rate each. They are opened listen-only and RadEAU has no way to send on them. The driver is the one you installed; RadEAU ships none of it. So far tested only against a stand-in library, not against the real driver or an adapter.

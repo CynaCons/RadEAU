@@ -187,8 +187,24 @@ fn fitted(area: (f64, f64)) -> ((f64, f64), (f64, f64)) {
     (size, smallest)
 }
 
+/// VU-046: where the window goes, or None when it is already inside the work
+/// area. `area` and `window` are (x, y, width, height) in physical pixels.
+fn placed(area: (i32, i32, i32, i32), window: (i32, i32, i32, i32)) -> Option<(i32, i32)> {
+    let inside = window.0 >= area.0
+        && window.1 >= area.1
+        && window.0 + window.2 <= area.0 + area.2
+        && window.1 + window.3 <= area.1 + area.3;
+    (!inside).then(|| {
+        (
+            area.0 + (area.2 - window.2).max(0) / 2,
+            area.1 + (area.3 - window.3).max(0) / 2,
+        )
+    })
+}
+
 /// VU-046: a screen smaller than the preferred window gets a window that fits
-/// it, so the Start button and the left menu stay in reach.
+/// it, so the Start button and the left menu stay in reach. A window that the
+/// system placed partly outside the work area moves inside it.
 pub fn fit_to_screen<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -205,16 +221,32 @@ pub fn fit_to_screen<R: Runtime>(app: &AppHandle<R>) {
     let area = monitor.work_area();
     let logical = area.size.to_logical::<f64>(scale);
     let (size, smallest) = fitted((logical.width, logical.height));
-    if size == PREFERRED {
-        return;
+    if size != PREFERRED {
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(smallest.0, smallest.1)));
+        let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
     }
-    let origin = area.position.to_logical::<f64>(scale);
-    let _ = window.set_min_size(Some(tauri::LogicalSize::new(smallest.0, smallest.1)));
-    let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
-    let _ = window.set_position(tauri::LogicalPosition::new(
-        origin.x + (logical.width - size.0) / 2.0,
-        origin.y + (logical.height - size.1) / 2.0,
-    ));
+    let Ok(outer) = window.outer_position() else {
+        return;
+    };
+    // Windows counts an invisible resize border around the visible window.
+    let at = if cfg!(windows) {
+        window.inner_position().unwrap_or(outer)
+    } else {
+        outer
+    };
+    let size = tauri::LogicalSize::new(size.0, size.1).to_physical::<i32>(scale);
+    let work = (
+        area.position.x,
+        area.position.y,
+        area.size.width as i32,
+        area.size.height as i32,
+    );
+    if let Some((x, y)) = placed(work, (at.x, at.y, size.width, size.height)) {
+        let _ = window.set_position(tauri::PhysicalPosition::new(
+            x - (at.x - outer.x),
+            y - (at.y - outer.y),
+        ));
+    }
 }
 
 #[cfg(test)]
@@ -227,5 +259,17 @@ mod fit_tests {
         assert_eq!(fitted((2560.0, 1400.0)), (PREFERRED, SMALLEST));
         assert_eq!(fitted((1366.0, 728.0)), ((1366.0, 728.0), SMALLEST));
         assert_eq!(fitted((1280.0, 672.0)), ((1280.0, 672.0), (1024.0, 672.0)));
+    }
+
+    /// VU-046: a preferred-size window placed behind the task bar moves up.
+    #[test]
+    fn a_window_outside_the_work_area_moves_inside_vu_046() {
+        let area = (0, 0, 2880, 1824);
+        assert_eq!(placed(area, (14, 108, 2880, 1800)), Some((0, 12)));
+        assert_eq!(placed(area, (0, 12, 2880, 1800)), None);
+        // A second screen left of the first.
+        let left = (-1920, 0, 1920, 1040);
+        assert_eq!(placed(left, (-1900, 200, 1440, 900)), Some((-1680, 70)));
+        assert_eq!(placed(left, (-1800, 100, 1440, 900)), None);
     }
 }

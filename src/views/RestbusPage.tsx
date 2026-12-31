@@ -33,7 +33,7 @@ import SaveIcon from "@mui/icons-material/Save";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import SendIcon from "@mui/icons-material/Send";
 import StopIcon from "@mui/icons-material/Stop";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { RaisedPanel } from "../components/RaisedPanel";
 import {
@@ -50,7 +50,8 @@ import {
   settingsGet,
   type InterfaceInfo,
 } from "../runtime/desktop";
-import { initialRestbusTarget } from "../runtime/savedSettings";
+import { initialRestbusTarget, openRestoreNotes } from "../runtime/savedSettings";
+import { plotStore, plottedPaths } from "../graph/plotState";
 import {
   DEFAULT_RELAY_ADDRESS,
   EMPTY_RESTBUS_STATUS,
@@ -254,6 +255,8 @@ function RestbusPanel() {
   const [notes, setNotes] = useState<string[]>([]);
   const [relayAddress, setRelayAddress] = useState(DEFAULT_RELAY_ADDRESS);
   const [restoreNotes, setRestoreNotes] = useState<string[]>([]);
+  const panes = useSyncExternalStore(plotStore.subscribe, () => plotStore.getSnapshot().panes);
+  const openNotes = useMemo(() => openRestoreNotes(restoreNotes, plottedPaths(panes)), [restoreNotes, panes]);
   const [presetOpen, setPresetOpen] = useState(false);
   const [presetNames, setPresetNames] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
@@ -466,14 +469,14 @@ function RestbusPanel() {
             {error}
           </Alert>
         ) : null}
-        {restoreNotes.length > 0 ? (
+        {openNotes.length > 0 ? (
           <Alert
             severity="warning"
             sx={{ mt: 1.5, whiteSpace: "pre-wrap" }}
             onClose={() => setRestoreNotes([])}
             data-testid="restbus-restore-notes"
           >
-            {restoreNotes.join("\n")}
+            {openNotes.join("\n")}
           </Alert>
         ) : null}
         {saved ? (

@@ -1,4 +1,6 @@
-* text=auto
+# LF in every checkout, Windows included: tests and checks compare text files
+# and multi-line test strings byte for byte.
+* text=auto eol=lf
 *.png binary
 *.ico binary
 *.icns binary

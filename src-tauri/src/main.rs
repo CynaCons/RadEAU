@@ -45,7 +45,11 @@ fn main() {
             let resolver = app.path();
             let paths = Paths {
                 app_data_dir: resolver.app_data_dir().ok(),
-                app_config_dir: resolver.app_config_dir().ok(),
+                // VU-052: a test run keeps its settings apart from the user's.
+                app_config_dir: std::env::var_os("RADEAU_CONFIG_DIR")
+                    .filter(|dir| !dir.is_empty())
+                    .map(Into::into)
+                    .or_else(|| resolver.app_config_dir().ok()),
                 app_log_dir: resolver.app_log_dir().ok(),
                 document_dir: resolver.document_dir().ok(),
                 home_dir: resolver.home_dir().ok(),

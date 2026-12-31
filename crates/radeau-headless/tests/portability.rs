@@ -2,6 +2,7 @@
 //! without libpcap, and says what to install or grant when a live capture
 //! cannot start.
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
 /// The glibc symbol versions a binary needs at load time: weak references

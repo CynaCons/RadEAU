@@ -8,6 +8,7 @@ import {
   initialRestbusTarget,
   isIpv4,
   isMac,
+  openRestoreNotes,
   parseCaptureSettings,
   presetNameError,
   presetSummary,
@@ -126,5 +127,17 @@ describe("add from catalog sender and destination (RB-026)", () => {
     expect(destinationNeedsMac("239.192.0.1")).toBe(false);
     expect(destinationNeedsMac("255.255.255.255")).toBe(false);
     expect(destinationNeedsMac("10.0.0.42")).toBe(true);
+  });
+});
+
+describe("restore notes (VU-040)", () => {
+  const note = "Plotted signals not in the network description any more: ";
+  const other = "The saved recording folder is gone";
+
+  it("VU-040: a signal that is plotted again leaves the note, the others stay", () => {
+    const notes = [other, note + "Bus.Motion.AccelX, Svc.Ev.Gone"];
+    expect(openRestoreNotes(notes, new Set())).toEqual(notes);
+    expect(openRestoreNotes(notes, new Set(["Bus.Motion.AccelX"]))).toEqual([other, note + "Svc.Ev.Gone"]);
+    expect(openRestoreNotes(notes, new Set(["Bus.Motion.AccelX", "Svc.Ev.Gone"]))).toEqual([other]);
   });
 });
