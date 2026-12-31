@@ -14,6 +14,7 @@ portable), `RadEAU_<version>_amd64.AppImage` plus
 - **The window opens above the task bar (VU-046).** On a screen just large enough for it, Windows placed the bottom edge behind the task bar.
 - **The "Not restored" note goes away (VU-040)** once the signal is plotted again, for example by Try demo.
 - **A debug build no longer crashes at Start.** Its main thread now has the 8 MiB of stack it has on Linux.
+- **A closed DoIP port says "refused" (DG-001)** after about half a second, instead of "timed out" after two.
 - **For tests:** `RADEAU_CONFIG_DIR` keeps a run's settings apart from yours (VU-052), and the checks pass on a Windows checkout.
 
 **Kvaser adapters, listen-only (Experimental).**

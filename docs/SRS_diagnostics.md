@@ -479,7 +479,7 @@ remote automation clients need an explicit setting for diagnostics.
 
 | ID | Requirement | Priority | Status | Acceptance criteria |
 |---|---|---|---|---|
-| DG-001 | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures name the OS error | Must | Verified | Sim: connect ok; closed port refused by name; unroutable times out at `connectMs` ±20 ms |
+| DG-001 | Named DoIP connections: non-blocking TCP connect (IPv4/IPv6, optional local bind) with a timeout; failures name the OS error, on Windows too, where a refused connect is repeated once instead of four times so that it is reported before the default limit | Must | Verified | Sim: connect ok; closed port refused by name; unroutable times out at `connectMs` ±20 ms |
 | DG-002 | Routing activation sent at once with tester address, activation type, optional OEM data, protocol version 3 or 2; waits `routingResponseMs`; 0x11 waits for the final answer | Must | Verified | Unit: encoded bytes; sim: success and confirmation required |
 | DG-003 | Routing activation codes reported by ISO name; 0x01/0x03 retried up to `routingRetryMs`; others fail | Must | Verified | Sim refuses with each code |
 | DG-004 | Header checks both ways; closing generic NACKs (0x00, 0x04) and diagnostic NACK 0x02 close the socket, the others discard | Must | Verified | Sim sends each NACK and a bad header |

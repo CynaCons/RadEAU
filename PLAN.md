@@ -699,6 +699,7 @@ and every view — reproduced with static mock data before any protocol work.
 - [x] Open the window inside the usable screen area on Windows [agent: claude]
 - [x] Drop the not-restored warning once the signal is plotted again [agent: claude]
 - [x] Make every check and the end-to-end test pass on Windows [agent: claude]
+- [x] Report a closed DoIP port as refused on Windows [agent: claude]
 
 ### v0.1.100 — Send CAN
 **Goal:** The rest-bus sends messages from the DBC. IDs: CN-060..CN-063.
