@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use doip_ecu_sim::{Act, EcuConfig, Rule, Sim, SimConfig};
 use radeau_doip::core::Outcome;
 use radeau_doip::runner::{next_request_id, ConnectSpec, Connection};
-use radeau_doip::{TargetConfig, TesterConfig, UdsSubmit};
+use radeau_doip::{TargetConfig, TesterConfig, Timings, UdsSubmit};
 
 fn act() -> Act {
     serde_json::from_str("{}").unwrap()
@@ -127,6 +127,11 @@ fn dg_001_closed_port_is_refused_by_name() {
                     p2_star_ms: None,
                 }],
                 reconnect: false,
+                // Windows retries a refused connect for about 2 s before it says so.
+                timings: Timings {
+                    connect_ms: 10_000,
+                    ..Timings::default()
+                },
                 ..TesterConfig::default()
             },
         },

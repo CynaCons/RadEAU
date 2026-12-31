@@ -27,6 +27,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // One worker per core starves the timed tests on a laptop, and a test that
+    // only waits for its turn is not a failure.
+    maxWorkers: "50%",
+    minWorkers: 1,
+    testTimeout: 20_000,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.mjs"],
     coverage: {
       provider: "v8",

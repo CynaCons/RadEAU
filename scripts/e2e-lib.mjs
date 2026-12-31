@@ -83,6 +83,8 @@ export function launchApp(exePath, cdpPort, userDataDir, cwd = repoRoot) {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
       WEBVIEW2_USER_DATA_FOLDER: userDataDir,
+      // VU-052: a run starts from default settings and leaves the user's alone.
+      RADEAU_CONFIG_DIR: join(userDataDir, "radeau-config"),
     },
   });
 }
@@ -104,6 +106,8 @@ export async function cdpPageTarget(cdpPort, timeoutMs) {
   }
   throw new Error(`no CDP page target on port ${cdpPort}`);
 }
+
+const CLOSED = "the app closed its debugging connection (it exited or crashed)";
 
 export class CdpSession {
   constructor(wsUrl) {
@@ -138,9 +142,16 @@ export class CdpSession {
         for (const cb of this.handlers.get(msg.method)) cb(msg.params);
       }
     });
+    // The app went away: fail what waits for an answer instead of hanging.
+    this.ws.addEventListener("close", () => {
+      this.closed = true;
+      for (const { reject } of this.pending.values()) reject(new Error(CLOSED));
+      this.pending.clear();
+    });
   }
 
   send(method, params = {}) {
+    if (this.closed) return Promise.reject(new Error(CLOSED));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

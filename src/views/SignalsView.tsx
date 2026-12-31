@@ -69,7 +69,7 @@ import { spectrumStore } from "../graph/fft";
 import { SpectrumPanel, SpectrumPip } from "../graph/SpectrumView";
 import { useUiSetting } from "../runtime/useUiSetting";
 import type { RendererKind } from "../graph/engine/types";
-import { cursorStore, plotStore } from "../graph/plotState";
+import { cursorStore, plotStore, plottedPaths } from "../graph/plotState";
 import {
   PANEL_LIMITS,
   PLOTTED_DRAG_TYPE,
@@ -88,6 +88,7 @@ import { CAN_SOURCE_BASE } from "../runtime/canServices";
 import { catalogStore } from "../runtime/catalogStore";
 import type { CatalogService, SignalKey } from "../runtime/desktop";
 import { isDesktop, settingsGet } from "../runtime/desktop";
+import { openRestoreNotes } from "../runtime/savedSettings";
 import { signalId, signalSeries, type PlotSignal } from "../runtime/signalSeries";
 import { useViewActive, useViewLifecycle } from "../shell/viewLifecycle";
 import { pressedBarSx } from "../theme/stateCues";
@@ -899,6 +900,7 @@ export function SignalsView() {
   const [configAnchor, setConfigAnchor] = useState<HTMLElement | null>(null);
   // VU-040: plotted signals that did not come back at start, said once.
   const [plotNotes, setPlotNotes] = useState<string[]>([]);
+  const openPlotNotes = useMemo(() => openRestoreNotes(plotNotes, plottedPaths(plot.panes)), [plotNotes, plot.panes]);
   const notesRead = useRef(false);
   useEffect(() => {
     if (!viewActive || !isDesktop() || notesRead.current) return;
@@ -1266,7 +1268,7 @@ export function SignalsView() {
             <Box sx={{ flex: 1 }} />
             <CursorReadout />
           </Stack>
-          {plotNotes.length > 0 ? (
+          {openPlotNotes.length > 0 ? (
             <Alert
               severity="warning"
               icon={false}
@@ -1280,7 +1282,7 @@ export function SignalsView() {
               }}
               data-testid="signals-restore-notes"
             >
-              {plotNoteText(plotNotes)}
+              {plotNoteText(openPlotNotes)}
             </Alert>
           ) : null}
           <Stack direction="row" justifyContent="flex-end" spacing={0.5}>

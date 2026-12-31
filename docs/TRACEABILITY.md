@@ -7,7 +7,7 @@ modules, `scripts/e2e-*.mjs`, the CAN end-to-end scripts). CI runs it with `--ch
 Verified requirements need an implementation trace; Verified ones also a test
 trace. Implemented-without-test is the open verification gap listed below.
 
-**479 requirements** — Implemented 13 · Planned 15 · Superseded 13 · Verified 438
+**480 requirements** — Implemented 13 · Planned 15 · Superseded 13 · Verified 439
 
 ## SRS_analysis.md
 
@@ -555,7 +555,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-037 | Verified | The last diagnostic database (ODX-D, PDX or DEXT) imported from a file, in the app or by an agent (`diag_db… | `crates/radeau-engine/src/diagdb.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/DoipPage.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/DoipPage.render.test.tsx` |
 | VU-038 | Verified | The app-bar autosave toggle is saved (`autosave`, default on) and governs every user setting: on, a change … | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/autosaveStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/shell/AppTopBar.tsx` | `src/runtime/uiSettings.test.ts` |
 | VU-039 | Verified | Every user-set value is in one `settings.json` (core sections plus `ui`), listed in the §4.3a inventory wit… | `crates/radeau-engine/src/sd_client.rs`<br>`crates/radeau-engine/src/sd_client/presets.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/App.tsx`<br>`src/graph/signalsSettings.ts`<br>`src/main.tsx`<br>`src/runtime/desktop.ts`<br>`src/runtime/protocolsDisplay.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/traceSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/runtime/useUiSetting.ts`<br>`src/runtime/viewSettings.ts`<br>`src/shell/navigationStore.ts`<br>`src/views/DoipPage.tsx`<br>`src/views/SignalsView.tsx`<br>`src/views/TraceView.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/runtime/traceColumns.test.ts`<br>`src/runtime/uiSettings.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
-| VU-040 | Verified | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored net… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/graph/signalsSettings.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/plot.rs` |
+| VU-040 | Verified | The plotted signals (panes, order, colours, visibility) come back at start, resolved after the restored net… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/graph/plotState.ts`<br>`src/graph/plotSync.ts`<br>`src/graph/signalsSettings.ts`<br>`src/runtime/savedSettings.ts`<br>`src/runtime/uiSettings.ts`<br>`src/views/SignalsView.tsx` | `crates/radeau-engine/src/plot.rs`<br>`src/runtime/savedSettings.test.ts` |
 | VU-041 | Verified | Settings › Saved settings shows the folder and the last save time and offers Reset to defaults (confirmed);… | `crates/radeau-engine/src/plot.rs`<br>`crates/radeau-engine/src/settings.rs`<br>`src/runtime/autosaveStore.ts`<br>`src/runtime/desktop.ts`<br>`src/runtime/savedSettings.ts`<br>`src/views/SavedSettingsPanel.tsx` | `crates/radeau-engine/src/settings.rs`<br>`src/views/SavedSettingsPanel.render.test.tsx` |
 | VU-042 | Verified | Protocols pages SOME/IP, SOME/IP-SD and PTP have an Auto refresh switch and a period (1, 2, 5, 10 s, defaul… | `src/runtime/analysisStore.ts`<br>`src/runtime/protocolsRefresh.ts`<br>`src/views/ProtocolsView.tsx` | `src/runtime/protocolsRefresh.test.ts`<br>`src/views/ProtocolsView.render.test.tsx` |
 | VU-043 | Verified | A refresh that takes longer than half the period doubles the period (≤ 30 s) and the caption says so; with … | `src/runtime/protocolsRefresh.ts` | `src/runtime/protocolsRefresh.test.ts` |
@@ -567,6 +567,7 @@ trace. Implemented-without-test is the open verification gap listed below.
 | VU-049 | Verified | The plotter toolbar wraps instead of running off the edge: every control is visible at the default and at t… | `src/graph/SpectrumView.tsx`<br>`src/views/SignalsView.tsx` | `src/views/plotterToolbar.test.ts` |
 | VU-050 | Verified | What the UI cannot do says so in visible text: a capture source that cannot be chosen says why in the list,… | `src/views/RestbusCatalogAdd.tsx`<br>`src/views/SettingsView.tsx` | `src/views/SettingsView.render.test.tsx` |
 | VU-051 | Verified | Ctrl+A selects only inside a text field, never the whole window | `src/runtime/selectAllGuard.ts` | `src/runtime/selectAllGuard.test.ts` |
+| VU-052 | Verified | `RADEAU_CONFIG_DIR` names the folder of `settings.json` for one run of the desktop app, so a test starts fr… | `src-tauri/src/main.rs` | `scripts/e2e-lib.mjs` |
 
 ## Verification gap
 

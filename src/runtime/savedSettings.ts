@@ -55,6 +55,21 @@ export interface SavedSettings {
   restoreNotes: string[];
 }
 
+const PLOT_NOTE = "Plotted signals not in the network description any more: ";
+
+/**
+ * VU-040: the restore notes that still hold. A plotted signal that did not
+ * come back at start can be plotted again later (Try demo loads the demo's
+ * databases); `plotted` holds the paths Service.Event.Signal on the plot now.
+ */
+export function openRestoreNotes(notes: readonly string[], plotted: ReadonlySet<string>): string[] {
+  return notes.flatMap((note) => {
+    if (!note.startsWith(PLOT_NOTE)) return [note];
+    const missing = note.slice(PLOT_NOTE.length).split(", ").filter((path) => !plotted.has(path));
+    return missing.length > 0 ? [PLOT_NOTE + missing.join(", ")] : [];
+  });
+}
+
 export interface RestbusPreset {
   name: string;
   path: string;

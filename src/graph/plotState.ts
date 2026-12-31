@@ -23,6 +23,11 @@ export interface PaneState {
 export const DEFAULT_LIVE_WINDOW_S = 300;
 export const MIN_LIVE_WINDOW_S = 5;
 
+/** Service.Event.Signal of every signal on the plot. */
+export function plottedPaths(panes: readonly PaneState[]): ReadonlySet<string> {
+  return new Set(panes.flatMap((p) => p.signals.map((s) => `${s.serviceName}.${s.eventName}.${s.signal}`)));
+}
+
 class Emitter {
   private listeners = new Set<() => void>();
   subscribe = (cb: () => void): (() => void) => {
