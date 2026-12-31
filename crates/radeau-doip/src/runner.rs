@@ -388,7 +388,8 @@ impl Loop {
         if let Some(sock) = self.sock.take() {
             close(&self.poll, sock, true);
         }
-        match open_socket(self.spec.entity, self.spec.local_ip) {
+        let limit_ms = self.spec.config.timings.connect_ms;
+        match open_socket(self.spec.entity, self.spec.local_ip, limit_ms) {
             Ok(mut stream) => {
                 if let Err(e) = self.poll.registry().register(
                     &mut stream,
@@ -573,7 +574,11 @@ impl Loop {
 }
 
 /// DG-001: non-blocking connect, optional local bind, TCP_NODELAY.
-fn open_socket(entity: SocketAddr, local_ip: Option<IpAddr>) -> std::io::Result<TcpStream> {
+fn open_socket(
+    entity: SocketAddr,
+    local_ip: Option<IpAddr>,
+    limit_ms: u64,
+) -> std::io::Result<TcpStream> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(
         Domain::for_address(entity),
@@ -585,12 +590,53 @@ fn open_socket(entity: SocketAddr, local_ip: Option<IpAddr>) -> std::io::Result<
     if let Some(ip) = local_ip {
         socket.bind(&SocketAddr::new(ip, 0).into())?;
     }
+    #[cfg(windows)]
+    refuse_early(&socket, limit_ms);
+    #[cfg(not(windows))]
+    let _ = limit_ms;
     match socket.connect(&entity.into()) {
         Ok(()) => {}
         Err(e) if e.raw_os_error() == Some(in_progress()) || e.kind() == ErrorKind::WouldBlock => {}
         Err(e) => return Err(e),
     }
     Ok(TcpStream::from_std(socket.into()))
+}
+
+/// DG-001: Windows answers a refused connect by trying again, four
+/// times by default and 500 ms apart, so it reports "refused" only after 2 s,
+/// when the connect limit has already passed. One retry leaves time to
+/// say so. A lost first packet is still sent again, after 1 s; the second
+/// repeat, after 3 s, only matters to a longer limit, which keeps the default.
+/// Best effort: without it the connect still works.
+#[cfg(windows)]
+fn refuse_early(socket: &socket2::Socket, limit_ms: u64) {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        WSAIoctl, SIO_TCP_INITIAL_RTO, SOCKET, TCP_INITIAL_RTO_PARAMETERS,
+    };
+    if limit_ms > 3000 {
+        return;
+    }
+    let params = TCP_INITIAL_RTO_PARAMETERS {
+        Rtt: u16::MAX, // TCP_INITIAL_RTO_UNSPECIFIED_RTT: keep the system's
+        MaxSynRetransmissions: 1,
+    };
+    let mut returned = 0u32;
+    // SAFETY: a live socket, and an input buffer of the size passed; the call
+    // is synchronous because no OVERLAPPED is given.
+    unsafe {
+        WSAIoctl(
+            socket.as_raw_socket() as SOCKET,
+            SIO_TCP_INITIAL_RTO,
+            std::ptr::from_ref(&params).cast(),
+            std::mem::size_of::<TCP_INITIAL_RTO_PARAMETERS>() as u32,
+            std::ptr::null_mut(),
+            0,
+            &raw mut returned,
+            std::ptr::null_mut(),
+            None,
+        );
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
