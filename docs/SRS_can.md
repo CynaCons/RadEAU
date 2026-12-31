@@ -80,7 +80,7 @@ loads only the driver the user installed.
 
 | Vendor | What was read | Result |
 |---|---|---|
-| Kvaser | The BSD-new or GPLv2 header of the Linux SDK; a published copy of the driver licence, which permits reverse engineering for interoperability and names no hardware or application limit | Built. Read the licence the Windows installer shows before the first run |
+| Kvaser | The BSD-new or GPLv2 header of the Linux SDK, and the licence (`Kvaser-EULA.pdf`) in the Windows driver 5.53.673 and CANlib SDK 5.53.676 installers, unpacked without being run (2026-12-31). Clause 2.1(g) bars using the drivers with hardware that emulates Kvaser's without written consent. Programs built with the software may be distributed on conditions, among them a copyright notice, limits on using Kvaser's name and holding Kvaser harmless; only files marked redistributable may be shipped | Built, with bindings written from the BSD header; RadEAU ships no Kvaser file. The owner reads and accepts the licence when installing |
 | Vector | The public pages and the start of the XL Driver Library manual. The licence text that comes with the download has not been read; the header says all rights reserved | Not built: the manual's CAN FD structures could not be read, and the licence in the download is still to be read |
 | PEAK | The end user licence agreement and the PCAN-Basic read-me. Clause 4.4 forbids developing works based on the documentation; use with other makers' hardware is prohibited | Not built. The owner decides |
 
