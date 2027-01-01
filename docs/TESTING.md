@@ -28,6 +28,7 @@ Install Rust (stable, `rustup update stable` first), Node 22 and, on Linux,
 | Windows: app and portable build driven end to end | `npm run verify -- --e2e` | a Windows PC only |
 | CAN test data is current, tshark reads it | `pip install -r scripts/can/requirements.txt`, then `python scripts/can/gen_can_fixtures.py --check --tshark` | anywhere with Python and tshark |
 | Live CAN capture (CN-043..CN-045) | `cargo build --release --locked -p radeau-headless -p radeau-mcp`, then `scripts/e2e-can.sh` | Linux with the `vcan` module and `sudo`; else `release-checks.yml` |
+| Kvaser's virtual channels (CN-051) | `cargo build --release --locked -p radeau-headless`, then `python scripts/can/kvaser_virtual_check.py target\release\radeau-headless.exe` | a Windows PC with the Kvaser driver; sends on virtual channels only |
 | macOS tests, bundle, capture, app (MO-001..MO-005) | `release-checks.yml`; on a Mac, the steps of its `macos` job | a Mac, or GitHub |
 
 Start the GitHub ones with `gh workflow run release-checks.yml --ref <branch>`,
